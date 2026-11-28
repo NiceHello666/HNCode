@@ -67,7 +67,6 @@ const THEMES = {
   // it followed the terminal.
   dark: {
     fg: [255, 255, 255], bg: [0, 18, 26], // White foreground for normal text
-    fg: [255, 255, 255], bg: [0, 18, 26], // White foreground for normal text
     teal: [0, 184, 219], cyan: [0, 215, 255], blue: [66, 135, 245], border: [70, 130, 180],
     // The semantic colours. They were missing, and `setTheme` guards each assignment, so
     // they kept the previous theme's values — a theme that only looks right after a
@@ -240,6 +239,10 @@ export const C = {
   // A code comment. `setTheme` mixes it from the palette's foreground towards its background, so it is quiet without
   // disappearing — `C.gray` is tuned for the page and vanishes on a diff wash in several themes.
   comment: '\x1b[90m',
+  // The STRUCTURAL MARKER: the `↳` that says "this belongs to the line above". Derived
+  // from the theme by `setTheme`, so it is visible on every page without a value to
+  // maintain per theme.
+  marker: '\x1b[90m',
   fg: FG,
   bg: BG,
   bgTeal: brgb(0, 184, 219),
@@ -459,6 +462,25 @@ export function setTheme(name) {
   if (t.green)  C.green  = rgb(...t.green);
   if (t.yellow) C.yellow = rgb(...t.yellow);
   if (t.orange) C.orange = rgb(...t.orange);
+  // THE STRUCTURAL MARKER (`↳` and the other indent glyphs).
+  //
+  // A marker is not text: it says "what follows belongs to the line above". It has to be
+  // visible enough to be recognised at a glance and quiet enough not to be read. `gray`
+  // is tuned for BODY text, and on a dark page a lone grey glyph in the margin is barely
+  // there — the arrow read as a smudge rather than as a marker.
+  //
+  // So it is derived, not listed per theme: it sits between the page's foreground and
+  // its `gray`, closer to the foreground on a DARK page and closer to the background on
+  // a LIGHT one. That is the same rule as the hover colour above, and it means every
+  // theme gets a readable marker without a value to maintain for each of them.
+  {
+    const g = t.gray || [130, 140, 150];
+    const f = t.fg || [255, 255, 255];
+    const marker = isLight
+      ? mix(g, t.bg || [250, 250, 250], 0.62)
+      : mix(g, f, 0.45);
+    C.marker = rgb(...marker);
+  }
   // The git branch colour is derived per theme: the pale yellow that reads well
   // on the dark background is nearly invisible on white, so on a light theme it
   // is darkened (keeping the same hue) instead of being left as-is.

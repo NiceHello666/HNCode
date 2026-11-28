@@ -1276,6 +1276,12 @@ export const NOTICE_ZH = {
   "Where it goes": "token 去向",
   "conversation": "对话",
   "tool schemas": "工具定义",
+  "assistant": "模型回答",
+  "thinking": "思考",
+  "setting.label.lang": { zh: "界面语言" },
+  "setting.hint.lang": { zh: "终端界面使用的语言。模型读到的仍然是英文" },
+  "setting.label.thinking_tags": { zh: "行内推理标签" },
+  "setting.hint.thinking_tags": { zh: "要求模型把推理包在 <|thinking|> 标签里。auto 表示只对没有独立推理通道的模型生效" },
 };
 
 // The UI's active language, shared with the render modules (rows, panels, file tree)

@@ -408,10 +408,12 @@ export const THINKING_TAGS_INSTRUCTION = `Reasoning:
  */
 export function needsThinkingTags(cfg) {
   if (!cfg) return true;
-  // An explicit override wins: someone who wants the tag on a reasoning model (or off for
-  // one that has no channel) should not have to argue with the detection.
-  if (cfg.thinkingTags === true) return true;
-  if (cfg.thinkingTags === false) return false;
+  // An explicit choice wins: someone who wants the tag on a reasoning model (or off for
+  // one that has no channel) should not have to argue with the detection. The setting is
+  // three-state — `auto`, `on`, `off` — and the old booleans are still honoured.
+  const choice = cfg.thinkingTags;
+  if (choice === 'on' || choice === true) return true;
+  if (choice === 'off' || choice === false) return false;
   return cfg.reasoning !== true;
 }
 

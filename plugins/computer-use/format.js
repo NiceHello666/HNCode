@@ -11,7 +11,16 @@
 // The third is the one worth centralising. A model that reads "unsupported" with no mechanism
 // named will try the same call again; one that reads "install xdotool" has something to do, or a
 // reason to pick a different approach. Every tool therefore routes its result through here.
+import fs from 'node:fs';
 import { isUnsupported } from './platform/util.js';
+
+// The ceiling on an ATTACHED screenshot.
+//
+// A provider's own limit is the real constraint — most cap a single image at a few MB after
+// the base64 expansion, which adds a third again — so the default here stays under it. A
+// capture past the ceiling is not attached: the text still names the path, and the model can
+// read the file itself if it wants the full-resolution version.
+const DEFAULT_MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 /** Turn a backend result into the text a tool returns. */
 export function present(result, describe) {
@@ -39,6 +48,48 @@ export function presentShot(shot, label) {
   if (shot.error) return `Error: ${shot.error}`;
   const size = shot.width && shot.height ? `${shot.width}x${shot.height}` : 'unknown size';
   return `${label}: ${shot.path}\n${size} pixels, ${Math.round((shot.bytes || 0) / 1024)} KB`;
+}
+
+/**
+ * A screenshot as the tool result — WITH THE IMAGE ATTACHED.
+ *
+ * Returning only the path makes the model read the PNG back as a separate step, through a
+ * tool call that costs a round trip and its own reasoning: the picture is already on the
+ * disk, so the second read buys nothing. A tool result may carry a `media` array, which
+ * the agent hands to the provider as a real image part — that is the same shape
+ * `ReadMediaFile` uses, so the model SEES the screen instead of being told where to look.
+ *
+ * The path and the pixel size stay in the text, because the model still needs the
+ * coordinate space: a click is placed in the pixels of THIS image, and an image without
+ * its dimensions is a picture the model cannot reason about spatially.
+ *
+ * `maxBytes` bounds what is attached. A full-desktop PNG is often several megabytes,
+ * and a provider refuses or truncates an image past its own ceiling; the text still
+ * names the path so a model that wants the full-resolution file can Read it.
+ */
+export function presentImage(shot, label, { maxBytes = DEFAULT_MAX_IMAGE_BYTES } = {}) {
+  if (shot == null) return 'Error: the operation returned nothing.';
+  if (isUnsupported(shot)) return `Not available on this machine: ${shot.unsupported}`;
+  if (shot.error) return `Error: ${shot.error}`;
+  const size = shot.width && shot.height ? `${shot.width}x${shot.height}` : 'unknown size';
+  const bytes = shot.bytes || 0;
+  const text = `${label}: ${shot.path}\n${size} pixels, ${Math.round(bytes / 1024)} KB`;
+  if (!shot.path) return text;
+  if (bytes > maxBytes) {
+    // Too big to attach. The model still gets the facts and the path; asking for the
+    // file itself is one cheap step and keeps the capture on disk for it.
+    return `${text}\n(the image is too large to attach — read the file at the path above if you need it)`;
+  }
+  let buf;
+  try {
+    buf = fs.readFileSync(shot.path);
+  } catch (e) {
+    return `${text}\n(could not read the capture back: ${e && e.message ? e.message : e})`;
+  }
+  return {
+    text,
+    media: [{ type: 'image', mimeType: 'image/png', data: buf.toString('base64') }],
+  };
 }
 
 /**

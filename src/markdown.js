@@ -31,7 +31,7 @@ function loadTex() {
 }
 import { encodeImageRow } from './image-row.js';
 import { terminalCaps } from './term-caps.js';
-import { col, visualCol, wrapWords } from './text.js';
+import { col, visualCol, wrapWords, wrapStyled } from './text.js';
 
 /**
  * Mermaid is loaded on first use, not at import.
@@ -343,19 +343,20 @@ export function renderTable(out, header, body, colCount, width, fg) {
   };
   // A cell renders its INLINE MARKDOWN (bold, code, links) — a table of `**name**` and `` `value` `` used to show the
   // asterisks and backticks verbatim, which is not what the author wrote.
+  //
+  // RENDER FIRST, WRAP SECOND, for the same reason as the prose renderer: a `**bold**` that
+  // straddled a line break matched no pattern and the asterisks were printed as they were
+  // written. The wrap is on the RENDERED text, so it measures what the terminal shows.
   const styled = (text, w, bold) => {
-    const plain = wrapCell(text, w);
     const paint = bold ? C.white + C.bold : C.gray;
-    return plain.map((lineText) => {
-      // Render the markdown FIRST, then pad the RESULT.
-      //
+    const md = inlineMarkdown(String(text == null ? '' : text), C.gray, bold ? C.white : C.gray);
+    return wrapStyled(md, Math.max(1, w)).map((lineText) => {
       // The pad has to be measured on what the cell will actually PRINT, not on the source: `` `--verbose` `` is 11
       // characters of source but 9 on screen once the backticks become a colour, so padding by the source width left
       // the column short by two and every border after it moved left.
-      const md = inlineMarkdown(lineText, C.gray, bold ? C.white : C.gray);
-      const printed = visualCol(String(md).replace(/\x1b\[[0-9;]*m/g, ''));
+      const printed = visualCol(lineText);
       const pad = Math.max(0, w - printed);
-      return col(' ', paint) + col(md, paint) + col(' '.repeat(pad) + ' ', paint);
+      return col(' ', paint) + col(lineText, paint) + col(' '.repeat(pad) + ' ', paint);
     });
   };
   const rule = (left, mid, right) => col(left + widths.map((w) => '─'.repeat(w + 2)).join(mid) + right, B);
@@ -437,8 +438,13 @@ export function markdownLineToRows(line, width, fg, codeFg, isContinuation) {
     }
   }
   // Inline styles: **bold**, *italic*, `code`, [text](url), $math$
+  //
+  // RENDER FIRST, WRAP SECOND. Wrapping the source broke every marker that straddled a line
+  // break: a `**bold**` split across two lines matched no pattern, so the asterisks were
+  // printed verbatim — a literal `**` in the middle of a sentence. Rendering first turns the
+  // markers into colour, and the wrap then measures what the terminal will show.
   if (/[*`\[$]|\\\(/.test(t)) {
-    for (const w of wrapWords(t, width)) out.push(col(inlineMarkdown(w, codeFg, fg), fg));
+    for (const w of wrapStyled(inlineMarkdown(t, codeFg, fg), width)) out.push(col(w, fg));
     return out;
   }
   // Plain - apply default foreground color

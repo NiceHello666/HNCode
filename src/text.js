@@ -153,6 +153,68 @@ export function fitAnsi(s, w) {
  * A word longer than the line is hard-split BY VISUAL COLUMNS, not by `.length`: CJK characters occupy two cells, so
  * slicing by length emitted lines twice as wide as the box and let the terminal wrap them.
  */
+/**
+ * Wrap a STYLED string to `width` VISIBLE columns.
+ *
+ * The order matters: inline markdown is rendered FIRST and the result is wrapped second.
+ * Wrapping the source first broke every marker that straddled a line break — a `**bold**`
+ * split across two lines matched no pattern, so the asterisks were printed verbatim. That
+ * showed up as literal `**` in the middle of a sentence, most often on a table cell and on
+ * a long paragraph in a narrow terminal.
+ *
+ * ANSI is carried through untouched: a colour sequence is never cut in half, and the width
+ * is measured on what the terminal will actually show.
+ */
+export function wrapStyled(str, width) {
+  const src = String(str == null ? '' : str);
+  const limit = Math.max(1, width | 0);
+  const out = [];
+  // SPLIT INTO TOKENS: escape sequences, spaces, and everything else.
+  const tokens = [];
+  let i = 0;
+  while (i < src.length) {
+    if (src[i] === ESC) {
+      const m = /^\x1b\[[0-9;?]*[a-zA-Z]/.exec(src.slice(i))
+        || /^\x1b\[[0-9;?]* [a-zA-Z]/.exec(src.slice(i))
+        || /^\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/.exec(src.slice(i));
+      if (m) { tokens.push({ esc: true, text: m[0], w: 0 }); i += m[0].length; continue; }
+    }
+    const cp = src.codePointAt(i);
+    const ch = String.fromCodePoint(cp);
+    if (ch === ' ') { tokens.push({ space: true, text: ' ', w: 1 }); i += ch.length; continue; }
+    tokens.push({ text: ch, w: visualWidth(ch) });
+    i += ch.length;
+  }
+
+  let line = '';
+  let lineW = 0;
+  const pushLine = () => { if (line) out.push(line); line = ''; lineW = 0; };
+
+  for (let t = 0; t < tokens.length; t++) {
+    const tok = tokens[t];
+    if (tok.space) {
+      // A space at the start of a line is dropped: it is the gap the wrap left behind.
+      if (lineW === 0) continue;
+      if (lineW + tok.w > limit) { pushLine(); continue; }
+      line += tok.text; lineW += tok.w;
+      continue;
+    }
+    if (tok.esc) { line += tok.text; continue; }
+    if (lineW + tok.w > limit) {
+      // The word does not fit: break before it. The escape sequences that opened the
+      // styling stay on this line and are closed by the reset the caller appended, so the
+      // colour does not bleed into the next one.
+      pushLine();
+      line += tok.text; lineW = tok.w;
+      continue;
+    }
+    line += tok.text; lineW += tok.w;
+  }
+  pushLine();
+  if (!out.length) out.push('');
+  return out;
+}
+
 export function wrapWords(str, width) {
   width = Math.max(1, width | 0);
   const out = [];

@@ -330,7 +330,10 @@ export function getUiLang() { return i18nGetUiLang(); }
  */
 export function tr(key, fallback, vars) {
   const s = tOr(uiLang, key, fallback);
-  if (!vars || s === fallback) return s;
+  // The placeholders are filled in WHICHEVER string came back — the translation or the
+  // English fallback. Skipping the fallback left `[{n} task(s) running]` in the status
+  // line instead of `[{n}]` with the count in it, because the fallback WAS the template.
+  if (!vars) return s;
   let out = s;
   for (const k of Object.keys(vars)) out = out.split('{' + k + '}').join(String(vars[k]));
   return out;
@@ -5490,8 +5493,18 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const running = ts.filter((t) => t.status === 'running');
     const bashTasks = running.filter((t) => t.kind !== 'agent').length;
     const agentTasks = running.filter((t) => t.kind === 'agent').length;
-    if (bashTasks > 0) parts.push(col(`[${bashTasks} task${bashTasks === 1 ? '' : 's'} running]`, C.cyan));
-    if (agentTasks > 0) parts.push(col(`[${agentTasks} agent${agentTasks === 1 ? '' : 's'} running]`, C.spring));
+    // The badges are CLICKABLE: they open the task panel, which is where the running
+    // tasks are listed and can be read or stopped. A count the user cannot act on is
+    // decoration; this one is a link.
+    //
+    // The text goes through the i18n table so the badge reads the same in every
+    // language. The English form is kept in the table for the default language.
+    if (bashTasks > 0) {
+      pushPart(col(tr('status.tasksBash', '[{n} task(s) running]', { n: bashTasks })), { kind: 'statusTasks' });
+    }
+    if (agentTasks > 0) {
+      pushPart(col(tr('status.tasksAgent', '[{n} agent(s) running]', { n: agentTasks })), { kind: 'statusTasks' });
+    }
   }
   if (state.slCwd !== false && cwd) parts.push(col(cwd, C.gray));
   // GIT badge: branch, then the working-tree diff totals. Placed AFTER the path so
@@ -13618,15 +13631,38 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         if (state.running) return;
         const label = task.status === 'completed' ? 'finished' : String(task.status || 'finished');
         const id = task.taskId || task.id || '';
-        const excerpt = body ? body.split('\n').slice(0, 40).join('\n') : '(no output)';
-        void sessHost.submit([
+        // THE CONCLUSION, NOT THE OUTPUT.
+        //
+        // This used to hand the model the first 40 lines of the task's raw output. A
+        // backgrounded build, a test run or a deploy log is thousands of lines, and
+        // pasting a slice of it into the conversation costs tokens on EVERY later turn,
+        // because the history keeps it. The model does not need the log to decide what
+        // to do — it needs to know the task finished, what it was, and that the output
+        // is there to be read.
+        //
+        // So the message is a status line and a pointer. If the model decides the output
+        // matters, it calls TaskOutput for the slice it wants; if it does not, the log
+        // never enters the conversation at all.
+        const lines = [
           `A background task you started has ${label}${id ? ': ' + id : ''}.`,
-          '',
-          'Its output:',
-          excerpt,
-          '',
-          'Read it and decide what to do next. If it finished, summarise the result for the user; if it failed, say why and what you will change.',
-        ].join('\n'));
+        ];
+        const what = String(task.description || task.command || '').trim();
+        if (what) lines.push(`What it was: ${what}`);
+        if (task.exitCode != null) lines.push(`Exit code: ${task.exitCode}`);
+        if (task.stopReason) lines.push(`Reason: ${String(task.stopReason).slice(0, 200)}`);
+        const outBytes = Number(task._bytes) || 0;
+        lines.push(
+          outBytes
+            ? `Its output is ${Math.round(outBytes / 1024)} KB and has NOT been included here.`
+            : 'It produced no output.',
+        );
+        lines.push('');
+        lines.push(
+          'Do not guess at the result from the status alone. If the output matters, read it with '
+          + `TaskOutput { task_id: "${id}" } — it takes a head_limit. Then decide what to do next: `
+          + 'if it finished, summarise the result for the user; if it failed, say why and what you will change.',
+        );
+        void sessHost.submit(lines.join('\n'));
       };
     }
     await agent.run();
@@ -16557,6 +16593,13 @@ export async function startTUI(opts) {
       case 'statusModel': {
         // Click the model name in the status line -> /model (see statusMode).
         dispatchFromStatusBar('model');
+        return true;
+      }
+      case 'statusTasks': {
+        // Click the running-task badge -> the task panel, where the tasks are listed and
+        // can be read or stopped. The count is the only place on the screen that says
+        // something is running, so it is the place to open the list from.
+        dispatchFromStatusBar('tasks');
         return true;
       }
       case 'composerRow': {

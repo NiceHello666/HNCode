@@ -63,9 +63,9 @@ for (const seg of SEGMENTS) {
   };
 }
 /** The caption a hovered segment produces: `assistant 4.4k`. */
-/** The caption a hovered segment produces: `assistant 4.4k`. */
 export function segmentCaption(key, tokens) {
   const seg = SEGMENTS.find((s) => s.key === key);
+  if (!seg) return '';
   return `${uiText(seg.name)} ${compactTokens(tokens)}`;
 }
 
