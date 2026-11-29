@@ -684,29 +684,45 @@ export async function loadPlugins(dir, opts = {}) {
   // Phase 1: import every file and read its metadata. Imports come first because the
   // dependency order is declared in that metadata — the graph cannot be built before
   // the modules are read.
-  const candidates = [];
-  for (const { id: f, full } of files) {
+  //
+  // THE IMPORTS RUN IN PARALLEL, THEN THE LOOP BELOW CONSUMES THEM IN ORDER.
+  //
+  // Each file is independent, so importing them one at a time made startup pay the SUM of
+  // every plugin's module evaluation — measured at 165ms for eleven plugins, dominated by
+  // the largest one. The order that MATTERS is `inject`, applied in phase 2; the filesystem
+  // order only ever decided which warning was printed first.
+  //
+  // The console is redirected across the WHOLE batch rather than per import: the swap is
+  // global, so overlapping captures would restore each other's handlers and let plugin
+  // output land on the screen, which is the thing the capture exists to prevent.
+  const mods = new Map();
+  {
+    const restoreConsole = capturePluginConsole();
     try {
-      // A query string is a DIFFERENT module instance to Node, which is exactly what
-      // a hot reload wants. Only on a fresh load: the startup path keeps the plain
-      // URL so nothing else can see two instances of a plugin.
-      const url = pathToFileURL(full).href + (opts.fresh ? `?v=${++loadSeq}` : '');
-      // A PLUGIN'S OWN console.log MUST NOT REACH THE SCREEN.
-      //
-      // The import below runs the plugin's top-level code, and `install(api)` runs more of it. Both are
-      // plugin author territory, where `console.log` is the first thing anyone reaches for — and while the
-      // TUI owns stdout, that write lands wherever the cursor happens to be, on top of the frame. It was
-      // most visible after `/reload`, which re-runs every plugin's load-time logging in one burst.
-      //
-      // Redirected to `pluginLogger`, which queues a notice the TUI already renders in its own transcript.
-      // The real console is restored immediately afterwards, so this covers exactly the window where
-      // plugin code runs and nothing else.
-      const restoreConsole = capturePluginConsole();
-      let mod;
-      try {
-        mod = await import(url);
-      } finally {
-        restoreConsole();
+      await Promise.all(files.map(async ({ id: fid, full }) => {
+        // A query string is a DIFFERENT module instance to Node, which is exactly what
+        // a hot reload wants. Only on a fresh load: the startup path keeps the plain
+        // URL so nothing else can see two instances of a plugin.
+        const url = pathToFileURL(full).href + (opts.fresh ? `?v=${++loadSeq}` : '');
+        try {
+          mods.set(fid, await import(url));
+        } catch (e) {
+          // Recorded rather than thrown: one broken plugin must not stop the others, and
+          // the loop below reports the failure against the file it came from.
+          mods.set(fid, { __error: (e && e.message) || String(e) });
+        }
+      }));
+    } finally {
+      restoreConsole();
+    }
+  }
+  const candidates = [];
+  for (const { id: f } of files) {
+    try {
+      const mod = mods.get(f);
+      if (mod && mod.__error) {
+        notice('error', `${f} failed to load: ${mod.__error}`);
+        continue;
       }
       // `install(api)` may be the named export or live on the default export.
       let installFn;
