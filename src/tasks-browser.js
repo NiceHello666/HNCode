@@ -78,12 +78,12 @@ function singleLine(t) { return String(t == null ? '' : t).replace(/\s+/g, ' ').
 function relativeTime(ts) {
   if (!ts || !Number.isFinite(ts) || ts <= 0) return '';
   const d = Math.floor(Math.max(0, Date.now() - ts) / 1000);
-  if (d < 60) return 'just now';
+  if (d < 60) return uiText('just now');
   const m = Math.floor(d / 60);
-  if (m < 60) return m + 'm ago';
+  if (m < 60) return m + uiText('m ago');
   const h = Math.floor(m / 60);
-  if (h < 24) return h + 'h ago';
-  return Math.floor(h / 24) + 'd ago';
+  if (h < 24) return h + uiText('h ago');
+  return Math.floor(h / 24) + uiText('d ago');
 }
 
 export function visibleTasks(tasks, filter) {
@@ -147,22 +147,22 @@ export function renderTasksBrowser(state, cols, rows) {
     // gets a clickable span. `c` tracks the column so the spans land exactly on the
     // rendered words — the original drew `N/esc cancel` as one run, so the two keys
     // share the single "cancel" label and are measured as one span.
-    const prefix = ' ' + C.orange + C.bold + 'Stop' + C.reset + ' ' + C.white + state.pendingStop + C.reset + '? ';
+    const prefix = ' ' + C.orange + C.bold + uiText('Stop') + C.reset + ' ' + C.white + state.pendingStop + C.reset + '? ';
     let c = visWidth(prefix);
-    const yPart = key('Y') + ' ' + dim('confirm');
+    const yPart = key('Y') + ' ' + dim(uiText('confirm'));
     footerHits.push({ keyWord: 'Y', label: 'confirm', action: 'confirmStop', col0: c, col1: c + visWidth(yPart) - 1 });
     c += visWidth(yPart) + 2;
-    const nPart = key('N') + dim('/') + key('esc') + ' ' + dim('cancel');
+    const nPart = key('N') + dim('/') + key('esc') + ' ' + dim(uiText('cancel'));
     footerHits.push({ keyWord: 'N/esc', label: 'cancel', action: 'cancelStop', col0: c, col1: c + visWidth(nPart) - 1 });
     footer = fitExactly(prefix + yPart + '  ' + nPart + ' ', cols);
   } else {
     const specs = [
-      ['\u2191\u2193', 'select', 'select'],
-      ['Enter/O', 'output', 'openOutput'],
-      ['S', 'stop', 'requestStop'],
-      ['R', 'refresh', 'refresh'],
-      ['Tab', 'filter', 'toggleFilter'],
-      ['Q/Esc', 'close', 'close'],
+      ['↑↓', uiText('select'), 'select'],
+      ['Enter/O', uiText('output'), 'openOutput'],
+      ['S', uiText('stop'), 'requestStop'],
+      ['R', uiText('refresh'), 'refresh'],
+      ['Tab', uiText('filter'), 'toggleFilter'],
+      ['Q/Esc', uiText('close'), 'close'],
     ];
     const parts = [];
     let cursor = 1;
@@ -238,34 +238,34 @@ export function renderTasksBrowser(state, cols, rows) {
 
   const detailLines = [];
   if (!task) {
-    detailLines.push(C.gray + 'Select a task from the list.' + C.reset);
+    detailLines.push(C.gray + uiText('Select a task from the list.') + C.reset);
   } else {
     const label = (s) => C.gray + s.padEnd(14) + C.reset;
     const val = (s) => C.white + String(s) + C.reset;
-    detailLines.push(label('Task ID:') + val(task.taskId));
-    detailLines.push(label('Kind:') + val(task.kind));
+    detailLines.push(label(uiText('Task ID:')) + val(task.taskId));
+    detailLines.push(label(uiText('Kind:')) + val(task.kind));
     detailLines.push(label(uiText('Status:')) + statusColorToken(task.status) + uiText(STATUS_LABEL[task.status] || task.status) + C.reset);
-    detailLines.push(label('Description:') + val(singleLine(task.description) || '-'));
+    detailLines.push(label(uiText('Description:')) + val(singleLine(task.description) || '-'));
     if (task.kind === 'process') {
-      if (task.command && task.command !== task.description) detailLines.push(label('Command:') + val(singleLine(task.command)));
-      if (task.pid) detailLines.push(label('Pid:') + C.gray + task.pid + C.reset);
-      if (task.exitCode != null) detailLines.push(label('Exit code:') + C.gray + task.exitCode + C.reset);
+      if (task.command && task.command !== task.description) detailLines.push(label(uiText('Command:')) + val(singleLine(task.command)));
+      if (task.pid) detailLines.push(label(uiText('Pid:')) + C.gray + task.pid + C.reset);
+      if (task.exitCode != null) detailLines.push(label(uiText('Exit code:')) + C.gray + task.exitCode + C.reset);
     }
     if (task.kind === 'agent') {
-      if (task.agentId) detailLines.push(label('Agent ID:') + val(task.agentId));
-      if (task.subagentType) detailLines.push(label('Agent type:') + val(task.subagentType));
-      if (task.model) detailLines.push(label('Model:') + val(task.model));
-      if (task.thinkingEffort) detailLines.push(label('Effort:') + val(task.thinkingEffort));
+      if (task.agentId) detailLines.push(label(uiText('Agent ID:')) + val(task.agentId));
+      if (task.subagentType) detailLines.push(label(uiText('Agent type:')) + val(task.subagentType));
+      if (task.model) detailLines.push(label(uiText('Model:')) + val(task.model));
+      if (task.thinkingEffort) detailLines.push(label(uiText('Effort:')) + val(task.thinkingEffort));
     }
     if (task.kind === 'question') {
-      detailLines.push(label('Questions:') + C.gray + task.questionCount + C.reset);
-      if (task.toolCallId) detailLines.push(label('Tool call:') + C.gray + task.toolCallId + C.reset);
+      detailLines.push(label(uiText('Questions:')) + C.gray + task.questionCount + C.reset);
+      if (task.toolCallId) detailLines.push(label(uiText('Tool call:')) + C.gray + task.toolCallId + C.reset);
     }
     const timing = task.status === 'running'
       ? 'running ' + relativeTime(task.startedAt)
       : (task.endedAt ? 'finished ' + relativeTime(task.endedAt) : '');
-    if (timing) detailLines.push(label('Time:') + C.gray + timing + C.reset);
-    if (task.stopReason) detailLines.push(label('Reason:') + C.gray + singleLine(task.stopReason) + C.reset);
+    if (timing) detailLines.push(label(uiText('Time:')) + C.gray + timing + C.reset);
+    if (task.stopReason) detailLines.push(label(uiText('Reason:')) + C.gray + singleLine(task.stopReason) + C.reset);
   }
   while (detailLines.length < Math.max(0, detailH - 2)) detailLines.push('');
   const detailFrame = renderFrame('Detail', detailLines, rightW, detailH);

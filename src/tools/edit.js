@@ -61,7 +61,20 @@ Omitting new_string entirely is an error — pass "" to delete.
 AFTER A SUCCESSFUL EDIT, the result quotes the file around what you wrote — five lines either side, in the same
 numbered form Read uses. So editing a region you have just edited does NOT need another Read of it: the previous
 Edit already shows you those lines as they are on disk now. Read again when you need a part of the file the edit
-did not show, or when a different tool or the user has changed the file since.`,
+did not show, or when a different tool or the user has changed the file since.
+
+LINE NUMBERS GO STALE THE MOMENT YOU EDIT. Every edit shifts the lines below it, so the numbers you read
+a moment ago are wrong for the next one. Read the file again before the NEXT edit, or work from the lines
+the previous edit printed — those are current.
+
+THE FAILURE THIS PREVENTS: an edit whose range was off by a line or two wrote the neighbouring line a second
+time, because the range covered a line the replacement did not. The file then held a duplicate, the
+duplicate looked like damage, and the fix restated another neighbour — the duplicates multiplied until the
+file was unusable. The cause is almost never the content; it is a range that no longer matched the file.
+
+SO: one edit at a time. Make ONE change, look at the result, then make the next. Several edits in a row
+without a Read in between are several chances to act on stale line numbers. And if an edit produced a
+duplicate, the fix is to remove the duplicated line — never to restate another one.`,
   parameters: {
     type: 'object',
     properties: {

@@ -5,7 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { resolveConfig, effectiveSnapshot, saveConfig, resolveModelArg, readPersonalPrompt } from './config.js';
 import * as sess from './session.js';
-import { Agent, SYSTEM_PROMPT, canSplitAfter } from './agent.js';
+import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, canSplitAfter } from './agent.js';
 import { llmTools } from './tools/index.js';
 import { localVersion } from './version.js';
 import { EXIT, FORMATS, isValidFormat, buildResult, exitCodeFor, resultLine, createRunTracker, trackEvent, finalReply } from './ci.js';
@@ -343,10 +343,97 @@ async function cmdRestore(from, args = {}) {
   return res.errors.length ? 1 : 0;
 }
 
+// ---- MCP server mode ---------------------------------------------------------
+
+// The workspace the exposed tools operate on. A client starts this process from
+// wherever the user happens to be, so the project has to be named explicitly or the
+// tools would work in the wrong directory.
+function mcpWorkspace(args) {
+  const fromEnv = process.env.HNCODE_WORKSPACE;
+  const fromFlag = args && args.workspace;
+  const dir = fromFlag || fromEnv || process.cwd();
+  return path.resolve(dir);
+}
+
+/**
+ * The tool context the exposed tools receive.
+ *
+ * It is the same shape the agent hands its own tools, so a tool behaves the same
+ * whoever called it. `cwd` is what the path helpers resolve against.
+ */
+async function mcpToolContext(workspace, args) {
+  const cfg = resolveConfig();
+  return {
+    ...cfg,
+    cwd: workspace,
+    workspace,
+    tasks: {},
+    todoState: [],
+    allowExternal: cfg.allowExternal !== false,
+    signal: undefined,
+  };
+}
+
+/**
+ * `hncode mcp serve` — run hncode as an MCP server.
+ *
+ * `--stdio` (the default) speaks the protocol over stdin/stdout, which is what every
+ * `mcp add` uses. `--http` serves streamable-HTTP on a port instead, for a client that
+ * connects to a running server.
+ *
+ * The toolbelt is the READ-ONE set unless `--full` is given: handing another program
+ * the ability to run commands or rewrite files is not something to do by default.
+ */
+async function cmdMcpServe(rest, args) {
+  const server = await import('./mcp-server.js');
+  const mode = args && args.full ? 'full' : 'read';
+  const prefix = args && args['no-prefix'] ? '' : 'hncode_';
+  const workspace = mcpWorkspace(args);
+  const ctx = await mcpToolContext(workspace, args);
+
+  if (args && args.http) {
+    const port = Number(args.port) || 0;
+    const host = String(args.host || '127.0.0.1');
+    const http = server.createHttpServer({ mode, prefix, ctx });
+    const addr = await server.listen(http, port, host);
+    // stderr, not stdout: on the HTTP transport stdout is free, but a client reading the
+    // process's output expects diagnostics there and the TUI prints its own on stdout.
+    console.error(`hncode MCP server on http://${addr.host}:${addr.port}/  workspace=${workspace}  tools=${mode}`);
+    return new Promise(() => {});   // serve until the process is killed
+  }
+
+  // stdio: stdout carries the protocol and NOTHING else.
+  console.error(`hncode MCP server ready  workspace=${workspace}  tools=${mode}`);
+  server.serveStdio({ mode, prefix, ctx });
+  return new Promise(() => {});
+}
+
+/**
+ * `hncode mcp config` — print the JSON another agent's config file needs.
+ *
+ * The shape is the one every client reads (`mcpServers` with `command`/`args`/`env`),
+ * so the output can be pasted into Claude Code's, Cursor's or anyone else's config.
+ */
+async function cmdMcpConfig(rest, args) {
+  const server = await import('./mcp-server.js');
+  const workspace = mcpWorkspace(args);
+  const config = server.clientConfig({
+    command: process.execPath,
+    args: [path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\//, '')), 'index.js')],
+    workspace,
+  });
+  console.log(JSON.stringify(config, null, 2));
+  return 0;
+}
 const SUBCOMMANDS = {
   'session': { 'list': cmdSessionList },
-  'provider': { 'list': cmdProviderList },
   'doctor': { 'config': cmdDoctorConfig },
+  // MCP server mode: hncode exposes its own tools to another agent. `serve` runs the
+  // server; `config` prints the JSON that other clients' config files need.
+  'mcp': {
+    'serve': (rest, args) => cmdMcpServe(rest, args),
+    'config': (rest, args) => cmdMcpConfig(rest, args),
+  },
   'init': cmdInit,
   'export': cmdExport,
   // MIGRATION. `export` above writes ONE session as Markdown; these move the whole hncode state — every session,
@@ -399,6 +486,9 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   // Same layering as the TUI: built-in prompt first, then the user's own
   // system_prompt override if any, then the /personal notes, then calm mode.
   let sysText = (cfg.systemPrompt && String(cfg.systemPrompt).trim()) || SYSTEM_PROMPT;
+  // The inline-reasoning instruction, only for a model with no reasoning channel of its
+  // own — the same rule the TUI applies (see needsThinkingTags).
+  if (needsThinkingTags(cfg)) sysText += '\n\n' + THINKING_TAGS_INSTRUCTION;
   const personal = readPersonalPrompt(cfg.workspace);
   if (personal) sysText += '\n\n' + personal;
   messages.push({ role: 'system', content: sysText });
@@ -593,7 +683,6 @@ export function parseWebArg(v) {
 export async function main(argv) {
   const args = parseArgs(argv);
   if (args.help) { printHelp(); return 0; }
-  if (args.help) { printHelp(); return 0; }
   if (args.version) { console.log(VERSION); return 0; }
 
   // subcommands
@@ -607,9 +696,12 @@ export async function main(argv) {
       if (typeof handler === 'object' && typeof handler.run === 'function') {
         return await handler.run(args.positional[1], args);
       }
+      // A NESTED table (`mcp serve`) needs the flags too, for `--stdio`, `--http` and the
+      // workspace: the sub-handler is called with the rest of the positional path AND the
+      // parsed flags.
       if (sub !== undefined) {
         const h2 = handler[sub];
-        if (h2) return await h2(args.positional[2]);
+        if (h2) return await h2(args.positional[2], args);
         printHelp(); return 1;
       }
       if (typeof handler === 'function') return await handler(args.positional[1]);

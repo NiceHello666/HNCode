@@ -30,7 +30,7 @@
 // Every tool works on every platform the same way; a capability a platform lacks is reported with
 // the mechanism it needs, never as an empty result that reads like "there is nothing there".
 import * as platform from './platform/index.js';
-import { present, presentShot, presentTree, presentMatches } from './format.js';
+import { present, presentShot, presentImage, presentTree, presentMatches } from './format.js';
 import { intArg } from './platform/util.js';
 
 /** The tools this plugin registers, kept in one array so `Steps` can address them by name. */
@@ -111,6 +111,12 @@ function windowHandle(value) {
   if (!h || h === 'undefined' || h === 'null' || h === 'NaN') {
     return { error: 'hwnd must be a window handle from ListWindows (e.g. "9966420").' };
   }
+  // A handle is a NUMBER, and it is interpolated into a PowerShell script. A non-numeric
+  // one produced a parser error quoting the script line back — noise the model has to read
+  // past instead of an answer it can act on.
+  if (!/^\d+$/.test(h)) {
+    return { error: `hwnd must be a window handle from ListWindows (a number like "9966420"), not "${h}".` };
+  }
   return { hwnd: h };
 }
 
@@ -155,16 +161,16 @@ export function install(api) {
         const shot = await platform.call('captureRegion', {
           x: intArg(args.x, 0), y: intArg(args.y, 0), width: w, height: h,
         });
-        return presentShot(shot, `Screenshot of ${w}x${h} at (${intArg(args.x, 0)},${intArg(args.y, 0)})`);
+        return presentImage(shot, `Screenshot of ${w}x${h} at (${intArg(args.x, 0)},${intArg(args.y, 0)})`);
       }
       if (mode === 'window') {
         const h = windowHandle(args.hwnd);
         if (h.error) return `Error: window mode needs ${h.error}`;
         const shot = await platform.call('captureWindow', h.hwnd);
-        return presentShot(shot, `Screenshot of window ${h.hwnd}`);
+        return presentImage(shot, `Screenshot of window ${h.hwnd}`);
       }
       const full = await platform.call('captureWindow', null);
-      return presentShot(full, 'Screenshot of the full desktop');
+      return presentImage(full, 'Screenshot of the full desktop');
     },
   });
 
@@ -382,8 +388,10 @@ export function install(api) {
       },
     },
     async execute(args) {
+        const hw = args.hwnd == null ? { hwnd: null } : windowHandle(args.hwnd);
+        if (hw.error) return `Error: ${hw.error}`;
       const tree = await platform.call('getTree', {
-        hwnd: args.hwnd == null ? null : String(args.hwnd),
+        hwnd: hw.hwnd,
         depth: intArg(args.depth, 12, 1, 30),
         maxNodes: intArg(args.maxNodes, 1500, 1, 20000),
         controlTypes: Array.isArray(args.controlTypes) ? args.controlTypes : undefined,
@@ -413,8 +421,10 @@ export function install(api) {
       },
     },
     async execute(args) {
+        const hw = args.hwnd == null ? { hwnd: null } : windowHandle(args.hwnd);
+        if (hw.error) return `Error: ${hw.error}`;
       const r = await platform.call('findElements', {
-        hwnd: args.hwnd == null ? null : String(args.hwnd),
+        hwnd: hw.hwnd,
         name: args.name,
         controlType: args.controlType,
         automationId: args.automationId,
@@ -450,8 +460,10 @@ export function install(api) {
       },
     },
     async execute(args) {
+        const hw = args.hwnd == null ? { hwnd: null } : windowHandle(args.hwnd);
+        if (hw.error) return `Error: ${hw.error}`;
       const r = await platform.call('elementInfo', {
-        hwnd: args.hwnd == null ? null : String(args.hwnd),
+        hwnd: hw.hwnd,
         index: args.index == null ? null : intArg(args.index, 0),
         name: args.name,
         automationId: args.automationId,
@@ -508,8 +520,10 @@ export function install(api) {
       },
     },
     async execute(args) {
+        const hw = args.hwnd == null ? { hwnd: null } : windowHandle(args.hwnd);
+        if (hw.error) return `Error: ${hw.error}`;
       const r = await platform.call('waitForElement', {
-        hwnd: args.hwnd == null ? null : String(args.hwnd),
+        hwnd: hw.hwnd,
         name: args.name,
         automationId: args.automationId,
         controlType: args.controlType,
@@ -565,8 +579,10 @@ export function install(api) {
       },
     },
     async execute(args) {
+        const hw = args.hwnd == null ? { hwnd: null } : windowHandle(args.hwnd);
+        if (hw.error) return `Error: ${hw.error}`;
       const r = await platform.call('clickElement', {
-        hwnd: args.hwnd == null ? null : String(args.hwnd),
+        hwnd: hw.hwnd,
         index: args.index == null ? null : intArg(args.index, 0),
         name: args.name,
         automationId: args.automationId,
@@ -604,11 +620,13 @@ export function install(api) {
       required: ['text'],
     },
     async execute(args) {
+        const hw = args.hwnd == null ? { hwnd: null } : windowHandle(args.hwnd);
+        if (hw.error) return `Error: ${hw.error}`;
       if (typeof args.text !== 'string') {
         return `Error: text must be a string (got ${args.text === undefined ? 'nothing' : typeof args.text}).`;
       }
       const r = await platform.call('setElementText', {
-        hwnd: args.hwnd == null ? null : String(args.hwnd),
+        hwnd: hw.hwnd,
         index: args.index == null ? null : intArg(args.index, 0),
         name: args.name,
         automationId: args.automationId,
@@ -639,8 +657,10 @@ export function install(api) {
       },
     },
     async execute(args) {
+        const hw = args.hwnd == null ? { hwnd: null } : windowHandle(args.hwnd);
+        if (hw.error) return `Error: ${hw.error}`;
       const r = await platform.call('selectElement', {
-        hwnd: args.hwnd == null ? null : String(args.hwnd),
+        hwnd: hw.hwnd,
         index: args.index == null ? null : intArg(args.index, 0),
         name: args.name,
         automationId: args.automationId,
@@ -668,9 +688,11 @@ export function install(api) {
       },
     },
     async execute(args) {
+        const hw = args.hwnd == null ? { hwnd: null } : windowHandle(args.hwnd);
+        if (hw.error) return `Error: ${hw.error}`;
       const expand = args.expand !== false;
       const r = await platform.call('expandCollapse', {
-        hwnd: args.hwnd == null ? null : String(args.hwnd),
+        hwnd: hw.hwnd,
         index: args.index == null ? null : intArg(args.index, 0),
         name: args.name,
         automationId: args.automationId,
@@ -696,8 +718,10 @@ export function install(api) {
       },
     },
     async execute(args) {
+        const hw = args.hwnd == null ? { hwnd: null } : windowHandle(args.hwnd);
+        if (hw.error) return `Error: ${hw.error}`;
       const r = await platform.call('scrollIntoView', {
-        hwnd: args.hwnd == null ? null : String(args.hwnd),
+        hwnd: hw.hwnd,
         index: args.index == null ? null : intArg(args.index, 0),
         name: args.name,
         automationId: args.automationId,
@@ -1326,6 +1350,8 @@ export function install(api) {
       if (h.error) return `Error: ${h.error}`;
       const mode = ['ax', 'text', 'image', 'full'].includes(args.mode) ? args.mode : 'ax';
       const parts = [];
+      // Images the tool attaches to its result, beside the text that describes them.
+      const media = [];
 
       if (mode === 'ax' || mode === 'full') {
         const tree = await platform.call('getTree', {
@@ -1372,10 +1398,21 @@ export function install(api) {
       if (mode === 'image' || mode === 'full') {
         // PrintWindow, not a screen read: it works with the window covered or the session locked.
         const shot = await platform.call('captureWindow', h.hwnd);
-        parts.push(`## Screenshot\n${presentShot(shot, 'Captured')}`);
+        // The image is ATTACHED, not merely named: the tool's own description promises
+        // "a screenshot, attached for you to look at", and a path is not that. The media
+        // array is returned with the text, so the model sees the window in this same call
+        // instead of spending a second round trip to read a file it was just told about.
+        const shown = presentImage(shot, 'Captured');
+        if (shown && typeof shown === 'object' && Array.isArray(shown.media)) {
+          parts.push(`## Screenshot\n${shown.text}`);
+          media.push(...shown.media);
+        } else {
+          parts.push(`## Screenshot\n${shown}`);
+        }
       }
 
-      return parts.join('\n\n') || 'Nothing was read.';
+      const text = parts.join('\n\n') || 'Nothing was read.';
+      return media.length ? { text, media } : text;
     },
   });
 

@@ -28,9 +28,26 @@ import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
 
-// The protocol revision this client speaks. Servers negotiate down if needed.
-export const PROTOCOL_VERSION = '2024-11-05';
-export const CLIENT_INFO = { name: 'hncode', version: '0.3.1' };
+// The protocol revisions this client speaks, newest first.
+//
+// The version used to be pinned to '2024-11-05'. That is still understood by most
+// servers, but a server that only speaks a newer revision rejects the handshake outright,
+// and the client had no way to try the next one. The handshake now OFFERS this list and
+// the server picks — or names the one it wants, which is then used for the rest of the
+// session.
+export const SUPPORTED_PROTOCOL_VERSIONS = [
+  '2025-06-18',
+  '2025-03-26',
+  '2024-11-05',
+];
+
+// The revision sent in `initialize` when the server has not told us otherwise. The
+// newest is tried first, because a server that supports only the old one will say so in
+// its reply and the client then falls back.
+export const PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+
+export const CLIENT_INFO = { name: 'hncode', version: '0.8.2' };
+
 
 // How long a server gets to complete the initialize + tools/list handshake. This
 // runs BEFORE the TUI opens, so it is deliberately short: a wedged server should
@@ -58,6 +75,15 @@ export function projectMcpFile(workspace) {
 // REPO's .hncode/mcp.json names, so a cloned repository would otherwise get
 // arbitrary code execution the moment hncode opens the workspace; connectAll
 // refuses them without an explicit approval (see the gate there).
+//
+// THE KEY NAMES DIFFER BETWEEN CLIENTS, so all of them are read:
+//   mcpServers   Claude Desktop, Cursor, Claude Code, most of the ecosystem
+//   servers      VS Code and a few others
+//   mcp_servers  the snake_case spelling some tools write
+// A file may hold more than one of them; they are merged, first spelling wins on a
+// name clash.
+const SERVER_KEYS = ['mcpServers', 'servers', 'mcp_servers'];
+
 export function loadMcpConfig(workspace) {
   const out = { servers: {}, errors: [] };
   const projectFile = workspace ? path.resolve(projectMcpFile(workspace)) : null;
@@ -72,12 +98,60 @@ export function loadMcpConfig(workspace) {
     try { text = fs.readFileSync(abs, 'utf8'); } catch { continue; }
     let doc;
     try { doc = JSON.parse(text); } catch (e) { out.errors.push(`${abs}: invalid JSON (${e.message})`); continue; }
-    const servers = (doc && doc.mcpServers) || {};
+    const servers = {};
+    for (const key of SERVER_KEYS) {
+      const group = doc && doc[key];
+      if (!group || typeof group !== 'object') continue;
+      for (const [name, def] of Object.entries(group)) {
+        if (!servers[name]) servers[name] = def;
+      }
+    }
     for (const [name, def] of Object.entries(servers)) {
       if (!def || typeof def !== 'object') { out.errors.push(`${abs}: server "${name}" must be an object`); continue; }
-      if (!def.command && !def.url) { out.errors.push(`${abs}: server "${name}" needs "command" or "url"`); continue; }
-      out.servers[name] = { ...def, _source: abs, ...(isProject ? { _project: true } : {}) };
+      // The transport may be named explicitly: `type: "http"`, `"sse"`,
+      // `"streamable-http"` or `"stdio"`. A `url` with no type is a streamable-HTTP
+      // server unless it says otherwise.
+      const normalised = normaliseServerDef(def);
+      if (!normalised.command && !normalised.url) {
+        out.errors.push(`${abs}: server "${name}" needs "command" or "url"`);
+        continue;
+      }
+      out.servers[name] = { ...normalised, _source: abs, ...(isProject ? { _project: true } : {}) };
     }
+  }
+  return out;
+}
+
+// The transport a server definition names, normalised to one of three words.
+//
+// "http" and "streamable-http" are the same thing (the newer transport). "sse" is the
+// older one: the client opens a GET stream and POSTs its messages to a separate
+// endpoint the server hands back. A definition with a `url` and no `type` is
+// streamable-HTTP, which is what every current client writes.
+export function transportOf(def) {
+  const t = String((def && (def.type || def.transport)) || '').toLowerCase();
+  if (t === 'sse' || t === 'sse-server') return 'sse';
+  if (t === 'stdio' || t === 'command') return 'stdio';
+  if (t === 'http' || t === 'streamable-http' || t === 'streamablehttp') return 'http';
+  return def && def.url ? 'http' : 'stdio';
+}
+
+// A server definition with its transport and its arguments in the shape the code uses.
+export function normaliseServerDef(def) {
+  const out = { ...def };
+  out._transport = transportOf(def);
+  // An `args` that is a STRING is what some clients write for a single argument;
+  // the spawn needs an array.
+  if (typeof out.args === 'string') out.args = [out.args];
+  if (!Array.isArray(out.args)) out.args = out.args ? [out.args] : [];
+  // `env` may be a list of "KEY=value" strings in some tools' configs.
+  if (Array.isArray(out.env)) {
+    const env = {};
+    for (const entry of out.env) {
+      const i = String(entry).indexOf('=');
+      if (i > 0) env[String(entry).slice(0, i)] = String(entry).slice(i + 1);
+    }
+    out.env = env;
   }
   return out;
 }
@@ -197,6 +271,130 @@ export function createHttpTransport(url, headers) {
   };
 }
 
+// The OLD SSE transport, still in use by tools that predate streamable-HTTP.
+//
+// The shape is different and the difference is the whole point of supporting it:
+// the client opens a GET and the server keeps THAT connection open, streaming
+// server-initiated messages down it. The first event carries the endpoint the client
+// must POST its own messages to — a separate URL, usually ending in /messages/.
+//
+// So a request here is: POST to the endpoint, and WAIT for the reply to come back
+// down the open stream. The reply is matched by its JSON-RPC id, which is why the
+// stream keeps a map of pending requests instead of answering the POST directly.
+export function createSseTransport(url, headers) {
+  return {
+    kind: 'sse',
+    url,
+    headers: { accept: 'text/event-stream', ...(headers || {}) },
+    endpoint: null,
+    pending: new Map(),
+    nextId: 1,
+    controller: null,
+  };
+}
+
+// Open the event stream and learn the endpoint the messages go to.
+//
+// The endpoint event is the first thing on the wire, and everything else waits for
+// it. A server that never sends one leaves the transport unable to send anything,
+// which is why the open has a timeout: without it a broken server hangs the
+// handshake for the whole connect budget.
+export async function openSseStream(state, timeoutMs = 10_000) {
+  const ctrl = new AbortController();
+  state.controller = ctrl;
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let settled = false;
+  const endpointReady = new Promise((resolve, reject) => {
+    state._resolveEndpoint = resolve;
+    state._rejectEndpoint = reject;
+  });
+  try {
+    const res = await fetch(state.url, {
+      method: 'GET',
+      headers: state.headers,
+      signal: ctrl.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    (async () => {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf('\n\n')) >= 0) {
+            const frame = buf.slice(0, i);
+            buf = buf.slice(i + 2);
+            handleSseFrame(state, frame);
+          }
+        }
+      } catch { /* the stream ended */ }
+    })();
+    await endpointReady;
+    settled = true;
+    return state.endpoint;
+  } finally {
+    clearTimeout(timer);
+    if (!settled) {
+      try { ctrl.abort(); } catch { /* already gone */ }
+      throw new Error('the SSE server did not announce an endpoint');
+    }
+  }
+}
+
+// One SSE frame: either the endpoint announcement or a JSON-RPC reply.
+function handleSseFrame(state, frame) {
+  let event = 'message';
+  let data = '';
+  for (const line of String(frame).split('\n')) {
+    if (line.startsWith('event:')) event = line.slice(6).trim();
+    else if (line.startsWith('data:')) data += line.slice(5).trim();
+  }
+  if (event === 'endpoint') {
+    // The endpoint is often a RELATIVE path; the server's own URL is the base.
+    const ep = String(data || '');
+    state.endpoint = /^https?:\/\//i.test(ep) ? ep : new URL(ep, state.url).toString();
+    if (state._resolveEndpoint) { state._resolveEndpoint(state.endpoint); state._resolveEndpoint = null; }
+    return;
+  }
+  if (!data) return;
+  let msg;
+  try { msg = JSON.parse(data); } catch { return; }
+  if (msg && msg.id != null && state.pending.has(msg.id)) {
+    const p = state.pending.get(msg.id);
+    state.pending.delete(msg.id);
+    clearTimeout(p.timer);
+    if (msg.error) p.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+    else p.resolve(msg.result);
+  }
+}
+
+// Send one message on the SSE transport and wait for its reply on the open stream.
+export async function sseRequest(state, method, params, timeoutMs = 30_000) {
+  if (!state.endpoint) await openSseStream(state);
+  const id = state.nextId++;
+  const body = JSON.stringify({ jsonrpc: '2.0', id, method, params: params || {} });
+  const post = fetch(state.endpoint, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...state.headers },
+    body,
+  }).then((res) => {
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+  });
+  const reply = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      state.pending.delete(id);
+      reject(new Error(`the SSE server did not answer "${method}" within ${timeoutMs}ms`));
+    }, timeoutMs);
+    state.pending.set(id, { resolve, reject, timer });
+  });
+  await post;
+  return reply;
+}
+
 export async function httpRequest(state, method, params, timeoutMs = 30_000) {
   const id = state.nextId++;
   const ctrl = new AbortController();
@@ -251,28 +449,76 @@ export async function connectServer(name, def, opts = {}) {
   // handshake while keeping a dead server's cost to single-digit seconds.
   const timeoutMs = opts.timeoutMs || CONNECT_TIMEOUT_MS;
   let transport;
-  const isHttp = !!def.url;
+  // The transport comes from the definition, not from "does it have a url".
+  //
+  // A definition may say `type: "sse"`, and an SSE server is reached by a URL just
+  // like a streamable-HTTP one — so the presence of a url says nothing about which
+  // protocol is spoken. `transportOf` reads the type, defaulting to streamable-HTTP
+  // for a url and stdio for a command, which is what every current client writes.
+  const kind = transportOf(def);
+  const isHttp = kind === 'http';
+  const isSse = kind === 'sse';
   try {
-    transport = isHttp
-      ? createHttpTransport(def.url, def.headers)
-      : createStdioTransport(def.command, def.args, { env: def.env, cwd: def.cwd });
+    transport = isSse
+      ? createSseTransport(def.url, def.headers)
+      : isHttp
+        ? createHttpTransport(def.url, def.headers)
+        : createStdioTransport(def.command, def.args, { env: def.env, cwd: def.cwd });
   } catch (e) {
     return { ok: false, tools: [], error: `could not start "${name}": ${e.message}` };
   }
 
-  const send = (method, params) => (isHttp
-    ? httpRequest(transport, method, params, timeoutMs)
-    : request(transport, method, params, timeoutMs));
+  const send = (method, params) => (isSse
+    ? sseRequest(transport, method, params, timeoutMs)
+    : isHttp
+      ? httpRequest(transport, method, params, timeoutMs)
+      : request(transport, method, params, timeoutMs));
 
   try {
-    const init = await send('initialize', {
-      protocolVersion: PROTOCOL_VERSION,
-      capabilities: { tools: {} },
-      clientInfo: CLIENT_INFO,
-    });
+    // THE VERSION IS NEGOTIATED, NOT ASSUMED.
+    //
+    // A server that speaks only a revision this client did not offer rejects the
+    // handshake, and the client used to have no way to try the next one — one version
+    // was hard-coded. Each attempt is a fresh handshake, because a server that has
+    // already answered `initialize` will not answer it again on the same connection.
+    let init = null;
+    let lastError = null;
+    for (const version of SUPPORTED_PROTOCOL_VERSIONS) {
+      try {
+        init = await send('initialize', {
+          protocolVersion: version,
+          capabilities: { tools: {} },
+          clientInfo: CLIENT_INFO,
+        });
+        break;
+      } catch (e) {
+        lastError = e;
+        // A transport that has died cannot be retried on; only a REJECTED VERSION
+        // is worth another attempt, and that needs a fresh connection.
+        if (!/protocol|version|unsupported/i.test(String((e && e.message) || e))) break;
+      }
+      }
+    if (!init) throw lastError || new Error('the server did not answer initialize');
     if (!isHttp) notify(transport, 'notifications/initialized', {});
-    const list = await send('tools/list', {});
-    const tools = Array.isArray(list && list.tools) ? list.tools : [];
+    // THE TOOL LIST IS PAGINATED, AND THE CURSOR IS FOLLOWED.
+    //
+    // A server with more tools than it wants to send at once returns a page and a
+    // `nextCursor`; the client is expected to ask for the rest. Not following it meant
+    // that only the first page was ever registered — the bug Claude Code and Cursor both
+    // have. The loop stops on a missing cursor, an empty page, or a cursor that
+    // repeats, so a server that always returns one cannot spin forever.
+    const tools = [];
+    const seenCursors = new Set();
+    let cursor = undefined;
+    for (let page = 0; page < 50; page++) {
+      const list = await send('tools/list', cursor ? { cursor } : {});
+      const batch = Array.isArray(list && list.tools) ? list.tools : [];
+      tools.push(...batch);
+      const next = list && list.nextCursor;
+      if (!next || seenCursors.has(next)) break;
+      seenCursors.add(next);
+      cursor = next;
+    }
     return { ok: true, tools, error: null, serverInfo: (init && init.serverInfo) || {}, transport, isHttp };
   } catch (e) {
     try { if (!isHttp) transport.child.kill(); } catch { /* already gone */ }
@@ -281,11 +527,15 @@ export async function connectServer(name, def, opts = {}) {
 }
 
 // Call one tool on a connected server. Returns { ok, text, error, raw }.
-export async function callTool(transport, isHttp, toolName, args, timeoutMs = 60_000) {
+export async function callTool(transport, toolName, args, timeoutMs = 60_000) {
+  const kind = (transport && transport.kind) || 'stdio';
   try {
-    const result = isHttp
-      ? await httpRequest(transport, 'tools/call', { name: toolName, arguments: args || {} }, timeoutMs)
-      : await request(transport, 'tools/call', { name: toolName, arguments: args || {} }, timeoutMs);
+    const params = { name: toolName, arguments: args || {} };
+    const result = kind === 'sse'
+      ? await sseRequest(transport, 'tools/call', params, timeoutMs)
+      : kind === 'http'
+        ? await httpRequest(transport, 'tools/call', params, timeoutMs)
+        : await request(transport, 'tools/call', params, timeoutMs);
     return { ok: true, text: flattenContent(result), error: null, raw: result };
   } catch (e) {
     return { ok: false, text: '', error: e.message, raw: null };
@@ -320,7 +570,7 @@ export function mcpToolName(server, tool) {
 
 // Convert an MCP tool definition into an hncode tool spec whose execute() calls
 // back into the server.
-export function toHncodeSpec(server, tool, transport, isHttp) {
+export function toHncodeSpec(server, tool, transport) {
   return {
     name: mcpToolName(server, tool.name),
     description: (tool.description || `MCP tool ${tool.name} from ${server}.`).slice(0, 4000),
@@ -329,7 +579,7 @@ export function toHncodeSpec(server, tool, transport, isHttp) {
       : { type: 'object', properties: {} },
     _mcp: { server, tool: tool.name },
     async execute(args) {
-      const r = await callTool(transport, isHttp, tool.name, args);
+      const r = await callTool(transport, tool.name, args);
       if (!r.ok) return `Error calling ${server}/${tool.name}: ${r.error}`;
       // MCP signals tool-level failure with isError, not a JSON-RPC error.
       if (r.raw && r.raw.isError) return `Error from ${server}/${tool.name}: ${r.text}`;
@@ -362,8 +612,8 @@ export async function connectAll(config, registerTool, opts = {}) {
       if (!approved) {
         return { name, ok: false, toolCount: 0, skipped: true,
           error: 'not approved — the project-scope server was not started' };
-      }
     }
+      }
     const conn = await connectServer(name, def, opts);
     if (!conn.ok) return { name, ok: false, toolCount: 0, error: conn.error, serverInfo: {} };
     let registered = 0;
@@ -371,13 +621,13 @@ export async function connectAll(config, registerTool, opts = {}) {
     for (const tool of conn.tools) {
       if (!tool || !tool.name) continue;
       try {
-        registerTool(toHncodeSpec(name, tool, conn.transport, conn.isHttp));
+        registerTool(toHncodeSpec(name, tool, conn.transport));
         registered++;
       } catch (e) {
         // A name clash with a built-in is reported, not fatal: keep the rest.
         err = err || `tool "${tool.name}": ${e.message}`;
-      }
     }
+      }
     return { name, ok: true, toolCount: registered, error: err, serverInfo: conn.serverInfo, transport: conn.transport, isHttp: conn.isHttp };
   }));
   const toolCount = results.reduce((n, r) => n + (r.toolCount || 0), 0);

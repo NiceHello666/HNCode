@@ -75,6 +75,10 @@ export const SETTINGS_SCHEMA = [
   // forgetting it left /settings offering fewer themes than /theme did.
   { key: 'theme', ...en('dark', THEME_NAMES),
     ui: { tab: 'appearance', group: 'Display', label: 'Theme', hint: 'Colour scheme. `auto` follows the terminal background' } },
+  // The language of the TERMINAL UI. Only what a person reads is translated; the system
+  // prompt and everything the model reads stay English.
+  { key: 'lang', ...en('en', ['en', 'zh']),
+    ui: { tab: 'appearance', group: 'Display', label: 'Interface language', hint: 'The language the terminal UI speaks. The model still reads English' } },
   { key: 'calm_mode', ...bool(false),
     ui: { tab: 'appearance', group: 'Display', label: 'Calm mode', hint: 'Fewer decorative flourishes; keeps the information, drops the animation' } },
   { key: 'reduced_motion', ...bool(false),
@@ -219,6 +223,11 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'model', group: 'Thinking', label: 'Max output size', hint: 'Startup default for the reply length; 0 means fall back' } },
   { key: 'reasoning', ...bool(false),
     ui: { tab: 'model', group: 'Thinking', label: 'Reasoning by default', hint: 'Whether new sessions start with thinking on' } },
+  // Whether the model is told to wrap its reasoning in <|thinking|> tags. THREE states,
+  // not two: `auto` follows the model (a model with a reasoning channel does not need
+  // the tag, one without it does), and the other two decide by hand.
+  { key: 'thinking_tags', ...en('auto', ['auto', 'on', 'off']),
+    ui: { tab: 'model', group: 'Thinking', label: 'Inline reasoning tags', hint: 'Ask the model to wrap its reasoning in <|thinking|> tags. Auto: only for a model with no reasoning channel of its own' } },
   { key: 'plugins_dir', ...str(''),
     ui: { tab: 'advanced', group: 'MCP', label: 'Plugins directory', hint: 'Where plugins load from; defaults to ~/.hncode/plugins' } },
   { key: 'web_host', ...str('127.0.0.1'),

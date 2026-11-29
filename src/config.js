@@ -496,6 +496,16 @@ const b = baseUrl.replace(/\/+$/, '');
       if (raw === 'zh' || raw.startsWith('zh-')) return 'zh';
       return 'en';
     })(),
+    // THINKING TAGS: whether the model is told to wrap its reasoning in
+    // `<|thinking|>…<|/thinking|>`. THREE states: `auto` follows the model (a model with
+    // a native reasoning channel does not need the tag, one without it does), and `on`
+    // / `off` decide by hand.
+    thinkingTags: (() => {
+      const raw = String(process.env.HNCODE_THINKING_TAGS || root.thinking_tags || 'auto').trim().toLowerCase();
+      if (raw === 'on' || raw === 'true' || raw === 'yes' || raw === '1') return 'on';
+      if (raw === 'off' || raw === 'false' || raw === 'no' || raw === '0') return 'off';
+      return 'auto';
+    })(),
     subagentModel: process.env.HNCODE_SUBAGENT_MODEL || root.subagent_model || '',
     // SECONDARY MODEL (/secondary-model): the cheap model for side work — /btw,
     // /recap and the compaction summary run on it, so a long main-context model is

@@ -12,7 +12,6 @@ import { shellSpawnArgs, getShell } from './shell.js';
 // kimi-code's timeout policy (agent-core-v2/agent/tools/os/bash/bash.ts).
 export const DEFAULT_TIMEOUT_S = 60;
 export const MAX_TIMEOUT_S = 5 * 60;
-export const DEFAULT_BACKGROUND_TIMEOUT_S = 10 * 60;
 export const MAX_BACKGROUND_TIMEOUT_S = 24 * 60 * 60;
 
 
@@ -139,7 +138,7 @@ export const spec = {
     properties: {
       command: { type: 'string', description: 'Shell command to execute.' },
       description: { type: 'string', description: 'Short description (shown in task lists; required for background tasks).' },
-      timeout: { type: 'integer', minimum: 1, description: 'Seconds before the command is killed. Foreground default 60s/max 300s; background default 600s/max 86400s.' },
+timeout: { type: 'integer', minimum: 1, description: 'Seconds before the command is killed. Foreground default 60s/max 300s. A BACKGROUND command has NO default limit — it runs until it finishes or is stopped — so pass this only when the job really must be cut short (max 86400s).' },
       cwd: { type: 'string', description: 'Working directory (default: workspace/project root).' },
       run_in_background: { type: 'boolean', default: false, description: 'Run detached and return a task id instead of waiting.' },
       interactive: { type: 'boolean', default: false, description: 'With run_in_background: keep stdin open so TaskInput can write to it — for a command that prompts.' },
@@ -156,10 +155,9 @@ export const spec = {
 
     if (args.run_in_background) return spawnBackground(args, cwd, ctx);
 
-    const bg = false;
-    const cap = bg ? MAX_BACKGROUND_TIMEOUT_S : MAX_TIMEOUT_S;
-    const def = bg ? DEFAULT_BACKGROUND_TIMEOUT_S : DEFAULT_TIMEOUT_S;
-    const timeoutMs = args.disable_timeout ? undefined : Math.min(args.timeout ?? def, cap) * 1000;
+    // A FOREGROUND run has a default limit: the user is waiting, and a command that hangs
+    // would hang the turn with it. A BACKGROUND run has none (see spawnBackground).
+    const timeoutMs = args.disable_timeout ? undefined : Math.min(args.timeout ?? DEFAULT_TIMEOUT_S, MAX_TIMEOUT_S) * 1000;
 const command = args.command;
     // STDIN IS A PIPE FOR EVERY RUN. The agent never types into it, but the USER can: a program that prompts
     // (`npm init`, a REPL, a script reading a line) used to sit on /dev/null until the timeout killed it, with
@@ -415,10 +413,18 @@ function spawnBackground(args, cwd, ctx) {
       task.exitCode = code;
     }
   });
-  // Background timeout: default 600s, capped at 86400s; `disable_timeout` removes
-  // it. The timer is unref'd so it never keeps the process alive on its own.
-  if (!args.disable_timeout) {
-    const bgTimeoutMs = Math.min(args.timeout ?? DEFAULT_BACKGROUND_TIMEOUT_S, MAX_BACKGROUND_TIMEOUT_S) * 1000;
+  // THE BACKGROUND TIMEOUT IS OPT-IN.
+  //
+  // A background task was started precisely because it takes a while — a build, a test
+  // suite, a deploy. Killing it after ten minutes because nobody happened to say
+  // otherwise meant the job the user deliberately put in the background died on a clock
+  // they never asked for, and the work was simply lost.
+  //
+  // So there is no default limit: the task runs until it finishes or until someone stops
+  // it. A limit applies only when the caller asked for one, and even then it is capped so
+  // a mistyped number cannot leave a process running for a week.
+  if (!args.disable_timeout && args.timeout != null) {
+    const bgTimeoutMs = Math.min(args.timeout, MAX_BACKGROUND_TIMEOUT_S) * 1000;
     const t = setTimeout(() => {
       killTree(child);
       settleTask(task, 'timed_out', { stopReason: 'timed out' });

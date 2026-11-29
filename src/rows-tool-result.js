@@ -19,7 +19,14 @@ import { paintCode } from './diff.js';
 export function toolResultRows(msg, width, expanded) {
   // The marker sits in the SAME COLUMN as the tool bullet `●` (columns 0-1), so `↳ ` starts at column 0 and the output
   // text is indented to the tool text column. ONE `↳` per result, however many lines it has.
-  const pre = '↳ ';
+  //
+  // The marker carries the STRUCTURAL colour, not the body's. A `↳` is a piece of chrome —
+  // it says "what follows belongs to the line above" — and it was inheriting the result's
+  // grey, which on a dark page made it a smudge in the margin rather than a marker. The
+  // plain text is kept for the comparisons below and for the width maths; the coloured one
+  // is what is drawn.
+  const PRE = '↳ ';
+  const pre = C.marker + '↳ ' + C.reset;
   const cont = '  ';
   const bodyW = Math.max(1, width - visualCol(cont));
   // Strip escapes BEFORE splitting: a file or a command can emit raw cursor codes, and letting them through made the
