@@ -754,7 +754,7 @@ const DETACH_HINT_TEXT = 'Press Ctrl+B to run in background';
 // while the turn carries on.
 //
 // The ellipsis matches the rotating phrases, so the row does not change shape mid-word.
-export const COMPACTING_MSG = 'Compacting context...';
+export const COMPACTING_MSG = 'Compacting Context...';
 
 // Rotating status messages for the "Working..." line — all mean "the agent is
 // thinking / working", but vary the wording so it doesn't look stuck.
