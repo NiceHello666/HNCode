@@ -81,7 +81,7 @@ import * as md from './markdown.js';
 const {
   MD_RENDER_VERSION, renderMdIncremental, splitBlocks, renderMdText, renderTable,
   markdownLineToRows, mathImageCapable, MATH_INK, mathCellHeight, mathBlockRows,
-  stripMathDelimiters, placeTex, looksLikeInlineMath, inlineMarkdown,
+  stripMathDelimiters, placeTex, looksLikeInlineMath, inlineMarkdown, onMermaidReady,
 } = md;
 
 export {
@@ -14807,6 +14807,15 @@ export async function startTUI(opts) {
     if (wait === 0) { setImmediate(paintNow); return; }
     setTimeout(paintNow, wait);
   }
+  // THE MERMAID REPAINT HOOK.
+  //
+  // The mermaid renderer is loaded on first use, so the first frame of a diagram draws
+  // its source and the module arrives a moment later. Nothing repainted at that point, so
+  // the source stayed on screen for the rest of the session — the diagram never appeared
+  // at all. The renderer cannot ask for a frame itself (it is a pure function), so the
+  // repaint is injected here.
+  onMermaidReady(() => renderSoon());
+
   function openPicker(p) {
     let footer = p.footer ? { focused: false, ...p.footer } : null;
     if (p.footerFor) {

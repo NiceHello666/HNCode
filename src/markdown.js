@@ -46,11 +46,32 @@ import { col, visualCol, wrapWords, wrapStyled } from './text.js';
  */
 let mermaidMod = null;
 let mermaidLoading = null;
+
+// The repaint hook. The renderer is PURE — it draws and returns — so it cannot ask for a
+// frame itself, and without asking the diagram never appears: the first frame draws the
+// source, the module finishes loading a moment later, and nothing repaints, so the source
+// stays on screen for the rest of the session.
+//
+// The TUI registers its own repaint here at startup. A caller that does not care (a test,
+// a headless render) simply never sees the diagram and keeps the source, which is the
+// honest fallback.
+let mermaidReady = null;
+
+/** Ask to be repainted when the mermaid module finishes loading. */
+export function onMermaidReady(fn) {
+  mermaidReady = typeof fn === 'function' ? fn : null;
+}
+
 function loadMermaid() {
   if (mermaidMod) return mermaidMod;
   if (!mermaidLoading) {
     mermaidLoading = import('./mermaid/index.js')
-      .then((m) => { mermaidMod = m; return m; })
+      .then((m) => {
+        mermaidMod = m;
+        // The diagram is drawable now. Repaint, or the source stays on screen forever.
+        if (mermaidReady) { try { mermaidReady(); } catch { /* a repaint is not worth failing for */ } }
+        return m;
+      })
       .catch(() => { mermaidLoading = null; return null; });
   }
   return null;   // not ready yet; the caller falls back to the source this frame
