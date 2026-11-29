@@ -2247,6 +2247,15 @@ export function renderChatLines(state, w, viewport) {
       && cached.diffRef === m.diff && cached.countsRef === m._diffCounts
       && cached.keyArgs === (m.toolArgs ? fpArgs(m.toolArgs) : '0')
       && cached.spinKey === spinKeyNow
+      // THE GUTTER WIDTH COMES FROM THE LINE COUNT, so the count is part of the layout key.
+      //
+      // A streaming Write preview numbers its rows against the TOTAL line count, which is
+      // what keeps `1` and `10` starting their text in the same column. When the count
+      // crossed a digit (9 -> 10) the text and the content were unchanged, so the cache
+      // still looked valid and the previous frame's rows were reused — the numbers kept
+      // their old width and the stale glyphs stayed on screen, one column short of the
+      // rows now being drawn under them.
+      && cached.streamLines === (m._streamLineCount || 0)
       // The collapsible plugin log renders from `m.expanded` + `m.allLines`, which
       // the cache key must include: otherwise Ctrl+L only flipped the flag and the
       // cached (collapsed) rows were reused, so nothing visibly changed.
@@ -2357,6 +2366,9 @@ export function renderChatLines(state, w, viewport) {
           keyArgs: m.toolArgs ? fpArgs(m.toolArgs) : '0',
           pluginExpanded: m.pluginLog ? !!m.expanded : null,
           raw: !!state.rawMode,
+          // The gutter width of a streaming preview follows the total line count, so the
+          // count belongs to the layout key — see the `valid` test above.
+          streamLines: m._streamLineCount || 0,
           rows: wrapped, spinRows: null,
           v: MD_RENDER_VERSION,   // invalidates rows built by an older renderer
         };
@@ -2640,6 +2652,13 @@ export function messageSignature(m) {
   const mix = (v) => { h ^= (v | 0); h = Math.imul(h, 16777619) >>> 0; };
   mix(typeof m.text === 'string' ? m.text.length : 0);
   mix(typeof m.streamContent === 'string' ? m.streamContent.length : 0);
+  // THE LINE COUNT CHANGES THE ROW'S SHAPE WITHOUT CHANGING ITS TEXT.
+  //
+  // A streaming Write preview pads its gutter to the width of the TOTAL line count, so
+  // crossing 9 -> 10 re-lays out every row. The count is not text, so leaving it out meant
+  // this message's signature did not move, the whole layout was declared unchanged, and the
+  // previous frame's narrower gutter stayed on screen under the new rows.
+  mix(m._streamLineCount || 0);
   mix(m.pending ? 1 : 0);
   mix(m.pluginLog && m.expanded ? 1 : 0);
   mix(m._cache ? 1 : 0);
@@ -3644,12 +3663,6 @@ export function contextBreakdown(session, cfg) {
  *
  * `state._ctxSegs` holds `{ key, segments }`.
  */
-// Past this many messages the bar's colour split is computed AFTER the first paint.
-//
-// It prices every message, which is the one thing a frame must not do before it can draw:
-// a 4000-message history costs over half a second, and what the user sees is a blank screen
-// rather than a slightly coarse bar for one frame.
-export const CTX_EAGER_MAX = 400;
 export function contextSegments(state, cfg) {
   const msgs = (state.session && state.session.messages) || [];
   // The system prompt is assembled fresh each turn and deliberately kept OUT of
@@ -3667,26 +3680,6 @@ export function contextSegments(state, cfg) {
   const key = `${msgs.length}:${total}:${state.rounds || 0}:${sysText.length}`;
   const hit = state._ctxSegs;
   if (hit && hit.key === key) return hit.segments;
-  // A LONG SESSION'S FIRST FRAME MUST NOT WAIT FOR THIS WALK.
-  //
-  // The breakdown below prices every message, and on a 4000-message history that is over
-  // half a second before anything is on screen — measured at ~1.0s for a 5MB session,
-  // against 10ms once the row caches are warm. The numbers only feed the bar's COLOUR
-  // SPLIT, and the total they are scaled against comes from `ctxTokens`, which is already
-  // known. So past `CTX_EAGER_MAX` messages the first frame draws the split as one block
-  // and schedules the real walk for after the paint: the bar's fill and its printed
-  // percentage are correct immediately, and only the colour split arrives a frame later.
-  if (msgs.length > CTX_EAGER_MAX && !state._ctxSegsDeferred) {
-    state._ctxSegsDeferred = true;
-    state._ctxSegs = { key, segments: { system: 0, prompt: total, assistant: 0, thinking: 0, tools: 0 } };
-    setImmediate(() => {
-      // Drop the memoised answer so the NEXT frame does the real walk. The cache key is
-      // what decides whether that frame would have recomputed anyway.
-      state._ctxSegs = null;
-      if (typeof state._requestRender === 'function') state._requestRender();
-    });
-    return state._ctxSegs.segments;
-  }
 
   const { byRole } = contextBreakdown({ messages: priced }, cfg);
   // Reasoning is not a session message — `agent.js` keeps it out of `messages` because it
