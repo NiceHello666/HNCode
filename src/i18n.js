@@ -561,6 +561,7 @@ export const MESSAGES = {
   // States the user watches for, rather than descriptions of a feature.
   'tui.state.thinking': { zh: '思考中', en: 'thinking' },
   'tui.state.working': { zh: '处理中', en: 'working' },
+  'tui.state.restoring': { zh: '正在恢复 {n} 条消息…', en: 'Restoring {n} messages…' },
   'tui.state.interrupted': { zh: '已中断', en: 'interrupted' },
   'tui.state.stopped': { zh: '已停止', en: 'stopped' },
   'tui.state.done': { zh: '完成', en: 'done' },

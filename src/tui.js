@@ -3644,6 +3644,12 @@ export function contextBreakdown(session, cfg) {
  *
  * `state._ctxSegs` holds `{ key, segments }`.
  */
+// Past this many messages the bar's colour split is computed AFTER the first paint.
+//
+// It prices every message, which is the one thing a frame must not do before it can draw:
+// a 4000-message history costs over half a second, and what the user sees is a blank screen
+// rather than a slightly coarse bar for one frame.
+export const CTX_EAGER_MAX = 400;
 export function contextSegments(state, cfg) {
   const msgs = (state.session && state.session.messages) || [];
   // The system prompt is assembled fresh each turn and deliberately kept OUT of
@@ -3661,6 +3667,26 @@ export function contextSegments(state, cfg) {
   const key = `${msgs.length}:${total}:${state.rounds || 0}:${sysText.length}`;
   const hit = state._ctxSegs;
   if (hit && hit.key === key) return hit.segments;
+  // A LONG SESSION'S FIRST FRAME MUST NOT WAIT FOR THIS WALK.
+  //
+  // The breakdown below prices every message, and on a 4000-message history that is over
+  // half a second before anything is on screen — measured at ~1.0s for a 5MB session,
+  // against 10ms once the row caches are warm. The numbers only feed the bar's COLOUR
+  // SPLIT, and the total they are scaled against comes from `ctxTokens`, which is already
+  // known. So past `CTX_EAGER_MAX` messages the first frame draws the split as one block
+  // and schedules the real walk for after the paint: the bar's fill and its printed
+  // percentage are correct immediately, and only the colour split arrives a frame later.
+  if (msgs.length > CTX_EAGER_MAX && !state._ctxSegsDeferred) {
+    state._ctxSegsDeferred = true;
+    state._ctxSegs = { key, segments: { system: 0, prompt: total, assistant: 0, thinking: 0, tools: 0 } };
+    setImmediate(() => {
+      // Drop the memoised answer so the NEXT frame does the real walk. The cache key is
+      // what decides whether that frame would have recomputed anyway.
+      state._ctxSegs = null;
+      if (typeof state._requestRender === 'function') state._requestRender();
+    });
+    return state._ctxSegs.segments;
+  }
 
   const { byRole } = contextBreakdown({ messages: priced }, cfg);
   // Reasoning is not a session message — `agent.js` keeps it out of `messages` because it
@@ -7959,6 +7985,17 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // The fresh session has no title yet, so this restores the default rather than leaving
       // the previous session's name on the window.
       writeWindowTitle(session, stdout);
+  // A LONG SESSION'S FIRST FRAME IS SLOW, AND IT USED TO BE A BLANK SCREEN. The first paint
+  // lays out every message once to learn the row count the scrollbar needs — ~570ms for a
+  // 4000-message history, 8ms for a normal one — and until it finishes the screen is empty,
+  // which is indistinguishable from a hang. Saying so costs nothing.
+  {
+    const n = (session && session.messages) ? session.messages.length : 0;
+    if (n > 200) {
+      const cols = Math.max(20, (stdout.columns || 80));
+      stdout.write(fitAnsi(col(`  ${tr('tui.state.restoring', 'Restoring {n} messages…', { n })}`, C.gray), cols) + '\n');
+    }
+  }
       // A fresh session has no history, so the context gauge must go back to 0
       // (otherwise it kept showing the PREVIOUS session's usage until the next
       // turn reported a new estimate). The window size is a property of the
