@@ -243,7 +243,6 @@ import { reviewLines, savePlan, filesReferenced, planStats, listPlans, plansDir 
 import { loadMcpConfig, describeServers, getLiveConnections } from './mcp.js';
 import { killLspClientsSync } from './tools/diagnostics.js';
 import { startControlServer } from './ci.js';
-import { attachToDaemon } from './web-daemon-client.js';
 
 const VERSION = localVersion();
 
@@ -1566,7 +1565,9 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
       const waited = Date.now() - msg.startAt;
       const delay = name === 'Bash' ? DETACH_HINT_DELAY_MS : 0;
       if (waited >= delay) {
-        out.push({ text: col(DETACH_HINT_TEXT, C.gray), ind: indent, raw: true });
+        // Translated at RENDER time, not at definition: the constant is module level and
+        // `uiText` reads whichever language is active when the row is drawn.
+        out.push({ text: col(uiText(DETACH_HINT_TEXT), C.gray), ind: indent, raw: true });
       }
     }
 
@@ -4552,7 +4553,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     for (let bi = 0; bi < ov.body.length; bi++) {
       const b = ov.body[bi];
       if (!b || !b.__categories) continue;
-      const PREFIX = 'Categories: ';
+      const PREFIX = uiText('Categories: ');
       // `inner` IS the content box. The overlay already accounts for the panel's one-column
       // padding on each side when it pads each row, so subtracting two more made the usable
       // width narrower than the card — a strip that fitted the card exactly still wrapped.
@@ -7167,9 +7168,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       openPicker({
         title: 'Select permission mode',
         items: [
-          { label: 'Ask', sub: 'read-only tools and read-only shell commands run automatically; everything else asks', current: state.mode === 'ask', value: 'ask' },
+          { label: 'Ask', sub: uiText('read-only tools and read-only shell commands run automatically; everything else asks'), current: state.mode === 'ask', value: 'ask' },
           { label: 'Yolo', sub: 'runs anything inside the workspace, and any non-destructive command; asks for a path OUTSIDE the workspace and for a destructive command', current: state.mode === 'yolo', value: 'yolo' },
-          { label: 'Auto', sub: 'never asks and never waits for approval: everything runs and is decided automatically (an explicit deny or ask rule still wins)', current: state.mode === 'auto', value: 'auto' },
+          { label: 'Auto', sub: uiText('never asks and never waits for approval: everything runs and is decided automatically (an explicit deny or ask rule still wins)'), current: state.mode === 'auto', value: 'auto' },
         ],
         sel: ['ask', 'yolo', 'auto'].indexOf(state.mode),
         searchable: false,
@@ -7233,8 +7234,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           applySetting('web_search_api_key', String(value == null ? '' : value));
           const count = String(value || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean).length;
           app(count
-            ? `Saved ${count} WebSearch key${count === 1 ? '' : 's'}. The next search uses them.`
-            : 'WebSearch keys cleared — searches use keyless mode (rate-limited per IP).');
+            ? `${uiText('Saved')} ${count} WebSearch ${uiText('key')}${count === 1 ? '' : 's'}. ${uiText('The next search uses them.')}`
+            : uiText('WebSearch keys cleared — searches use keyless mode (rate-limited per IP).'));
         },
       });
       return;
@@ -7377,12 +7378,12 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const show = () => {
         const row = (label, v, note) => `  ${label.padEnd(18)} ${v == null ? '(provider default)' : v}${note ? '   ' + note : ''}`;
         sayPanel([
-          'Sampling parameters',
+          uiText('Sampling parameters'),
           '',
           row('send them', cfg.sampling === false ? 'off' : 'on', cfg.sampling === false ? 'nothing is sent' : ''),
           row('temperature', cfg.temperature),
           row('top_p', cfg.topP),
-          row('presence_penalty', cfg.presencePenalty, 'OpenAI-compatible only'),
+          row('presence_penalty', cfg.presencePenalty, uiText('OpenAI-compatible only')),
           '',
           'Set with /sampling temperature 0.3, /sampling top_p 0.9, /sampling off',
         ].join('\n'));
@@ -7414,8 +7415,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (!parts.length) {
         const changed = changedSettings(cfg);
         if (!changed.length) {
-          sayPanel(['Nothing is set away from its default.', '', 'Browse everything with /settings,',
-            'or set one directly: /set <key> <value>'].join('\n'));
+          sayPanel([uiText('Nothing is set away from its default.'), '', uiText('Browse everything with /settings,'),
+            uiText('or set one directly: /set <key> <value>')].join('\n'));
           return;
         }
         const lines = [`${changed.length} setting(s) differ from the default:`, ''];
@@ -8036,8 +8037,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       });
       if (!list.length) {
         app(everyWorkspace
-          ? 'No saved sessions.'
-          : (all.length ? `No sessions in this directory (${cwd}). Try /all-sessions.` : 'No saved sessions.'));
+          ? uiText('No saved sessions.')
+          : (all.length ? `No sessions in this directory (${cwd}). Try /all-sessions.` : uiText('No saved sessions.')));
         return;
       }
       openPicker({
@@ -8168,7 +8169,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
       cfg.raw.swarm_mode = want;
       app(want
-        ? 'Swarm mode ON - the model will decompose work across parallel subagents (AgentSwarm)'
+        ? uiText('Swarm mode ON - the model will decompose work across parallel subagents (AgentSwarm)')
         : 'Swarm mode OFF');
       return;
     }
@@ -8374,7 +8375,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       try { setConfigString('auto_title', want ? 'true' : 'false'); }
       catch (e) { appErr(`Could not save this setting: ${e.message} — it applies to this session only.`); }
       app(want
-        ? 'Auto title: ON — the first message names the session.'
+        ? uiText('Auto title: ON — the first message names the session.')
         : 'Auto title: OFF — the name comes only from /title.');
       return;
     }
@@ -8394,7 +8395,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (session) session.ptcMode = want;
       try { sess.saveSession(session); } catch { /* a preference; a failed save must not block the mode */ }
       app(want
-        ? 'PTC mode: ON — the model gets only the PTC tool and reaches everything else through its sandbox.'
+        ? uiText('PTC mode: ON — the model gets only the PTC tool and reaches everything else through its sandbox.')
         : 'PTC mode: OFF — direct tool calls are available again.');
       return;
     }
@@ -8867,7 +8868,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // without this the switch would only take effect on the next turn.
       if (state.agent && state.agent.ctx) state.agent.ctx.allowExternal = want;
       app(want
-        ? 'External paths: ON — tools may read and write outside the workspace.'
+        ? uiText('External paths: ON — tools may read and write outside the workspace.')
         : 'External paths: OFF — tools are confined to the workspace.');
       if (envForced && !want) {
         appErr(uiText('Note: HNCODE_ALLOW_EXTERNAL=1 is set, so access stays ON until you unset it.'));
@@ -8908,7 +8909,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           sayPanel([
             `Web UI (this session only): ${srv.url}`,
             '',
-            'The machine-wide daemon is unavailable, so this session is served',
+            uiText('The machine-wide daemon is unavailable, so this session is served'),
             'directly. Open the address above; the token is below.',
             '',
             `    ${srv.token}`,
@@ -8923,15 +8924,15 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           `Bind:     ${daemon.host}:${daemon.port}${lan ? '  (reachable from the network)' : '  (this machine only)'}`,
           daemon.spawned ? 'Daemon:   started (was not running)' : 'Daemon:   reused (already running)',
           '',
-          'The root page lists every workspace and session — running ones live,',
+          uiText('The root page lists every workspace and session — running ones live,'),
           'finished ones from disk. The token below is stored in config.toml, so',
           'it stays the same across restarts.',
           '',
-          'Access token (paste it into the login page):',
+          uiText('Access token (paste it into the login page):'),
           '',
           `    ${token || srv.token}`,
           '',
-          'Anyone with this token can run commands as you. Stop this session with',
+          uiText('Anyone with this token can run commands as you. Stop this session with'),
           '/web off.',
         ].join('\n'));
         notice(`Web UI at ${daemon.rootUrl}`);
@@ -8960,7 +8961,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
       cfg.calmMode = want;
       cfg.raw.calm_mode = want;
-      app(`Calm mode: ${want ? 'ON — the model will keep explanations to a minimum' : 'OFF'}`);
+      app(`${uiText('Calm mode')}: ${want ? uiText('ON — the model will keep explanations to a minimum') : uiText('OFF')}`);
       return;
     }
 
@@ -9396,7 +9397,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // both are keyed on it now, so nothing else has to be dropped here.
       state._metrics = null;
       app(want
-        ? 'Raw mode: ON — replies shown exactly as the model sent them.'
+        ? uiText('Raw mode: ON — replies shown exactly as the model sent them.')
         : 'Raw mode: OFF — Markdown rendering restored.');
       return;
     }
@@ -9413,7 +9414,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       state.reducedMotion = want;
       try { setConfigString('reduced_motion', want ? 'true' : 'false'); } catch (e) { appErr(`Could not save this setting: ${e.message} — it applies to this session only.`); }
       app(want
-        ? 'Reduced motion: ON — animation is replaced by a slow-breathing dot.'
+        ? uiText('Reduced motion: ON — animation is replaced by a slow-breathing dot.')
         : 'Reduced motion: OFF — animation restored.');
       return;
     }
@@ -9569,7 +9570,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         setConfigString('experiments', JSON.stringify(merged));
       } catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
       cfg.raw.experiments = merged;
-      app(`Experiment ${name}: ${want ? 'ON' : 'OFF'}`);
+      app(`${uiText('Experiment')} ${name}: ${want ? uiText('ON') : uiText('OFF')}`);
       // A flag can only affect code that reads it, and most of them are read when a
       // request is built, so the change is announced as taking effect next turn
       // rather than pretending to be live.
@@ -9856,11 +9857,11 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         '',
         describeTeleport(pack),
         '',
-        'What travels: the conversation, with paths rewritten.',
-        'What does not: background jobs, token totals, and session approvals —',
+        uiText('What travels: the conversation, with paths rewritten.'),
+        uiText('What does not: background jobs, token totals, and session approvals —'),
         'those describe THIS machine and would be wrong on another.',
         '',
-        'Move it with scp/ssh, then on the other side:',
+        uiText('Move it with scp/ssh, then on the other side:'),
         `  /teleport import ${path.basename(out)}`,
       ]);
       return;
@@ -9975,7 +9976,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       cfg.autoUpdate = want;
       cfg.raw.auto_update = want;
       app(want
-        ? 'Auto-update ON — checks npm at startup and every 30 min, installs in the background'
+        ? uiText('Auto-update ON — checks npm at startup and every 30 min, installs in the background')
         : 'Auto-update OFF');
       return;
     }
@@ -10087,7 +10088,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const keepPct = Math.round((cfg.trimKeepRatio == null ? 0.3 : cfg.trimKeepRatio) * 100);
       app(wantTrim
         ? `Auto-trim ON — old tool results are elided from the request once it reaches ${thr}% of the window, keeping ~${keepPct}% of them (use /trim to do it now)`
-        : 'Auto-trim OFF — tool results are sent in full (use /trim to elide them once)');
+        : uiText('Auto-trim OFF — tool results are sent in full (use /trim to elide them once)'));
       return;
     }
     case 'trim': {
@@ -10982,17 +10983,17 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     case 'add-dir': {
       state.addDirs = state.addDirs || [];
       if (!raw || raw === 'list') {
-        sayPanel(state.addDirs.length ? 'Additional directories:\n' + state.addDirs.map((d) => `  ${d}`).join('\n') : 'No additional directories.');
+        sayPanel(state.addDirs.length ? 'Additional directories:\n' + state.addDirs.map((d) => `  ${d}`).join('\n') : uiText('No additional directories.'));
         return;
       }
       const dir = path.resolve(state.cwd, raw.replace(/^~/, os.homedir()));
-      if (!fs.existsSync(dir)) { appErr(`Directory does not exist: ${dir}`); return; }
+      if (!fs.existsSync(dir)) { appErr(`${uiText('Directory does not exist')}: ${dir}`); return; }
       openPicker({
-        title: `Add directory to workspace: ${dir}`,
+        title: `${uiText('Add directory to workspace')}: ${dir}`,
         items: [
-          { label: 'Yes, for this session', value: 'session' },
-          { label: 'Yes, and remember this directory', value: 'persist' },
-          { label: 'No', value: 'no' },
+          { label: uiText('Yes, for this session'), value: 'session' },
+          { label: uiText('Yes, and remember this directory'), value: 'persist' },
+          { label: uiText('No'), value: 'no' },
         ],
         searchable: false,
         onPick: (it) => {
@@ -11104,7 +11105,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           const changed = beforeMax !== state.ctxMax;
           app(changed
             ? `Config reloaded. Context window: ${fmtTokens(beforeMax)} -> ${fmtTokens(state.ctxMax)} (now ${state.ctxPercent}% used)`
-            : 'Config reloaded.');
+            : uiText('Config reloaded.'));
           app(uiText('Config and plugins reloaded.'));
         }
         // Re-load plugins so an added/edited plugin takes effect without a restart.
@@ -11132,7 +11133,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           const changed = beforeMax !== state.ctxMax;
           app(changed
             ? `Config reloaded. Context window: ${fmtTokens(beforeMax)} -> ${fmtTokens(state.ctxMax)} (now ${state.ctxPercent}% used)`
-            : 'Config reloaded.');
+            : uiText('Config reloaded.'));
         }
       } catch (e) { appErr(`Reload failed: ${e.message}`); }
       return;
@@ -11318,7 +11319,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const r = gitmod.diffText(cwd, { staged, path: path || undefined });
       if (!r.ok) { appErr(`git diff failed: ${r.error}`); return; }
       if (r.empty) { say(staged ? uiText('No staged changes.') : uiText('No uncommitted changes.')); return; }
-      sayPanel((staged ? 'Staged changes' : 'Uncommitted changes') + (path ? ` in ${path}` : '') + ':\n' + r.text);
+      sayPanel((staged ? uiText('Staged changes') : uiText('Uncommitted changes')) + (path ? ` in ${path}` : '') + ':\n' + r.text);
       return;
     }
     case 'log': {
@@ -11531,7 +11532,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         ? 'The stable prefix (tools + system + conversation head) is marked cacheable.\n'
           + 'Providers bill cached input at a fraction of the normal rate. Effective\n'
           + 'for: anthropic (cache_control), openai-compatible (prompt_cache_key).'
-        : 'Prompt caching disabled — every request sends the full prompt as fresh input.');
+        : uiText('Prompt caching disabled — every request sends the full prompt as fresh input.'));
       return;
     }
     case 'worktree': {
@@ -18304,8 +18305,8 @@ export async function startTUI(opts) {
       // SAY SO. Ctrl+B with no foreground command used to fall through silently, so there was no way to tell "the
       // shortcut is broken" from "nothing was running" — and a steer arriving mid-turn made that confusion easy.
       notice(state.running
-        ? 'Nothing to background — no command is running in the foreground'
-        : 'Nothing to background — the agent is idle', 'error');
+        ? uiText('Nothing to background — no command is running in the foreground')
+        : uiText('Nothing to background — the agent is idle'), 'error');
       renderFrame();
       return;
     }
@@ -18323,8 +18324,8 @@ export async function startTUI(opts) {
       // The renderer is module-level and cannot read `state`, so the mode rides on the RUNNING Bash message.
       for (const m of state.chat || []) if (m.role === 'tool' && m.toolName === 'Bash' && m.pending) m._stdinMode = state.stdinMode;
       notice(state.stdinMode
-        ? 'Input goes to the running command (Ctrl+G to stop)'
-        : 'Input goes back to the model', 'info');
+        ? uiText('Input goes to the running command (Ctrl+G to stop)')
+        : uiText('Input goes back to the model'), 'info');
       renderFrame();
       return;
     }
@@ -20165,6 +20166,10 @@ function wheelStep(state, family) {
     // The session's own server first: the daemon needs a port to proxy to.
     const srv = await startWeb(host, port == null ? 0 : port);
     try {
+      // IMPORTED HERE, NOT AT THE TOP. This chain pulls in web-daemon.js and measures ~76ms
+      // to evaluate, and only /web ever reaches it — every other session paid that on
+      // startup for a command it never runs.
+      const { attachToDaemon } = await import('./web-daemon-client.js');
       webDaemon = await attachToDaemon({
         id: (session && session.id) || 'session',
         port: srv.port,
@@ -20843,7 +20848,7 @@ function quit() {
           `Web UI: ${srv.url}`,
           `Bind:   ${srv.host}:${srv.port}${lan ? '  (reachable from the network)' : '  (this machine only)'}`,
           '',
-          'Access token (paste it into the login page):',
+          uiText('Access token (paste it into the login page):'),
           '',
           `    ${srv.token}`,
           '',

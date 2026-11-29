@@ -23,6 +23,7 @@
 // "fixes" something is a diagnostic nobody can run on a machine they care about. The
 // only outbound work is an optional reachability probe, which the caller opts into.
 
+import { uiText } from './i18n.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -58,7 +59,7 @@ function checkConfig(cfg, files) {
       'Run /model to choose one, or /provider add <name> <base-url>.'));
   }
   if (!cfg.model) {
-    out.push(check('model', 'error', 'no model selected', 'Run /model.'));
+    out.push(check('model', 'error', 'no model selected', uiText('Run /model.')));
   }
   if (!cfg.apiKey) {
     // A local endpoint (ollama, llama.cpp, lmstudio) legitimately has no key.
@@ -196,7 +197,7 @@ function checkMcp(servers, connections) {
   for (const n of names) {
     const conn = byName.get(n);
     if (!conn) out.push(check(`MCP ${n}`, 'warn', 'configured but not started', 'Restart, or check the server command.'));
-    else if (!conn.ok) out.push(check(`MCP ${n}`, 'error', `failed: ${conn.error}`, 'Fix the command/URL in /mcp-config.'));
+    else if (!conn.ok) out.push(check(`MCP ${n}`, 'error', `failed: ${conn.error}`, uiText('Fix the command/URL in /mcp-config.')));
     else out.push(check(`MCP ${n}`, 'ok', `${conn.toolCount} tool(s)`));
   }
   return out;
@@ -517,7 +518,7 @@ export function formatDoctor(results, opts = {}) {
   if (!n.error && !n.warn) {
     lines.push('', 'No problems found.');
   } else {
-    lines.push('', 'Run /doctor --all to include the passing checks.');
+    lines.push('', uiText('Run /doctor --all to include the passing checks.'));
   }
   return lines;
 }

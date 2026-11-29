@@ -25,6 +25,7 @@
 // instead of after a restart. A malformed file is reported ONCE and then ignored — a typo
 // must not silently swallow every key the user presses.
 
+import { uiText, t, getUiLang } from './i18n.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -239,7 +240,7 @@ export function describeKeybindings(loaded) {
   if (!loaded.bindings.size) {
     out.push('No keybindings set.', '', `File: ${loaded.file}`, 'Add one with /keybindings add <key> <key|/command>');
   } else {
-    out.push(`Keybindings (${loaded.bindings.size}) — ${loaded.file}`, '');
+    out.push(t(getUiLang(), 'keybindings.header', { n: loaded.bindings.size, file: loaded.file }), '');
     for (const [from, to] of [...loaded.bindings.entries()].sort()) {
       out.push(`  ${from.padEnd(12)} -> ${to.command ? to.command : to.key}`);
     }
