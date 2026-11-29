@@ -4490,12 +4490,13 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
         // covered. The payload is padded to the column before the rail instead of being cut, so the sequence
         // survives intact and the rail is drawn where it always is.
         if (isImageRow(row)) {
-          const rail = fg + bg + glyphChar;
+          const rail = fg + bg + glyphChar + C.reset;
           row = row + rail;
         } else {
-          // NO TRAILING RESET. The page-colour pass already closes the row, and the next row re-asserts its own
-          // background at the front — a reset here only overwrote this cell's track colour or left a stray escape.
-          row = fitAnsi(row, w - 1) + fg + bg + glyphChar;
+          // THE RAIL CLOSES ITSELF. Removing this reset (0.8.x) left the track's background open at the end of
+          // each row, so it ran on into whatever the next row painted — and any row that did not re-assert a
+          // background of its own inherited the rail's, which is the one column that then read as a gap.
+          row = fitAnsi(row, w - 1) + fg + bg + glyphChar + C.reset;
         }
       }
       // `body` IS INDEXED BY TRANSCRIPT ROW, so the padding must not be appended to it. The loop starts at

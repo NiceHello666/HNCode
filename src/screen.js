@@ -1,3 +1,4 @@
+import { charWidth as termCharWidth } from './term.js';
 /**
  * A screen buffer of individual cells, and the diff that turns two of them into terminal bytes.
  *
@@ -247,25 +248,20 @@ export class Screen {
   }
 }
 
-/** Terminal columns a code point occupies. Narrow unless it is East Asian wide or an emoji. */
+/**
+ * Terminal columns a code point occupies.
+ *
+ * DELEGATED, not reimplemented. This file used to carry its own small table — wide CJK and
+ * emoji, narrow everything else — while `term.js` carried the full Unicode one. Two answers
+ * to the same question disagree the moment either learns something the other has not, and
+ * they did: `term.js` measures East Asian AMBIGUOUS glyphs as two columns on a CJK terminal
+ * (`↳`, `…`, `↑`), and the screen painter still counted them as one. Every such glyph on a
+ * row therefore left a column of the painted grid unused, the LAST column of the row was
+ * never reached, and the scrollbar drawn in it vanished for exactly those rows — a rail
+ * broken into pieces.
+ */
 export function charWidth(ch) {
-  const cp = ch.codePointAt(0);
-  if (cp === undefined) return 1;
-  // Combining marks attach to the previous cell and take no column of their own.
-  if (cp >= 0x300 && cp <= 0x36f) return 0;
-  if (
-    (cp >= 0x1100 && cp <= 0x115f)      // Hangul Jamo
-    || (cp >= 0x2e80 && cp <= 0xa4cf)   // CJK radicals … Yi
-    || (cp >= 0xac00 && cp <= 0xd7a3)   // Hangul syllables
-    || (cp >= 0xf900 && cp <= 0xfaff)   // CJK compatibility ideographs
-    || (cp >= 0xfe30 && cp <= 0xfe6f)   // CJK compatibility forms
-    || (cp >= 0xff00 && cp <= 0xff60)   // Fullwidth forms
-    || (cp >= 0xffe0 && cp <= 0xffe6)
-    || (cp >= 0x1f300 && cp <= 0x1f64f) // emoji
-    || (cp >= 0x1f900 && cp <= 0x1f9ff)
-    || (cp >= 0x20000 && cp <= 0x3fffd)
-  ) return 2;
-  return 1;
+  return termCharWidth(ch);
 }
 
 /** A shareable pool pair, so screens in one session can be compared cheaply. */
