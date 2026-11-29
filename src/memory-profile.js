@@ -194,14 +194,14 @@ export function renderMemoryProfile(p, opts = {}) {
   lines.push('');
   lines.push(uiText('  content (session.messages)'));
   row('text', p.messages.text.bytes, p.messages.text.count);
-  row('tool results', p.messages.toolResults.bytes, p.messages.toolResults.count);
-  row('tool arguments', p.messages.toolArgs.bytes, p.messages.toolArgs.count);
+  row(uiText('tool results'), p.messages.toolResults.bytes, p.messages.toolResults.count);
+  row(uiText('tool arguments'), p.messages.toolArgs.bytes, p.messages.toolArgs.count);
   if (p.messages.images.bytes) row('images', p.messages.images.bytes, p.messages.images.count);
 
   if (p.transcript.count) {
     lines.push('');
     lines.push(uiText('  transcript (display-only, on disk)'));
-    row('all rows', p.transcript.bytes, p.transcript.count);
+    row(uiText('all rows'), p.transcript.bytes, p.transcript.count);
     if (p.transcript.largeBytes) {
       lines.push(`    ${uiText('of which >=16 KB:')}  ${mb(p.transcript.largeBytes).padStart(9)} MB`);
     }
@@ -215,14 +215,14 @@ export function renderMemoryProfile(p, opts = {}) {
 
   lines.push('');
   lines.push(uiText('  other copies held at the same time'));
-  row('state.chat (render)', p.chat.bytes, p.chat.count);
+  row(uiText('state.chat (render)'), p.chat.bytes, p.chat.count);
 
   lines.push('');
   lines.push(uiText('  as one JSON document (a different measure of the same data)'));
   // Measured against the CONTENT, not the content-plus-content the base holds, so these
   // two rows carry no share: they re-measure what the rows above already report.
-  row('serialised size', p.messages.jsonBytes, null, false);
-  row('structure + escapes', p.messages.structuralBytes, null, false);
+  row(uiText('serialised size'), p.messages.jsonBytes, null, false);
+  row(uiText('structure + escapes'), p.messages.structuralBytes, null, false);
   if (p.messages.structuralBytes > p.messages.contentBytes) {
     lines.push(uiText('    (structure is larger than the content — that is normal for many short messages)'));
   }

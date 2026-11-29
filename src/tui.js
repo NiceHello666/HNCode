@@ -1544,9 +1544,15 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
     // the OS exposes no portable "blocked in read". A line that is true either way — this key sends what you
     // type to the command — is the honest form, and grey keeps it a footnote rather than a warning.
     if (msg.pending && msg.toolName === 'Bash') {
-      const stdinHintW = Math.max(1, width - visualCol('  '));
+      // ON THE PAGE, NOT ON THE TERMINAL SURFACE.
+      //
+      // This sat inside `C.termBg` — the darkest recess, reserved for the command's own
+      // OUTPUT so it reads as "a terminal ran this". A hint is not output: on that surface
+      // a grey sentence on a near-black block reads as part of the command's result rather
+      // than as a note about a key. Every other hint on this row (Ctrl+B, below) sits on
+      // the page background, and this one now matches.
       out.push({
-        text: C.termBg + fitAnsi(col('Ctrl+G: send a line to this command', C.gray), stdinHintW) + C.bgReset,
+        text: col(uiText('Ctrl+G: send a line to this command'), C.gray),
         ind: '  ', raw: true,
       });
     }
@@ -1700,7 +1706,7 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
   // The args line is omitted when there are none. `msg.text` is only the NAME and
   // `msg.args` the trailing text, so the body is built here rather than wrapped.
   if (msg.role === 'skill') {
-    lines.push({ text: prefix + 'Activated skill: ' + C.bold + String(msg.text || ''), ind: '', color: C.blue });
+    lines.push({ text: prefix + uiText('Activated skill: ') + C.bold + String(msg.text || ''), ind: '', color: C.blue });
     const args = String(msg.args || '').trim();
     if (args) {
       const w = Math.max(1, width - 2);
@@ -4007,7 +4013,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // wrapped it onto a second visual row while the `lines` array still had ONE,
     // so every row below — the text body included — sat one row lower on screen
     // than the code assumed. Clicks and the caret landed one line off.
-    lines.push(col(fitAnsi(ed.title || 'Edit', w), C.cyan + C.bold));
+    lines.push(col(fitAnsi(ed.title || uiText('Edit'), w), C.cyan + C.bold));
     lines.push(rule);
     const hint = ed.hint || 'Ctrl+S save · Esc cancel · Enter newline';
     // Clamped like the title: an overlong hint would wrap on screen and shift the
@@ -4964,6 +4970,39 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const ORANGE_RGB = [255, 140, 0];
     const greyEsc = lerpColor(GREY_RGB[0], GREY_RGB[1], GREY_RGB[2], GREY_RGB[0], GREY_RGB[1], GREY_RGB[2], 0);
     const orangeEsc = lerpColor(ORANGE_RGB[0], ORANGE_RGB[1], ORANGE_RGB[2], ORANGE_RGB[0], ORANGE_RGB[1], ORANGE_RGB[2], 0);
+    // COMPACTING IS ITS OWN COLOUR, AND IT ARRIVES SMOOTHLY.
+    //
+    // The row used to keep the Working orange and only change its WORDS, so the one
+    // moment the session is doing something expensive looked identical to ordinary
+    // work. Blue separates it, and it is the same blue the context bar uses for the
+    // segments it is about to rewrite — the two read as one story.
+    //
+    // The switch is INTERPOLATED over `COMPACT_FADE_MS`, not swapped: an instant jump
+    // from orange to blue reads as a state change on a row that is otherwise animating,
+    // which is the thing the sweep exists to avoid. `compactingSince` is stamped the
+    // first frame compaction is seen and cleared when it ends, so the fade runs once in
+    // each direction.
+    const BLUE_RGB = [90, 124, 255];
+    const COMPACT_FADE_MS = 600;
+    if (state.compacting && !state.compactingSince) state.compactingSince = Date.now();
+    if (!state.compacting && state.compactingSince) {
+      // Keep the stamp for one fade so the return to orange is smooth too.
+      if (Date.now() - state.compactingSince > COMPACT_FADE_MS) state.compactingSince = null;
+    }
+    const compactT = state.compactingSince
+      ? (state.compacting
+        ? Math.min(1, (Date.now() - state.compactingSince) / COMPACT_FADE_MS)
+        : Math.max(0, 1 - (Date.now() - state.compactingSince) / COMPACT_FADE_MS))
+      : (state.compacting ? 1 : 0);
+    const mixRgb = (a, b, t) => [
+      Math.round(a[0] + (b[0] - a[0]) * t),
+      Math.round(a[1] + (b[1] - a[1]) * t),
+      Math.round(a[2] + (b[2] - a[2]) * t),
+    ];
+    const ACCENT_RGB = compactT > 0 ? mixRgb(ORANGE_RGB, BLUE_RGB, compactT) : ORANGE_RGB;
+    const accentEsc = compactT > 0
+      ? lerpColor(ACCENT_RGB[0], ACCENT_RGB[1], ACCENT_RGB[2], ACCENT_RGB[0], ACCENT_RGB[1], ACCENT_RGB[2], 0)
+      : orangeEsc;
     const elapsed = state.turnStart
       ? col(` [${elapsedTail(Date.now() - state.turnStart, state.turnOutputTokens)}]`, greyEsc)
       : '';
@@ -4994,15 +5033,15 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // branches below cannot run at all.
     if (still) {
       const dim = frameInfo.dim;
-      const dotEsc = dim ? greyEsc : orangeEsc;
+      const dotEsc = dim ? greyEsc : accentEsc;
       lines.push(
         (dim ? C.dim : '') + col(frame, dotEsc) + ' '
-        + col(workMsg, greyEsc) + elapsed + (dim ? C.reset : ''),
+        + col(workMsg, compactT > 0 ? accentEsc : greyEsc) + elapsed + (dim ? C.reset : ''),
       );
     }
     // ---- turn-start animation ----
     // 0.25s: type out "Working..." in grey (chars appear left→right)
-    // 0.25s: fill with orange (chars change colour left→right)
+    // 0.25s: fill with the accent colour — orange, or blue while compacting
     // After 0.5s total: start the normal pulse animation
     else if (state.startAnim) {
       // 0.5s total: 0.25s types `Working... [0s]` out in grey, then 0.25s sweeps the
@@ -5043,7 +5082,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
           out.push(i < tailTyped ? col(tailAll[i], greyEsc) : ' ');
         }
         // The tail is already inside `out`, so do NOT append `elapsed` here.
-        lines.push(col(frame, orangeEsc) + ' ' + out.join(''));
+        lines.push(col(frame, accentEsc) + ' ' + out.join(''));
       } else {
         // Colour sweep: only the PHRASE goes grey → orange. The tail stays grey
         // (it is appended as the colored `elapsed` chunk after `out`).
@@ -5061,12 +5100,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
         for (let i = 0; i < phrase.length; i++) {
           const charAt = i / phrase.length;
           const tChar = sweepSettle(head - charAt, BAND, edge);
-          const r = Math.round(GREY_RGB[0] + (ORANGE_RGB[0] - GREY_RGB[0]) * tChar);
-          const g = Math.round(GREY_RGB[1] + (ORANGE_RGB[1] - GREY_RGB[1]) * tChar);
-          const b = Math.round(GREY_RGB[2] + (ORANGE_RGB[2] - GREY_RGB[2]) * tChar);
+          const r = Math.round(GREY_RGB[0] + (ACCENT_RGB[0] - GREY_RGB[0]) * tChar);
+          const g = Math.round(GREY_RGB[1] + (ACCENT_RGB[1] - GREY_RGB[1]) * tChar);
+          const b = Math.round(GREY_RGB[2] + (ACCENT_RGB[2] - GREY_RGB[2]) * tChar);
           out.push(col(phrase[i], lerpColor(r, g, b, r, g, b, 0)));
         }
-        lines.push(col(frame, orangeEsc) + ' ' + out.join('') + elapsed + col(stepText, greyEsc));
+        lines.push(col(frame, accentEsc) + ' ' + out.join('') + elapsed + col(stepText, greyEsc));
       }
       // The cutoff has to be the SAME number as `DUR`. They were separate literals (1000 here, 1000
       // above) and changing one alone left the preview exiting early or the animation running on into
@@ -5106,9 +5145,9 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       }
       // Colour: orange → grey over the animation. Uses the SAME shared constants
       // so the row does not shift shade when the finish morph begins.
-      const r = Math.round(ORANGE_RGB[0] + (GREY_RGB[0] - ORANGE_RGB[0]) * t);
-      const g = Math.round(ORANGE_RGB[1] + (GREY_RGB[1] - ORANGE_RGB[1]) * t);
-      const b = Math.round(ORANGE_RGB[2] + (GREY_RGB[2] - ORANGE_RGB[2]) * t);
+      const r = Math.round(ACCENT_RGB[0] + (GREY_RGB[0] - ACCENT_RGB[0]) * t);
+      const g = Math.round(ACCENT_RGB[1] + (GREY_RGB[1] - ACCENT_RGB[1]) * t);
+      const b = Math.round(ACCENT_RGB[2] + (GREY_RGB[2] - ACCENT_RGB[2]) * t);
       const animColor = lerpColor(r, g, b, r, g, b, 0);
       lines.push(col(frame, animColor) + ' ' + col('[', animColor) + col(word, animColor) + col(tail, greyEsc));
     } else {
@@ -5156,7 +5195,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const chars = workMsg;
     const lightEdge = state.shimmerEdge || (state.cfg && state.cfg.shimmerEdge) || 'cosine';
     // ONE shimmer for both rows — see `shimmerText`.
-    const out = shimmerText(chars, phaseMs, ORANGE_RGB, GLINT, lightEdge);
+    const out = shimmerText(chars, phaseMs, ACCENT_RGB, GLINT, lightEdge);
     // A QUIET TURN FADES TOWARD THE WARNING COLOUR.
     //
     // `state.lastTokenAt` is stamped whenever output arrives; `state.hasActiveTools` is set while a tool
@@ -5169,9 +5208,9 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       hasActiveTools: !!state.hasActiveTools,
     });
     const baseFrame = stall > 0 ? col(frame, lerpColor(
-      ORANGE_RGB[0], ORANGE_RGB[1], ORANGE_RGB[2],
+      ACCENT_RGB[0], ACCENT_RGB[1], ACCENT_RGB[2],
       255, 90, 90, stall,
-    )) : col(frame, orangeEsc);
+    )) : col(frame, accentEsc);
     lines.push(baseFrame + ' ' + out + elapsed + stepNote);
     }
   }
@@ -7118,7 +7157,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // `/plan saved` lists the plans persisted to <workspace>/.hncode/plans.
       if (a === 'saved' || a === 'list') {
         const items = listPlans(state.workspace || cfg.workspace);
-        if (!items.length) { say('No saved plans yet. Approve a plan in Plan mode to save it.'); return; }
+        if (!items.length) { say(uiText('No saved plans yet. Approve a plan in Plan mode to save it.')); return; }
         h.openPanel('hncode — saved plans', [
           `${items.length} plan(s) in ${plansDir(state.workspace || cfg.workspace)}:`,
           '',
@@ -7126,13 +7165,13 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         ]);
         return;
       }
-      if (a === 'clear') { state.plan = false; state.planPath = null; persist(); app('Plan cleared.'); return; }
+      if (a === 'clear') { state.plan = false; state.planPath = null; persist(); app(uiText('Plan cleared.')); return; }
       if (a === 'on') state.plan = true;
       else if (a === 'off') state.plan = false;
       else state.plan = !state.plan;
       if (state.plan) { state.focus = false; state.swarm = false; }
       persist();
-      app(`Plan mode: ${state.plan ? 'ON (read-only planning)' : 'OFF'}`);
+      app(`Plan mode: ${state.plan ? uiText('ON (read-only planning)') : uiText('OFF')}`);
       return;
     }
     case 'focus': {
@@ -7143,7 +7182,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       state.focus = want;
       if (state.focus) { state.plan = false; state.swarm = false; }
       persist();
-      app(`Focus mode: ${state.focus ? 'ON (Read/Write/Edit/Bash only)' : 'OFF (all tools)'}`);
+      app(`Focus mode: ${state.focus ? uiText('ON (Read/Write/Edit/Bash only)') : uiText('OFF (all tools)')}`);
       return;
     }
     case 'websearch-api': {
@@ -7327,7 +7366,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
       const key = parts[0] === 'top-p' ? 'top_p' : parts[0] === 'presence-penalty' ? 'presence_penalty' : parts[0];
       if (!['temperature', 'top_p', 'presence_penalty'].includes(key)) {
-        appErr('Usage: /sampling [on|off] | temperature <0-2> | top_p <0-1> | presence_penalty <-2-2>');
+        appErr(uiText('Usage: /sampling [on|off] | temperature <0-2> | top_p <0-1> | presence_penalty <-2-2>'));
         return;
       }
       if (parts.length === 1) { show(); return; }
@@ -7388,17 +7427,17 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const want = String(raw || '').trim().toLowerCase();
       if (!want) {
         const now = getUiLang();
-        app(`Interface language: ${now === 'zh' ? '中文' : 'English'}  (/lang zh|en)`);
+        app(uiText(now === 'zh' ? 'Interface language: 中文' : 'Interface language: English') + '  (/lang zh|en)');
         return;
       }
       if (want !== 'zh' && want !== 'en') {
-        appErr('Usage: /lang zh|en');
+        appErr(uiText('Usage: /lang zh|en'));
         return;
       }
       setUiLang(want);
       try { setConfigString('lang', want); } catch { /* an unwritable config must not undo the switch */ }
       if (cfg) cfg.lang = want;
-      app(want === 'zh' ? '界面语言：中文' : 'Interface language: English');
+      app(uiText(want === 'zh' ? 'Interface language: 中文' : 'Interface language: English'));
       return;
     }
 
@@ -7408,7 +7447,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (!names.length) {
         const pr = (cfg.raw && cfg.raw.providers) || {};
         names = Object.keys(pr);
-        if (!names.length) { appErr('No providers configured. Add one first: /provider'); return; }
+        if (!names.length) { appErr(uiText('No providers configured. Add one first: /provider')); return; }
         if (raw) {
           if (!pr[raw]) { appErr(`Unknown provider: ${raw}`); return; }
           applyModel(state, cfg, resolveProvider(cfg, raw));
@@ -7451,7 +7490,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           // window, output limit). These are exactly the fields resolveConfig reads,
           // so an edit takes effect on the next turn without editing config.toml by hand.
           onCtrlE: (item) => {
-            if (!item || item.action === 'add-model') { appErr('Select a model first, then Ctrl+E to edit it.'); return; }
+            if (!item || item.action === 'add-model') { appErr(uiText('Select a model first, then Ctrl+E to edit it.')); return; }
             const entry = models[item.label] || {};
             const provider = entry.provider || cfg.provider || '';
             const modelId = entry.model || bareModelId(provider, item.label, entry);
@@ -7514,7 +7553,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
             if (it.action === 'add-model') {
             const pr = (cfg.raw && cfg.raw.providers) || {};
             const providers = Object.keys(pr);
-            if (!providers.length) { appErr('No providers configured. Add one first: /provider'); return true; }
+            if (!providers.length) { appErr(uiText('No providers configured. Add one first: /provider')); return true; }
             openPicker({
               title: 'Add model — choose a provider',
               items: providers.map((n) => ({ label: n, sub: ((pr[n] || {}).base_url || '').replace(/^https?:\/\//, ''), provider: n })),
@@ -7530,7 +7569,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
                   hideType: true,
                   hint: 'Tab next field · Enter save · Esc cancel (display name defaults to the id)',
                   onSubmit: (values) => {
-                    if (!values.model) { appErr('Cancelled: model id is required.'); return; }
+                    if (!values.model) { appErr(uiText('Cancelled: model id is required.')); return; }
                     const disp = values.display_name || values.model;
                     addModel(pit.provider, values.model, { display_name: values.display_name });
                     cfg.raw.models = cfg.raw.models || {};
@@ -7555,7 +7594,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
     case 'effort': {
       const opts = effortOptions(cfg);
-      if (!opts.length) { appErr('The current model has no thinking control.'); return; }
+      if (!opts.length) { appErr(uiText('The current model has no thinking control.')); return; }
       if (raw) {
         const v = raw.toLowerCase();
         // NO VALIDATION against `opts`. The list is what a model is KNOWN to accept — from the catalog,
@@ -7628,7 +7667,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           // the whole models.dev catalog when the provider is a catalog one. Replaces
           // the provider's model entries rather than appending.
         onCtrlR: (it) => {
-          if (!it || it.action === 'add') { appErr('Select a provider first, then Ctrl+R to refresh its models.'); return; }
+          if (!it || it.action === 'add') { appErr(uiText('Select a provider first, then Ctrl+R to refresh its models.')); return; }
           refreshProviderModels(state, cfg, it.label, h).catch((e) => appErr(`Refresh failed: ${e.message}`));
         },
         onDelete: (it) => {
@@ -7675,8 +7714,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
                     typeClickSubmits: true,
                     hint: 'Tab next field · ↑/↓ field · ←/→ type · Enter save · Esc cancel',
                     onSubmit: (values, type) => {
-                      if (!values.name) { appErr('Cancelled: provider name is required.'); return; }
-                      if (!type) { appErr('Cancelled: choose a Type (OpenAI / OpenAI Responses / Anthropic).'); return; }
+                      if (!values.name) { appErr(uiText('Cancelled: provider name is required.')); return; }
+                      if (!type) { appErr(uiText('Cancelled: choose a Type (OpenAI / OpenAI Responses / Anthropic).')); return; }
                       const protocol = typeToProtocol(type);
                       // A hand-entered provider is NOT from the catalog: known=false.
                       registerProvider(state, cfg, h, values.name, values.base_url, values.api_key, protocol, type, false);
@@ -7685,7 +7724,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
                   return true;
                 }
                 // Known provider: load catalog and show list
-                app('Loading provider list…');
+                app(uiText('Loading provider list…'));
                 fetchCatalog().then((catalog) => {
                   const entries = catalog
                     ? Object.values(catalog)
@@ -7710,7 +7749,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
                     action: 'pickKnown',
                   }));
                   if (!items.length) {
-                    appErr('No known providers found in catalog.');
+                    appErr(uiText('No known providers found in catalog.'));
                     return;
                   }
                   openPicker({
@@ -7837,7 +7876,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
             typeClickSubmits: true,
             hint: 'Tab next field · ←/→ type · Enter save · Esc cancel',
             onSubmit: (values, type) => {
-              if (!values.name) { appErr('Cancelled: provider name is required.'); return; }
+              if (!values.name) { appErr(uiText('Cancelled: provider name is required.')); return; }
               // The chosen Type arrives as the SECOND arg (`values` holds only the
               // text fields) — `values.type` was undefined and silently saved 'openai'.
               const protocol = typeToProtocol(type);
@@ -7976,7 +8015,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         onDelete: (it) => {
           if (!it || !it.id) return false;
           if (it.id === session.id) {
-            appErr('That is the session you are in. Use /new first, or pick another one.');
+            appErr(uiText('That is the session you are in. Use /new first, or pick another one.'));
             return false;
           }
           const ok = sess.deleteSession(it.id);
@@ -8108,7 +8147,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const setSubagentModel = (value) => {
         const v = value || '';
         try { setConfigString('subagent_model', v); }
-        catch (e) { appErr('Could not write config.toml: ' + e.message); return; }
+        catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
         cfg.subagentModel = v;
         cfg.raw.subagent_model = v;
         app(v ? `Subagent model → ${v}` : `Subagent model → default (this session's model)`);
@@ -8123,7 +8162,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         return;
       }
       if (!names.length) {
-        appErr('No models configured. Add one first: /provider');
+        appErr(uiText('No models configured. Add one first: /provider'));
         return;
       }
       // The same model menu as /model, with a subagent-scoped title and a
@@ -8188,7 +8227,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         return;
       }
       if (!argStr) {
-        if (!promptIdx.length) { app('Nothing to undo.'); return; }
+        if (!promptIdx.length) { app(uiText('Nothing to undo.')); return; }
         const items = promptIdx.map((mi, k) => {
           const text = String(msgs[mi].content == null ? '' : msgs[mi].content).replace(/\s+/g, ' ').trim();
           return {
@@ -8228,7 +8267,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           ],
           onPick: (it) => {
             if (it && it.label === 'Rewind') run();
-            else app('Rewind cancelled.');
+            else app(uiText('Rewind cancelled.'));
             return true;
           },
         });
@@ -8246,7 +8285,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           if (j < 0) break;
           ci = j;
         }
-        if (ci >= cur.length) { app('Nothing to undo.'); return; }
+        if (ci >= cur.length) { app(uiText('Nothing to undo.')); return; }
         // Truncate the model's context AND rebuild the displayed transcript from that point. The two have different
         // row counts because the transcript also contains receipts, notices and shell commands; slicing it by the
         // number of removed model messages leaves rows from the discarded turn on screen.
@@ -8289,7 +8328,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (a === 'on') want = true;
       else if (a === 'off') want = false;
       else if (a === '') { app(`Auto title: ${cfg.autoTitle === false ? 'off' : 'on'}. /auto-title [on|off]`); return; }
-      else { appErr('Usage: /auto-title [on|off]'); return; }
+      else { appErr(uiText('Usage: /auto-title [on|off]')); return; }
       cfg.autoTitle = want;
       try { setConfigString('auto_title', want ? 'true' : 'false'); }
       catch (e) { appErr(`Could not save this setting: ${e.message} — it applies to this session only.`); }
@@ -8309,7 +8348,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (a === 'on') want = true;
       else if (a === 'off') want = false;
       else if (a === '') { app(`PTC mode: ${state.ptcMode ? 'on' : 'off'}. /ptc [on|off]`); return; }
-      else { appErr('Usage: /ptc [on|off]'); return; }
+      else { appErr(uiText('Usage: /ptc [on|off]')); return; }
       state.ptcMode = want;
       if (session) session.ptcMode = want;
       try { sess.saveSession(session); } catch { /* a preference; a failed save must not block the mode */ }
@@ -8324,7 +8363,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         saveSession(session);
         // The window title follows the session, in ONE place (see writeWindowTitle).
         writeWindowTitle(session, stdout);
-        app(`Session title set to: "${session.title || 'Untitled'}"`);
+        app(`Session title set to: "${session.title || uiText('Untitled')}"`);
       } else {
         app(`Session title: ${session.title || 'not set'}`);
       }
@@ -8332,17 +8371,17 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
     case 'compact': {
       const msgs = session.messages || [];
-      if (msgs.length <= 2) { app('Nothing to compact yet.'); return; }
+      if (msgs.length <= 2) { app(uiText('Nothing to compact yet.')); return; }
       const ratio = raw ? parseFloat(raw) : null; // optional slice ratio (0-1)
       if (ratio !== null && !(ratio > 0 && ratio < 1)) {
-        app('Invalid ratio; use 0-1 (e.g., 0.2 to drop the oldest 20% of messages)');
+        app(uiText('Invalid ratio; use 0-1 (e.g., 0.2 to drop the oldest 20% of messages)'));
         return;
       }
 
       // Summarising is a full model round-trip. Without this, a second /compact
       // (or a message typed while it works) would edit the same history at the
       // same time — `state.running` is what submit() checks to queue instead.
-      if (state.running) { app('Busy — wait for the current turn to finish.'); return; }
+      if (state.running) { app(uiText('Busy — wait for the current turn to finish.')); return; }
       state.running = true;
       // The Working row takes over the progress display: it shows `Compacting Context...` for as
       // long as this runs, so the summary round-trip is visible without adding a transcript row.
@@ -8502,11 +8541,11 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
             const trimmed = String(value).trim();
             try {
               setConfigString('system_prompt', trimmed);
-            } catch (e) { appErr('Could not write config.toml: ' + e.message); return; }
+            } catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
             cfg.systemPrompt = trimmed;
             cfg.raw.system_prompt = trimmed;
             if (trimmed) app(`System prompt saved (${trimmed.length} chars) → ${hncodeConfigFile()}`);
-            else app('System prompt override cleared; the built-in prompt is in use again.');
+            else app(uiText('System prompt override cleared; the built-in prompt is in use again.'));
           },
         });
       };
@@ -8545,10 +8584,10 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           }
           if (it.action === 'restore') {
             try { setConfigString('system_prompt', ''); }
-            catch (e) { appErr('Could not write config.toml: ' + e.message); return true; }
+            catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return true; }
             cfg.systemPrompt = '';
             cfg.raw.system_prompt = '';
-            app('System prompt override cleared; the built-in prompt is in use again.');
+            app(uiText('System prompt override cleared; the built-in prompt is in use again.'));
             return true;
           }
           // Preset picker: the FAMILY is the list (↑↓), the TASK is a footer row
@@ -8608,7 +8647,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           caretCol: 0,
           onSave: (value) => {
             try { writePersonalPrompt(scope, workspace, value); }
-            catch (e) { appErr('Could not write ' + file + ': ' + e.message); return; }
+            catch (e) { appErr(uiText('Could not write ') + file + ': ' + e.message); return; }
             if (String(value).trim()) app(`Personal preferences saved (${scope}) → ${file}`);
             else app(`Personal preferences cleared (${scope}); nothing will be injected.`);
           },
@@ -8632,7 +8671,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         });
         return;
       }
-      appErr('Usage: /personal [global|project]');
+      appErr(uiText('Usage: /personal [global|project]'));
       return;
     }
 
@@ -8653,7 +8692,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           caretCol: 0,
           onSave: (value) => {
             try { writeMemoryRaw(scope, workspace, value); }
-            catch (e) { appErr('Could not write ' + file + ': ' + e.message); return; }
+            catch (e) { appErr(uiText('Could not write ') + file + ': ' + e.message); return; }
             if (String(value).trim()) app(`Agent memory saved (${scope}) → ${file}`);
             else app(`Agent memory cleared (${scope}); nothing will be injected.`);
           },
@@ -8675,7 +8714,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           onPick: (it) => {
             const file = memoryFile(it.label, workspace);
             try { writeMemoryRaw(it.label, workspace, ''); }
-            catch (e) { appErr('Could not clear ' + file + ': ' + e.message); return true; }
+            catch (e) { appErr(uiText('Could not clear ') + file + ': ' + e.message); return true; }
             app(`Agent memory cleared (${it.label}) — ${file}`);
             return true;
           },
@@ -8695,7 +8734,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         });
         return;
       }
-      appErr('Usage: /memory [global|project|clear]');
+      appErr(uiText('Usage: /memory [global|project|clear]'));
       return;
     }
 
@@ -8716,7 +8755,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           caretCol: 0,
           onSave: (value) => {
             try { fs.writeFileSync(file, String(value)); }
-            catch (e) { appErr('Could not write ' + file + ': ' + e.message); return; }
+            catch (e) { appErr(uiText('Could not write ') + file + ': ' + e.message); return; }
             // Re-read so the new rules apply on the NEXT tool call, without a restart.
             const fresh = resolveConfig();
             cfg.permissions = fresh.permissions;
@@ -8757,7 +8796,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         appErr(`${selfTest.failed.length} rule example(s) failed — see /permissions.`);
       }
       if (!n('allow') && !n('ask') && !n('deny')) {
-        app('No permission rules set — /permissions edit to add some.');
+        app(uiText('No permission rules set — /permissions edit to add some.'));
       }
       return;
     }
@@ -8776,11 +8815,11 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (a === 'on' || a === 'true' || a === 'yes' || a === '1') want = true;
       else if (a === 'off' || a === 'false' || a === 'no' || a === '0') want = false;
       else if (a === '') want = !cur;
-      else { appErr('Usage: /external [on|off]'); return; }
+      else { appErr(uiText('Usage: /external [on|off]')); return; }
 
       const envForced = process.env.HNCODE_ALLOW_EXTERNAL === '1';
       try { setConfigBool('tool_allow_external_paths', want); }
-      catch (e) { appErr('Could not write config.toml: ' + e.message); return; }
+      catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
       cfg.allowExternal = want;
       if (cfg.raw) cfg.raw.tool_allow_external_paths = want;
       // Push it into the RUNNING agent too: it snapshotted cfg at construction, so
@@ -8790,7 +8829,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         ? 'External paths: ON — tools may read and write outside the workspace.'
         : 'External paths: OFF — tools are confined to the workspace.');
       if (envForced && !want) {
-        appErr('Note: HNCODE_ALLOW_EXTERNAL=1 is set, so access stays ON until you unset it.');
+        appErr(uiText('Note: HNCODE_ALLOW_EXTERNAL=1 is set, so access stays ON until you unset it.'));
       }
       return;
     }
@@ -8806,10 +8845,10 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // of a stable address and a stable token.
       const a = raw.trim();
       if (a.toLowerCase() === 'off' || a.toLowerCase() === 'stop') {
-        app(h.stopWeb() ? 'Web UI stopped (this session is no longer listed).' : 'Web UI is not running.');
+        app(h.stopWeb() ? uiText('Web UI stopped (this session is no longer listed).') : uiText('Web UI is not running.'));
         return;
       }
-      if (!h.startWebGlobal) { appErr('Web UI is unavailable in this build.'); return; }
+      if (!h.startWebGlobal) { appErr(uiText('Web UI is unavailable in this build.')); return; }
       // Optional "[bindIp] [port]" — the same shapes `--web` accepts. The old
       // code threw these away and always bound loopback, so `/web 0.0.0.0` looked
       // like it worked while nothing was reachable from the network.
@@ -8875,9 +8914,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (a === 'on') want = true;
       else if (a === 'off') want = false;
       else if (a === '') want = !cfg.calmMode;
-      else { appErr('Usage: /calm-mode [on|off]'); return; }
+      else { appErr(uiText('Usage: /calm-mode [on|off]')); return; }
       try { setConfigString('calm_mode', want ? 'true' : 'false'); }
-      catch (e) { appErr('Could not write config.toml: ' + e.message); return; }
+      catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
       cfg.calmMode = want;
       cfg.raw.calm_mode = want;
       app(`Calm mode: ${want ? 'ON — the model will keep explanations to a minimum' : 'OFF'}`);
@@ -8885,7 +8924,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
 
     case 'init': {
-      if (!cfg.model) { appErr('LLM not set. Configure a provider with /provider first.'); return; }
+      if (!cfg.model) { appErr(uiText('LLM not set. Configure a provider with /provider first.')); return; }
       // Optional free-text instructions, like /compact's optional ratio: whatever
       // the user types after `/init` steers what goes into the file (e.g.
       // `/init focus on the tRPC routers and our migration rules`). With no
@@ -8931,16 +8970,16 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         else say('No goal set. Start one with /goal <objective>.');
         return;
       }
-      if (a === 'pause') { applyGoal(state.objective, true); app('Goal paused. Use /goal resume to continue.'); return; }
+      if (a === 'pause') { applyGoal(state.objective, true); app(uiText('Goal paused. Use /goal resume to continue.')); return; }
       if (a === 'resume') {
-        if (!state.objective) { app('No goal to resume.'); return; }
+        if (!state.objective) { app(uiText('No goal to resume.')); return; }
         applyGoal(state.objective, false);
-        app('Goal resumed.');
+        app(uiText('Goal resumed.'));
         sendPrompt('Resume the active goal.');
         return;
       }
-      if (a === 'cancel') { applyGoal('', false); app('Goal cancelled.'); return; }
-      if (a.startsWith('replace ')) { applyGoal(raw.slice(8).trim(), false); app('Goal replaced.'); return; }
+      if (a === uiText('cancel')) { applyGoal('', false); app(uiText('Goal cancelled.')); return; }
+      if (a.startsWith('replace ')) { applyGoal(raw.slice(8).trim(), false); app(uiText('Goal replaced.')); return; }
       applyGoal(raw, false);
       app(`Goal set: ${raw}`);
       // TELL THE MODEL IT IS IN GOAL MODE.
@@ -9184,7 +9223,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
 
       if (byTool.size) {
         lines.push('');
-        lines.push(w + b + 'Tools used' + C.reset);
+        lines.push(w + b + uiText('Tools used') + C.reset);
         // MOST-USED FIRST: a list in call order is a history of the session, which the transcript already is.
         for (const [name, n] of [...byTool.entries()].sort((a, c) => c[1] - a[1])) {
           row(name, fmtCount(n));
@@ -9193,7 +9232,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
 
       if (files.size) {
         lines.push('');
-        lines.push(w + b + 'Files touched' + C.reset + g + `  (${files.size})` + C.reset);
+        lines.push(w + b + uiText('Files touched') + C.reset + g + `  (${files.size})` + C.reset);
         // SORTED, because the set is built from calls that can repeat a path; the count is what matters, not order.
         for (const f of [...files].sort()) lines.push('  ' + w + f + C.reset);
       }
@@ -9202,10 +9241,10 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (u.calls) {
         lines.push('');
         lines.push(w + b + 'Spend' + C.reset);
-        row('requests', fmtCount(u.calls));
+        row(uiText('requests'), fmtCount(u.calls));
         row('tokens', fmtCount((u.input || 0) + (u.output || 0)),
           `${fmtCount(u.input || 0)} in · ${fmtCount(u.output || 0)} out`);
-        row('est. cost', formatCost(usageCost(u, modelCost(cfg))));
+        row(uiText('est. cost'), formatCost(usageCost(u, modelCost(cfg))));
       }
       sayRich(lines.join('\n'));
       return;
@@ -9228,7 +9267,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const current = costCurrency(cfg);
       if (asked && asked !== current) {
         try { setConfigString('cost_currency', asked); }
-        catch (e) { appErr('Could not write config.toml: ' + e.message); return; }
+        catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
         cfg.raw.cost_currency = asked;
       }
       const wantCurrency = asked || current;
@@ -9268,7 +9307,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         // direction that matters. Say the price is unknown, and show the exact TOML
         // to paste — a self-hosted or gateway provider (a local proxy, a company
         // endpoint) has no entry in models.dev, so the user is the only source.
-        lines.push('  ' + C.red + 'No pricing for this model.' + C.reset);
+        lines.push('  ' + C.red + uiText('No pricing for this model.') + C.reset);
         lines.push('  ' + g + 'A provider not added from the models.dev catalog has no' + C.reset);
         lines.push('  ' + g + 'price to read. Add one to config.toml:' + C.reset);
         lines.push('');
@@ -9296,7 +9335,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         lines.push('  ' + w + b + 'estimated total ' + C.reset
           + formatCost(local, wantCurrency) + g + `  (${formatCost(usdCost)} @ ${fx.rate})` + C.reset);
         lines.push('  ' + g + `rate ${fx.rate} ${wantCurrency}/USD — ${fx.source}` + C.reset);
-        lines.push('  ' + g + 'Switch back with /cost usd.' + C.reset);
+        lines.push('  ' + g + uiText('Switch back with /cost usd.') + C.reset);
       }
       sayRich(lines.join('\n'));
       return;
@@ -9309,7 +9348,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (a === 'on') want = true;
       else if (a === 'off') want = false;
       else if (a === '') want = !state.rawMode;
-      else { appErr('Usage: /raw [on|off]'); return; }
+      else { appErr(uiText('Usage: /raw [on|off]')); return; }
       state.rawMode = want;
       // The layout cache keys on rawMode (see metricsSignature), so invalidating the
       // metrics memo is enough — but the per-message row caches also carry it, and
@@ -9329,7 +9368,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (a === 'on') want = true;
       else if (a === 'off') want = false;
       else if (a === '') want = !state.reducedMotion;
-      else { appErr('Usage: /reduced-motion [on|off]'); return; }
+      else { appErr(uiText('Usage: /reduced-motion [on|off]')); return; }
       state.reducedMotion = want;
       try { setConfigString('reduced_motion', want ? 'true' : 'false'); } catch (e) { appErr(`Could not save this setting: ${e.message} — it applies to this session only.`); }
       app(want
@@ -9346,7 +9385,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         app(`Shimmer edge: ${state.shimmerEdge}. /shimmer-edge cosine | linear`);
         return;
       }
-      if (a !== 'cosine' && a !== 'linear') { appErr('Usage: /shimmer-edge cosine|linear'); return; }
+      if (a !== 'cosine' && a !== 'linear') { appErr(uiText('Usage: /shimmer-edge cosine|linear')); return; }
       state.shimmerEdge = a;
       try { setConfigString('shimmer_edge', a); } catch (e) { appErr(`Could not save this setting: ${e.message} — it applies to this session only.`); }
       app(`Shimmer edge: ${a}.`);
@@ -9362,19 +9401,19 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         state.outputStyle = null;
         cfg.outputStyle = null;
         try { setConfigString('output_style', ''); } catch (e) { appErr(`Could not save this setting: ${e.message} — it applies to this session only.`); }
-        app('Output style cleared.');
+        app(uiText('Output style cleared.'));
         return;
       }
       if (lower === 'edit') {
         const file = state.outputStyle && state.outputStyle.file;
-        if (!file) { appErr('No style selected. Pick one with /output-style, or create one with /output-style new <name>.'); return; }
+        if (!file) { appErr(uiText('No style selected. Pick one with /output-style, or create one with /output-style new <name>.')); return; }
         openEditor({
           title: `Output style — ${file}`,
           text: (() => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } })(),
           caretRow: 0, caretCol: 0,
           onSave: (value) => {
             try { fs.writeFileSync(file, String(value)); }
-            catch (e) { appErr('Could not write ' + file + ': ' + e.message); return; }
+            catch (e) { appErr(uiText('Could not write ') + file + ': ' + e.message); return; }
             // Re-read so an edit takes effect on the NEXT request.
             const again = findStyle(state.outputStyle.name, state.cwd);
             state.outputStyle = again;
@@ -9393,7 +9432,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           text: (() => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } })(),
           caretRow: 3, caretCol: 0,
           onSave: (value) => {
-            try { fs.writeFileSync(file, String(value)); } catch (e) { appErr('Could not write: ' + e.message); return; }
+            try { fs.writeFileSync(file, String(value)); } catch (e) { appErr(uiText('Could not write: ') + e.message); return; }
             const s = findStyle(nameFromFile(file), state.cwd);
             if (s) { state.outputStyle = s; cfg.outputStyle = s.name; app(`Output style → ${s.name}`); }
             else app(`Saved ${file} (no body yet, so it is not selectable).`);
@@ -9432,7 +9471,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
             if (it.action === 'none') {
               state.outputStyle = null; cfg.outputStyle = null;
               try { setConfigString('output_style', ''); } catch (e) { appErr(`Could not save this setting: ${e.message} — it applies to this session only.`); }
-              app('Output style cleared.');
+              app(uiText('Output style cleared.'));
               return true;
             }
             state.outputStyle = it.style;
@@ -9483,17 +9522,17 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (parts[1] === 'on') want = true;
       else if (parts[1] === 'off') want = false;
       else if (!parts[1]) want = !stateNow[name];
-      else { appErr('Usage: /experiments <name> [on|off]'); return; }
+      else { appErr(uiText('Usage: /experiments <name> [on|off]')); return; }
       const merged = mergeExperiments(cfg.raw.experiments, { [name]: want });
       try {
         setConfigString('experiments', JSON.stringify(merged));
-      } catch (e) { appErr('Could not write config.toml: ' + e.message); return; }
+      } catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
       cfg.raw.experiments = merged;
       app(`Experiment ${name}: ${want ? 'ON' : 'OFF'}`);
       // A flag can only affect code that reads it, and most of them are read when a
       // request is built, so the change is announced as taking effect next turn
       // rather than pretending to be live.
-      app('Takes effect on the next request.');
+      app(uiText('Takes effect on the next request.'));
       return;
     }
     case 'btw':
@@ -9509,10 +9548,10 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
 
       if (!question) {
         // Bare `/btw`: open the box (asking nothing yet) or explain it.
-        if (state.btwPanel) { app('The side-thread box is already open — type a question, or press Esc to close it.'); return; }
+        if (state.btwPanel) { app(uiText('The side-thread box is already open — type a question, or press Esc to close it.')); return; }
         state.btwPanel = { turns: [], model: '', reasoning: false };
         state.btwScroll = 0;
-        app('Side thread box open — type a question and press Enter. Esc closes it.');
+        app(uiText('Side thread box open — type a question and press Enter. Esc closes it.'));
         renderFrame();
         return;
       }
@@ -9520,7 +9559,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         state.sideThread = null;
         state.btwPanel = null;
         state.btwScroll = 0;
-        app('Side thread closed.');
+        app(uiText('Side thread closed.'));
         renderFrame();
         return;
       }
@@ -9553,7 +9592,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const what = String(raw || '').trim().toLowerCase();
       const metrics = state._metrics;
       if (!metrics || !metrics.rowStart || !state.chat.length) {
-        app('Nothing to jump to yet.');
+        app(uiText('Nothing to jump to yet.'));
         return;
       }
       const totalRows = metrics.total || 0;
@@ -9579,26 +9618,26 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         state.scroll = Math.max(0, Math.max(0, totalRows - 20));
         dropScrollPin(state);
         renderFrame();
-        app('Jumped to the top of the session.');
+        app(uiText('Jumped to the top of the session.'));
         return;
       }
       if (what === 'error' || what === 'fail' || what === 'failure') {
         const i = lastIndex((m) => m && (m.failed === true || (m.role === 'tool_result' && /^\s*\[?error/i.test(String(m.text || '')))));
-        if (i < 0) { app('No failure in this session.'); return; }
+        if (i < 0) { app(uiText('No failure in this session.')); return; }
         goToRow(rowOf(i));
         renderFrame();
-        app('Jumped to the last failure.');
+        app(uiText('Jumped to the last failure.'));
         return;
       }
       if (what === 'reply' || what === 'answer' || what === 'last') {
         const i = lastIndex((m) => m && m.role === 'assistant' && String(m.text || '').trim());
-        if (i < 0) { app('No reply to jump to.'); return; }
+        if (i < 0) { app(uiText('No reply to jump to.')); return; }
         goToRow(rowOf(i));
         renderFrame();
-        app('Jumped to the last reply.');
+        app(uiText('Jumped to the last reply.'));
         return;
       }
-      app('Use /jump top, /jump error, or /jump reply.');
+      app(uiText('Use /jump top, /jump error, or /jump reply.'));
       return;
     }
 
@@ -9610,7 +9649,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // a very long session does not send its opening messages to answer "where am I".
       const history = forkMessages(session, { limit: 80 });
       if (!history.length) {
-        app('Nothing to recap yet — this session has no conversation.');
+        app(uiText('Nothing to recap yet — this session has no conversation.'));
         return;
       }
       const modelCfg = secondaryModelCfg(cfg);
@@ -9618,8 +9657,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       notice(`Recapping (${modelCfg.model || cfg.model})…`, 'info');
       try {
         const text = await llm.requestText(recapMessages(history), { noTools: true, noReasoning: true });
-        if (text === null) { appErr('The recap request failed.'); return; }
-        if (!text.trim()) { appErr('The recap came back empty.'); return; }
+        if (text === null) { appErr(uiText('The recap request failed.')); return; }
+        if (!text.trim()) { appErr(uiText('The recap came back empty.')); return; }
         h.openPanel('Recap', [
           `${stats.users} prompt(s), ${stats.assistants} repl(y|ies), ${stats.total} entries`,
           '',
@@ -9649,7 +9688,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           onPick: (it) => {
             const value = it.action === 'off' ? '' : it.model;
             try { setConfigString('secondary_model', value); }
-            catch (e) { appErr('Could not write config.toml: ' + e.message); return true; }
+            catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return true; }
             cfg.secondaryModel = value;
             cfg.raw.secondary_model = value;
             app(value ? `Secondary model → ${value}` : 'Secondary model cleared — side work uses this session\'s model.');
@@ -9662,7 +9701,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         try { setConfigString('secondary_model', ''); } catch (e) { appErr(e.message); return; }
         cfg.secondaryModel = '';
         cfg.raw.secondary_model = '';
-        app('Secondary model cleared.');
+        app(uiText('Secondary model cleared.'));
         return;
       }
       // Accept a partial name, like /model does, so the user does not have to type the
@@ -9682,7 +9721,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     case 'rollout': {
       // Step through the session. A read-only VIEW: nothing is resumed or re-sent.
       const steps = buildSteps(session.messages);
-      if (!steps.length) { app('This session has nothing to replay.'); return; }
+      if (!steps.length) { app(uiText('This session has nothing to replay.')); return; }
       const arg = raw.trim().toLowerCase();
       const pos = (() => {
         const cur = Number.isFinite(state.replayStep) ? state.replayStep : steps.length - 1;
@@ -9719,7 +9758,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         sendPrompt(entry.prompt, { fromSchedule: id });
         return;
       }
-      if (sub && sub !== 'list') { appErr('Usage: /schedule [list | run <id>]'); return; }
+      if (sub && sub !== 'list') { appErr(uiText('Usage: /schedule [list | run <id>]')); return; }
       const rows = listSchedules(cfg.schedule);
       const bad = rows.filter((e) => !e.valid);
       h.openPanel('Schedules', [
@@ -9743,7 +9782,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const sub = (parts[0] || '').toLowerCase();
       if (sub === 'import') {
         const file = parts.slice(1).join(' ');
-        if (!file) { appErr('Usage: /teleport import <file>'); return; }
+        if (!file) { appErr(uiText('Usage: /teleport import <file>')); return; }
         let text = '';
         try { text = fs.readFileSync(file, 'utf8'); }
         catch (e) { appErr(`Could not read ${file}: ${e.message}`); return; }
@@ -9760,7 +9799,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         app(`Imported "${imported.title || 'untitled'}" as ${imported.id} — resume it with /sessions.`);
         return;
       }
-      if (sub && sub !== 'export') { appErr('Usage: /teleport [export [path] | import <file>]'); return; }
+      if (sub && sub !== 'export') { appErr(uiText('Usage: /teleport [export [path] | import <file>]')); return; }
       const pack = packSession(session, {
         from: state.workspace || cfg.workspace,
         to: state.workspace || cfg.workspace,
@@ -9891,7 +9930,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       else if (a === 'off') want = false;
       else want = !cfg.autoUpdate;
       try { setConfigString('auto_update', want ? 'true' : 'false'); }
-      catch (e) { appErr('Could not write config.toml: ' + e.message); return; }
+      catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
       cfg.autoUpdate = want;
       cfg.raw.auto_update = want;
       app(want
@@ -9922,7 +9961,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         if (v === null) { appErr(`Usage: /auto-compact ${sub} <0-1 | n%>  (e.g. ${sub === 'threshold' ? '0.85 or 85%' : '0.2 or 20%'})`); return; }
         const key = sub === 'threshold' ? 'compact_threshold' : 'compact_keep_ratio';
         try { setConfigString(key, String(v)); }
-        catch (e) { appErr('Could not write config.toml: ' + e.message); return; }
+        catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
         if (sub === 'threshold') { cfg.compactThreshold = v; cfg.raw.compact_threshold = v; }
         else { cfg.compactKeepRatio = v; cfg.raw.compact_keep_ratio = v; }
         app(sub === 'threshold'
@@ -9936,7 +9975,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       else if (sub === 'off') want = false;
       else want = cfg.autoCompact === false;   // flip from the current state
       try { setConfigString('auto_compact', want ? 'true' : 'false'); }
-      catch (e) { appErr('Could not write config.toml: ' + e.message); return; }
+      catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
       cfg.autoCompact = want;
       cfg.raw.auto_compact = want;
       const pct = Math.round((cfg.compactThreshold == null ? 0.85 : cfg.compactThreshold) * 100);
@@ -9984,7 +10023,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         }
         const key = sub === 'threshold' ? 'trim_threshold' : 'trim_keep_ratio';
         try { setConfigString(key, String(v)); }
-        catch (e) { appErr('Could not write config.toml: ' + e.message); return; }
+        catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
         if (sub === 'threshold') { cfg.trimThreshold = v; cfg.raw.trim_threshold = v; }
         else { cfg.trimKeepRatio = v; cfg.raw.trim_keep_ratio = v; }
         app(sub === 'threshold'
@@ -10000,7 +10039,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       else if (sub === 'off') wantTrim = false;
       else wantTrim = cfg.autoTrim === false;   // flip from the current state
       try { setConfigString('auto_trim', wantTrim ? 'true' : 'false'); }
-      catch (e) { appErr('Could not write config.toml: ' + e.message); return; }
+      catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
       cfg.autoTrim = wantTrim;
       cfg.raw.auto_trim = wantTrim;
       const thr = Math.round((cfg.trimThreshold == null ? 0.5 : cfg.trimThreshold) * 100);
@@ -10044,10 +10083,10 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         keepRatio = v;
       }
       const target = (state.agent && state.agent.messages) || (session && session.messages);
-      if (!target || !target.length) { app('Nothing to trim.'); return; }
+      if (!target || !target.length) { app(uiText('Nothing to trim.')); return; }
       const before = estimateMessagesTokens(target);
       const res = trimToolResults(target, { sessionId: session && session.id, keepRatio });
-      if (!res || !res.elided) { app('Nothing to trim — no tool result is large enough to elide.'); return; }
+      if (!res || !res.elided) { app(uiText('Nothing to trim — no tool result is large enough to elide.')); return; }
       // `trimToolResults` rewrote content IN PLACE, and the target may be the agent's
       // own live message array. The agent keeps a rolling token total over it, so it
       // has to be told: otherwise its ledger still describes the pre-trim bodies, the
@@ -10080,7 +10119,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // Manual update check. The automatic background check is silent, so this is where a
       // pending install is also reported: the install runs detached and its outcome lands in
       // the stamp file, which is the only thing that can say whether it worked.
-      app('Checking for updates...');
+      app(uiText('Checking for updates...'));
       // A previous install may have failed without anyone seeing it.
       const prev = upd.readUpdateStamp();
       if (prev && prev.status === 'error' && prev.error) {
@@ -10093,9 +10132,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         if (r.status === 'installing') app(r.message);
         else if (r.status === 'busy') app(r.message);
         else if (r.status === 'uptodate') app(r.message);
-        else app('Update check: ' + (r.message || 'failed'));
+        else app(uiText('Update check: ') + (r.message || uiText('failed')));
       } catch (e) {
-        appErr('Update check failed: ' + (e && e.message || e));
+        appErr(uiText('Update check failed: ') + (e && e.message || e));
       } finally {
         cfg.updateRunning = false;
       }
@@ -10109,11 +10148,11 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const cfgMcp = loadMcpConfig(state.workspace || cfg.workspace);
       const conns = getLiveConnections();
       const lines = describeServers(cfgMcp, conns);
-      if (cfgMcp.errors.length) lines.push('', 'Config problems:', ...cfgMcp.errors.map((e) => `  ! ${e}`));
+      if (cfgMcp.errors.length) lines.push('', uiText('Config problems:'), ...cfgMcp.errors.map((e) => `  ! ${e}`));
       const showTools = String(raw || '').toLowerCase() === 'tools';
       if (showTools) {
         const found = conns.filter((c) => c.ok).map((c) => `  ${c.name}: ${c.toolCount} tool(s)`);
-        lines.push('', found.length ? 'Discovered tools:' : 'No servers connected — they connect at startup.');
+        lines.push('', found.length ? uiText('Discovered tools:') : 'No servers connected — they connect at startup.');
         lines.push(...found);
       }
       h.openPanel('hncode — mcp', lines);
@@ -10216,7 +10255,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
                 onSubmit: (values) => {
                   const n = (values.name || '').trim();
                   const target = (values.target || '').trim();
-                  if (!n || !target) { appErr('Name and command/URL are required.'); return; }
+                  if (!n || !target) { appErr(uiText('Name and command/URL are required.')); return; }
                   const d = readDoc();
                   d.mcpServers[n] = /^https?:\/\//.test(target)
                     ? { url: target }
@@ -10268,13 +10307,13 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
       if (action === 'add') {
         const target = rest[0] || '';
-        if (!name || !target) { appErr('Usage: /mcp-config add <name> <command|url> [args...]'); return; }
+        if (!name || !target) { appErr(uiText('Usage: /mcp-config add <name> <command|url> [args...]')); return; }
         doc.mcpServers[name] = /^https?:\/\//.test(target) ? { url: target } : { command: target, args: rest.slice(1) };
         writeDoc(doc);
         app(`MCP server added: ${name} → ${mcpFile}. Start a new session to apply.`);
         return;
       }
-      appErr('Usage: /mcp-config (manage) | list | add <name> <command|url> [args...] | remove <name>');
+      appErr(uiText('Usage: /mcp-config (manage) | list | add <name> <command|url> [args...] | remove <name>'));
       return;
     }
 
@@ -10305,7 +10344,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         session.saveThinking = false;
         persist();
       } else if (what) {
-        appErr('Usage: /save-history [on|off|thinking|nothinking]');
+        appErr(uiText('Usage: /save-history [on|off|thinking|nothinking]'));
         return;
       }
       say(`Saved history — display rows: ${on(state.saveHistory)} · reasoning: ${on(state.saveThinking)}`);
@@ -10385,7 +10424,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (sub === 'add') {
         const from = parts[1];
         const to = parts.slice(2).join(' ');
-        if (!from || !to) { appErr('Usage: /keybindings add <key> <key|/command>   e.g. /keybindings add ctrl+e /theme'); return; }
+        if (!from || !to) { appErr(uiText('Usage: /keybindings add <key> <key|/command>   e.g. /keybindings add ctrl+e /theme')); return; }
         const src = normalizeKey(from);
         if (!src) { appErr(`"${from}" is not a usable key name.`); return; }
         // Validate BEFORE writing: a file the loader would reject is worse than a refusal,
@@ -10394,7 +10433,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         else {
           const dst = normalizeKey(to);
           if (!dst) { appErr(`"${to}" is not a usable key name or a /command.`); return; }
-          if (dst === src) { appErr('A key cannot be bound to itself.'); return; }
+          if (dst === src) { appErr(uiText('A key cannot be bound to itself.')); return; }
           doc[src] = dst;
         }
         try { writeKeybindings(undefined, doc); } catch (e) { appErr(`Could not write: ${e.message}`); return; }
@@ -10406,7 +10445,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
       if (sub === 'remove' || sub === 'rm' || sub === 'delete') {
         const src = normalizeKey(parts[1] || '');
-        if (!src) { appErr('Usage: /keybindings remove <key>'); return; }
+        if (!src) { appErr(uiText('Usage: /keybindings remove <key>')); return; }
         if (!(src in doc)) { appErr(`No binding for ${src}.`); return; }
         delete doc[src];
         try { writeKeybindings(undefined, doc); } catch (e) { appErr(`Could not write: ${e.message}`); return; }
@@ -10422,7 +10461,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           if (to.startsWith('/')) doc[src] = to.trim();
           else {
             const dst = normalizeKey(to);
-            if (!dst || dst === src) { appErr('Target must be a different key or a /command.'); return; }
+            if (!dst || dst === src) { appErr(uiText('Target must be a different key or a /command.')); return; }
             doc[src] = dst;
           }
           try { writeKeybindings(undefined, doc); } catch (e) { appErr(`Could not write: ${e.message}`); return; }
@@ -10431,7 +10470,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           return;
         }
       }
-      appErr('Usage: /keybindings [list | add <key> <key|/command> | remove <key> | edit]');
+      appErr(uiText('Usage: /keybindings [list | add <key> <key|/command> | remove <key> | edit]'));
       return;
     }
     case 'agents': {
@@ -10448,7 +10487,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (sub === 'message' || sub === 'msg') {
         const id = parts[1];
         const text = parts.slice(2).join(' ');
-        if (!id || !text) { appErr('Usage: /agents message <agent-id> <text>'); return; }
+        if (!id || !text) { appErr(uiText('Usage: /agents message <agent-id> <text>')); return; }
         const r = sendToRun(id, text);
         if (r.ok) app(r.message); else appErr(r.message);
         return;
@@ -10457,7 +10496,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         const id = parts[1];
         if (!id || id === 'all') {
           const all = interruptAll();
-          app(all.ok ? `Interrupted ${all.count} subagent(s): ${all.agents.join(', ')}` : 'No subagent is running.');
+          app(all.ok ? `Interrupted ${all.count} subagent(s): ${all.agents.join(', ')}` : uiText('No subagent is running.'));
           return;
         }
         const r = interruptRun(id);
@@ -10466,12 +10505,12 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
       if (sub === 'close') {
         const id = parts[1];
-        if (!id) { appErr('Usage: /agents close <agent-id>'); return; }
+        if (!id) { appErr(uiText('Usage: /agents close <agent-id>')); return; }
         const r = closeRun(id);
         if (r.ok) app(r.message); else appErr(r.message);
         return;
       }
-      appErr('Usage: /agents [list | message <id> <text> | interrupt [id|all] | close <id>]');
+      appErr(uiText('Usage: /agents [list | message <id> <text> | interrupt [id|all] | close <id>]'));
       return;
     }
     case 'team': {
@@ -10489,7 +10528,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const current = () => leadTeam();
 
       const doAdd = (name, model) => {
-        if (!current()) { appErr('No team. Create one: /team create <name>'); return; }
+        if (!current()) { appErr(uiText('No team. Create one: /team create <name>')); return; }
         const r = teamMod.addMember(current(), { name, model: model || '' });
         if (!r.ok) { appErr(r.error); return; }
         const shown = model
@@ -10549,7 +10588,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
 
       if (verb === 'create') {
         const name = parts.slice(1).join(' ').trim();
-        if (!name) { appErr('Usage: /team create <name>'); return; }
+        if (!name) { appErr(uiText('Usage: /team create <name>')); return; }
         const r = teamMod.createTeam({
           teamName: name,
           leadSessionId: (session && session.id) || '',
@@ -10558,13 +10597,13 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         if (!r.ok) { appErr(r.error); return; }
         setLeadTeam(name);
         app(`Team "${name}" created — you are team-lead.`);
-        app('Add members with /team add <name>; it asks which model each should run.');
+        app(uiText('Add members with /team add <name>; it asks which model each should run.'));
         return;
       }
 
       if (verb === 'add') {
         const name = parts[1];
-        if (!name) { appErr('Usage: /team add <name> [model]'); return; }
+        if (!name) { appErr(uiText('Usage: /team add <name> [model]')); return; }
         if (parts[2]) { doAdd(name, parts.slice(2).join(' ')); return; }
         askModel(name);
         return;
@@ -10573,8 +10612,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (verb === 'msg' || verb === 'message' || verb === 'tell') {
         const who = parts[1];
         const body = parts.slice(2).join(' ').trim();
-        if (!current()) { appErr('No team. Create one: /team create <name>'); return; }
-        if (!who || !body) { appErr('Usage: /team msg <name> <text>   -- "*" reaches every member'); return; }
+        if (!current()) { appErr(uiText('No team. Create one: /team create <name>')); return; }
+        if (!who || !body) { appErr(uiText('Usage: /team msg <name> <text>   -- "*" reaches every member')); return; }
 
         const roster = teamMod.rosterOf(current());
         const name = who === '*' ? null : who;
@@ -10595,7 +10634,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         const targets = name
           ? [name]
           : roster.filter((m) => m.name !== TEAM_LEAD_NAME).map((m) => m.name);
-        if (!targets.length) { appErr('There is nobody else on the team.'); return; }
+        if (!targets.length) { appErr(uiText('There is nobody else on the team.')); return; }
         for (const t of targets) {
           mailMod.writeToMailbox(current(), t, { from: TEAM_LEAD_NAME, text: body });
         }
@@ -10604,20 +10643,20 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
 
       if (verb === 'panel' || verb === 'ui') {
-        if (!current()) { appErr('No team. Create one: /team create <name>'); return; }
+        if (!current()) { appErr(uiText('No team. Create one: /team create <name>')); return; }
         state.teamPanel = makeTeamPanel(current());
         renderFrame();
         return;
       }
 
       if (verb === 'list') {
-        if (!current()) { appErr('No team. Create one: /team create <name>'); return; }
+        if (!current()) { appErr(uiText('No team. Create one: /team create <name>')); return; }
         sayPanel(teamMod.readRoster(current()));
         return;
       }
 
       if (verb === 'delete' || verb === 'disband') {
-        if (!current()) { appErr('No team to delete.'); return; }
+        if (!current()) { appErr(uiText('No team to delete.')); return; }
         // The name is captured BEFORE clearing, which is what the message needs. Reading
         // `current()` after the clear produced `Team "null" dissolved.` — the lead was gone by
         // the time it was asked for.
@@ -10649,7 +10688,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           hint: 'Enter create · Esc cancel',
           onSubmit: (values) => {
             const name = String((values && values.name) || '').trim();
-            if (!name) { appErr('Cancelled: a team needs a name.'); return; }
+            if (!name) { appErr(uiText('Cancelled: a team needs a name.')); return; }
             const r = teamMod.createTeam({
               teamName: name,
               leadSessionId: (session && session.id) || '',
@@ -10666,7 +10705,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // Ask who, then which model: two questions, one flow. `askModel` is the same chooser
       // `/team add <name>` uses, so the two paths cannot offer different models.
       const askAdd = () => {
-        if (!leadTeam()) { appErr('No team. Create one first.'); return; }
+        if (!leadTeam()) { appErr(uiText('No team. Create one first.')); return; }
         openForm({
           title: 'Add a member',
           fields: [{ key: 'name', label: 'Name' }],
@@ -10677,7 +10716,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           hint: 'Enter next · Esc cancel',
           onSubmit: (values) => {
             const name = String((values && values.name) || '').trim();
-            if (!name) { appErr('Cancelled: a member needs a name.'); return; }
+            if (!name) { appErr(uiText('Cancelled: a member needs a name.')); return; }
             askModel(name);
           },
         });
@@ -10764,13 +10803,13 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         return;
       }
       const n = Number(parts[1]);
-      if (!Number.isFinite(n) || n < 1) { appErr('Usage: /checkpoints [list | restore <n> | diff <n>]'); return; }
+      if (!Number.isFinite(n) || n < 1) { appErr(uiText('Usage: /checkpoints [list | restore <n> | diff <n>]')); return; }
       const all = listCheckpoints(sid);
       const entry = all.find((c) => c.index === n);
       if (!entry) { appErr(`No checkpoint ${n}. /checkpoints lists them.`); return; }
       if (sub === 'diff') {
         const d = checkpointDelta(entry);
-        if (!d) { appErr('No size comparison available for that checkpoint.'); return; }
+        if (!d) { appErr(uiText('No size comparison available for that checkpoint.')); return; }
         const rel = entry.path;
         sayPanel(`${rel}\nthen: ${d.before} line(s)\nnow:  ${d.after} line(s)\nchange: ${d.lines >= 0 ? '+' : ''}${d.lines}`);
         return;
@@ -10783,7 +10822,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           : `Restored ${entry.path} from checkpoint ${n}.`);
         return;
       }
-      appErr('Usage: /checkpoints [list | restore <n> | diff <n>]');
+      appErr(uiText('Usage: /checkpoints [list | restore <n> | diff <n>]'));
       return;
     }
     case 'statusline':
@@ -10820,7 +10859,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     case 'export-md': {
       const msgs = session.messages || [];
-      if (!msgs.length) { appErr('Nothing to export (empty session).'); return; }
+      if (!msgs.length) { appErr(uiText('Nothing to export (empty session).')); return; }
       const out = raw || path.join(state.cwd, `hncode-export-${session.id}.md`);
       try {
         fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -10837,14 +10876,14 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         if (!target) return;
         let abs;
         try { abs = path.resolve(state.cwd, target); } catch { abs = target; }
-        if (!/\.(md|markdown)$/i.test(abs)) { appErr('Only Markdown files are supported (.md / .markdown).'); return; }
+        if (!/\.(md|markdown)$/i.test(abs)) { appErr(uiText('Only Markdown files are supported (.md / .markdown).')); return; }
         let text;
         try {
           const st = fs.statSync(abs);
-          if (!st.isFile()) { appErr('Not a file: ' + target); return; }
+          if (!st.isFile()) { appErr(uiText('Not a file: ') + target); return; }
           text = fs.readFileSync(abs, 'utf8');
-        } catch (e) { appErr('Could not read ' + target + ': ' + e.message); return; }
-        if (!text.trim()) { appErr('That Markdown file is empty: ' + target); return; }
+        } catch (e) { appErr(uiText('Could not read ') + target + ': ' + e.message); return; }
+        if (!text.trim()) { appErr(uiText('That Markdown file is empty: ') + target); return; }
         const rel = path.relative(state.cwd, abs).replace(/\\/g, '/') || target;
         say(`/import-session — attaching ${rel} (${text.length} chars) to the prompt…`);
         // The file content travels WITH the message, so the model does not need
@@ -10873,7 +10912,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         }
       } catch { /* ignore */ }
       if (!found.length) {
-        appErr('No Markdown files found in ' + state.cwd + '. Pass a path: /import-session <file.md>');
+        appErr(uiText('No Markdown files found in ') + state.cwd + '. Pass a path: /import-session <file.md>');
         return;
       }
       openPicker({
@@ -10891,12 +10930,12 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
     case 'copy': {
       const last = [...state.chat].reverse().find((m) => m.role === 'assistant' && (m.text || '').trim());
-      if (!last) { appErr('No assistant message to copy.'); return; }
+      if (!last) { appErr(uiText('No assistant message to copy.')); return; }
       try {
         if (process.platform === 'win32') cp.execSync('clip', { input: last.text });
         else cp.execSync('pbcopy', { input: last.text });
         app(`Copied to clipboard (${last.text.length} characters).`);
-      } catch { appErr('Clipboard unavailable.'); }
+      } catch { appErr(uiText('Clipboard unavailable.')); }
       return;
     }
     case 'add-dir': {
@@ -10930,7 +10969,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
 
     case 'move': {
-      if (!raw) { appErr('Usage: /move <target-directory>'); return; }
+      if (!raw) { appErr(uiText('Usage: /move <target-directory>')); return; }
       const target = path.resolve(state.cwd, raw.replace(/^~/, os.homedir()));
       if (!fs.existsSync(target)) { appErr(`Directory does not exist: ${target}`); return; }
       // Create a new session in the target directory with the same messages.
@@ -10993,7 +11032,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     case 'vim': {
       // An external editor needs the actual terminal, not the TUI's alternate screen. The host owns the TTY and
       // restores its mouse/keyboard modes afterwards; dispatch only transfers the composer text.
-      if (!h.editComposerExternal) { appErr('External editor is unavailable in this session.'); return; }
+      if (!h.editComposerExternal) { appErr(uiText('External editor is unavailable in this session.')); return; }
       // The command itself is consumed by submit before dispatch; the editor starts from an empty buffer and
       // creates its file only when the user writes it.
       const result = h.editComposerExternal('');
@@ -11025,7 +11064,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           app(changed
             ? `Config reloaded. Context window: ${fmtTokens(beforeMax)} -> ${fmtTokens(state.ctxMax)} (now ${state.ctxPercent}% used)`
             : 'Config reloaded.');
-          app('Config and plugins reloaded.');
+          app(uiText('Config and plugins reloaded.'));
         }
         // Re-load plugins so an added/edited plugin takes effect without a restart.
         if (h.reloadPlugins) {
@@ -11065,7 +11104,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
 
       if (sub === 'remove' || sub === 'rm' || sub === 'delete') {
         const name = parts[1];
-        if (!name) { appErr('Usage: /plugins remove <name>'); return; }
+        if (!name) { appErr(uiText('Usage: /plugins remove <name>')); return; }
         const ok = remote.removeLocalPlugin(name);
         if (!ok) { appErr(`No such plugin: ${name}`); return; }
         // Removing the files does not unload the code already registered in this
@@ -11081,14 +11120,14 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         const res = await remote.installRemotePlugin(name);
         if (!res.ok) { appErr(`Install failed: ${res.error}`); return; }
         app(`Plugin ${res.replaced ? 'updated' : 'installed'}: ${res.name} (${res.files.join(', ')})`);
-        app('Reload them with /plugins reload, or restart hncode.');
+        app(uiText('Reload them with /plugins reload, or restart hncode.'));
         return;
       }
       if (sub === 'reload') {
         // Hot reload: unload every plugin (running its dispose + collected teardown),
         // then re-import the files with cache busting. The alternative was a restart,
         // which is what made plugin development painful.
-        if (!h.reloadPlugins) { appErr('Reload is unavailable in this host.'); return; }
+        if (!h.reloadPlugins) { appErr(uiText('Reload is unavailable in this host.')); return; }
         const notes = await h.reloadPlugins();
         const errs = (notes || []).filter((n) => n.level === 'error').length;
         if (errs) {
@@ -11102,7 +11141,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // kimi's panel). An unknown subcommand still errors rather than silently opening
       // it as if the word had been understood.
       if (sub !== 'list' && sub !== '') {
-        appErr('Usage: /plugins [list] | install <name> | remove <name> | reload');
+        appErr(uiText('Usage: /plugins [list] | install <name> | remove <name> | reload'));
         return;
       }
       await h.openRegistryBrowser('plugins');
@@ -11114,7 +11153,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const remote = await import('./remote.js');
       if (sub === 'remove' || sub === 'rm' || sub === 'delete') {
         const name = parts[1];
-        if (!name) { appErr('Usage: /skills remove <name>'); return; }
+        if (!name) { appErr(uiText('Usage: /skills remove <name>')); return; }
         const ok = deleteSkill(name);
         app(ok ? `Skill removed: ${normalizeSkillName(name)}` : `No such skill: ${name}`);
         return;
@@ -11135,7 +11174,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         await h.openRegistryBrowser('skills');
         return;
       }
-      appErr('Usage: /skills [list] | install <name> | remove <name>');
+      appErr(uiText('Usage: /skills [list] | install <name> | remove <name>'));
       return;
     }
     case 'import-skill': {
@@ -11143,7 +11182,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const parts = raw.split(/\s+/).filter(Boolean);
       const source = parts[0];
       const nameArg = parts[1];
-      if (!source) { appErr('Usage: /import-skill <file.md | owner/repo[/subdir]> [name]'); return; }
+      if (!source) { appErr(uiText('Usage: /import-skill <file.md | owner/repo[/subdir]> [name]')); return; }
     
       // A repository spec has no extension and carries a slash — a local Markdown path always ends in .md, and a
       // path that does not is not something this command ever accepted.
@@ -11164,7 +11203,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     
       const res = importSkill(source, nameArg);
       if (!res.ok) { appErr(res.error); return; }
-      app(`${res.replaced ? 'Skill overwritten' : 'Skill imported'}: ${res.name} → ${res.path}`);
+      app(`${res.replaced ? uiText('Skill overwritten') : uiText('Skill imported')}: ${res.name} → ${res.path}`);
       say(`Activate it with /${SKILL_PREFIX}${res.name}`);
       return;
     }
@@ -11195,7 +11234,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
       const { hooks, errors } = loadHooks(workspace);
       const lines = describeHooks({ hooks }, workspace);
-      if (errors.length) lines.push('', 'Config problems:', ...errors.map((e) => `  ! ${e}`));
+      if (errors.length) lines.push('', uiText('Config problems:'), ...errors.map((e) => `  ! ${e}`));
       h.openPanel('hncode — hooks', lines);
       return;
     }
@@ -11226,7 +11265,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const r = gitmod.stage(paths, cwd);
       if (!r.ok) { appErr(`git add failed: ${r.error}`); return; }
       const staged = gitmod.stagedFiles(cwd);
-      app(paths.length ? `Staged ${paths.length} path(s).` : 'Staged all changes.');
+      app(paths.length ? `Staged ${paths.length} path(s).` : uiText('Staged all changes.'));
       sayPanel(`Index now holds ${staged.length} file(s):\n` + staged.map((f) => '  ' + f).join('\n'));
       return;
     }
@@ -11237,7 +11276,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const path = raw.replace(/--staged|--cached/g, '').trim();
       const r = gitmod.diffText(cwd, { staged, path: path || undefined });
       if (!r.ok) { appErr(`git diff failed: ${r.error}`); return; }
-      if (r.empty) { say(staged ? 'No staged changes.' : 'No uncommitted changes.'); return; }
+      if (r.empty) { say(staged ? uiText('No staged changes.') : uiText('No uncommitted changes.')); return; }
       sayPanel((staged ? 'Staged changes' : 'Uncommitted changes') + (path ? ` in ${path}` : '') + ':\n' + r.text);
       return;
     }
@@ -11249,7 +11288,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const path = parts.join(' ') || undefined;
       const r = gitmod.logText(cwd, { count, path });
       if (!r.ok) { appErr(`git log failed: ${r.error}`); return; }
-      if (r.empty) { say('No commits yet.'); return; }
+      if (r.empty) { say(uiText('No commits yet.')); return; }
       sayPanel(`Recent commits${path ? ` for ${path}` : ''}:\n` + r.text);
       return;
     }
@@ -11273,7 +11312,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         searchable: false,
         hint: '↑↓ navigate · Enter select · Esc cancel',
         onPick: (it) => {
-          if (it.label !== 'Push') { app('Push cancelled.'); return true; }
+          if (it.label !== 'Push') { app(uiText('Push cancelled.')); return true; }
           const r = gitmod.push(cwd, { branch: branchArg || undefined, force, setUpstream: !upstream });
           if (!r.ok) appErr(`Push failed: ${r.error}`);
           else { app(`Pushed ${branch}.`); sayPanel(`git push output:\n${r.output}`); }
@@ -11296,23 +11335,23 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         const msg = parts.slice(1).join(' ') || undefined;
         const r = gitmod.stashPush(cwd, msg);
         if (!r.ok) { appErr(`git stash failed: ${r.error}`); return; }
-        app('Stashed changes.'); sayPanel(r.output || 'Changes stashed.');
+        app(uiText('Stashed changes.')); sayPanel(r.output || uiText('Changes stashed.'));
         return;
       }
       if (sub === 'pop') {
         const r = gitmod.stashPop(cwd);
         if (!r.ok) { appErr(`git stash pop failed: ${r.error}`); return; }
-        app('Restored from stash.'); sayPanel(r.output || 'Stash popped.');
+        app(uiText('Restored from stash.')); sayPanel(r.output || uiText('Stash popped.'));
         return;
       }
-      appErr('Usage: /stash [list] | push [message] | pop');
+      appErr(uiText('Usage: /stash [list] | push [message] | pop'));
       return;
     }
     case 'rebase': {
       const cwd = state.cwd || cfg.workspace || process.cwd();
       if (!gitmod.isRepo(cwd)) { appErr(`Not a git repository: ${cwd}`); return; }
       const onto = String(raw || '').trim();
-      if (!onto) { appErr('Usage: /rebase <branch>'); return; }
+      if (!onto) { appErr(uiText('Usage: /rebase <branch>')); return; }
       const cur = gitmod.currentBranch(cwd);
       // Rewrites history on the current branch: confirm before running.
       h.openPicker({
@@ -11324,10 +11363,10 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         searchable: false,
         hint: '↑↓ navigate · Enter select · Esc cancel',
         onPick: (it) => {
-          if (it.label !== 'Rebase') { app('Rebase cancelled.'); return true; }
+          if (it.label !== 'Rebase') { app(uiText('Rebase cancelled.')); return true; }
           const r = gitmod.rebase(cwd, onto);
           if (!r.ok) appErr(`Rebase failed (resolve conflicts, then /rebase --continue or git rebase --abort): ${r.error}`);
-          else { app(`Rebased ${cur} onto ${onto}.`); sayPanel(r.output || 'Rebase complete.'); }
+          else { app(`Rebased ${cur} onto ${onto}.`); sayPanel(r.output || uiText('Rebase complete.')); }
           return true;
         },
       });
@@ -11343,9 +11382,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const status = gitmod.status(cwd);
       if (!status.ok) { appErr(`git status failed: ${status.error}`); return; }
       const relevant = target ? status.entries.filter((e) => e.path === target || e.path.startsWith(target + '/')) : status.entries;
-      if (!relevant.length) { app('No uncommitted changes to review.'); return; }
+      if (!relevant.length) { app(uiText('No uncommitted changes to review.')); return; }
       if (stagedOnly && !relevant.some((e) => e.x !== ' ' && e.x !== '?')) {
-        app('No staged changes to review.'); return;
+        app(uiText('No staged changes to review.')); return;
       }
       const scope = stagedOnly ? 'staged changes' : 'working tree changes, including staged and untracked files';
       const pathHint = target ? `Limit the review to ${JSON.stringify(target)}. ` : '';
@@ -11370,7 +11409,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const message = String(raw || '').trim();
       if (!message) {
         const s = gitmod.status(cwd);
-        if (s.ok && !s.entries.length) { app('Nothing to commit — working tree is clean.'); return; }
+        if (s.ok && !s.entries.length) { app(uiText('Nothing to commit — working tree is clean.')); return; }
         const branch = gitmod.currentBranch(cwd);
         const pending = gitmod.statusLines(cwd).slice(0, 40).join('\n');
         await submit(
@@ -11407,7 +11446,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
       if (sub === '-c' || sub === 'create' || sub === 'new') {
         const name = parts[1];
-        if (!name) { appErr('Usage: /branch -c <name> [from]'); return; }
+        if (!name) { appErr(uiText('Usage: /branch -c <name> [from]')); return; }
         const r = gitmod.createBranch(name, cwd, parts[2]);
         if (!r.ok) { appErr(`Could not create branch: ${r.error}`); return; }
         app(`Switched to new branch: ${name}`);
@@ -11423,7 +11462,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (!gitmod.isRepo(cwd)) { appErr(`Not a git repository: ${cwd}`); return; }
       const base = String(raw || '').trim() || 'main';
       const url = gitmod.prUrl(cwd, base);
-      if (!url) { appErr('No git remote named "origin" — cannot build a PR URL.'); return; }
+      if (!url) { appErr(uiText('No git remote named "origin" — cannot build a PR URL.')); return; }
       const branch = gitmod.currentBranch(cwd);
       sayPanel(`Open a pull request for ${branch} → ${base}:\n  ${url}`);
       // ACTUALLY COPY IT, and report what happened.
@@ -11433,7 +11472,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // so its result is what decides the message — a try/catch around it announced success either way.
       let copied = false;
       try { copied = copyText(url); } catch { copied = false; }
-      if (copied) app('PR link copied to your clipboard');
+      if (copied) app(uiText('PR link copied to your clipboard'));
       else app('Could not reach the clipboard \u2014 the link is on screen above.');
       return;
     }
@@ -11466,7 +11505,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
       if (sub === 'add') {
         const dir = parts[1];
-        if (!dir) { appErr('Usage: /worktree add <dir> [branch]'); return; }
+        if (!dir) { appErr(uiText('Usage: /worktree add <dir> [branch]')); return; }
         const r = gitmod.addWorktree(dir, parts[2], cwd);
         if (!r.ok) { appErr(`Could not add worktree: ${r.error}`); return; }
         app(r.reused ? `Worktree already exists: ${r.path}` : `Worktree created: ${r.path}${r.branch ? ` [${r.branch}]` : ''}`);
@@ -11503,7 +11542,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
       if (sub === 'remove' || sub === 'rm') {
         const dir = parts[1];
-        if (!dir) { appErr('Usage: /worktree remove <dir>'); return; }
+        if (!dir) { appErr(uiText('Usage: /worktree remove <dir>')); return; }
         const force = parts.includes('--force');
         const doRemove = () => {
           const r = gitmod.removeWorktree(dir, cwd, { force });
@@ -11524,7 +11563,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
             ],
             onPick: (it) => {
               if (it && it.label === 'Force remove') doRemove();
-              else app('Worktree removal cancelled.');
+              else app(uiText('Worktree removal cancelled.'));
               return true;
             },
           });
@@ -11534,13 +11573,13 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         doRemove();
         return;
       }
-      appErr('Usage: /worktree [list] | new [name] [--branch] | add <dir> [branch] | remove <dir>');
+      appErr(uiText('Usage: /worktree [list] | new [name] [--branch] | add <dir> [branch] | remove <dir>'));
       return;
     }
     case 'logout': {
       const pr = (cfg.raw && cfg.raw.providers) || {};
       const names = Object.keys(pr);
-      if (!names.length) { app('Nothing to logout.'); return; }
+      if (!names.length) { app(uiText('Nothing to logout.')); return; }
       const doLogout = (name) => {
         const p = pr[name] || {};
         delete p.api_key;
@@ -11568,7 +11607,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // Without a `|` the FIRST word is the title and the rest is the body, which
       // keeps the common one-liner short to type.
       const parts = String(raw || '').trim();
-      if (!parts) { appErr('Usage: /feedback <title> | <body>'); return; }
+      if (!parts) { appErr(uiText('Usage: /feedback <title> | <body>')); return; }
       const bar = parts.indexOf('|');
       let title, body;
       if (bar !== -1) {
@@ -11579,7 +11618,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         title = sp === -1 ? parts : parts.slice(0, sp);
         body = sp === -1 ? '' : parts.slice(sp + 1).trim();
       }
-      if (!title) { appErr('Usage: /feedback <title> | <body>'); return; }
+      if (!title) { appErr(uiText('Usage: /feedback <title> | <body>')); return; }
       // The body is EXACTLY what the user typed. Nothing is appended — a report
       // the user did not write (an environment footer, a template) reads as noise
       // in the issue form and has to be deleted before submitting.
@@ -11587,7 +11626,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         + `?title=${encodeURIComponent(title)}`
         + (body ? `&body=${encodeURIComponent(body)}` : '');
       sayPanel(`Open a GitHub issue:\n  ${url}`);
-      app('Issue link copied to the transcript (Ctrl+Shift+C to copy).');
+      app(uiText('Issue link copied to the transcript (Ctrl+Shift+C to copy).'));
       return;
     }
     case 'exit': quit(); return;
@@ -15233,9 +15272,9 @@ export async function startTUI(opts) {
     if (!ap) return [];
     const out = [];
     const tool = String(ap.toolName || 'a tool');
-    out.push('The agent is waiting for permission to run ' + tool + '.');
+    out.push(uiText('The agent is waiting for permission to run ') + tool + '.');
     out.push('');
-    if (ap.desc) { out.push('Summary: ' + ap.desc); out.push(''); }
+    if (ap.desc) { out.push(uiText('Summary: ') + ap.desc); out.push(''); }
 
     // EVERY ARGUMENT, ITS OWN NAME, IN FULL.
     const args = ap.args && typeof ap.args === 'object' ? ap.args : null;
@@ -16318,7 +16357,7 @@ export async function startTUI(opts) {
     } else if (stamp && stamp.status === 'error') {
       // Left in place: /update reports it with the full npm output on demand, and the
       // one-line summary here would be lost in the startup scroll.
-      notice('The last background update failed. Run /update to see why.');
+      notice(uiText('The last background update failed. Run /update to see why.'));
     }
   }
   const runAutoCheck = async () => {
@@ -16993,7 +17032,7 @@ export async function startTUI(opts) {
         // The notice line is the second half of the cue: the highlight says WHICH, the hint says WHAT a
         // click would do. It is cleared when the pointer leaves, so it never outlives the pointer being
         // on the chip.
-        if (pasteHover != null) notice('Ctrl+Click to expand it', 'info');
+        if (pasteHover != null) notice(uiText('Ctrl+Click to expand it'), 'info');
         else clearNotice();
         renderFrame();
       }
@@ -17227,14 +17266,14 @@ export async function startTUI(opts) {
     // clipboard, and the old code ignored that — it announced "Copied 0 chars"
     // while the clipboard kept whatever was in it, which reads as "copy did not
     // work" with no way to tell why.
-    if (!text) { notice('Nothing to copy', 'error'); return; }
+    if (!text) { notice(uiText('Nothing to copy'), 'error'); return; }
     try {
       const ok = copyText(text); // src/clipboard.js: clip.exe on Windows
-      if (ok === false) { notice('Clipboard unavailable', 'error'); return; }
+      if (ok === false) { notice(uiText('Clipboard unavailable'), 'error'); return; }
       const n = text.split('\n').length;
       notice(`Copied ${text.length} chars (${n} line${n === 1 ? '' : 's'})`, 'info');
     } catch (e) {
-      notice('Clipboard unavailable: ' + (e && e.message ? e.message : e), 'error');
+      notice(uiText('Clipboard unavailable: ') + (e && e.message ? e.message : e), 'error');
     }
   }
   // Insert pasted text into the composer, collapsing a multi-line paste into a
@@ -17373,19 +17412,19 @@ export async function startTUI(opts) {
       // temp file path. On submit the chip expands back to that path, which is what
       // the agent's ReadMediaFile needs.
       insertComposerPaste(text, via === 'image' ? 'image' : 'paste');
-      notice(via === 'image' ? 'Pasted image' : (via === 'text' ? 'Pasted' : `Pasted ${via} as path`), 'info');
+      notice(via === 'image' ? uiText('Pasted image') : (via === 'text' ? 'Pasted' : `Pasted ${via} as path`), 'info');
       renderFrame();
       return;
     }
     // Fast path failed — only fall back to the slow warm-helper reader when this
     // is a full paste (Ctrl+Shift+V), not a right-click quick paste.
     if (fastPathOnly) {
-      notice('Clipboard empty or unavailable', 'error');
+      notice(uiText('Clipboard empty or unavailable'), 'error');
       renderFrame();
       return;
     }
     const result = await readText();
-    if (!result.text) { notice('Clipboard empty or unavailable', 'error'); renderFrame(); return; }
+    if (!result.text) { notice(uiText('Clipboard empty or unavailable'), 'error'); renderFrame(); return; }
     insertComposerPaste(result.text);
     notice(`Pasted via ${result.via}`, 'info');
     renderFrame();
@@ -17397,7 +17436,7 @@ export async function startTUI(opts) {
   // call, since nothing can be injected into a request already in flight.
   function steerAll() {
     if (!state.running || !state.agent) {
-      notice('Nothing to steer into (the agent is idle)', 'error');
+      notice(uiText('Nothing to steer into (the agent is idle)'), 'error');
       renderFrame();
       return;
     }
@@ -17411,7 +17450,7 @@ export async function startTUI(opts) {
     const draft = rawDraft.trim() ? expandPastes(rawDraft, state.pastes).trim() : '';
     if (draft) items.push(draft);
     if (!items.length) {
-      notice('Nothing queued to steer', 'error');
+      notice(uiText('Nothing queued to steer'), 'error');
       renderFrame();
       return;
     }
@@ -17470,11 +17509,11 @@ export async function startTUI(opts) {
         onPick: (it) => {
           if (it.action === 'editor-copy') {
             const text = editorSelectedText();
-            if (text) copyToClipboard(text); else notice('Nothing selected', 'error');
+            if (text) copyToClipboard(text); else notice(uiText('Nothing selected'), 'error');
           }
           else if (it.action === 'editor-cut') {
             const text = editorSelectedText();
-            if (!text) { notice('Nothing selected', 'error'); return true; }
+            if (!text) { notice(uiText('Nothing selected'), 'error'); return true; }
             copyToClipboard(text);
             editorReplace('');
           }
@@ -17482,7 +17521,7 @@ export async function startTUI(opts) {
             const clip = readClipboardContentAsync();
             void clip.then((r) => {
               const text = r && r.text ? String(r.text) : '';
-              if (!text) { notice('Clipboard is empty', 'error'); return; }
+              if (!text) { notice(uiText('Clipboard is empty'), 'error'); return; }
               editorReplace(text);
             });
           }
@@ -17523,7 +17562,7 @@ export async function startTUI(opts) {
           // guard returned '' — Copy always answered "Nothing to copy".
           const text = selectionText(true);
           if (text) copyToClipboard(text);
-          else notice('Nothing to copy — select text first', 'error');
+          else notice(uiText('Nothing to copy — select text first'), 'error');
         }
         else if (it.action === 'copy-composer') {
           const sel = state.composerSel;
@@ -17544,7 +17583,7 @@ export async function startTUI(opts) {
         }
         else if (it.action === 'copy-last') {
           const last = [...state.chat].reverse().find((m) => m.role === 'assistant' && (m.text || '').trim());
-          if (last) copyToClipboard(last.text); else notice('No assistant message to copy', 'error');
+          if (last) copyToClipboard(last.text); else notice(uiText('No assistant message to copy'), 'error');
         } else if (it.action === 'clear') { state.selection = null; }
         else if (it.action === 'clear-composer') { state.composerSel = null; }
         else if (it.action === 'paste') {
@@ -17762,7 +17801,7 @@ export async function startTUI(opts) {
       try { state.agent.interrupt(); } catch { /* an already-finished turn */ }
       // THE GOAL MUST NOT RESTART THIS TURN. See `_userInterrupted` at the goal decision below.
       state._userInterrupted = true;
-      notice('Interrupted', 'info');
+      notice(uiText('Interrupted'), 'info');
       renderFrame();
       return;
     }
@@ -17990,7 +18029,7 @@ export async function startTUI(opts) {
           // next question and left this one unanswered. The user could not tell "submitted nothing" from
           // "submitted", and the skipped question came back at the end looking like a fresh prompt.
           if (!labels.length) {
-            appErr('Pick at least one option with Space, or type an answer under Other.');
+            appErr(uiText('Pick at least one option with Space, or type an answer under Other.'));
             renderFrame();
             return;
           }
@@ -18042,7 +18081,7 @@ export async function startTUI(opts) {
       if (!(state.picker || state.form || state.panel || state.editor || state.question || state.menuOpen)) {
         const current = (cfg && cfg.provider) || '';
         if (!current) {
-          notice('No provider selected — use /model to pick one.', 'error');
+          notice(uiText('No provider selected — use /model to pick one.'), 'error');
         } else {
           // Fire and forget: the notice reports the outcome, and blocking the key handler on a network
           // round-trip would freeze input for as long as the endpoint takes.
@@ -18115,7 +18154,7 @@ export async function startTUI(opts) {
       const cur = state.input || '';
       if (!cur) {
         // Nothing to select: say so rather than silently doing nothing, which reads as a dead key.
-        notice('Nothing to select', 'error');
+        notice(uiText('Nothing to select'), 'error');
         renderFrame();
         return;
       }
@@ -18145,7 +18184,7 @@ export async function startTUI(opts) {
         copyToClipboard(removed);
         refreshMenu(state);
       } else {
-        notice('Nothing selected to cut', 'error');
+        notice(uiText('Nothing selected to cut'), 'error');
       }
       renderFrame();
       return;
@@ -18165,7 +18204,7 @@ export async function startTUI(opts) {
       if (state.selection && state.selection.anchor && state.selection.head) {
         const sel = selectionText();
         if (sel) copyToClipboard(sel);
-        else notice('Nothing to copy — the selection is empty', 'error');
+        else notice(uiText('Nothing to copy — the selection is empty'), 'error');
       } else {
         const composerSel = state.composerSel;
         if (composerSel && composerSel.anchor !== composerSel.head) {
@@ -18173,7 +18212,7 @@ export async function startTUI(opts) {
           const h = Math.max(composerSel.anchor, composerSel.head);
           copyToClipboard((state.input || '').slice(a, h));
         } else {
-          notice('Nothing to copy — select text first (or use the right-click menu)', 'error');
+          notice(uiText('Nothing to copy — select text first (or use the right-click menu)'), 'error');
         }
       }
       renderFrame();
@@ -18226,7 +18265,7 @@ export async function startTUI(opts) {
       // because the composer has to go back to the model when the answer is done.
       const fg = state.agent && state.agent.ctx && state.agent.ctx._foreground;
       if (!fg || typeof fg.write !== 'function') {
-        notice('Nothing is waiting for input — no command is running in the foreground', 'error');
+        notice(uiText('Nothing is waiting for input — no command is running in the foreground'), 'error');
         renderFrame();
         return;
       }
@@ -18263,7 +18302,7 @@ export async function startTUI(opts) {
       const after = todoRowCount(state);
       if (before === after) {
         state.todosExpanded = !state.todosExpanded;   // undo: nothing to toggle
-        notice(total ? `Todo panel already shows all ${total}` : 'No todos yet', 'info');
+        notice(total ? `Todo panel already shows all ${total}` : uiText('No todos yet'), 'info');
         renderFrame();
         return;
       }
@@ -18276,7 +18315,7 @@ export async function startTUI(opts) {
 
     if (t.key === 'c-o' && !state.editor) {
       state.expanded = !state.expanded;
-      notice(state.expanded ? 'Expanded tool output' : 'Collapsed tool output', 'info');
+      notice(state.expanded ? uiText('Expanded tool output') : uiText('Collapsed tool output'), 'info');
       renderFrame();
       return;
     }
@@ -18306,7 +18345,7 @@ export async function startTUI(opts) {
       const target = [...state.chat].reverse().find((m) => m
         && (m.role === 'tool_result' || m.role === 'assistant')
         && String(m.text || '').trim());
-      if (!target) { notice('Nothing to show yet', 'info'); renderFrame(); return; }
+      if (!target) { notice(uiText('Nothing to show yet'), 'info'); renderFrame(); return; }
       const title = target.role === 'tool_result'
         ? `Output — ${target.toolName || 'tool'}`
         : 'Reply';
@@ -18484,7 +18523,7 @@ export async function startTUI(opts) {
       if (t.key === 'c-s') {
         const cb = ed.onSave;
         state.editor = null;
-        try { if (cb) cb(ed.text); } catch (e) { notice('Save failed: ' + e.message, 'error'); }
+        try { if (cb) cb(ed.text); } catch (e) { notice(uiText('Save failed: ') + e.message, 'error'); }
         renderFrame();
         return;
       }
@@ -18775,7 +18814,7 @@ export async function startTUI(opts) {
         state.btwPanel = null;
         state.btwScroll = 0;
         state.sideThread = null;
-        notice('Side thread closed.', 'info');
+        notice(uiText('Side thread closed.'), 'info');
         renderFrame();
         return;
       }
@@ -19375,14 +19414,14 @@ function wheelStep(state, family) {
     if (text.startsWith('@')) {
       const m = /^@([\w-]+)\s+([\s\S]+)$/.exec(text);
       if (!m) {
-        notice('Use `@name message` to send straight to a member.', 'error');
+        notice(uiText('Use `@name message` to send straight to a member.'), 'error');
         renderFrame();
         return;
       }
       const [, who, body] = m;
       const teamName = leadTeam();
       if (!teamName) {
-        notice('No team. Create one: /team create <name>', 'error');
+        notice(uiText('No team. Create one: /team create <name>'), 'error');
         renderFrame();
         return;
       }
@@ -19445,7 +19484,7 @@ function wheelStep(state, family) {
       // The command is gone; the write reported failure, so the line was NOT delivered.
       state.stdinMode = false;
       for (const m of state.chat || []) if (m._stdinMode) m._stdinMode = false;
-      notice('That command has finished — input goes to the model again', 'error');
+      notice(uiText('That command has finished — input goes to the model again'), 'error');
       renderFrame();
       return;
     }
@@ -20039,7 +20078,7 @@ function wheelStep(state, family) {
   }
 
   function stopWeb() {
-    if (!web) { notice('Web UI is not running', 'error'); return false; }
+    if (!web) { notice(uiText('Web UI is not running'), 'error'); return false; }
     // Tell the daemon first, so its directory stops listing this session instead
     // of showing a link to a port that is about to disappear.
     if (webDaemon) {

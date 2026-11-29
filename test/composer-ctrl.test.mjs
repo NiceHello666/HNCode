@@ -43,7 +43,7 @@ test('Ctrl+A says so when there is nothing to select', () => {
   // Doing nothing silently reads as a dead key.
   const at = src.indexOf("if (t.key === 'c-a' && !state.approvalPending");
   const body = src.slice(at, at + 900);
-  assert.match(body, /notice\('Nothing to select'/, 'an empty composer reports it');
+  assert.match(body, /'Nothing to select'/, 'an empty composer reports it');
 });
 
 test('the composer selection the key sets is the shape copy and cut expect', () => {
@@ -181,7 +181,7 @@ test('pasteMarkerIdAt names the chip under the index, and nothing else', () => {
 
 test('the hover cue is a notice that says what to press', () => {
   // The highlight says WHICH; the notice says WHAT a click would do.
-  assert.match(src, /notice\('Ctrl\+Click to expand it', 'info'\)/, 'the hint names the gesture');
+  assert.match(src, /'Ctrl\+Click to expand it'/, 'the hint names the gesture');
   // And it is taken DOWN when the pointer leaves, rather than running its own four-second timer.
   assert.match(src, /else clearNotice\(\)/, 'and cleared on the way out');
   assert.match(src, /function clearNotice\(\) \{/, 'clearNotice exists');

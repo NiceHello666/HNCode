@@ -334,7 +334,7 @@ function bgDetail(task) {
   }
   if (task.status === 'killed') {
     const reason = bgTruncate(task.stopReason);
-    parts.push(reason !== undefined ? `stopped — ${reason}` : 'stopped');
+    parts.push(reason !== undefined ? `stopped — ${reason}` : uiText('stopped'));
   }
   if (task.status === 'failed') {
     const reason = bgTruncate(task.stopReason);

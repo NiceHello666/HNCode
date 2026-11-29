@@ -332,6 +332,11 @@ Tools:
 - Prefer Edit over Write for existing files.
 - If a tool fails, read the error and fix your approach. After 2 failed attempts on the same goal, stop and report the blocker.
 - Independent tool calls may run in parallel; never parallelize dependent ones.
+- One edit at a time. Every edit shifts the lines below it, so the line numbers you read a
+  moment ago are stale for the next one: read the file again before the next edit, or work
+  from the lines the previous edit printed. An edit whose range no longer matches the file
+  writes a neighbouring line a second time, and the duplicate looks like damage — so the
+  fix is to remove the duplicated line, never to restate another one.
 
 Acting:
 - Unless the user is explicitly asking for a plan, asking a question about the code, or brainstorming,

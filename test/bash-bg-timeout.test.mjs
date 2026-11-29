@@ -16,18 +16,23 @@ const { setTheme, C } = await import('../src/colors.js');
 
 test('a background task with no timeout is not killed on a clock', async () => {
   const ctx = { tasks: {} };
-  // A command that would outlive any default limit we might still be carrying.
+  // A command that would outlive any default limit we might still be carrying. Node is
+  // used rather than `sleep` so the test does not depend on a shell builtin that Windows
+  // does not have.
   const out = await bashSpec.execute(
-    { command: 'sleep 2', description: 'probe', run_in_background: true },
+    { command: `${process.execPath} -e "setTimeout(()=>{}, 2000)"`, description: 'probe', run_in_background: true },
     { ...ctx, workspace: process.cwd() },
   );
   assert.match(String(out), /Background task/, 'the task started');
   const id = String(out).match(/Background task (\S+)/)[1];
   const task = ctx.tasks[id];
   assert.ok(task, 'the task is in the registry');
-  // Wait for it to finish on its own: a limit would have killed it and marked it timed
-  // out instead.
-  await new Promise((r) => setTimeout(r, 3500));
+  // Poll rather than assume a fixed delay: under a loaded test run the child can take
+  // noticeably longer than it would alone, and a fixed sleep turns that into a failure.
+  const deadline = Date.now() + 20000;
+  while (task.status === 'running' && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
   assert.notEqual(task.status, 'timed_out', `the task was not killed (status ${task.status})`);
   assert.equal(task.status, 'completed', 'the task finished by itself');
 });

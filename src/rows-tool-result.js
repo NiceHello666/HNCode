@@ -197,7 +197,15 @@ export function toolResultRows(msg, width, expanded) {
           // each one: the wash and the colour.
           diffRows.push({ text: C.termBg + color + fitAnsi(surfaced, bodyW) + C.bgReset, ind: idx === 0 && i === 0 ? pre : cont, raw: true });
         } else {
-          diffRows.push({ text: t, ind: idx === 0 && i === 0 ? pre : cont, color });
+          // THE BODY IS NOT SECONDARY TEXT.
+          //
+          // This painted every result's body in `color`, which is the grey reserved for
+          // the RECEIPT — the tool's own one-line note ("File written: a.txt"). A Write's
+          // body is the FILE, so it arrived as a block of grey on a dark page and read as
+          // disabled text. Only the receipt is a note; the body is content, and content
+          // takes the page's foreground.
+          const bodyColor = isErr || failed ? C.red : C.fg;
+          diffRows.push({ text: t, ind: idx === 0 && i === 0 ? pre : cont, color: bodyColor });
         }
       });
     });
