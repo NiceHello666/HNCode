@@ -313,6 +313,27 @@ export function clampRatio(value, fallback) {
   return (v > 0 && v < 1) ? v : fallback;
 }
 
+// ---- the runtime's own language -------------------------------------------
+
+/**
+ * The language the SYSTEM is set to, as `zh` or `en`.
+ *
+ * Region, not timezone: a machine can sit in any timezone and still be an English
+ * install. `Intl` reports what the user picked in their OS settings, which is the same
+ * value their other applications follow. Anything outside Chinese falls back to English,
+ * which is what the UI is authored in.
+ *
+ * The locale is a parameter so a test can drive both branches without touching the host.
+ */
+export function systemLanguage(locale) {
+  let tag = locale;
+  if (tag === undefined) {
+    try { tag = new Intl.DateTimeFormat().resolvedOptions().locale; } catch { tag = ''; }
+  }
+  const norm = String(tag || '').trim().toLowerCase().replace('_', '-');
+  return (norm === 'zh' || norm.startsWith('zh-')) ? 'zh' : 'en';
+}
+
 export function resolveConfig() {
   const root = loadBaseToml() || {};
   // Merge plugin-provided defaults UNDER the user's config: an explicitly set
@@ -484,17 +505,11 @@ const b = baseUrl.replace(/\/+$/, '');
       // Backwards-compat: read legacy cool_mode key if calm_mode is not set.
       : (root.calm_mode === true || root.calm_mode === 'true'
          || root.cool_mode === true || root.cool_mode === 'true'),
-    // UI LANGUAGE (/lang): which language the TERMINAL UI speaks. Only the strings a
-    // person reads are translated — command descriptions, the help panel, menu hints
-    // and turn states. The system prompt and everything the model reads stay English,
-    // because those are instructions to the model rather than text for a reader, and a
-    // half-translated instruction set is worse than an English one.
-    //
-    // Anything unrecognised falls back to English rather than failing the launch.
     lang: (() => {
-      const raw = String(process.env.HNCODE_LANG || root.lang || '').trim().toLowerCase().replace('_', '-');
-      if (raw === 'zh' || raw.startsWith('zh-')) return 'zh';
-      return 'en';
+      const explicit = String(process.env.HNCODE_LANG || root.lang || '').trim().toLowerCase().replace('_', '-');
+      if (explicit === 'zh' || explicit.startsWith('zh-')) return 'zh';
+      if (explicit === 'en' || explicit.startsWith('en-')) return 'en';
+      return systemLanguage();
     })(),
     // THINKING TAGS: whether the model is told to wrap its reasoning in
     // `<|thinking|>…<|/thinking|>`. THREE states: `auto` follows the model (a model with

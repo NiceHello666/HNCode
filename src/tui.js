@@ -1530,8 +1530,15 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
           // right edge in the one column the scrollbar does not own.
           // The same `↳ ` the finished result puts on its first row, so the block does not shift right when the
           // command completes. Continuation rows indent by two spaces, matching the result block.
+          //
+          // THE MARKER CARRIES THE STRUCTURAL COLOUR HERE TOO. A raw row is emitted as it is, so a bare `'↳ '`
+          // took the terminal's DEFAULT foreground — dark on a dark page, which made a running command's arrow
+          // the one unreadable thing on the screen while the finished result's arrow (rows-tool-result.js, which
+          // does use `C.marker`) was bright. Same glyph, two colours, depending on whether the command had
+          // finished.
+          const marker = firstLive ? C.marker + '↳ ' + C.reset : '  ';
           const rowW = bodyW;
-          out.push({ text: C.termBg + fitAnsi(surfaced, rowW) + C.bgReset, ind: firstLive ? '↳ ' : '  ', raw: true });
+          out.push({ text: C.termBg + fitAnsi(surfaced, rowW) + C.bgReset, ind: marker, raw: true });
         }
       }
     }
