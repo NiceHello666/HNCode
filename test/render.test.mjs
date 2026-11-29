@@ -19,7 +19,11 @@ import {
   splitBlocks, renderMdText, renderMdIncremental,
   composeFrame, renderChatLines, chatRowTotal, metricsSignature,
 } from '../src/tui.js';
-import { visualWidth } from '../src/term.js';
+import { visualWidth, setAmbiguousWide } from '../src/term.js';
+
+// Fixed to the narrow (Ambiguous = 1 column) rules: these assertions compare character
+// indices, which only equal display columns when every glyph is one wide.
+setAmbiguousWide(false);
 import { C } from '../src/colors.js';
 
 const FENCE = String.fromCharCode(96).repeat(3);

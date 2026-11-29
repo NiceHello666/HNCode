@@ -1616,21 +1616,30 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
       // The comment state travels between the rows, so a block comment that opens on one line and closes on
       // the next stays grey all the way down.
       let writeInComment = false;
+      // THE MARKER AND THE INDENT ARE PADDED TO ONE WIDTH.
+      //
+      // `↳` is East Asian Ambiguous: one column on an English terminal, two on a Chinese
+      // one. A fixed `'↳ '` beside a fixed `'  '` therefore disagreed by a column on a CJK
+      // machine, and every continuation row started a column early — a ragged gutter that
+      // only showed up there. Both are built from the marker's own measured width instead,
+      // so the block is square wherever it is drawn.
+      const markerRaw = '↳ ';
+      const contRaw = ' '.repeat(Math.max(1, visualCol(markerRaw)));
       lines.slice(0, MAX).forEach((ln, i) => {
         const num = String(i + 1).padStart(wNum);
         // A LINE LONGER THAN THE PANEL IS CUT, not wrapped. `raw: true` means the renderer does not wrap it for us,
         // and letting it through at full width made the terminal wrap it itself — which pushes every later row down
         // by one and desynchronises the frame, so the screen scrolled while the file was still arriving.
-        const room = Math.max(1, width - visualCol(indent) - num.length - 1);
+        const room = Math.max(1, width - visualCol(contRaw) - num.length - 1);
         // The whole preview sits on the CODE SURFACE, number included, so the block reads as one recessed field.
         if (!writeLang) {
-          out.push({ text: C.codeBg + col(`${num} ${fitAnsi(ln, room)}`.replace(/\x1b\[0m/g, `\x1b[0m${C.codeBg}`), C.white) + C.bgReset, ind: i === 0 ? '↳ ' : indent, raw: true });
+          out.push({ text: C.codeBg + col(`${num} ${fitAnsi(ln, room)}`.replace(/\x1b\[0m/g, `\x1b[0m${C.codeBg}`), C.white) + C.bgReset, ind: i === 0 ? markerRaw : contRaw, raw: true });
           return;
         }
         const painted = paintCode(ln, writeLang, '', writeInComment);
         writeInComment = painted.inComment;
           const writeRow = (col(num + ' ', C.white) + fitAnsi(painted.text, room)).replace(/\x1b\[0m/g, `\x1b[0m${C.codeBg}`);
-          out.push({ text: C.codeBg + writeRow + C.bgReset, ind: i === 0 ? '↳ ' : indent, raw: true });
+          out.push({ text: C.codeBg + writeRow + C.bgReset, ind: i === 0 ? markerRaw : contRaw, raw: true });
       });
       const shown = Math.min(lines.length, MAX);
       if (totalLines > shown) out.push({ text: col(uiText(`… ${totalLines - shown} more lines, ctrl+o to expand`), C.gray), ind: indent, raw: true });
