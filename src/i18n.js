@@ -682,6 +682,11 @@ export const MESSAGES = {
   'plan.summary': { zh: "步骤：{steps}   行数：{lines}   涉及文件：{files}", en: "Steps: {steps}   Lines: {lines}   Files mentioned: {files}" },
   'plan.andMore': { zh: "… 另有 {n} 个", en: "… and {n} more" },
   'keybindings.header': { zh: "快捷键（{n}）— {file}", en: "Keybindings ({n}) — {file}" },
+  // ---- the status row tallies ----
+  'status.turns': { zh: "{n} 轮", en: "{n} turns" },
+  'status.turnsOne': { zh: "{n} 轮", en: "{n} turn" },
+  'status.steps': { zh: "{n} 步", en: "{n} steps" },
+  'status.stepsOne': { zh: "{n} 步", en: "{n} step" },
 };
 
 
@@ -1390,6 +1395,7 @@ export const NOTICE_ZH = {
   "Browse everything with /settings,": "用 /settings 浏览全部，",
   "or set one directly: /set <key> <value>": "或直接设置：/set <key> <value>",
   "WebSearch keys cleared — searches use keyless mode (rate-limited per IP).": "WebSearch 密钥已清除 — 搜索改用无密钥模式（按 IP 限流）",
+  "cost": "费用",
 };
 
 // The UI's active language, shared with the render modules (rows, panels, file tree)

@@ -5586,10 +5586,10 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // The text goes through the i18n table so the badge reads the same in every
     // language. The English form is kept in the table for the default language.
     if (bashTasks > 0) {
-      pushPart(col(tr('status.tasksBash', '[{n} task(s) running]', { n: bashTasks })), { kind: 'statusTasks' });
+      pushPart(col(tr('status.tasksBash', '[{n} task(s) running]', { n: bashTasks }), C.cyan), { kind: 'statusTasks' });
     }
     if (agentTasks > 0) {
-      pushPart(col(tr('status.tasksAgent', '[{n} agent(s) running]', { n: agentTasks })), { kind: 'statusTasks' });
+      pushPart(col(tr('status.tasksAgent', '[{n} agent(s) running]', { n: agentTasks }), C.spring), { kind: 'statusTasks' });
     }
   }
   if (state.slCwd !== false && cwd) parts.push(col(cwd, C.gray));
@@ -5628,8 +5628,21 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // AND the model must have prices (its own entry or the models.dev catalog). Either one
   // missing would mean inventing the number, so it is omitted rather than shown as `0$`,
   // which reads as "this was free".
-  const costSeg = state._costText ? `${state._costText} cost | ` : '';
-  const countsRight = col(`${costSeg}${state.rounds} turn${state.rounds === 1 ? '' : 's'} | ${state.steps} step${state.steps === 1 ? '' : 's'} | ${Math.round(state.tokRate)} tok/s`, C.white);
+  const costSeg = state._costText ? `${state._costText} ${uiText('cost')} | ` : '';
+  // THE TALLIES ARE COUNTED NOUNS, so they go through `tr` rather than `uiText`: a template
+  // can sit the number where the language wants it, and the plural only exists in English.
+  const countsRight = col(
+    `${costSeg}`
+    + (state.rounds === 1
+      ? tr('status.turnsOne', '{n} turn', { n: state.rounds })
+      : tr('status.turns', '{n} turns', { n: state.rounds }))
+    + ' | '
+    + (state.steps === 1
+      ? tr('status.stepsOne', '{n} step', { n: state.steps })
+      : tr('status.steps', '{n} steps', { n: state.steps }))
+    + ` | ${Math.round(state.tokRate)} tok/s`,
+    C.white,
+  );
   const statusRight = countsRight;
   // Plugin TUI widgets render into the status bar's right side.
   try { const wid = renderWidgets(); if (wid) statusRight && (statusRight += '   '); if (wid) statusRight = (statusRight || '') + wid; } catch {}

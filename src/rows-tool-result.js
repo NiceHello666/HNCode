@@ -25,8 +25,17 @@ export function toolResultRows(msg, width, expanded) {
   // grey, which on a dark page made it a smudge in the margin rather than a marker. The
   // plain text is kept for the comparisons below and for the width maths; the coloured one
   // is what is drawn.
+  //
+  // IT CLOSES WITH THE ROW'S OWN COLOUR, NOT A RESET.
+  //
+  // The body colour is wrapped around the whole line by the caller (`color + text + reset`),
+  // so whatever this marker does to the foreground has to be undone before the body text
+  // follows. A `ESC[0m` closed the caller's colour too, and on a failed result the first line
+  // — the one carrying the marker — came out default grey while every line under it was red.
+  // Restating the body colour is the only form that survives either way.
   const PRE = '↳ ';
-  const pre = C.marker + '↳ ' + C.reset;
+  const bodyFg = msg.failed ? C.red : C.gray;
+  const pre = C.marker + '↳ ' + bodyFg;
   const cont = '  ';
   const bodyW = Math.max(1, width - visualCol(cont));
   // Strip escapes BEFORE splitting: a file or a command can emit raw cursor codes, and letting them through made the

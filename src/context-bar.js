@@ -33,6 +33,7 @@
 // 3 is acceptable — the information stays one pointer away.
 
 import { C } from './colors.js';
+import { visualWidth } from './term.js';
 import { uiText } from './i18n.js';
 
 /** The segments, in the order they are drawn. Order is part of the reading: the session
@@ -142,8 +143,8 @@ export function renderContextBar(segments, usedTokens, window, width, readout) {
   const figures = `${compactTokens(usedTokens)}/${compactTokens(window)}`;
   const own = typeof readout === 'string' ? readout : '';
   const forms = [...new Set([own, `${figures} ${pct}`, pct].filter(Boolean))];
-  const text = forms.find((f) => f.length + 1 <= width) || '';
-  const barWidth = Math.max(0, width - text.length - 1);
+  const text = forms.find((f) => visualWidth(f) + 1 <= width) || '';
+  const barWidth = Math.max(0, width - visualWidth(text) - 1);
 
   if (barWidth <= 0) {
     // Too narrow for a bar AND a gap: the readout has the row to itself. Padded to exactly
@@ -209,7 +210,7 @@ function paintBar(cols, freeCols, _unused, values, readout, width) {
   // `at` is the bar's visible width and the row is `width` wide, so the gap is whatever is
   // left minus the figures — at least one column, which is what keeps `11.7k/97` from reading
   // as a continuation of a segment's fill.
-  const gap = Math.max(1, width - at - readout.length);
+  const gap = Math.max(1, width - at - visualWidth(readout));
   out += C.reset + ' '.repeat(gap) + C.white + readout;
 
   return { text: out + C.reset, hits };
