@@ -62,6 +62,15 @@ export function strWidth(s) {
 //   * everything else is memoised (see WIDTH_CACHE_MAX). Rows are re-measured
 //     every frame while a reply streams, and the same substrings come back
 //     again and again.
+/** Matches any escape sequence, for the width walk to skip. */
+const ESC_RE = /\x1b/;
+function stripEscapes(s) {
+  return String(s)
+    .replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
+    .replace(/\x1b\[[0-9;?]* [a-zA-Z]/g, '')
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '');
+}
+
 export function visualWidth(s) {
   if (!s) return 0;
   const str = typeof s === 'string' ? s : String(s);
@@ -69,7 +78,17 @@ export function visualWidth(s) {
   if (isPrintableAscii(str)) return str.length;
   const hit = widthCache.get(str);
   if (hit !== undefined) return hit;
-  const w = clusterWidth(str);
+
+  // ANSI ESCAPES ARE NOT GLYPHS.
+  //
+  // This measured the raw string, so every colour sequence counted as its own characters:
+  // `col('● ', orange)` — `ESC[38;2;240;160;80m` + `● ` + `ESC[0m` — came out TWENTY-TWO
+  // columns wide instead of two. Every styled row in the frame was therefore measured far
+  // wider than it draws, which put `fitAnsi` short, pushed the scrollbar off the edge, and
+  // made the row/column arithmetic in the mouse mapping disagree with the screen by however
+  // much styling that row happened to carry — an offset that changes from place to place.
+  const plain = ESC_RE.test(str) ? stripEscapes(str) : str;
+  const w = clusterWidth(plain);
   if (widthCache.size >= WIDTH_CACHE_MAX) {
     // Cheap eviction: drop the oldest insertion (Map preserves order).
     const oldest = widthCache.keys().next().value;

@@ -1469,9 +1469,23 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
     // is not a continuation and gets no mark — the break is already unmistakable.
     const wrapped = [];
     for (const segment of segments) {
-      const parts = wrapAnsiWords(segment, bodyW);
+      // THE CONTINUATION MARK NEEDS A COLUMN OF ITS OWN, AND ONLY ONCE.
+      //
+      // `parts[i]` fills the row exactly, so appending `…` made the row ONE COLUMN WIDER than
+      // the terminal. The terminal then wraps it itself, taking two display rows where this
+      // function counted one — and every row below shifts by one, which is why the offset
+      // moved around instead of being a constant.
+      //
+      // And only when the segment does not already end in one: `keyArgument` truncates the
+      // argument it was handed, so a wrapped command could come out `… …` — two marks and a
+      // space between them, on a row that was already at its limit.
+      const willBreak = visualCol(segment) > bodyW;
+      const room = willBreak ? Math.max(1, bodyW - 1) : bodyW;
+      const parts = wrapAnsiWords(segment, room);
       for (let i = 0; i < parts.length; i++) {
-        wrapped.push(i < parts.length - 1 ? parts[i] + col('…', C.gray) : parts[i]);
+        const last = i === parts.length - 1;
+        const alreadyMarked = /…\s*$/.test(stripAnsi(parts[i]));
+        wrapped.push(last || alreadyMarked ? parts[i] : parts[i] + col('…', C.gray));
       }
     }
     const out = wrapped.map((t, i) => ({
@@ -17309,13 +17323,25 @@ export async function startTUI(opts) {
     // frame and only the body branch sets it).
     if (!allowHidden && state._bodyScreenTop == null) return '';
     const { cols } = dims();
-    // The FULL transcript, and that is correct here: `selection.row` is an ABSOLUTE
-    // transcript row, not a screen row. mouseToCell() already converted it
-    // (`_bodyTop + rowInBody`), and composeFrame's highlight indexes the windowed
-    // array with the same absolute number — the windowed array keeps the transcript's
-    // absolute length and fills off-screen slots with '', so index N is the same row
-    // in both. Verified by printing drawn-vs-full side by side at several scrolls.
-    const rawChat = renderChatLines(state, cols);
+    // THE SAME RENDER THE SCREEN USED.
+    //
+    // `selection.row` is an index into the ROW ARRAY, and that array is built by
+    // renderChatLines. Two calls with the same state can still disagree about how many rows
+    // the transcript has: windowed, a message far from the viewport is counted from its cached
+    // `_count`; rendered whole, every message is laid out for real, and a message whose rows
+    // come out empty — a `tool_result` with no tool name, of which a long session has dozens —
+    // counts differently.
+    //
+    // Measured on a real 2677-message session: windowed 10576 rows, whole 10604. The frame's
+    // `_bodyTop` comes from the windowed count, so indexing the whole one put every copy 28
+    // rows off — further down the transcript, further off, which is exactly "it depends where
+    // I click".
+    //
+    // So the copy asks for the SAME array the frame asked for, with the same viewport.
+    const bodyH = state._bodyH || 0;
+    const rawChat = state._forceFullRender || !bodyH
+      ? renderChatLines(state, cols)
+      : renderChatLines(state, cols, { bodyH, scroll: state.scroll || 0 });
     const a = sel.anchor, h = sel.head;
     const start = (h.row < a.row || (h.row === a.row && h.col < a.col)) ? h : a;
     const end = start === a ? h : a;
@@ -17358,10 +17384,17 @@ export async function startTUI(opts) {
     return out.join('\n');
   }
   function slicePlainByCol(text, c0, c1) {
-    // A full-row slice keeps its content but loses the RIGHT PADDING. The row is padded to the terminal
-    // width, and `c1 === Infinity` means "to the end of the row" — copying that padding would put
-    // invisible spaces on the clipboard that were never selected.
-    if (c0 === 0 && c1 === Infinity) return text.replace(/\s+$/, '');
+    // A slice that runs TO THE END OF THE ROW loses the right padding. The row is padded to
+    // the terminal width, and that padding is not content — the highlight stops at the last
+    // character, so the copy has to as well, or the clipboard comes back with a line of
+    // invisible spaces that were never selected.
+    //
+    // `c0 === 0` USED TO BE PART OF THIS TEST, and that was the bug: a selection whose first
+    // row starts at column 1 — which is every row, since column 0 is the margin the copy
+    // skips — took the other path and kept its padding. Dragging across two or more rows and
+    // pasting gave the first line followed by thirty-odd spaces.
+    const toEnd = c1 === Infinity;
+    if (c0 === 0 && toEnd) return text.replace(/\s+$/, '');
     let out = '';
     let col = 0;
     const s = String(text || '');
@@ -17369,12 +17402,12 @@ export async function startTUI(opts) {
       const cp = s.codePointAt(i);
       const ch = String.fromCodePoint(cp);
       const cw = visualWidth(ch);
-      if (col >= c0 && (c1 === Infinity || col < c1)) out += ch;
+      if (col >= c0 && (toEnd || col < c1)) out += ch;
       col += cw;
       i += cp > 0xffff ? 2 : 1;
-      if (c1 !== Infinity && col >= c1) break;
+      if (!toEnd && col >= c1) break;
     }
-    return out;
+    return toEnd ? out.replace(/\s+$/, '') : out;
   }
   function copyToClipboard(text) {
     // Empty text is NOT a success. `copyText` returns false without touching the
