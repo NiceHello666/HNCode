@@ -1,4 +1,21 @@
 // A tool result row: the `↳` block under the tool line.
+
+/**
+ * The tool-result marker, and the indent that lines the rows under it up.
+ *
+ * `↳` is East Asian AMBIGUOUS: one column on an English terminal, two on a Chinese one.
+ * A marker whose width moves with the terminal is a marker that moves the text under it,
+ * so the glyph is measured ONCE here and the indent is derived from that measurement
+ * rather than being spelled out again at each site. Two implementations of this — one
+ * measuring, one hard-coding — is what let the two disagree.
+ */
+export const TOOL_MARKER = '↳';
+
+/** The marker plus its trailing space: the whole prefix of a marked row. */
+export const TOOL_MARKER_PREFIX = `${TOOL_MARKER} `;
+
+/** The indent for the rows that follow a marked one: the marker prefix, blanked. */
+export const TOOL_MARKER_INDENT = TOOL_MARKER_PREFIX.replace(/\S/g, ' ');
 //
 // The shape is the same for every tool, and the parts differ:
 //

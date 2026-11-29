@@ -238,7 +238,8 @@ export function writeKeybindings(home, doc) {
 export function describeKeybindings(loaded) {
   const out = [];
   if (!loaded.bindings.size) {
-    out.push('No keybindings set.', '', `File: ${loaded.file}`, 'Add one with /keybindings add <key> <key|/command>');
+    out.push(uiText('No keybindings set.'), '', `${uiText('File')}: ${loaded.file}`,
+      uiText('Add one with /keybindings add <key> <key|/command>'));
   } else {
     out.push(t(getUiLang(), 'keybindings.header', { n: loaded.bindings.size, file: loaded.file }), '');
     for (const [from, to] of [...loaded.bindings.entries()].sort()) {
@@ -246,7 +247,7 @@ export function describeKeybindings(loaded) {
     }
   }
   if (loaded.errors.length) {
-    out.push('', 'Problems:', ...loaded.errors.map((e) => `  ! ${e}`));
+    out.push('', `${uiText('Problems')}:`, ...loaded.errors.map((e) => `  ! ${e}`));
   }
   return out;
 }

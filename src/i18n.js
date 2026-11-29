@@ -1396,6 +1396,22 @@ export const NOTICE_ZH = {
   "or set one directly: /set <key> <value>": "或直接设置：/set <key> <value>",
   "WebSearch keys cleared — searches use keyless mode (rate-limited per IP).": "WebSearch 密钥已清除 — 搜索改用无密钥模式（按 IP 限流）",
   "cost": "费用",
+  "No keybindings set.": "没有设置快捷键",
+  "File": "文件",
+  "Add one with /keybindings add <key> <key|/command>": "用 /keybindings add <键> <键|/命令> 添加一条",
+  "Problems": "问题",
+  "Prompt caching": "提示缓存",
+  "The stable prefix (tools + system + conversation head) is marked cacheable.": "稳定的前缀（工具 + 系统 + 对话开头）会被标记为可缓存。",
+  "Providers bill cached input at a fraction of the normal rate. Effective for:": "服务商对缓存输入按正常价格的零头计费。适用于：",
+  // ---- speech input ----
+  "Listening… speak now": "正在听… 请说话",
+  "Already listening…": "正在监听中…",
+  "Inserted {n} characters": "已插入 {n} 个字符",
+  "Speech input failed": "语音输入失败",
+  // ---- speech input ----
+  "Listening… release to insert": "正在听… 松开插入",
+  "Speech input is unavailable": "语音输入不可用",
+  "No speech engine was found.": "没有找到语音识别引擎",
 };
 
 // The UI's active language, shared with the render modules (rows, panels, file tree)

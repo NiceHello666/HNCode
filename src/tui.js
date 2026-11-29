@@ -21,6 +21,7 @@ import {
   C, TRUECOLOR, blockCursor, showCursor, hideCursor, alternateScreen, clearScreen, clearAndSetBg, setTheme, setLightBackground, currentTheme, THEME_NAMES, THEME_LABELS, isLightTheme, hasTheme, lerpColor, bgRgb,
 } from './colors.js';
 import { copyText, readText, warmClipboard, readClipboardContentAsync, readClipboardTextOnly, imageUrlFromClipboardText, cleanupPastedImages, stopClipboardHelper } from './clipboard.js';
+import { Dictation } from './voice.js';
 import { visualWidth, estimateTokens, estimateTokensFloat, estimateMessagesTokens, estimateMessageTokens, messageTokens, expandTabs } from './term.js';
 // The extracted modules are pulled in as NAMESPACES and unpacked into local bindings. That way adding a helper to
 // one of them is a one-line change there, rather than an edit to a long named-import list that silently leaves a
@@ -114,7 +115,7 @@ export {
 
 import { planRows, bgTaskRows } from './rows-plan-bg.js';
 import { compactionRows, thinkingRows } from './rows-status.js';
-import { toolResultRows } from './rows-tool-result.js';
+import { toolResultRows, TOOL_MARKER_PREFIX, TOOL_MARKER_INDENT } from './rows-tool-result.js';
 
 import * as fmt from './format.js';
 
@@ -1536,7 +1537,7 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
           // the one unreadable thing on the screen while the finished result's arrow (rows-tool-result.js, which
           // does use `C.marker`) was bright. Same glyph, two colours, depending on whether the command had
           // finished.
-          const marker = firstLive ? C.marker + '↳ ' + C.reset : '  ';
+          const marker = firstLive ? C.marker + TOOL_MARKER_PREFIX + C.reset : TOOL_MARKER_INDENT;
           const rowW = bodyW;
           out.push({ text: C.termBg + fitAnsi(surfaced, rowW) + C.bgReset, ind: marker, raw: true });
         }
@@ -1623,8 +1624,8 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
       // machine, and every continuation row started a column early — a ragged gutter that
       // only showed up there. Both are built from the marker's own measured width instead,
       // so the block is square wherever it is drawn.
-      const markerRaw = '↳ ';
-      const contRaw = ' '.repeat(Math.max(1, visualCol(markerRaw)));
+      const markerRaw = TOOL_MARKER_PREFIX;
+      const contRaw = TOOL_MARKER_INDENT;
       lines.slice(0, MAX).forEach((ln, i) => {
         const num = String(i + 1).padStart(wNum);
         // A LINE LONGER THAN THE PANEL IS CUT, not wrapped. `raw: true` means the renderer does not wrap it for us,
@@ -4490,13 +4491,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
         // covered. The payload is padded to the column before the rail instead of being cut, so the sequence
         // survives intact and the rail is drawn where it always is.
         if (isImageRow(row)) {
-          const rail = fg + bg + glyphChar + C.reset;
+          const rail = fg + bg + glyphChar;
           row = row + rail;
         } else {
-          // THE RAIL CLOSES ITSELF. Removing this reset (0.8.x) left the track's background open at the end of
-          // each row, so it ran on into whatever the next row painted — and any row that did not re-assert a
-          // background of its own inherited the rail's, which is the one column that then read as a gap.
-          row = fitAnsi(row, w - 1) + fg + bg + glyphChar + C.reset;
+          // NO TRAILING RESET. The page-colour pass already closes the row, and the next row re-asserts its own
+          // background at the front — a reset here only overwrote this cell's track colour or left a stray escape.
+          row = fitAnsi(row, w - 1) + fg + bg + glyphChar;
         }
       }
       // `body` IS INDEXED BY TRANSCRIPT ROW, so the padding must not be appended to it. The loop starts at
@@ -11557,7 +11557,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const want = a === 'on' ? true : a === 'off' ? false : !(cfg.promptCache !== false);
       cfg.promptCache = want;
       try { setConfigString('prompt_cache', want ? 'true' : 'false'); } catch { /* best-effort persist */ }
-      app(`Prompt caching: ${want ? 'ON' : 'OFF'}`);
+      app(`${uiText('Prompt caching')}: ${want ? uiText('ON') : uiText('OFF')}`);
       sayPanel(want
         ? 'The stable prefix (tools + system + conversation head) is marked cacheable.\n'
           + 'Providers bill cached input at a fraction of the normal rate. Effective\n'
@@ -11796,6 +11796,9 @@ function setPermission(state, mode) { state.mode = mode; }
 // are a long switch. The list is the REACHABLE set, so a plugin is warned about the ones a
 // user would notice losing; the switch's internal cursor keys are deliberately absent,
 // because a plugin claiming those is not something to guard against.
+// ---- speech input -----------------------------------------------------------
+
+
 const BUILTIN_KEYS = new Set([
   'c-c',   // interrupt / quit
   'c-b',   // background a running Bash command
@@ -11811,6 +11814,7 @@ const BUILTIN_KEYS = new Set([
   'c-x',   // (reserved; Ctrl+Shift+X is paste-and-run)
   'c-s-c', // copy the selection or last answer
   'c-s-v', // paste as a bracketed paste
+  'c-s-m', // hold to dictate into the composer
   'c-up', 'c-down',   // scroll the output area
   'escape',
   'tab', 's-tab',
@@ -12340,7 +12344,16 @@ export function tokenize(str) {
         // movement speeds up as if the user were holding it. The event type says which it is: `repeat` marks the
         // terminal's own auto-repeat, `release` means the key came back up, `press` is a real hit.
         const eventType = ku[3] ? parseInt(ku[3], 10) : 1;
-        if (eventType === 3) { i += ku[0].length; continue; }
+        // THE ONE RELEASE THAT IS REPORTED. Dictation is a HOLD: the key going down opens the
+        // microphone and letting it up closes it, so that release has to reach the handler.
+        // Every other key drops its release here, because a second event per press is how a
+        // menu opens twice from one tap.
+        if (eventType === 3) {
+          const ch = ctrlLetter(ku[1] ? parseInt(ku[1], 10) : 0);
+          if (ctrl && shift && ch === 'm') out.push({ key: 'c-s-m-up' });
+          i += ku[0].length;
+          continue;
+        }
         // `held` is true only for the terminal's auto-repeat. A caller that accelerates on a held key uses it; two
         // quick taps arrive as two presses and stay two steps.
         const held = eventType === 2;
@@ -12381,7 +12394,12 @@ export function tokenize(str) {
           // made Ctrl+Shift+C indistinguishable from Ctrl+C, so "copy" ran the
           // interrupt / exit-confirmation path instead.
           const ch = ctrlLetter(cp);
-          if (ch) { out.push({ key: 'c-s-' + ch }); i += ku[0].length; continue; }
+          // `held` TRAVELS WITH THE TOKEN. A key held down arrives once as a press and then
+          // as the terminal's own auto-repeat; without the flag every repeat looks like a
+          // fresh press, and a handler that starts something (dictation opens a microphone)
+          // does it again on every repeat — which is the notice that fills the screen while
+          // the key is held.
+          if (ch) { out.push(held ? { key: 'c-s-' + ch, held: true } : { key: 'c-s-' + ch }); i += ku[0].length; continue; }
         }
         if (ctrl && !alt) {
           const ch = ctrlLetter(cp);
@@ -14195,6 +14213,21 @@ export async function startTUI(opts) {
   // consumer follow (see `replaceSession`).
   state.session = session;
 
+  // SPEECH INPUT, BUILT ON FIRST USE. `Dictation` owns the microphone and the recogniser, so
+  // the key handler only has to say "down" and "up". A session that never dictates pays
+  // nothing for the engine lookup or the temporary directory.
+  let voice = null;
+  const ensureVoice = () => {
+    if (voice) return voice;
+    // The recogniser is told the language the interface is already in: it is far more
+    // accurate when it expects the right one, and the user has expressed a preference.
+    voice = new Dictation({ lang: cfg.lang === 'zh' ? 'zh-CN' : 'en-US' });
+    return voice;
+  };
+  // The key handler is module-level and cannot see this closure, so it reaches the object
+  // through the host it already has.
+  state._ensureVoice = ensureVoice;
+
   cfg.effort = state.reasoning ? state.effort : '';
   // Price the session's restored tokens against the model it is about to use, so
   // /cost and the status badge are right before the first new request.
@@ -14779,6 +14812,16 @@ export async function startTUI(opts) {
             tail: JSON.stringify(out.slice(-80)),
             newlines: (out.match(/\n/g) || []).length,
             height: dims().rows,
+            // EACH ROW, AS THE TERMINAL WILL RECEIVE IT.
+            //
+            // A duplicated or misplaced character on screen can only be explained by what was
+            // actually written, so the trace carries the full text of every row and the
+            // character in its LAST column — the rail lives there, and a row whose last
+            // column is not a rail glyph is a row the rail lost.
+            rowText: (frame.lines || []).map((l, y) => {
+              const plain = String(l).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
+              return `${y}:${plain.length ? plain[plain.length - 1] : ' '}:${plain}`;
+            }),
           }) + '\n');
         } catch { /* tracing must never break a paint */ }
       }
@@ -18306,6 +18349,74 @@ export async function startTUI(opts) {
       // tokenizer turns into a {paste} token and which reads the same as this
       // shortcut from the user's point of view.
       void pasteFromClipboard();
+      return;
+    }
+
+    if (t.key === 'c-s-m' && t.held) return;   // the terminal's auto-repeat, not a new press
+    if (t.key === 'c-s-m') {
+      // Ctrl+Shift+M, HELD: the key going down opens the microphone and letting it up
+      // closes it. A hold rather than a tap because the user knows when they have
+      // finished speaking, and a recogniser guessing at the pause either cuts them off or
+      // waits.
+      //
+      // The text lands AT THE CARET, not over the draft. Dictating a correction into a
+      // half-written message is the common case, and replacing what is already there is
+      // the one thing a dictation key must never do.
+      const voice = state._ensureVoice ? state._ensureVoice() : null;
+      if (!voice || !voice.available) {
+        notice(uiText('Speech input is unavailable'), 'warn');
+        const hint = (voice && voice.hint) || uiText('No speech engine was found.');
+        for (const line of String(hint).split('\n')) notice(line, 'info');
+        return;
+      }
+      // Remember where the caret was when the key went down: the user may move it while
+      // speaking, and the words belong where they started.
+      state._voiceCaret = Math.max(0, Math.min(state.input.length, state.caret || 0));
+      state._voiceBusy = true;
+      notice(uiText('Listening… release to insert'), 'info');
+      renderFrame();
+      void (async () => {
+        const started = await voice.start();
+        if (!started.ok) {
+          state._voiceBusy = false;
+          notice(started.error || tr('voice.failed', 'Speech input failed'), 'warn');
+          if (started.hint) for (const line of String(started.hint).split('\n')) notice(line, 'info');
+          renderFrame();
+        }
+      })();
+      return;
+    }
+
+    if (t.key === 'c-s-m-up') {
+      // The key came up: stop the microphone and insert what it heard.
+      if (!state._voiceBusy) return;
+      const voice = state._ensureVoice ? state._ensureVoice() : null;
+      if (!voice) return;
+      void (async () => {
+        try {
+          const r = await voice.stop();
+          if (r.ok && r.text) {
+            const at = Math.max(0, Math.min(state.input.length, state._voiceCaret || 0));
+            // A space only when the insertion point is not already at one, so a dictated
+            // word joins the sentence instead of starting a new one.
+            const glue = at > 0 && !/\s$/.test(state.input.slice(0, at)) ? ' ' : '';
+            const add = glue + r.text;
+            state.input = state.input.slice(0, at) + add + state.input.slice(at);
+            state.caret = at + add.length;
+            notice(tr('voice.inserted', 'Inserted {n} characters', { n: r.text.length }), 'info');
+          } else {
+            // The HINT is the point: "speech failed" leaves the user with nowhere to go.
+            notice(r.error || tr('voice.failed', 'Speech input failed'), 'warn');
+            if (r.hint) for (const line of String(r.hint).split('\n')) notice(line, 'info');
+          }
+        } catch (e) {
+          notice(tr('voice.failed', 'Speech input failed') + ': ' + ((e && e.message) || e), 'warn');
+        } finally {
+          state._voiceBusy = false;
+          state._voiceCaret = 0;
+          renderFrame();
+        }
+      })();
       return;
     }
 

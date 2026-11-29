@@ -149,7 +149,7 @@ export function renderContextBar(segments, usedTokens, window, width, readout) {
   if (barWidth <= 0) {
     // Too narrow for a bar AND a gap: the readout has the row to itself. Padded to exactly
     // `width` because every row of the frame is, and a short one shifts everything below it.
-    return { text: text ? C.white + text.padEnd(width) : ' '.repeat(width), hits: [] };
+    return { text: text ? C.white + padToWidth(text, width) : ' '.repeat(width), hits: [] };
   }
 
   const free = Math.max(0, window - usedTokens);
@@ -174,6 +174,18 @@ export function renderContextBar(segments, usedTokens, window, width, readout) {
  *   any fill — so it is legible at every fill level, including a completely full bar.
  * @param {number} width the whole row, bar plus readout.
  */
+/**
+ * Pad a string to `width` DISPLAY COLUMNS.
+ *
+ * `String.prototype.padEnd` counts characters, and a Chinese character is two columns —
+ * so padding a Chinese label to a column count with it leaves the row short by one column
+ * per character, and every segment after it shifts left. The figure at the end of the row
+ * is what falls off the screen.
+ */
+function padToWidth(text, width) {
+  const pad = width - visualWidth(text);
+  return pad > 0 ? text + ' '.repeat(pad) : text;
+}
 function paintBar(cols, freeCols, _unused, values, readout, width) {
   let out = '';
   let at = 0;                       // visible column the next segment starts at
@@ -190,11 +202,11 @@ function paintBar(cols, freeCols, _unused, values, readout, width) {
     // own fill, which reads as if the label belonged to the segment before it. The first
     // segment's left column is the row's own margin, so both cost the same.
     const room = n - 2;
-    const inner = room >= label.full.length
+    const inner = room >= visualWidth(label.full)
       ? label.full
-      : (room >= label.name.length ? label.name : '');
+      : (room >= visualWidth(label.name) ? label.name : '');
     // `room` columns of label, a blank on the left and one on the right: `n`.
-    out += seg.fill + (inner ? ' ' + C.white + inner.padEnd(room, ' ') + ' ' : ' '.repeat(n));
+    out += seg.fill + (inner ? ' ' + C.white + padToWidth(inner, room) + ' ' : ' '.repeat(n));
     hits.push({ col0: at, col1: at + n - 1, data: seg.key });
     at += n;
   }
@@ -226,8 +238,8 @@ export function formatReadout(used, window, freeCols) {
   // The thresholds match the renderer's own condition exactly (`freeCols >= length`). They
   // used to ask for one more, which is how the bar came up a column short: the readout was
   // accepted HERE and then not written THERE.
-  if (freeCols >= full.length) return full;
-  if (freeCols >= pct.length) return pct;
+  if (freeCols >= visualWidth(full)) return full;
+  if (freeCols >= visualWidth(pct)) return pct;
   return '';
 }
 
