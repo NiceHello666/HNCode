@@ -146,9 +146,9 @@ test('the intensity is interpolated, not switched', () => {
   //
   // The CALL site, not the definition: the first occurrence of `stallIntensity(` is the declaration, whose
   // body contains no colour at all.
-  const call = tuiSrc.lastIndexOf('const stall = stallIntensity({');
-  assert.ok(call > 0, 'the paint path consults it');
-  assert.match(tuiSrc.slice(call, call + 400), /lerpColor/, 'and blends the result into the base colour');
+  const base = tuiSrc.lastIndexOf('const baseFrame = stall > 0');
+  assert.ok(base > 0, 'the paint path blends it into the base colour');
+  assert.match(tuiSrc.slice(base, base + 260), /lerpColor/, 'and the blend is interpolated, not a switch');
 });
 
 test('both stamps are written where the events arrive', () => {

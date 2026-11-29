@@ -5227,7 +5227,13 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     //
     // The intensity is interpolated into the base colour rather than switching, so a slow model does not
     // look like a broken one for one frame and then fine the next.
-    const stall = stallIntensity({
+    // A COMPACTION IS NOT A STALLED MODEL.
+    //
+    // The stall warning exists because a model that has sent nothing for a few seconds is
+    // usually stuck. A manual /compact has no model output at all — its summariser is a
+    // separate one-shot request that never stamps `lastTokenAt` — so the row announced
+    // trouble for the whole round trip, which is the opposite of what is happening.
+    const stall = state.compacting ? 0 : stallIntensity({
       sinceLastTokenMs: state.lastTokenAt ? Date.now() - state.lastTokenAt : 0,
       hasActiveTools: !!state.hasActiveTools,
     });
