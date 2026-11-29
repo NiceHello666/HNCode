@@ -327,6 +327,27 @@ export function lightAt(phaseMs, index, count, edge = 'cosine', stepMs = STEP_MS
  * @param {string}   edge     shoulder shape: 'cosine' (default) or 'linear'
  * @returns {string}          ANSI, ready to splice into a row
  */
+/**
+ * The glint for a base colour: the same hue, lifted part-way to white.
+ *
+ * The light that travels across a word must be a SHADE of the word, not another colour.
+ * `[255, 240, 120]` against orange reads as "this text is yellow now" — a status change —
+ * while a few percent of lift reads as a sheen passing over.
+ *
+ * Derived rather than fixed because the base is not fixed: the Working row turns blue while
+ * a compaction runs. A single hard-coded warm glint stayed yellow over that blue base, which
+ * is two colours fighting rather than one highlight.
+ */
+export const GLINT_LIFT = 0.45;
+export function glintFor(base) {
+  const b = Array.isArray(base) ? base : [255, 140, 0];
+  return [
+    Math.round(b[0] + (255 - b[0]) * GLINT_LIFT),
+    Math.round(b[1] + (255 - b[1]) * GLINT_LIFT),
+    Math.round(b[2] + (255 - b[2]) * GLINT_LIFT),
+  ];
+}
+
 export function shimmerText(text, phaseMs, base, glint, edge = 'cosine', stepMs = STEP_MS) {
   const s = String(text == null ? '' : text);
   const n = s.length;

@@ -20,6 +20,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
+const { glintFor } = await import('../src/animate.js');
+
 // The two rows that carry a GLINT no longer live in one file: the Working row is still in tui.js, while the Using row
 // moved to src/tool-line.js. Both are read so the pair can still be compared. The token and time formatters moved on to
 // src/format.js, and the stall thresholds and the interpolation site went with them.
@@ -79,15 +81,25 @@ test('the Working glint is a visible step in 256 colours', () => {
   // colour is quantised to the xterm palette — `[255,140,0]` and `[255,172,60]` differ by 68 in RGB and
   // still land on the same two or three indices. What a reader sees is the index gap, so that is what this
   // asserts: Claude Code's own pair (`rgb(215,119,87)` / `rgb(245,149,117)`) differs by 7.
-  const all = coloursOf('GLINT');
-  assert.equal(all.length, 2, 'both rows declare a GLINT');
-  const glint = all.reduce((best, c) => (distance(c, ORANGE) < distance(best, ORANGE) ? c : best));
-
+  //
+  // The glint is DERIVED from the base now — a fixed one stayed yellow when the row turned blue for a
+  // compaction — so it is computed with the same helper the row uses rather than scraped from the source.
+  const glint = glintFor(ORANGE);
   const baseIdx = ansi256(...ORANGE);
   const glintIdx = ansi256(...glint);
   const gap = glintIdx - baseIdx;
   assert.ok(gap >= 3, `the glint is only ${gap} index steps brighter — invisible on screen`);
   assert.ok(gap <= 20, `the glint is ${gap} steps brighter — a different colour, not a sheen`);
+});
+
+test('the glint follows the base into a compaction blue', () => {
+  // The row turns blue while a compaction runs. A hard-coded warm glint over a cool base is two colours
+  // fighting, so the highlight has to be derived: same hue, a lift in brightness.
+  const BLUE = [90, 124, 255];
+  const glint = glintFor(BLUE);
+  assert.ok(glint[2] > BLUE[2] || glint[2] === 255, 'the blue channel is lifted or already full');
+  assert.ok(glint[0] < glint[2], 'the highlight stays in the cool half, not warm');
+  assert.ok(distance(glint, BLUE) < 130, 'and it is a shade of the base, not another colour');
 });
 
 test('the Using glint is in the same hue as its base', () => {

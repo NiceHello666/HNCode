@@ -39,7 +39,7 @@ const {
   reducedMotionOn, spinnerFrame, sweepSettle, sweepPulse,
   LIGHT_FRACTION, SPIN_TICK_MS, lightWidth, TAIL_CHARS, ANIM_FPS, FRAME_MS,
   STEP_MS, TOOL_STEP_MS, ENTRY_EXIT_CHARS, lightMargin, crossMs, REST_MS, cycleMs,
-  lightOrigin, lightAt, shimmerText, STEP_CHARS, SWEEP_TICKS, SWEEP_TRAVEL_PAD, bandCharsFor, framesPerChar,
+  lightOrigin, lightAt, shimmerText, glintFor, STEP_CHARS, SWEEP_TICKS, SWEEP_TRAVEL_PAD, bandCharsFor, framesPerChar,
   breatheColour,
 } = anim;
 const {
@@ -754,7 +754,7 @@ const DETACH_HINT_TEXT = 'Press Ctrl+B to run in background';
 // while the turn carries on.
 //
 // The ellipsis matches the rotating phrases, so the row does not change shape mid-word.
-export const COMPACTING_MSG = 'Compacting Context...';
+export const COMPACTING_MSG = 'Compacting context...';
 
 // Rotating status messages for the "Working..." line — all mean "the agent is
 // thinking / working", but vary the wording so it doesn't look stuck.
@@ -5190,7 +5190,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     //
     // These are the base with a lift in the same hue, so the animation reads as a sheen travelling across
     // the word rather than as the word changing colour.
-    const GLINT = [255, 205, 95];
+    //
+    // IT IS DERIVED FROM THE ACCENT, NOT FIXED. A single yellow glint was written for the orange base and
+    // stayed yellow when the row turned blue for a compaction — a warm highlight over a cool base, which
+    // reads as two colours fighting rather than as one sheen. `glintFor` lifts each channel part-way to
+    // white, so the hue of whichever base is in force carries through.
+    const GLINT = glintFor(ACCENT_RGB);
 
     const chars = workMsg;
     const lightEdge = state.shimmerEdge || (state.cfg && state.cfg.shimmerEdge) || 'cosine';
@@ -17850,6 +17855,15 @@ export async function startTUI(opts) {
       // exit" prompt, because a key whose whole meaning here is "stop this" must not also be able
       // to quit. An open overlay is excluded so Esc keeps its other job of closing one.
       if (state.agent) state.agent.interrupt();
+      // MANUAL /compact RUNS WITHOUT AN AGENT, so `interrupt()` above does nothing and
+      // this branch used to return having done NOTHING AT ALL — Esc appeared dead for the
+      // whole summariser round-trip, which is the one operation the user most wants to
+      // stop (it can take a minute on a long history). The summariser is abortable, and
+      // the /compact handler checks the flag before it trims.
+      if (state._compactLlm) {
+        state._compactAborted = true;
+        try { state._compactLlm.abort(); } catch { /* already finished */ }
+      }
       // THE GOAL MUST NOT RESTART THIS TURN. See `_userInterrupted` at the goal decision below.
       state._userInterrupted = true;
       return;
