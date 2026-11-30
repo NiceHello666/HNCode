@@ -51,16 +51,24 @@ writes `swarm_mode` to config.toml, and `settings-schema.js` no longer lists it.
 These all either ask the agent to do something (so the prompt IS the interface) or print
 information that belongs in the transcript, where a separate panel would duplicate it.
 
-## Still missing — worth building
+## Controls built from CLI capabilities
 
 | Command | What it needs | Status |
 |---|---|---|
-| `context` | The ring gauge plus a breakdown of what fills the window. | Ring wired; breakdown not built. |
-| `files`, `search` | `@` mention with a file picker and a recent-files list. | Not built. |
-| `copy` | A copy button on each assistant bubble. | Not built (only fenced code blocks have one). |
-| `tasks` | A task panel with output and input. | Not built; `!` results land in the transcript. |
-| `team`, `agents` | A roster/message panel. | Not built. |
-| `checkpoints` | A per-file restore panel. | Not built. |
-| `compact`, `undo` | Buttons in the session header, next to the title. | Not built; typed commands work. |
-| `steer`, `queue` | Steer is its own gesture; queue is Enter during a turn. | GUI queue and IPC wired; steer gesture not exposed. |
-| `AskUserQuestion` | A structured dialog. | Built; protocol verified end-to-end at CLI level. |
+| `context` | The ring gauge; clicking it asks the agent for `/context`. | Built. |
+| `files`, `search` | `@` mention with a file list. | Built. |
+| `copy` | Copy on each bubble and a session-end action. | Built. |
+| `steer`, `queue` | Queue on Enter during a turn; a button on the queued line steers it now. | Built. |
+| `AskUserQuestion` | A structured dialog. | Built; protocol verified at CLI level. |
+
+## Audited and deliberately NOT built
+
+| Command / tool | Reason |
+|---|---|
+| `tasks` | Background tasks are started BY THE MODEL through Bash's `run_in_background`, not by the person. Their output already lands in the transcript as a tool card. A separate panel would duplicate it. |
+| `agents`, `team` | These belong to the agent runtime; their messages already surface in the transcript. A roster panel is a possible future desktop extra, but only if it calls existing CLI commands. |
+| `checkpoints` | `/undo` covers the common case. A per-file restore panel would need a CLI command that does not exist yet. |
+| `replay`, `recap`, `btw` | Pure prompts. The typed command IS the interface; a wizard would add nothing. |
+| `retry` | Does not exist in the CLI and the CLI could have it — forbidden by AGENTS.md. |
+| save-as-image | Allowed and built: a terminal cannot capture the transcript as a PNG. |
+| paste image | Same contract as `@`: the GUI saves the image and inserts its path, which is what the TUI does. |
