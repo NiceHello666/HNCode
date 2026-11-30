@@ -287,6 +287,10 @@ const ZH = {
   'mode.swarm': 'Swarm',
   'mode.ptc': 'PTC',
   'mode.plan': 'Plan',
+  'session.rename': '重命名会话',
+  'settings.protocolCompat': 'OpenAI 兼容',
+  'settings.protocolResponses': 'OpenAI Responses',
+  'settings.protocolAnthropic': 'Anthropic',
 };
 
 const EN = {
@@ -574,6 +578,10 @@ const EN = {
   'mode.swarm': 'Swarm',
   'mode.ptc': 'PTC',
   'mode.plan': 'Plan',
+  'session.rename': 'Rename session',
+  'settings.protocolCompat': 'OpenAI compatible',
+  'settings.protocolResponses': 'OpenAI responses',
+  'settings.protocolAnthropic': 'Anthropic',
 };
 
 let lang = 'en';
