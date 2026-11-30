@@ -554,6 +554,15 @@ function onTurnEvent({ sessionId, event }) {
         renderMessages();
       }
       return;
+    case 'todos':
+      // The agent maintains a todo list through its own tool; keep the latest state so the
+      // session-status panel can show it without asking the model again.
+      state.liveTodos = Array.isArray(event.todos) ? event.todos : [];
+      return;
+    case 'usage':
+      // Provider-reported token totals; the status panel shows them when present.
+      state.liveUsage = event.total || event.usage || null;
+      return;
     case 'context':
       // The window gauge. It changes no message, so it returns early instead of re-rendering.
       updateContextRing(event.tokens, event.max, event.breakdown);
@@ -1700,6 +1709,7 @@ function paintSessionStats() {
     [t('stats.steps'), String(s.steps || 0)],
     [t('stats.context'), s.ctxTokens ? `${s.ctxTokens} / ${s.ctxMax || '?'}` : ''],
     [t('stats.todos'), (state.liveTodos || s.todos || []).length],
+    [t('stats.tokens'), state.liveUsage ? String(state.liveUsage.totalTokens || state.liveUsage.inputTokens || '') : ''],
   ];
   for (const [k, v] of rows) {
     if (!v) continue;
