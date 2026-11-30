@@ -92,7 +92,7 @@ const cases = [
   ['history retention settings shown', html, 'data-key="save_history"'],
   ['thinking retention settings shown', html, 'data-key="save_thinking"'],
   ['retention keys readable', read('hncode-gui/src/config-read.cjs'), "'save_thinking'"],
-  ['model command opens the menu', runner, 'openModelPopover('],
+  ['model command opens the menu', read('hncode-gui/src/command-runner.js'), 'openModelPopover('],
 ];
 
 for (const [name, src, needle] of cases) {
