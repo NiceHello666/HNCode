@@ -716,12 +716,12 @@ function renderPermission() {
       row.appendChild(el('div', 'pi-desc', t(opt.descKey)));
       row.addEventListener('click', () => {
         state.permission = opt.id;
-    localStorage.setItem('hncode.permission', opt.id);
-    // The TUI writes the mode into the session; do the same so a resumed session starts in
-    // the same mode. Fire-and-forget: no need to block the dialog on a disk write.
-    if (state.currentId && !String(state.currentId).startsWith('new-')) {
-      window.hncode.sessions.setMode(state.currentId, opt.id);
-    }
+        localStorage.setItem('hncode.permission', opt.id);
+        // The TUI writes the mode into the session; do the same so a resumed session starts
+        // in the same mode. Fire-and-forget: no need to block the dialog on a disk write.
+        if (state.currentId && !String(state.currentId).startsWith('new-')) {
+          window.hncode.sessions.setMode(state.currentId, opt.id);
+        }
         renderPermission();
         hidePopover($('#permPopover'));
       });
