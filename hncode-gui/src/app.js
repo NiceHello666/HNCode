@@ -827,6 +827,15 @@ async function send() {
   // composer therefore has to be handled here: native controls run locally, everything else
   // becomes an explicit request to the agent instead of a literal "/name" the model ignores.
   if (text.startsWith('/')) {
+    // A command typed during a turn waits like any other line; starting a second turn
+    // while the first holds the session would interleave two runs.
+    if (state.activeTurn) {
+      state.queued.push(text);
+      input.value = '';
+      input.style.height = '';
+      renderQueue();
+      return;
+    }
     // A first command still needs the folder and a session id, like any other first turn.
     if (isNew) {
       if (!state.workspace) {
