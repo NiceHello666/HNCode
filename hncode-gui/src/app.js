@@ -282,6 +282,13 @@ function renderMessages() {
 
 
   }
+
+    // A live reply owns the tool calls that arrived under it. They were collected but never
+    // drawn — that row type was only rendered when reloading a saved session. The body is
+    // rebuilt from scratch on each render, so appending is safe.
+    if (m.tools && m.tools.length) {
+      for (const tool of m.tools) body.appendChild(renderTool(tool));
+    }
   // Session-level actions belong after the last message, where the eye already is.
   sessionActions.paint();
 }

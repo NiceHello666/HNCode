@@ -265,7 +265,7 @@ function startTurn(sessionId, text, opts = {}) {
   mainWindow?.webContents.send('turn-done', { sessionId, finalId, code });
   });
   child.on('error', (e) => {
-    mainWindow?.webContents.send('turn-error', { sessionId, error: e.message });
+    mainWindow?.webContents.send('turn-error', { sessionId, finalId: rec.finalSessionId, error: e.message });
   });
   return { ok: true };
 }
