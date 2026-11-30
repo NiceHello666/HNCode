@@ -41,6 +41,10 @@ contextBridge.exposeInMainWorld('hncode', {
   commands: {
     list: () => ipcRenderer.invoke('commands:list'),
   },
+  tex: {
+    svg: (tex) => ipcRenderer.invoke('tex:svg', tex),
+    diagram: (src) => ipcRenderer.invoke('mermaid:render', src),
+  },
   media: {
     save: (dataUrl, name) => ipcRenderer.invoke('media:save', dataUrl, name),
   },
