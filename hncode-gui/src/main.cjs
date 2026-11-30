@@ -86,6 +86,7 @@ function listSessions(limit = 60) {
         focus: !!doc.focus,
         swarm: !!doc.swarm,
         ptcMode: !!doc.ptcMode,
+        plan: !!doc.plan,
       });
     } catch { /* a damaged session is skipped, not shown as blank */ }
   }

@@ -1484,6 +1484,9 @@ $('#langSegment').addEventListener('click', async (e) => {
 });
 
 $('#approvalAllow').addEventListener('click', () => answerApproval(true));
+$('#approvalSheet').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); answerApproval(false); }
+  });
 $('#approvalDeny').addEventListener('click', () => answerApproval(false));
 $('#approvalDetailToggle').addEventListener('click', () => {
   const d = $('#approvalDetail');

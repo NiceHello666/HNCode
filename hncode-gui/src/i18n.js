@@ -280,6 +280,13 @@ const ZH = {
   'ctx.user': '用户消息',
   'ctx.assistant': '助手回复',
   'ctx.toolResults': '工具结果',
+  'mode.yolo': 'Yolo',
+  'mode.auto': '自动',
+  'mode.ask': '询问',
+  'mode.focus': 'Focus',
+  'mode.swarm': 'Swarm',
+  'mode.ptc': 'PTC',
+  'mode.plan': 'Plan',
 };
 
 const EN = {
@@ -560,6 +567,13 @@ const EN = {
   'ctx.user': 'User messages',
   'ctx.assistant': 'Assistant replies',
   'ctx.toolResults': 'Tool results',
+  'mode.yolo': 'Yolo',
+  'mode.auto': 'Auto',
+  'mode.ask': 'Ask',
+  'mode.focus': 'Focus',
+  'mode.swarm': 'Swarm',
+  'mode.ptc': 'PTC',
+  'mode.plan': 'Plan',
 };
 
 let lang = 'en';
