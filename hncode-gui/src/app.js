@@ -760,7 +760,7 @@ function renderPermission() {
   if (list) {
     list.textContent = '';
     for (const opt of PERMISSIONS) {
-      const row = el('div', 'perm-item' + (opt.id === state.permission ? ' on' : ''));
+      const row = el('div', 'perm-item' + (opt.id === state.permission ? ' on' : '') + (opt.id === 'auto' ? ' auto' : ''));
       row.appendChild(el('div', 'pi-name', t(opt.labelKey)));
       row.appendChild(el('div', 'pi-desc', t(opt.descKey)));
       row.addEventListener('click', () => {

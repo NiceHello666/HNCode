@@ -1312,3 +1312,6 @@ button.convo-meta:hover { color: var(--fg); }
 .stats-row:last-child { border-bottom: 0; }
 .stats-k { flex: 0 0 84px; color: var(--fg-faint); font-size: 11.5px; }
 .stats-v { flex: 1; min-width: 0; color: var(--fg); font-size: 12px; word-break: break-word; }
+
+/* The picker's Auto row wears the same warning colour as the chip; the two must agree. */
+.perm-item.auto .pi-name { color: var(--err); }
