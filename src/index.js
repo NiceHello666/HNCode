@@ -608,6 +608,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     // keep their old behaviour: tools run approved, and AskUserQuestion fails with a message
     // telling the model to ask in plain text instead of silently getting an empty answer.
     onApproval: frontEnd ? async (toolName, args) => {
+      if (cfg.auto) return true;
       const id = `ap-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
       process.stdout.write(JSON.stringify({ type: 'approval-request', id, name: toolName, args }) + '\n');
       const verdict = await readApproval(id);
