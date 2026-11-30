@@ -469,6 +469,24 @@ ipcMain.handle('sessions:list', () => listSessions());
 ipcMain.handle('sessions:messages', (_e, id, limit, before) => sessionMessages(id, limit, before));
 ipcMain.handle('sessions:delete', (_e, id) => deleteSession(id));
 ipcMain.handle('sessions:rename', (_e, id, title) => renameSession(id, title));
+
+// A permission change belongs in the session, as it does in the TUI — localStorage alone
+// would leave the next TUI session in the old mode. The GUI is CommonJS and hncode is ESM,
+// so load its session module on demand rather than reimplementing the write path.
+let hncodeSessionMod = null;
+async function loadHncodeSession() {
+  if (hncodeSessionMod) return hncodeSessionMod;
+  const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "session.js")).href;
+  hncodeSessionMod = await import(url);
+  return hncodeSessionMod;
+}
+ipcMain.handle('sessions:setMode', async (_e, id, mode) => {
+  if (!['ask', 'yolo', 'auto'].includes(mode)) return false;
+  const doc = readSession(id);
+  if (!doc) return false;
+  doc.mode = mode;
+  try { const sess = await loadHncodeSession(); sess.saveSession(doc); return true; } catch { return false; }
+});
 ipcMain.handle('turn:start', (_e, sessionId, text, opts) => startTurn(sessionId, text, opts || {}));
 ipcMain.handle('turn:stop', (_e, sessionId) => stopTurn(sessionId));
 // A first turn was started under a transient `new-…` key, because the CLI only knows its
