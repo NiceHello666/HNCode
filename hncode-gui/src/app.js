@@ -796,6 +796,40 @@ async function send() {
     return;
   }
 
+  // The headless CLI does not dispatch slash commands. A command typed directly into the
+  // composer therefore has to be handled here: native controls run locally, everything else
+  // becomes an explicit request to the agent instead of a literal "/name" the model ignores.
+  if (text.startsWith('/')) {
+    // A first command still needs the folder and a session id, like any other first turn.
+    if (isNew) {
+      if (!state.workspace) {
+        await openWorkspacePicker($('#wsChip'));
+        return;
+      }
+      state.currentId = 'new-' + Date.now().toString(36);
+      showNewPane(false);
+    }
+    const [command, ...rest] = text.slice(1).split(/\s+/);
+    const arg = rest.join(' ');
+    if (NATIVE_COMMANDS.has(command) && runCommand(command, arg)) {
+      input.value = '';
+      input.style.height = '';
+      return;
+    }
+    const commandText = t('chat.commandRequest', { command, arg });
+    state.messages.push({ role: 'user', text: commandText, tools: [], streaming: false });
+    input.value = '';
+    input.style.height = '';
+    state.activeTurn = true;
+    updateComposer();
+    renderMessages();
+    const workspace = isNew ? state.workspace
+      : (state.sessions.find((x) => x.id === state.currentId) || {}).workspace;
+    window.hncode.turn.start(state.currentId, commandText,
+      { workspace, permission: state.permission });
+    return;
+  }
+
   // While a turn is running, hold the line and send it when that turn ends.
   if (state.activeTurn) {
     state.queued.push(text);

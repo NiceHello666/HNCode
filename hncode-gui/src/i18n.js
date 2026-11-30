@@ -291,6 +291,7 @@ const ZH = {
   'settings.protocolCompat': 'OpenAI 兼容',
   'settings.protocolResponses': 'OpenAI Responses',
   'settings.protocolAnthropic': 'Anthropic',
+  'chat.commandRequest': '请执行这个命令：/{command}{arg}',
 };
 
 const EN = {
@@ -582,6 +583,7 @@ const EN = {
   'settings.protocolCompat': 'OpenAI compatible',
   'settings.protocolResponses': 'OpenAI responses',
   'settings.protocolAnthropic': 'Anthropic',
+  'chat.commandRequest': 'Please carry out this command: /{command}{arg}',
 };
 
 let lang = 'en';
