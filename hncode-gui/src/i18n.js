@@ -306,6 +306,10 @@ const ZH = {
   'notice.compacted': '上下文已从 {before} 压缩到 {after}',
   'notice.trimmed': '已精简 {n} 条工具结果',
   'notice.recovery': '请求被截断，正在恢复第 {n} 次',
+  'settings.saveHistory': '历史保留提示',
+  'settings.saveHistoryHint': '把界面提示也存入会话，而不只是对话内容。',
+  'settings.saveThinking': '历史保留思考',
+  'settings.saveThinkingHint': '把模型的思考过程存入会话文件。',
 };
 
 const EN = {
@@ -612,6 +616,10 @@ const EN = {
   'notice.compacted': 'Context compacted from {before} to {after}',
   'notice.trimmed': 'Trimmed {n} tool results',
   'notice.recovery': 'Request truncated, recovering (attempt {n})',
+  'settings.saveHistory': 'Keep notices in history',
+  'settings.saveHistoryHint': 'Store UI notices as well as the conversation.',
+  'settings.saveThinking': 'Keep thinking in history',
+  'settings.saveThinkingHint': 'Store reasoning from the model in the session file.',
 };
 
 let lang = 'en';
