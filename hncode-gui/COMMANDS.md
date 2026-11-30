@@ -55,7 +55,7 @@ information that belongs in the transcript, where a separate panel would duplica
 
 | Command | What it needs | Status |
 |---|---|---|
-| `context` | The ring gauge; clicking it asks the agent for `/context`. | Built. |
+| `context` | The ring gauge plus a breakdown panel; the CLI now attaches the same breakdown the TUI's /context prints to its context event. | Built. |
 | `files`, `search` | `@` mention with a file list. | Built. |
 | `copy` | Copy on each bubble and a session-end action. | Built. |
 | `steer`, `queue` | Queue on Enter during a turn; a button on the queued line steers it now. | Built. |
