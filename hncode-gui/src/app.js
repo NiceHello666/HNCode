@@ -569,17 +569,28 @@ function onTurnEvent({ sessionId, event }) {
 }
 
 async function onTurnDone({ sessionId, finalId }) {
-  // The renderer switched to the real id on `result`; the child exited under the transient one.
-  if (finalId !== state.currentId && sessionId !== state.currentId) return;
-  const m = state.messages[state.messages.length - 1];
-  if (m && m.streaming) m.streaming = false;
-  state.activeTurn = false;
-  updateComposer();
-  renderMessages();
-  // Await the refresh: openSession reads state.sessions for the title and mode.
-  await refreshSessions();
-  openSession(finalId || sessionId);
-  setTimeout(drainQueue, 60);
+  // An exception in an IPC callback would vanish as an unhandled rejection and leave the
+  // turn marked running forever. Show it in the transcript and release the composer.
+  try {
+    // The renderer switched to the real id on `result`; the child exited under the transient one.
+    if (finalId !== state.currentId && sessionId !== state.currentId) return;
+    const m = state.messages[state.messages.length - 1];
+    if (m && m.streaming) m.streaming = false;
+    state.activeTurn = false;
+    updateComposer();
+    renderMessages();
+    // Await the refresh: openSession reads state.sessions for the title and mode.
+    await refreshSessions();
+    openSession(finalId || sessionId);
+    setTimeout(drainQueue, 60);
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : err);
+    console.error('turn-done failed:', msg);
+    state.messages.push({ role: 'assistant', text: t('error.send', { msg }), tools: [], streaming: false });
+    state.activeTurn = false;
+    updateComposer();
+    renderMessages();
+  }
 }
 
 function onTurnError({ sessionId, finalId, error }) {
