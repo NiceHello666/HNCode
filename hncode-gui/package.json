@@ -1,9 +1,8 @@
 {
-  "name": "hncode-gui",
+  "name": "hncode-desktop",
   "version": "0.8.6",
-  "description": "Desktop GUI for hncode 0.8.6",
+  "description": "Desktop GUI for the hncode coding agent",
   "main": "src/main.cjs",
-  "private": true,
   "scripts": {
     "start": "electron .",
     "sync-version": "node scripts/sync-version.mjs",

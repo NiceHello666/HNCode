@@ -284,6 +284,60 @@ function answerApproval(sessionId, id, approved) {
   } catch { return false; }
 }
 
+/**
+ * Mid-turn input to a RUNNING child.
+ *
+ * `steer` injects a line into the turn the model is in the middle of, so a person can correct
+ * course without stopping it. `answer` replies to an AskUserQuestion. Both are one JSON line on
+ * the child's stdin, which is the protocol the CLI reads — see the front-end note in index.js.
+ */
+function writeToChild(sessionId, payload) {
+  const rec = running.get(sessionId);
+  if (!rec) return false;
+  try {
+    rec.child.stdin.write(JSON.stringify(payload) + '\n');
+    return true;
+  } catch { return false; }
+}
+
+/**
+ * Run a shell command for the composer's `!` escape.
+ *
+ * It is spawned here rather than in the renderer because the renderer has no shell: a window
+ * runs a command the same way the terminal does, through the system shell in the workspace.
+ */
+function runShell(command, cwd) {
+  return new Promise((resolve) => {
+    const shell = process.platform === 'win32'
+      ? { bin: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', command] }
+      : { bin: process.env.SHELL || '/bin/sh', args: ['-c', command] };
+
+    const child = spawn(shell.bin, shell.args, {
+      cwd: cwd || os.homedir(),
+      windowsHide: true,
+      env: process.env,
+    });
+
+    let out = '';
+    const cap = (d) => { if (out.length < 200_000) out += d.toString('utf8'); };
+    child.stdout.on('data', cap);
+    child.stderr.on('data', cap);
+    child.on('error', (e) => resolve({ code: -1, output: String(e.message || e) }));
+    child.on('close', (code) => resolve({ code, output: sanitize(out) }));
+    // A command that hangs must not hold the window; two minutes is the same ceiling the CLI's
+    // foreground default uses.
+    setTimeout(() => { try { child.kill(); } catch { /* gone */ } }, 120_000).unref();
+  });
+}
+
+/** Strip the control sequences a terminal program emits, so they do not fight the DOM. */
+function sanitize(text) {
+  return String(text)
+    .replace(/\u001B\][\s\S]*?(?:\u0007|\u001B\\)/g, '')
+    .replace(/\u001B\[[0-9;:?]*[ -/]*[@-~]/g, '')
+    .replace(/\u001B[@-Z\\-_]/g, '');
+}
+
 // ---- i18n (system language decides on first launch) -------------------------
 
 let uiLang = 'en';
@@ -405,7 +459,79 @@ ipcMain.handle('sessions:delete', (_e, id) => deleteSession(id));
 ipcMain.handle('sessions:rename', (_e, id, title) => renameSession(id, title));
 ipcMain.handle('turn:start', (_e, sessionId, text, opts) => startTurn(sessionId, text, opts || {}));
 ipcMain.handle('turn:stop', (_e, sessionId) => stopTurn(sessionId));
+// A first turn was started under a transient `new-…` key, because the CLI only knows its
+// real id once it writes the session. Move the running child to that id so the next stop,
+// steer or approval still reaches it after the renderer switches to the real session.
+ipcMain.handle('turn:remap', (_e, from, to) => {
+  const rec = running.get(from);
+  if (!rec || !to) return false;
+  running.delete(from);
+  running.set(to, rec);
+  return true;
+});
 ipcMain.handle('turn:approve', (_e, sessionId, id, approved) => answerApproval(sessionId, id, approved));
+// A question asks for a map of answers, keyed by question text, exactly as the tool returns it.
+ipcMain.handle('turn:answer', (_e, sessionId, id, answers) => writeToChild(sessionId, { id, answers: answers || {} }));
+// Steering injects a line into the turn that is already running.
+ipcMain.handle('turn:steer', (_e, sessionId, text) => writeToChild(sessionId, { type: 'steer', text: String(text || '') }));
+// The composer's `!` escape runs through the same shell a terminal would use.
+ipcMain.handle('shell:run', (_e, command, cwd) => runShell(command, cwd));
+
+// A terminal cannot do this, which is what makes it a legitimate desktop-only action.
+ipcMain.handle('session:saveImage', async () => {
+  if (!mainWindow) return false;
+  const res = await dialog.showSaveDialog(mainWindow, {
+    title: 'Save conversation as image',
+    defaultPath: 'hncode-conversation.png',
+    filters: [{ name: 'PNG', extensions: ['png'] }],
+  });
+  if (res.canceled || !res.filePath) return false;
+  try {
+    const img = await mainWindow.webContents.capturePage();
+    fs.writeFileSync(res.filePath, img.toPNG());
+    return true;
+  } catch { return false; }
+});
+
+/**
+ * Files under `root` for the composer's @ mention.
+ *
+ * A bounded walk, because a node_modules or build directory inside a workspace has tens of
+ * thousands of files and nobody is going to mention them. Hidden directories and the usual
+ * generated ones are skipped; the result is relative to the workspace, which is the form the
+ * CLI expects in an @ token.
+ */
+ipcMain.handle('files:mention', (_e, root, query) => {
+  if (!root) return [];
+  const LIMIT = 200;
+  const out = [];
+  const q = String(query || '').toLowerCase();
+  const skip = new Set(['node_modules', '.git', 'dist', 'build', 'target', '__pycache__', '.next', 'coverage']);
+
+  const walk = (dir, prefix, depth) => {
+    if (out.length >= LIMIT || depth > 8) return;
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    entries.sort((a, b) => (a.isDirectory() === b.isDirectory())
+      ? a.name.localeCompare(b.name) : (a.isDirectory() ? -1 : 1));
+
+    for (const e of entries) {
+      if (out.length >= LIMIT) return;
+      if (e.name.startsWith('.') || skip.has(e.name)) continue;
+      const rel = prefix ? prefix + '/' + e.name : e.name;
+      if (q && !rel.toLowerCase().includes(q)) {
+        // Still descend: a match deeper under a non-matching directory is common.
+        if (e.isDirectory()) walk(path.join(dir, e.name), rel, depth + 1);
+        continue;
+      }
+      out.push({ rel, dir: e.isDirectory() });
+      if (e.isDirectory()) walk(path.join(dir, e.name), rel, depth + 1);
+    }
+  };
+  try { if (fs.statSync(root).isDirectory()) walk(root, '', 0); } catch { /* gone */ }
+  return out;
+});
+
 ipcMain.handle('lang:get', () => uiLang);
 ipcMain.handle('lang:set', (_e, lang) => { setLang(lang); return uiLang; });
 ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, bin: hncodePath() }));

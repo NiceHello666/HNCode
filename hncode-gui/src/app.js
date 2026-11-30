@@ -7,6 +7,9 @@
 // disagree about what was saved.
 
 import { t, setLang, getLang } from './i18n.js';
+import { createSessionActions } from './session-actions.js';
+import { createMention } from './mention.js';
+import { createQuestionDialog } from './questions.js';
 import { renderMarkdown } from './markdown.js';
 import { createProviderPane } from './providers.js';
 
@@ -37,6 +40,8 @@ const state = {
   permission: 'ask',   // 'ask' | 'yolo' | 'auto' — how much runs without asking
   sessionShown: 0,     // how many rail rows have been drawn, for paging
   modelSub: null,      // which submenu is open beside the model root: 'Model' | 'Effort' | null
+  queued: [],          // lines typed while a turn runs, sent when it ends
+  steering: [],        // lines injected INTO the running turn
 };
 
 /** How each permission level is described. The chip shows the name; the popover shows both. */
@@ -259,10 +264,26 @@ function renderMessages() {
       txt.appendChild(caret);
     }
     node.appendChild(txt);
+
+    // Copy on the bubble itself, so "copy this reply" needs no command and no selection.
+    if (m.role === 'assistant') {
+      const copy = el('button', 'msg-copy', t('chat.copy'));
+      copy.type = 'button';
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(m.text);
+          copy.textContent = t('chat.copied');
+          setTimeout(() => { copy.textContent = t('chat.copy'); }, 1400);
+        } catch { copy.textContent = t('chat.copyFailed'); }
+      });
+      node.appendChild(copy);
+    }
     body.appendChild(node);
 
 
   }
+  // Session-level actions belong after the last message, where the eye already is.
+  sessionActions.paint();
 }
 
 function renderTool(tool) {
@@ -363,25 +384,34 @@ function currentAssistant() {
  * cannot say how many tokens are left.
  */
 function updateContextRing(tokens, max) {
-  const ring = $('#ctxRing');
-  if (!ring) return;
   const used = Number(tokens) || 0;
   const cap = Number(max) || 0;
-  if (!cap) { ring.hidden = true; return; }
-
-  const frac = Math.max(0, Math.min(1, used / cap));
   const CIRC = 50.27;
-  ring.hidden = false;
-  const fill = $('#ctxFill');
-  if (fill) fill.style.strokeDashoffset = String(CIRC * (1 - frac));
 
-  ring.classList.toggle('warn', frac >= 0.6 && frac < 0.85);
-  ring.classList.toggle('hot', frac >= 0.85);
-  ring.title = t('ctx.tip', {
-    used: compactTokens(used),
-    max: compactTokens(cap),
-    pct: Math.round(frac * 100),
-  });
+  // BOTH RINGS ARE DRAWN. There is one in the composer and one in the new-session pane, and only
+  // the first was ever updated — so a session started from the new-session pane showed no gauge
+  // at all until it was reopened from the rail.
+  const rings = [
+    { ring: $('#ctxRing'), fill: $('#ctxFill') },
+    { ring: $('#newCtxRing'), fill: $('#newCtxFill') },
+  ];
+
+  for (const { ring, fill } of rings) {
+    if (!ring) continue;
+    if (!cap) { ring.hidden = true; continue; }
+
+    const frac = Math.max(0, Math.min(1, used / cap));
+    ring.hidden = false;
+    if (fill) fill.style.strokeDashoffset = String(CIRC * (1 - frac));
+
+    ring.classList.toggle('warn', frac >= 0.6 && frac < 0.85);
+    ring.classList.toggle('hot', frac >= 0.85);
+    ring.title = t('ctx.tip', {
+      used: compactTokens(used),
+      max: compactTokens(cap),
+      pct: Math.round(frac * 100),
+    });
+  }
 }
 
 /** 12345 -> "12.3k", 1234567 -> "1.23M": the tooltip must stay one line. */
@@ -391,16 +421,37 @@ function compactTokens(n) {
   return String(n);
 }
 
+/** Replace the text of the last message in place, keeping its node (and its place) stable. */
+function updateStreamingTail(m) {
+  const body = $('#chatBody');
+  const last = body.lastElementChild;
+  if (!last || !last.classList.contains('assistant')) { renderMessages(); return; }
+  const txt = last.querySelector('.msg-text');
+  if (!txt) { renderMessages(); return; }
+  txt.textContent = '';
+  txt.appendChild(renderMarkdown(m.text));
+  txt.appendChild(el('span', 'caret'));
+  scrollToBottom();
+}
+
 function onTurnEvent({ sessionId, event }) {
   if (sessionId !== state.currentId) return;
   const m = currentAssistant();
   switch (event.type) {
     case 'data':
       m.text += String(event.text || '');
+      // Update only the node for this reply. Rebuilding the whole list on every token made
+      // earlier bubbles replay their entrance animation and re-parsed every message, so a
+      // fast stream looked like one sudden block at the end.
+      updateStreamingTail(m);
       break;
     case 'think':
       // Thinking is folded into the assistant's note rather than shown as a separate bubble.
       break;
+    case 'question-request':
+      // The model is blocked until this is answered; nothing else in the turn can proceed.
+      questionDialog.open({ sessionId, id: event.id, questions: event.questions });
+      return;
     case 'context':
       // The window gauge. It changes no message, so it returns early instead of re-rendering
       // the list.
@@ -458,6 +509,7 @@ function onTurnDone({ sessionId }) {
   renderMessages();
   refreshSessions();
   openSession(sessionId);   // re-read what was actually saved
+  setTimeout(drainQueue, 60);
 }
 
 function onTurnError({ sessionId, error }) {
@@ -500,6 +552,11 @@ function showNewPane(on) {
   // The transcript keeps its space even when empty, which pushed the centred group downward by
   // half a screen. Hiding it is what lets the pane centre against the whole card.
   $('#chatBody').hidden = on;
+  // Switching to a new session drops the old session's queued lines. Carrying them over would
+  // send a message meant for one conversation into a completely different one, and they were
+  // showing as ghost rows under the new-session pane.
+  state.queued = [];
+  renderQueue();
   if (on) {
     requestAnimationFrame(() => {
       typeGreeting();
@@ -564,6 +621,7 @@ function renderWorkspace() {
     n.textContent = name;
     n.title = state.workspace || '';
   }
+  updateComposer();
 }
 
 function renderPermission() {
@@ -619,10 +677,34 @@ async function openWorkspacePicker(anchor) {
 }
 
 function updateComposer() {
-  const send = $('#sendBtn');
-  send.classList.toggle('stop', state.activeTurn);
-  send.title = state.activeTurn ? t('chat.stop') : t('chat.send');
-  // The running indicator lives under the composer, where the eye already is while waiting.
+  for (const id of ['#sendBtn', '#newSendBtn']) {
+    const btn = $(id);
+    if (!btn) continue;
+    const isNew = id === '#newSendBtn';
+    const input = isNew ? $('#newPrompt') : $('#prompt');
+    const canSend = !!state.workspace && !!(input && input.value.trim());
+    // A running turn is the one case where the button is enabled with an empty input:
+    // it is a stop button then, not a send button.
+    btn.disabled = !state.activeTurn && !canSend;
+    btn.classList.toggle('stop', state.activeTurn);
+    btn.title = state.activeTurn ? t('chat.stop')
+      : (!state.workspace ? t('chat.needWorkspace') : t('chat.send'));
+    btn.textContent = '';
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    const shape = document.createElementNS('http://www.w3.org/2000/svg', state.activeTurn ? 'rect' : 'path');
+    if (state.activeTurn) {
+      shape.setAttribute('x', '5'); shape.setAttribute('y', '5');
+      shape.setAttribute('width', '6'); shape.setAttribute('height', '6');
+      shape.setAttribute('rx', '1');
+    } else {
+      shape.setAttribute('d', 'M8 12.5V3.5M4 7.5L8 3.5l4 4');
+    }
+    svg.appendChild(shape);
+    btn.appendChild(svg);
+  }
+
+  // Input changes re-evaluate whether send is enabled.
   const bar = $('#workingBar');
   if (bar) bar.hidden = !state.activeTurn;
 }
@@ -634,13 +716,40 @@ function updateComposer() {
  * be attached: without a folder the CLI would run in the user's home, which is never what they
  * meant. From an existing session the workspace came with the session.
  */
+/**
+ * Send what is in the composer.
+ *
+ * THREE PREFIXES, THE SAME ONES THE TERMINAL HAS:
+ *   `!cmd`  run a shell command now and show its output; it never enters the conversation.
+ *   `/cmd`  a slash command; sent as the prompt, which is how the CLI receives commands in
+ *           prompt mode too.
+ *   plain   the message itself.
+ *
+ * AND ONE RULE ABOUT TIMING. While a turn is running, a new message is QUEUED, not dropped and
+ * not used to stop the run: typing more while the agent works is how a person corrects course,
+ * and the old behaviour — stopping on every Enter — made the second line cancel the first.
+ * Steering a running turn is its own gesture, because it changes what the model is doing.
+ */
 async function send() {
   const isNew = !state.currentId;
   const input = isNew ? $('#newPrompt') : $('#prompt');
   const text = input.value.trim();
   if (!text) return;
+
+  // A shell escape is not a turn: it runs, prints, and leaves the transcript alone.
+  if (text.startsWith('!')) {
+    input.value = '';
+    input.style.height = '';
+    await runShellEscape(text.replace(/^!+/, '').trim());
+    return;
+  }
+
+  // While a turn is running, hold the line and send it when that turn ends.
   if (state.activeTurn) {
-    window.hncode.turn.stop(state.currentId);
+    state.queued.push(text);
+    input.value = '';
+    input.style.height = '';
+    renderQueue();
     return;
   }
 
@@ -663,10 +772,80 @@ async function send() {
   renderMessages();
   // A new session's folder is the one just chosen; an existing session's came with it.
   const workspace = isNew ? state.workspace : (state.sessions.find((x) => x.id === state.currentId) || {}).workspace;
-  window.hncode.turn.start(state.currentId, text, { workspace, permission: state.permission });
+  // Report a failed start IN THE TRANSCRIPT. A button that does nothing when the CLI cannot
+  // be launched is indistinguishable from a broken button; the error has to be visible.
+  window.hncode.turn.start(state.currentId, text, { workspace, permission: state.permission })
+    .then((res) => {
+      if (res && res.ok === false) {
+        state.messages.push({ role: 'assistant', text: t('error.start', { msg: res.error }), tools: [], streaming: false });
+        state.activeTurn = false;
+        updateComposer();
+        renderMessages();
+      }
+    });
 }
 
+/**
+ * Run `cmd` and show what it printed.
+ *
+ * It goes through the CLI rather than the renderer: the GUI has no shell of its own, and a
+ * command typed here should behave exactly like one typed at the prompt. The output lands in a
+ * tool card, which is where a command's output already belongs.
+ */
+async function runShellEscape(cmd) {
+  if (!cmd) return;
+  const card = { name: 'Bash', args: { command: cmd }, output: '', status: 'running', open: true };
+  state.messages.push({ role: 'tool', tool: card, text: '', tools: [], streaming: false });
+  renderMessages();
+  scrollToBottom();
+
+  try {
+    const res = await window.hncode.shell.run(cmd, state.workspace || undefined);
+    card.output = res && res.output != null ? res.output : String(res);
+    card.status = res && res.code === 0 ? 'ok' : 'err';
+  } catch (e) {
+    card.output = String(e && e.message ? e.message : e);
+    card.status = 'err';
+  }
+  renderMessages();
+  scrollToBottom();
+}
+
+/** The queued lines, shown above the composer so nobody wonders where their message went. */
+function renderQueue() {
+  const box = $('#queueBar');
+  if (!box) return;
+  box.textContent = '';
+  box.hidden = !state.queued.length;
+  for (const text of state.queued) {
+    const row = el('div', 'queue-item', text.length > 80 ? text.slice(0, 80) + '…' : text);
+    box.appendChild(row);
+  }
+}
+
+/** Send the next queued line once a turn has finished. */
+function drainQueue() {
+  if (!state.queued.length || state.activeTurn) return;
+  const next = state.queued.shift();
+  renderQueue();
+  const isNew = !state.currentId;
+  const input = isNew ? $('#newPrompt') : $('#prompt');
+  input.value = next;
+  send();
+}
+
+// @ file references in the composer, with the same token semantics as the terminal.
+const mention = createMention({ t, $, state });
+// Session-end actions: copy the last reply, save the conversation as an image.
+const sessionActions = createSessionActions({ t, $, state });
+
 // ---- wiring ------------------------------------------------------------------
+
+// AskUserQuestion: the tool blocks until this resolves, so the dialog owns the whole turn.
+const questionDialog = createQuestionDialog({ t, $ });
+questionDialog.setDelivery(({ sessionId, id, answers }) => {
+  window.hncode.turn.answer(sessionId, id, answers);
+});
 
 window.hncode.turn.onEvent(onTurnEvent);
 window.hncode.turn.onDone(onTurnDone);
@@ -847,8 +1026,18 @@ function closeModelPopover() { hidePopover($('#modelPopover')); }
 
 // ---- wiring ------------------------------------------------------------------
 
+for (const id of ['#sendBtn', '#newSendBtn']) {
+  $(id)?.addEventListener('click', (e) => {
+    if (!state.activeTurn) return;      // idle: let the form submit and send normally
+    e.preventDefault();
+    e.stopPropagation();
+    window.hncode.turn.stop(state.currentId);
+  });
+}
+
 $('#composer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
 $('#prompt').addEventListener('keydown', (e) => {
+  if (mention.keydown(e, e.target)) return;
   const open = !$('#commandPanel').hidden;
   if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
     e.preventDefault();
@@ -872,6 +1061,8 @@ $('#prompt').addEventListener('input', (e) => {
   n.style.height = Math.min(160, n.scrollHeight) + 'px';
   state.commandIndex = 0;
   updateCommandPanel();
+  updateComposer();
+  mention.changed(e.target);
 });
 
 $('#newSession').addEventListener('click', () => {
@@ -946,12 +1137,15 @@ $('#sessionList').addEventListener('scroll', (e) => {
 // The new-session composer behaves like the main one.
 $('#newComposer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
 $('#newPrompt').addEventListener('keydown', (e) => {
+  if (mention.keydown(e, e.target)) return;
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
 });
 $('#newPrompt').addEventListener('input', (e) => {
   const n = e.target;
   n.style.height = 'auto';
   n.style.height = Math.min(160, n.scrollHeight) + 'px';
+  updateComposer();
+  mention.changed(e.target);
 });
 
 // Explicit call: as a bare handler the event object would arrive as `reset`.
@@ -1084,6 +1278,33 @@ $('#providerSheet')?.addEventListener('keydown', (e) => {
 
 /** The provider pane owns its own editing state; see providers.js for why. */
 async function renderProviders() { await providerPane.load(); }
+
+// Rename the session from its header, through the same IPC the rail uses.
+$('#convoRename')?.addEventListener('click', () => {
+  if (!state.currentId) return;
+  const label = $('#convoTitle');
+  const input = $('#convoTitleInput');
+  label.hidden = true;
+  input.hidden = false;
+  input.value = label.textContent || '';
+  input.focus();
+  input.select();
+  const commit = async () => {
+    const next = input.value.trim();
+    if (next && next !== label.textContent) {
+      await window.hncode.sessions.rename(state.currentId, next);
+      label.textContent = next;
+      refreshSessions();
+    }
+    input.hidden = true;
+    label.hidden = false;
+  };
+  input.onblur = commit;
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+    if (e.key === 'Escape') { input.value = label.textContent; input.blur(); }
+  };
+});
 
 $('#openSettings').addEventListener('click', () => openSettings('appearance'));
 $('#closeSettings').addEventListener('click', () => { $('#settingsSheet').hidden = true; });
@@ -1245,6 +1466,11 @@ $('#themeNext').addEventListener('click', async () => {
 // ---- boot --------------------------------------------------------------------
 
 async function startApp() {
+  // The newest session's folder is the default for a new session. Without this the composer
+  // has no workspace until a manual pick, and the send button cannot become enabled.
+  if (!state.workspace) {
+    try { state.workspace = await window.hncode.ws.default(); } catch { /* picker stays available */ }
+  }
   state.commands = await window.hncode.commands.list();
   state.models = await window.hncode.models.read();
   state.selectedModel = state.models.current;

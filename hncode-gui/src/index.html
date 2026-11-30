@@ -42,6 +42,8 @@
     <main class="convo">
       <header class="convo-head">
         <div class="convo-title" id="convoTitle"></div>
+        <input class="convo-title-input" id="convoTitleInput" hidden spellcheck="false">
+        <button class="convo-rename" id="convoRename" type="button" title="Rename session" data-i18n-title="session.rename">✎</button>
         <div class="convo-meta" id="convoMeta"></div>
       </header>
       <div class="convo-body" id="chatBody"></div>
@@ -90,6 +92,9 @@
           </div>
         </div>
       </div>
+
+      <!-- Lines typed while a turn runs wait here, so nobody wonders where their message went. -->
+      <div class="queue-bar" id="queueBar" hidden></div>
 
       <div class="composer-wrap">
         <div class="new-card">
@@ -404,6 +409,28 @@
       <footer class="sheet-foot">
         <button class="btn secondary" id="providerCancel2" type="button" data-i18n="settings.cancel">Cancel</button>
         <button class="btn primary" id="providerCreate" type="button" data-i18n="settings.create">Add</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- AskUserQuestion: the model asks 1-4 structured questions and blocks until answered.
+       One question at a time, with a header, its options as rows, and always an "Other" field —
+       the tool's own contract says the user gets free input for free, so the dialog supplies it
+       rather than offering it as one of the model's slots. -->
+  <div class="sheet" id="questionSheet" hidden>
+    <div class="sheet-card question-card" role="dialog" aria-modal="true">
+      <header class="sheet-head">
+        <h2 id="qHeader" data-i18n="question.title">A question</h2>
+        <span class="q-progress" id="qProgress"></span>
+      </header>
+      <div class="sheet-body">
+        <p class="q-text" id="qText"></p>
+        <div class="q-options" id="qOptions"></div>
+        <input class="form-input q-other" id="qOther" type="text" placeholder="" data-i18n-ph="question.other">
+      </div>
+      <footer class="sheet-foot">
+        <button class="btn secondary" id="qDismiss" type="button" data-i18n="question.dismiss">Dismiss</button>
+        <button class="btn primary" id="qNext" type="button" data-i18n="question.next">Next</button>
       </footer>
     </div>
   </div>

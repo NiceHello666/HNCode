@@ -1,0 +1,70 @@
+// Session-end actions.
+//
+// The last reply in a conversation is where a reader's eye already is, so that is where the
+// actions belong — a row of quiet icons that name themselves on hover. Mirrors the desktop
+// pattern in Claude Code and DSH.
+//
+// WHAT BELONGS HERE, and why:
+//   copy      — the CLI has /copy, copying the last assistant message. Same operation.
+//   image     — saving the conversation as a PNG is IMPOSSIBLE in a terminal, so a desktop may
+//               own it. It is the one legitimate GUI-only action here.
+//
+// WHAT DOES NOT: retry (TUI could have it but does not), and undo/compact/fork, which are
+// destructive enough that a one-click icon would be a mistake. Those stay typed commands.
+
+const el = (tag, cls, text, title) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  if (title) n.title = title;
+  return n;
+};
+
+/** The last assistant message with actual prose, which is what /copy copies. */
+function lastReply(messages) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role === 'assistant' && String(m.text || '').trim()) return m;
+  }
+  return null;
+}
+
+export function createSessionActions({ t, $, state }) {
+  /** Append an action bar under the last message, or do nothing if there is no reply. */
+  function paint() {
+    const existing = $('#sessionActions');
+    if (existing) existing.remove();
+
+    const reply = lastReply(state.messages);
+    if (!reply) return;
+
+    const bar = el('div', 'session-actions');
+    bar.id = 'sessionActions';
+
+    const copy = el('button', 'sa-btn', '⧉', t('action.copyLast'));
+    copy.type = 'button';
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(reply.text);
+        copy.textContent = '✓';
+        setTimeout(() => { copy.textContent = '⧉'; }, 1400);
+      } catch { copy.textContent = '!'; }
+    });
+    bar.appendChild(copy);
+
+    // The image action needs the main process: only it can rasterise a window.
+    const image = el('button', 'sa-btn', '▣', t('action.saveImage'));
+    image.type = 'button';
+    image.addEventListener('click', async () => {
+      try {
+        const ok = await window.hncode.session.saveImage();
+        if (ok) { image.textContent = '✓'; setTimeout(() => { image.textContent = '▣'; }, 1400); }
+      } catch { image.textContent = '!'; }
+    });
+    bar.appendChild(image);
+
+    $('#chatBody').appendChild(bar);
+  }
+
+  return { paint };
+}

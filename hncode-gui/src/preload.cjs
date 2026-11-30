@@ -16,7 +16,10 @@ contextBridge.exposeInMainWorld('hncode', {
   turn: {
     start: (id, text, opts) => ipcRenderer.invoke('turn:start', id, text, opts),
     stop: (id) => ipcRenderer.invoke('turn:stop', id),
+    remap: (from, to) => ipcRenderer.invoke('turn:remap', from, to),
     approve: (id, approvalId, approved) => ipcRenderer.invoke('turn:approve', id, approvalId, approved),
+    answer: (id, questionId, answers) => ipcRenderer.invoke('turn:answer', id, questionId, answers),
+    steer: (id, text) => ipcRenderer.invoke('turn:steer', id, text),
     onStart: (fn) => ipcRenderer.on('turn-start', (_e, p) => fn(p)),
     onEvent: (fn) => ipcRenderer.on('turn-event', (_e, p) => fn(p)),
     onDone: (fn) => ipcRenderer.on('turn-done', (_e, p) => fn(p)),
@@ -37,6 +40,12 @@ contextBridge.exposeInMainWorld('hncode', {
   commands: {
     list: () => ipcRenderer.invoke('commands:list'),
   },
+  session: {
+    saveImage: () => ipcRenderer.invoke('session:saveImage'),
+  },
+  shell: {
+    run: (command, cwd) => ipcRenderer.invoke('shell:run', command, cwd),
+  },
   lang: {
     get: () => ipcRenderer.invoke('lang:get'),
     set: (lang) => ipcRenderer.invoke('lang:set', lang),
@@ -51,6 +60,9 @@ contextBridge.exposeInMainWorld('hncode', {
     default: () => ipcRenderer.invoke('ws:default'),
     pick: () => ipcRenderer.invoke('ws:pick'),
     use: (dir) => ipcRenderer.invoke('ws:use', dir),
+  },
+  files: {
+    mention: (root, query) => ipcRenderer.invoke('files:mention', root, query),
   },
   theme: {
     get: () => ipcRenderer.invoke('theme:get'),

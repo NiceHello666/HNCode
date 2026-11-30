@@ -587,8 +587,10 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
       const id = `q-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
       process.stdout.write(JSON.stringify({ type: 'question-request', id, questions }) + '\n');
       const answers = await readAnswers(id);
-      // A dismissed question is an empty map, never a vote for the first option.
-      return answers || {};
+      // The tool reads `result.answers`, so the map has to be wrapped — returning the bare map
+      // made every answer look like a dismissal. A dismissed question stays an empty map, never
+      // a vote for the first option.
+      return { answers: answers || {} };
     };
   }
 

@@ -14,6 +14,8 @@
 // NOTHING FROM THE MODEL IS INSERTED AS HTML. Every branch builds DOM nodes and sets textContent,
 // so a reply containing `<img onerror=…>` is displayed, not executed.
 
+import { highlight } from './highlight.js';
+
 function el2(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -93,7 +95,9 @@ function codeBlock(source, lang) {
 
   const pre = el2('pre', 'md-pre');
   if (lang) pre.dataset.lang = lang;
-  pre.textContent = source;
+  // HIGHLIGHTED, and still one piece of text: the spans carry colour, the characters are
+  // unchanged, so a reader selecting the block gets exactly the source.
+  pre.appendChild(highlight(source, lang));
   wrap.appendChild(pre);
   return wrap;
 }

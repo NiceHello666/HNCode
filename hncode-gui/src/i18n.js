@@ -257,6 +257,20 @@ const ZH = {
   'settings.protocol': '协议',
   'settings.cancel': '取消',
   'settings.create': '添加',
+  'question.title': '问题',
+  'question.other': '其他（自己填写）',
+  'question.freeText': '输入你的回答',
+  'question.next': '下一题',
+  'question.submit': '提交',
+  'question.dismiss': '跳过',
+  'error.start': '无法启动 hncode：{msg}',
+  'chat.needWorkspace': '先选择工作区',
+  'mention.title': '工作区文件',
+  'chat.copy': '复制',
+  'chat.copied': '已复制',
+  'chat.copyFailed': '复制失败',
+  'action.copyLast': '复制最后一条回复',
+  'action.saveImage': '保存会话为图片',
 };
 
 const EN = {
@@ -514,6 +528,20 @@ const EN = {
   'settings.protocol': 'Protocol',
   'settings.cancel': 'Cancel',
   'settings.create': 'Add',
+  'question.title': 'Question',
+  'question.other': 'Other (type your own)',
+  'question.freeText': 'Type your answer',
+  'question.next': 'Next',
+  'question.submit': 'Submit',
+  'question.dismiss': 'Dismiss',
+  'error.start': 'Could not start hncode: {msg}',
+  'chat.needWorkspace': 'Choose a workspace first',
+  'mention.title': 'Files in workspace',
+  'chat.copy': 'Copy',
+  'chat.copied': 'Copied',
+  'chat.copyFailed': 'Copy failed',
+  'action.copyLast': 'Copy the last reply',
+  'action.saveImage': 'Save conversation as image',
 };
 
 let lang = 'en';

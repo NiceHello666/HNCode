@@ -1,0 +1,11 @@
+(function () {
+  const w = document.querySelector('#workingBar');
+  const s = document.querySelector('#questionSheet');
+  return JSON.stringify({
+    working: w ? !w.hidden : null,
+    sheet: s ? !s.hidden : null,
+    qtext: (document.querySelector('#qText') || {}).textContent || '',
+    tools: document.querySelectorAll('.tool').length,
+    msgs: document.querySelectorAll('.msg').length,
+  });
+})()

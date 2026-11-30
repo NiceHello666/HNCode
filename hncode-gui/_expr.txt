@@ -1,0 +1,30 @@
+(async () => {
+  const chip = document.querySelector('#wsChip');
+  chip.click();
+  await new Promise((r) => setTimeout(r, 400));
+  const items = document.querySelectorAll('.ws-item');
+  if (items.length) items[0].click();
+  await new Promise((r) => setTimeout(r, 300));
+
+  const ta = document.querySelector('#newPrompt');
+  ta.value = 'Write a long answer, at least 300 words, about how a terminal renderer works. Stream it continuously.';
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  document.querySelector('#newComposer').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await new Promise((r) => setTimeout(r, 2500));
+
+  const len = () => {
+    const nodes = [...document.querySelectorAll('.msg-text')].map((n) => n.textContent.length);
+    return nodes.length ? Math.max(...nodes) : 0;
+  };
+  const samples = [len()];
+  for (let i = 0; i < 8; i++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    samples.push(len());
+  }
+  return JSON.stringify({
+    samples,
+    growing: samples.some((v, i) => i > 0 && v > samples[i - 1]),
+    caret: !!document.querySelector('.caret'),
+    queued: document.querySelectorAll('.queue-item').length,
+  });
+})()
