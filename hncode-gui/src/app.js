@@ -7,6 +7,7 @@
 // disagree about what was saved.
 
 import { t, setLang, getLang } from './i18n.js';
+import { createCommandRunner } from './command-runner.js';
 import { createSessionActions } from './session-actions.js';
 import { createMention } from './mention.js';
 import { createQuestionDialog } from './questions.js';
@@ -1547,7 +1548,20 @@ function updateCommandPanel() {
 }
 
 /** Put "/name " into the composer and close the palette. */
+// Slash commands with a native control run that control instead of being sent as a prompt
+// the headless CLI does not dispatch.
+const runCommand = createCommandRunner({
+  $, state, openSettings, renderPermission, closeModelPopover, openSub,
+});
+
 function applyCommand(name) {
+  const [command, ...rest] = String(name || '').split(/\s+/);
+  const arg = rest.join(' ');
+  // A command with a real control here runs it; the rest goes to the model as a request.
+  if (runCommand(command, arg)) {
+    hidePopover($('#commandPanel'));
+    return;
+  }
   const input = $('#prompt');
   input.value = '/' + name + ' ';
   input.focus();
