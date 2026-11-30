@@ -1,35 +1,39 @@
 // Dispatch the slash commands the desktop can perform itself.
 //
 // The terminal's -p path does not run slash commands: it sends the text to the model. A GUI
-// command palette that merely inserts `/name ` into the composer therefore silently does nothing
-// for the commands that change LOCAL state (model, effort, permission, language, theme) — they
-// have GUI controls, and those controls are the real implementation.
+// command palette that merely inserted '/name ' silently did nothing for commands that change
+// local state — those have GUI controls, and those controls are the real implementation.
 //
 // Everything else stays typed: the model understands a request to compact or recap, and those
 // commands belong to the agent, not to a button in a window.
 
 export function createCommandRunner({ $, state, openSettings, renderPermission,
   closeModelPopover, openSub }) {
-  return async function run(name, arg) {
+  // Synchronous on purpose: the caller uses the return value to decide whether the command was
+  // consumed here or should be left as a prompt for the model. An async function would always
+  // return a truthy Promise and swallow every command.
+  return function run(name, arg) {
     switch (name) {
       case 'model':
       case 'effort':
         closeModelPopover();
         openSub(name === 'model' ? 'Model' : 'Effort');
         return true;
+
       case 'provider':
         closeModelPopover();
         openSettings('providers');
         return true;
+
       case 'settings':
         openSettings(arg || 'appearance');
         return true;
+
       case 'lang':
-        await openSettings('appearance');
-        return true;
       case 'theme':
         openSettings('appearance');
         return true;
+
       case 'permission':
       case 'yolo':
       case 'auto':
@@ -38,19 +42,23 @@ export function createCommandRunner({ $, state, openSettings, renderPermission,
         if (!['ask', 'yolo', 'auto'].includes(mode)) return false;
         state.permission = mode;
         localStorage.setItem('hncode.permission', mode);
+        // The TUI writes the mode into the session; do the same so a resumed session starts in
+        // the mode it was left in. Fire-and-forget: no need to block the dialog on a disk write.
         if (state.currentId && !String(state.currentId).startsWith('new-')) {
           window.hncode.sessions.setMode(state.currentId, mode);
         }
         renderPermission();
         return true;
       }
+
       case 'context':
       case 'usage':
       case 'stats':
       case 'cost':
-        // Their data now arrives on the context event; the ring opens the panel. A typed
-        // /context still reaches the model, which can explain the numbers.
+        // Their data arrives on the context event and the ring opens the panel. A typed command
+        // still goes to the model, which can explain the numbers in prose.
         return false;
+
       default:
         return false;             // leave it as a prompt for the agent
     }
