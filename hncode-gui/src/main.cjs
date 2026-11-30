@@ -265,11 +265,12 @@ function startTurn(sessionId, text, opts = {}) {
     if (s) mainWindow?.webContents.send('turn-stderr', { sessionId, text: s });
   });
   child.on('exit', (code) => {
-    if (running.get(sessionId) === rec) running.delete(sessionId);
-  // A first turn was remapped to its real session id when the result event arrived. The
-  // child exits under the ORIGINAL key, so tell the renderer both: it cannot match a single
-  // id to its current state. Losing this left the turn marked running forever.
+  // The child was remapped to its real session id when the result event arrived. Clean up
+  // under that key, and tell the renderer both ids: the child exits under the transient one,
+  // while the renderer has already switched to the real one. Losing either half left a dead
+  // record in `running` or a turn marked running forever.
   const finalId = rec.finalSessionId || sessionId;
+  if (running.get(finalId) === rec) running.delete(finalId);
   mainWindow?.webContents.send('turn-done', { sessionId, finalId, code });
   });
   child.on('error', (e) => {
