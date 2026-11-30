@@ -98,6 +98,36 @@ const cases = [
   ['system theme changes are followed', app, 'theme.onChange'],
 ];
 
+
+// Whole-surface static integrity: no handler without a bridge, no missing translation, no
+// reference to an element that does not exist, no undefined CSS variable.
+{
+  const main = read('hncode-gui/src/main.cjs');
+  const html = read('hncode-gui/src/index.html');
+  const i18n = read('hncode-gui/src/i18n.js');
+  const css = read('hncode-gui/src/style.css');
+
+  const handlers = [...new Set([...main.matchAll(/ipcMain\.handle\(["']([^"']+)/g)].map((m) => m[1]))];
+  for (const h of handlers) {
+    test('handler bridged: ' + h, () => assert.ok(pre.includes("'" + h + "'"), h));
+  }
+
+  const keys = new Set([...i18n.matchAll(/'([a-zA-Z][\w.]*)'\s*:/g)].map((m) => m[1]));
+  for (const m of html.matchAll(/data-i18n(?:-ph|-title)?="([^"]+)"/g)) {
+    test('translated: ' + m[1], () => assert.ok(keys.has(m[1]), m[1]));
+  }
+
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  for (const m of app.matchAll(/\$\('#([\w-]+)'\)/g)) {
+    test('element exists: ' + m[1], () => assert.ok(ids.has(m[1]), m[1]));
+  }
+
+  const vars = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
+  for (const m of css.matchAll(/var\((--[\w-]+)/g)) {
+    test('css variable: ' + m[1], () => assert.ok(vars.has(m[1]), m[1]));
+  }
+}
+
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
