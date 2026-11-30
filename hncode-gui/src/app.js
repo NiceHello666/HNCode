@@ -215,6 +215,17 @@ async function openSession(id) {
   const effort = s.effort ? t('model.effort' + s.effort.charAt(0).toUpperCase() + s.effort.slice(1)) : '';
   $('#convoMeta').textContent = [s.model, effort, mode, ...badges, s.workspace].filter(Boolean).join(' · ');
 
+  // The session persists its mode and effort; a resumed one continues where it was left.
+  if (s.mode === 'ask' || s.mode === 'yolo' || s.mode === 'auto') {
+    state.permission = s.mode;
+    localStorage.setItem('hncode.permission', s.mode);
+  }
+  if (s.effort) {
+    state.selectedEffort = s.effort;
+    renderModelChip();
+  }
+  renderPermission();
+
   // THE FOLDER COMES FROM THE SESSION, and it has to be written into state: the strip renders
   // from `state.workspace`, which was only ever set by the new-session picker. Opening a session
   // left the strip reading "choose a folder" on a session that had always had one.

@@ -24,6 +24,8 @@ const tui = read('src/tui.js');
 const cases = [
   ['workspace is filled on boot', app, 'ws.default()'],
   ['permission mode is written to the session', app, 'sessions.setMode'],
+  ['opening a session restores its mode', app, "if (s.mode === 'ask' || s.mode === 'yolo' || s.mode === 'auto')"],
+  ['opening a session restores its effort', app, 'state.selectedEffort = s.effort'],
   ['mode badges in the header', app, "s.plan && 'plan'"],
   ['live tool cards render', app, 'for (const tool of m.tools)'],
   ['session actions are painted once', app, 'sessionActions.paint()'],
