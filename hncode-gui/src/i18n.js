@@ -310,6 +310,8 @@ const ZH = {
   'settings.saveHistoryHint': '把界面提示也存入会话，而不只是对话内容。',
   'settings.saveThinking': '历史保留思考',
   'settings.saveThinkingHint': '把模型的思考过程存入会话文件。',
+  'todo.title': '工作计划',
+  'todo.empty': '当前没有待办',
 };
 
 const EN = {
@@ -620,6 +622,8 @@ const EN = {
   'settings.saveHistoryHint': 'Store UI notices as well as the conversation.',
   'settings.saveThinking': 'Keep thinking in history',
   'settings.saveThinkingHint': 'Store reasoning from the model in the session file.',
+  'todo.title': 'Working plan',
+  'todo.empty': 'No todos yet',
 };
 
 let lang = 'en';

@@ -1315,3 +1315,14 @@ button.convo-meta:hover { color: var(--fg); }
 
 /* The picker's Auto row wears the same warning colour as the chip; the two must agree. */
 .perm-item.auto .pi-name { color: var(--err); }
+
+/* ---- agent todo list ------------------------------------------------------------- */
+.stats-link { cursor: pointer; }
+.stats-link:hover { color: var(--fg); }
+.todo-panel { width: 360px; padding: 4px 10px 10px; }
+.todo-item { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; }
+.todo-mark { flex: 0 0 14px; color: var(--fg-faint); font-size: 11px; }
+.todo-mark.in_progress { color: var(--warn); }
+.todo-mark.done { color: var(--ok); }
+.todo-title { flex: 1; min-width: 0; font-size: 12px; line-height: 1.45; }
+.todo-title.done { color: var(--fg-faint); text-decoration: line-through; }

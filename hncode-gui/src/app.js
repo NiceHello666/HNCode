@@ -1722,6 +1722,24 @@ function updateCommandPanel() {
 // Slash commands with a native control run that control instead of being sent as a prompt
 // the headless CLI does not dispatch.
 /** The header's metadata opens the numbers the TUI prints with /status and friends. */
+/** Draw the agent todo list from the latest event. */
+function paintTodos() {
+  const box = $('#todoBody');
+  box.textContent = '';
+  const todos = state.liveTodos || [];
+  if (!todos.length) { box.appendChild(el('div', 'mm-empty', t('todo.empty'))); return; }
+  for (const item of todos) {
+    const row = el('div', 'todo-item');
+    const mark = el('span', 'todo-mark ' + (item.status || 'pending'),
+      item.status === 'done' ? '✓' : item.status === 'in_progress' ? '◐' : '○');
+    row.appendChild(mark);
+    const title = el('span', 'todo-title', item.title || '');
+    if (item.status === 'done') title.classList.add('done');
+    row.appendChild(title);
+    box.appendChild(row);
+  }
+}
+
 function paintSessionStats() {
   const box = $('#statsBody');
   box.textContent = '';
@@ -1744,6 +1762,16 @@ function paintSessionStats() {
     row.appendChild(el('span', 'stats-k', k));
     row.appendChild(el('span', 'stats-v', v));
     box.appendChild(row);
+  }
+  if ((state.liveTodos || []).length) {
+    const last = box.lastElementChild;
+    if (last) {
+      last.classList.add('stats-link');
+      last.addEventListener('click', () => {
+        paintTodos();
+        placePopover($('#todoPanel'), $('#convoMeta'));
+      });
+    }
   }
 }
 
