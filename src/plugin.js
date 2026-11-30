@@ -229,14 +229,26 @@ const API = {
   },
 
   // Register a slash-command.
-  //   { name: 'echo', description: '...', argumentHint: '[text]', run: (arg, ctx) => {} }
-  // `run` receives the command argument string and a context object.
+  //
+  //   { name: 'echo', description: '...', argumentHint: '[text]', surfaces: ['tui'], run: (arg, ctx) => {} }
+  //
+  // `surfaces` says which front end the command belongs to: 'tui', 'gui', or both. A command
+  // that opens a terminal editor has no meaning in a window, and offering it there is a dead
+  // end the user has to discover by trying it. Omitted means both, which is what almost every
+  // command wants.
   registerCommand(cmd) {
     if (!cmd || typeof cmd !== 'object' || !cmd.name) {
       throw new Error('registerCommand: cmd must have a `name`');
     }
     if (registeredCommands.some((c) => c.name === cmd.name)) {
       throw new Error(`registerCommand: command "/${cmd.name}" is already registered`);
+    }
+    if (cmd.surfaces !== undefined) {
+      const list = Array.isArray(cmd.surfaces) ? cmd.surfaces : [cmd.surfaces];
+      const bad = list.filter((x) => x !== 'tui' && x !== 'gui');
+      if (bad.length || !list.length) {
+        throw new Error(`registerCommand: surfaces must be 'tui', 'gui', or both (got ${JSON.stringify(cmd.surfaces)})`);
+      }
     }
     registeredCommands.push(cmd);
     return track(() => {
@@ -900,6 +912,19 @@ export async function runHooks(name, ...args) {
 // Exports for the core to consume
 // ---------------------------------------------------------------------------
 
+/**
+ * The plugin commands a given front end should offer.
+ *
+ * A command registered with `surfaces: ['tui']` opens a terminal affordance and must not
+ * appear in a window. Omitted means both.
+ */
+export function pluginCommandsForSurface(surface) {
+  return registeredCommands.filter((c) => {
+    if (!c.surfaces) return true;
+    const list = Array.isArray(c.surfaces) ? c.surfaces : [c.surfaces];
+    return list.includes(surface);
+  });
+}
 export { API, registeredTools as pluginTools, registeredCommands as pluginCommands };
 export const pluginPatches = registeredPatches;
 // The plugins that loaded THIS run, as { id, name, version }. Exported for the

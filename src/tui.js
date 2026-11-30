@@ -208,9 +208,6 @@ import { listSchedules, dueSchedules, markRun, describeSchedules, validateEntry,
 import { packSession, serializeTeleport, parseTeleport, unpackInto, teleportFileName, describeTeleport } from './teleport.js';
 import { buildSteps, renderStep, replaySummary, stateAtStep } from './rollout.js';
 import { renderBtwPanel, btwPanelHeight } from './btw-panel.js';
-import { SessionHub } from './session-hub.js';
-// `web.js` is NOT imported here. It is the `/web` HTTP and SSE server — 70ms of module evaluation, and the only thing
-// that reaches it is `/web` itself. Every session paid that before its first frame for a feature most never start.
 import { FAMILIES, TASKS, buildPreset, presetLabel } from './prompt-presets.js';
 import { tuiView } from './session-view.js';
 import { SessionCore } from './session-core.js';
@@ -352,110 +349,16 @@ export function trTitle(title) {
 // Monotonic counter for /search: each query bumps it so a slow ripgrep result
 // from an earlier keystroke is discarded instead of overwriting newer hits.
 let searchSeq = 0;
-export const COMMANDS = [
-  { name: 'yolo', aliases: ['yes'], desc: 'Yolo mode: anything inside the workspace (edits, writes, commands) runs automatically; paths outside it, destructive commands, questions and plans still ask.', priority: 101 },
-  { name: 'permission', desc: 'Select permission mode', priority: 100 },
-  { name: 'settings', aliases: ['config'], desc: 'Browse and change every setting, grouped by area', priority: 100, argumentHint: '[tab|filter]' },
-  { name: 'set', desc: 'Set one config value by key, or list what differs from the default', priority: 100, argumentHint: '[<key> [value]]' },
-  { name: 'sampling', desc: 'Show or set temperature, top_p and presence_penalty', priority: 100, argumentHint: '[on|off|temperature <n>|top_p <n>|presence_penalty <n>]' },
-  { name: 'plan', desc: 'Toggle plan mode', priority: 100, argumentHint: '[on|off|clear]' },
-  { name: 'websearch-api', desc: 'Edit the WebSearch API keys (one per line, tried in order)', priority: 96 },
-  { name: 'focus', desc: 'Toggle Focus mode (minimal tools first, full tools after)', priority: 98, argumentHint: '[on|off]' },
-  { name: 'auto', desc: 'Auto mode: never interrupts you; everything runs and is decided automatically.', priority: 99 },
-  { name: 'ask', aliases: ['manual'], desc: 'Ask mode: read-only runs automatically; every other action asks first.', priority: 99 },
-  { name: 'model', desc: 'Switch LLM model', priority: 100 },
-  // The argument hint is a PLACEHOLDER, not the level list: the real levels come
-  // from the current model (models.dev), so they are completed live by
-  // setArgCompletionProvider rather than hardcoded here.
-  { name: 'effort', aliases: ['thinking'], desc: 'Switch thinking effort', priority: 95, argumentHint: '[level]' },
-  { name: 'provider', aliases: ['providers'], desc: 'Manage AI providers (add / delete)', priority: 95 },
-  { name: 'help', aliases: ['h', '?'], desc: 'Show available commands and shortcuts', priority: 80 },
-  { name: 'new', aliases: ['clear'], desc: 'Start a fresh session in the current workspace', priority: 80 },
-  { name: 'sessions', aliases: ['resume'], desc: 'Browse and resume sessions', priority: 80 },
-  { name: 'all-sessions', desc: 'Browse sessions from EVERY workspace', priority: 79 },
-  { name: 'tasks', aliases: ['task'], desc: 'Browse background tasks (full-screen panel)', priority: 80 },
-  { name: 'swarm', desc: 'Toggle swarm mode: decompose work across parallel subagents', priority: 80, argumentHint: '[on|off]' },
-  { name: 'subagent-model', aliases: ['swarm-sub-agent'], desc: 'Which model subagents run on, for both Agent and AgentSwarm (default = this session\u2019s model)', priority: 60, argumentHint: '[<model> | default]' },
-  { name: 'compact', desc: 'Compact the conversation context (AI summary + keep last 20%)', priority: 80, argumentHint: '[ratio]' },
-  { name: 'goal', aliases: ['objective'], desc: 'Start or manage an autonomous goal', priority: 80, argumentHint: '[status|pause|resume|cancel|replace <text>] | <objective>' },
-  { name: 'init', desc: 'Generate or update AGENTS.md from the codebase', priority: 70, argumentHint: '[instructions]' },
-  { name: 'fork', desc: 'Fork the current session into a copy without switching to it', priority: 80 },
-  // `/rewind` is the name this is usually looked for by; the behaviour is the same picker either way.
-  { name: 'undo', aliases: ['rewind'], desc: 'Rewind to an earlier prompt: the transcript truncates and the files those turns changed are restored', priority: 80, argumentHint: '[count]' },
-  { name: 'trim', desc: 'Trim old tool results now, down to the keep ratio (manual)', priority: 40, argumentHint: '[keep-ratio]' },
-  { name: 'auto-trim', aliases: ['autotrim'], desc: 'Auto tool-result trimming: the threshold is a share of the WINDOW, `keep` a share of the tool-result TEXT', priority: 40, argumentHint: '[on|off | threshold <n> | keep <n>]' },
-  { name: 'title', aliases: ['rename'], desc: 'Set or show session title (also sets window title)', priority: 60, argumentHint: '<title>' },
-  { name: 'auto-title', desc: 'Let the model name the session from its first message (persisted)', priority: 60, argumentHint: '[on|off]' },
-  { name: 'ptc', desc: 'PTC mode: every tool call goes through the programmatic sandbox, no direct tools', priority: 55, argumentHint: '[on|off]' },
-  { name: 'status', desc: 'Show current session and runtime status', priority: 60 },
-  { name: 'doctor', desc: 'Diagnose the environment: config, store, MCP, hooks, disk, git, terminal', priority: 60, argumentHint: '[--all] [--probe]' },
-  { name: 'memory-profile', aliases: ['memprof'], desc: 'Where this session’s memory goes: text vs tool results vs tool arguments', priority: 60, argumentHint: '[--verbose]' },
-  { name: 'usage', desc: 'Show real token totals (provider-reported) + context window', priority: 60 },
-  { name: 'stats', aliases: ['summary'], desc: 'What this session has done: turns, tools, files touched, time and tokens', priority: 59 },
-  { name: 'cost', desc: 'Show what this session has spent, in USD or CNY', priority: 60, argumentHint: '[usd|cny]' },
-  { name: 'context', aliases: ['ctx'], desc: 'Break down what fills the context window', priority: 60 },
-  { name: 'raw', desc: 'Show assistant replies verbatim: no Markdown, no wrapping', priority:50, argumentHint: '[on|off]' },
-  { name: 'reduced-motion', desc: 'Replace all animation with a slow-breathing indicator', priority: 50, argumentHint: '[on|off]' },
-  { name: 'shimmer-edge', desc: 'Sweep edge: cosine (soft both sides) or linear (hard leading edge)', priority: 40, argumentHint: '[cosine|linear]' },
-  { name: 'output-style', aliases: ['style'], desc: 'Apply an output style loaded from ~/.hncode/output-styles/*.md', priority: 50, argumentHint: '[name | off | new <name> | edit]' },
-  { name: 'experiments', desc: 'List or toggle unfinished features', priority: 50, argumentHint: '[name on|off]' },
-  { name: 'btw', aliases: ['aside'], desc: 'Ask a question in a side thread that does not enter the conversation', priority: 55, argumentHint: '[question]' },
-  { name: 'recap', desc: 'Say where this session got to, without changing it', priority: 55 },
-  { name: 'secondary-model', aliases: ['small-model'], desc: 'Pick the model used for side questions and recaps', priority: 45, argumentHint: '[model | off]' },
-  { name: 'replay', aliases: ['rollout'], desc: 'Step back through this session: what the model saw at each step', priority: 45, argumentHint: '[step | next | prev | last]' },
-  { name: 'schedule', desc: 'Recurring prompts queued on a running session', priority: 45, argumentHint: '[list | run <id>]' },
-  { name: 'teleport', desc: 'Export or import this session for another machine or checkout', priority: 45, argumentHint: '[export [path] | import <file>]' },
-  { name: 'search', aliases: ['grep'], desc: 'Search the project and insert the hit into the composer', priority: 60, argumentHint: '[query]' },
-  { name: 'mcp', desc: 'Show MCP server status', priority: 60, argumentHint: '[tools]' },
-  { name: 'mcp-config', desc: 'Manage MCP servers (interactive, or list / add / remove)', priority: 60, argumentHint: '[list] | add <name> <command|url> [args…] | remove <name>' },
-  { name: 'statusline', desc: 'Configure which items appear in the status line', priority: 60 },
-  { name: 'theme', desc: 'Switch the colour theme', priority: 60, argumentHint: `[${THEME_NAMES.join('|')}]` },
-  { name: 'keybindings', aliases: ['keys'], desc: 'Remap a key to another key or to a slash command', priority: 55, argumentHint: '[list | add <key> <key|/command> | remove <key> | edit]' },
-  { name: 'agents', aliases: ['subagents'], desc: 'List running subagents, and message, interrupt or close them', priority: 55, argumentHint: '[list | message <id> <text> | interrupt [id|all] | close <id>]' },
-  { name: 'team', desc: 'Lead a team: watch and message the members, add them, and open a team from an earlier session', priority: 100, argumentHint: '[panel | create <name> | add <name> [model] | msg <name> <text> | list | delete]' },
-  { name: 'files', aliases: ['tree'], desc: 'Browse the workspace as a tree; Enter inserts the path', priority: 60, argumentHint: '[path-filter]' },
-  { name: 'checkpoints', aliases: ['cp'], desc: 'List per-file checkpoints and restore one file on its own', priority: 55, argumentHint: '[list | restore <n> | diff <n>]' },
-  { name: 'save-history', desc: 'Keep the display-only transcript (notices, warnings, compaction, plan cards, reasoning) in the saved session', priority: 60, argumentHint: '[on|off|thinking|nothinking]' },
-  { name: 'export-md', aliases: ['export'], desc: 'Export current session as a Markdown file', priority: 40, argumentHint: '[output-path]' },
-  { name: 'import-session', aliases: ['import'], desc: 'Attach a Markdown file to the prompt so the AI reads it without a tool call', priority: 40, argumentHint: '<file.md>' },
-  { name: 'copy', desc: 'Copy the last assistant message to the clipboard', priority: 40 },
-  { name: 'set-system-prompt', aliases: ['system-prompt'], desc: 'Edit the system prompt, or load one of the model-family presets', priority: 60 },
-  { name: 'personal', aliases: ['preferences'], desc: 'Edit personal preferences injected into every prompt (global or per-project)', priority: 60, argumentHint: '[global|project]' },
-  { name: 'permissions', aliases: ['rules'], desc: 'Show or edit standing allow/ask/deny rules for tools', priority: 60, argumentHint: '[edit]' },
-  { name: 'external', aliases: ['allow-external'], desc: 'Toggle access to paths outside the workspace (persisted)', priority: 60, argumentHint: '[on|off]' },
-  { name: 'web', desc: 'Serve this session to a browser (token-protected; loopback by default)', priority: 60, argumentHint: '[bindIp] [port] | off' },
-  { name: 'calm-mode', desc: 'Terse replies: stop the model narrating what it will do and why unless asked', priority: 60, argumentHint: '[on|off]' },
-  { name: 'add-dir', desc: 'Add or list an additional workspace directory', priority: 60, argumentHint: '[list] | <path>' },
-  { name: 'move', aliases: ['cd'], desc: 'Move current session to another directory (must exist)', priority: 60, argumentHint: '<path>' },
-  { name: 'vim', aliases: ['nvim'], desc: 'Edit the composer in $EDITOR (vim by default); on save it comes back into the composer', priority: 60 },
-  { name: 'reload', desc: 'Reload config and plugins without restart', priority: 60 },
-  { name: 'reload-config', desc: 'Reload config.toml settings only', priority: 60 },
-  { name: 'plugins', desc: 'Open the plugin manager (installed + available in the repo)', priority: 60, argumentHint: '[install <name> | remove <name> | reload]' },
-  { name: 'skills', desc: 'Open the skill manager (installed + available in the repo)', priority: 60, argumentHint: '[install <name> | remove <name>]' },
-  { name: 'import-skill', desc: 'Add a skill from a Markdown file, or install every skill in a GitHub repository (owner/repo)', cooldown: false },
-  { name: 'hooks', desc: 'Show configured shell hooks, or test one', priority: 60, argumentHint: '[list | test <event>]' },
-  { name: 'git', desc: 'Show repository status (branch, changes, remote)', priority: 62 },
-  { name: 'commit', desc: 'Stage and commit with a message (or let the agent draft one)', priority: 62, argumentHint: '[message]' },
-  { name: 'branch', desc: 'List, create, or switch git branches', priority: 62, argumentHint: '[list | <name> | -c <name>]' },
-  { name: 'worktree', desc: 'List, create, or remove git worktrees for parallel work', priority: 60, argumentHint: '[list | new [name] [--branch] | add <dir> [branch] | remove <dir>]' },
-  { name: 'pr', desc: 'Show the URL to open a pull request for the current branch', priority: 60, argumentHint: '[base]' },
-  { name: 'add', aliases: ['stage'], desc: 'Stage changes (all by default, or given paths)', priority: 62, argumentHint: '[<path> ...]' },
-  { name: 'diff', desc: 'Show uncommitted changes', priority: 62, argumentHint: '[--staged|--cached] [<path>]' },
-  { name: 'review', desc: 'Have the agent review the uncommitted changes and report real problems', priority: 62, argumentHint: '[--staged|--cached] [<path>]' },
-  { name: 'log', desc: 'Show recent commits', priority: 62, argumentHint: '[count] [<path>]' },
-  { name: 'push', desc: 'Push the current branch (asks first)', priority: 62, argumentHint: '[branch] [-f]' },
-  { name: 'stash', desc: 'Stash changes: list / push / pop', priority: 60, argumentHint: '[list | push [msg] | pop]' },
-  { name: 'rebase', desc: 'Rebase the current branch onto another (asks first)', priority: 60, argumentHint: '<branch>' },
-  { name: 'cache', desc: 'Toggle prompt caching for long stable prefixes (saves input tokens)', priority: 58, argumentHint: '[on|off]' },
-  { name: 'logout', aliases: ['disconnect'], desc: 'Log out of a configured provider', priority: 40 },
-  { name: 'feedback', aliases: ['bug'], desc: 'Open a prefilled GitHub issue (title + body)', priority: 60, argumentHint: '<title> | <body>' },
-  { name: 'update', desc: 'Check for and install a newer version', priority: 40, argumentHint: '[-y]' },
-  { name: 'auto-update', desc: 'Toggle automatic background updates (check at startup + every 30 min)', priority: 40, argumentHint: '[on|off]' },
-  { name: 'auto-compact', aliases: ['autocompact'], desc: 'Auto context compaction: toggle, or set the trigger/keep ratios', priority: 40, argumentHint: '[on|off | threshold <n> | keep <n>]' },
-  { name: 'lang', desc: 'Switch the interface language (zh / en)', priority: 60, argumentHint: '[zh|en]' },
-  { name: 'version', desc: 'Show version information', priority: 20 },
-  { name: 'exit', aliases: ['quit', 'q'], desc: 'Exit the application', priority: 20 },
-].sort((a, b) => (b.priority || 0) - (a.priority || 0) || a.name.localeCompare(b.name));
+// ---- which front end a command belongs to ----
+//
+//   surface: 'tui'   a terminal-only affordance (an editor, a keybinding file, the
+//                    shimmer sweep). Pointless — and confusing — in a window.
+//   surface: 'gui'   a window-only affordance.
+//   absent            both, which is the overwhelming majority.
+//
+// A GUI reads this to decide what to list; the TUI ignores it and keeps offering everything.
+export { COMMANDS, TUI_ONLY_COMMANDS, commandsForSurface } from './commands.js';
+import { COMMANDS, commandsForSurface } from './commands.js';
 
 /**
  * The command list as the user sees it: names as typed, descriptions translated.
@@ -657,7 +560,6 @@ export const TIPS = [
   '/personal edits your standing preferences',
   '/permissions shows allow/ask/deny rules for tools',
   '/external toggles access outside the workspace',
-  '/web serves this session to a browser',
   '/add-dir grants access to another directory',
   '/reload re-reads config.toml without restarting',
   '/skills install <name> pulls one from the repo',
@@ -8920,77 +8822,6 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     }
 
-    case 'web': {
-      // Publish this session to the browser through the MACHINE-WIDE web UI.
-      //
-      // There is one daemon per machine, on the fixed port from config.toml, and
-      // it is what the user opens: it lists every workspace and every session —
-      // the running ones live, the finished ones read from disk. This command
-      // brings up this session's own server and registers it there; if the daemon
-      // is already up it is REUSED rather than restarted, which is the whole point
-      // of a stable address and a stable token.
-      const a = raw.trim();
-      if (a.toLowerCase() === 'off' || a.toLowerCase() === 'stop') {
-        app(h.stopWeb() ? uiText('Web UI stopped (this session is no longer listed).') : uiText('Web UI is not running.'));
-        return;
-      }
-      if (!h.startWebGlobal) { appErr(uiText('Web UI is unavailable in this build.')); return; }
-      // Optional "[bindIp] [port]" — the same shapes `--web` accepts. The old
-      // code threw these away and always bound loopback, so `/web 0.0.0.0` looked
-      // like it worked while nothing was reachable from the network.
-      let bindArg, portArg;
-      if (a) {
-        const parts = a.split(/\s+/);
-        if (/^\d+$/.test(parts[0])) portArg = Number(parts[0]);
-        else bindArg = parts[0];
-        if (parts[1] && /^\d+$/.test(parts[1])) portArg = Number(parts[1]);
-      }
-      say('Starting the web UI…');
-      h.startWebGlobal(bindArg, portArg).then(({ srv, daemon, token }) => {
-        if (!daemon) {
-          // The daemon could not be reached or started. The session's own server
-          // is still up, so report THAT rather than pretending /web failed.
-          sayPanel([
-            `Web UI (this session only): ${srv.url}`,
-            '',
-            uiText('The machine-wide daemon is unavailable, so this session is served'),
-            'directly. Open the address above; the token is below.',
-            '',
-            `    ${srv.token}`,
-          ].join('\n'));
-          notice(`Web UI on ${srv.url} (daemon unavailable)`, 'error');
-          return;
-        }
-        const lan = daemon.host && daemon.host !== '127.0.0.1' && daemon.host !== 'localhost';
-        sayPanel([
-          `Web UI:   ${daemon.rootUrl}`,
-          `Session:  ${daemon.url}`,
-          `Bind:     ${daemon.host}:${daemon.port}${lan ? '  (reachable from the network)' : '  (this machine only)'}`,
-          daemon.spawned ? 'Daemon:   started (was not running)' : 'Daemon:   reused (already running)',
-          '',
-          uiText('The root page lists every workspace and session — running ones live,'),
-          'finished ones from disk. The token below is stored in config.toml, so',
-          'it stays the same across restarts.',
-          '',
-          uiText('Access token (paste it into the login page):'),
-          '',
-          `    ${token || srv.token}`,
-          '',
-          uiText('Anyone with this token can run commands as you. Stop this session with'),
-          '/web off.',
-        ].join('\n'));
-        notice(`Web UI at ${daemon.rootUrl}`);
-      }).catch((e) => {
-        appErr(`Could not start the web UI: ${e.message}`);
-      });
-      return;
-    }
-
-
-
-
-
-
     case 'calm-mode': {
       // Terse-output mode: while ON, an instruction is injected with each request
       // telling the model not to narrate what it is about to do or why, unless
@@ -13506,9 +13337,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           const entry = [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.id === e.id)
             || [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending);
           if (entry) {
-            // Bounded to a TAIL. This string is mirrored into the hub row and
             // shipped over SSE on every patch, so leaving it unbounded grew the
-            // TUI's row, the hub's row and the browser's copy together, once per
             // chunk. Only the tail is ever displayed.
             entry.liveOutput = tailChars(
               (entry.liveOutput || '') + e.chunk,
@@ -14324,151 +14153,6 @@ export async function startTUI(opts) {
   const stdin = process.stdin;
   const stdout = process.stdout;
 
-  // ---- web UI bridge (/web) --------------------------------------------------
-  // `web` is null until the user runs /web. `hub` is created then too, so a
-  // session that never opens the UI pays for none of this. The hub is the shared
-  // state; syncWeb pushes the transcript into it and pushes the session status,
-  // and `webActions` wires the browser's requests to the SAME functions the
-  // keyboard calls — that is what makes the two front-ends behave identically.
-  let web = null;
-  let hub = null;
-  let webSyncQueued = false;
-  // The machine-wide daemon attachment (see attachGlobalWeb). Null until /web,
-  // and its presence is what "this session is published" means.
-  let webDaemon = null;
-
-  function syncWeb() {
-    if (!web || !hub) return;
-    // Coalesce: `emit` for each changed row already marks the subscribers dirty,
-    // and syncChat is cheap, but a burst of frames would still run it repeatedly
-    // for the same state.
-    if (webSyncQueued) return;
-    webSyncQueued = true;
-    setImmediate(() => {
-      webSyncQueued = false;
-      if (!web || !hub) return;
-      try { hub.syncChat(state.chat); } catch { /* the UI must never break the TUI */ }
-      try { hub.setStatus(webStatus()); } catch { /* best-effort */ }
-    });
-  }
-
-
-  // Everything the browser's status panel and side panes show. Built fresh on each
-  // sync: it is a handful of field reads, and deriving it from live state is what
-  // keeps the two front-ends from disagreeing after a mode change.
-  function webStatus() {
-    // Files this conversation touched, counted from the transcript. The TUI has no
-    // separate index, and reading it here means a Write the model made is listed
-    // without any tool having to announce itself.
-    const files = new Map();
-    const bump = (p, op) => {
-      if (typeof p !== 'string' || !p) return;
-      let rel = p;
-      try { rel = path.relative(state.cwd || cfg.workspace || '', p) || p; } catch { /* keep as-is */ }
-      if (rel.startsWith('..')) rel = p;                 // outside the workspace: show it whole
-      const e = files.get(rel) || { path: rel, ops: new Set(), count: 0 };
-      e.ops.add(op);
-      e.count++;
-      files.set(rel, e);
-    };
-    for (const m of state.chat || []) {
-      if (m.role !== 'tool' || !m.toolArgs) continue;
-      const a = m.toolArgs;
-      const p = a.path || a.file_path;
-      bump(p, m.toolName || 'tool');
-    }
-    const fileList = [...files.values()]
-      .map((e) => ({ path: e.path, ops: [...e.ops].join(' '), count: e.count }))
-      .sort((x, y) => y.count - x.count || x.path.localeCompare(y.path))
-      .slice(0, 200);
-
-    const tasks = Object.values(state.tasks || {}).map((t) => ({
-      id: t.id || t.taskId || '',
-      kind: t.kind || 'bash',
-      status: t.status || 'running',
-      summary: t.summary || t.description || t.prompt || '',
-      // Passed through when the task carries them, so the web task card can show
-      // a start time / agent id instead of silently rendering nothing.
-      startedAt: t.startedAt || t.startAt || 0,
-      agentId: t.agentId || '',
-    }));
-
-    const next = {
-      session: session && session.id,
-      title: session && session.title,
-      model: state.modelLabel || cfg.model || '',
-      provider: cfg.provider || '',
-      mode: PERMISSION_LABEL[state.mode] || state.mode || '',
-      cwd: state.cwd || '',
-      plan: !!state.plan,
-      focus: !!state.focus,
-      swarm: !!state.swarm,
-      // Live git status mirror, so the web statusline can show branch + diff
-      // counts exactly like the TUI footer. Null when git is unavailable.
-      git: state._gitInfo || null,
-      // Thinking state, mirroring the terminal footer's model suffix. The
-      // statusline appends "thinking[: effort]" from these two fields.
-      reasoning: !!state.reasoning,
-      effort: state.effort || '',
-      busy: !!state.running,
-      // The Working row's phrase and animation tick. Sent so the BROWSER shows
-      // the same word, mid-sweep, as the terminal — the browser used to pick its
-      // own random word and run its own clock, so the two screens disagreed about
-      // both the text and the colour phase.
-      workMsg: state.workMsg || '',
-      spin: state.spin || 0,
-      // The tick the current pulse BEGAN. The browser animates the tool-name
-      // sweep and the Working row off `spin`, and both must start their cycle at
-      // the tick the pulse started — using the raw spinner tick would drop them
-      // into a mid-cycle colour the instant the animation hands over, which is a
-      // different colour on screen from the terminal's.
-      pulseStart: state.pulseStart == null ? 0 : state.pulseStart,
-      ctxTokens: state.ctxTokens || 0,
-      ctxMax: state.ctxMax || 0,
-      ctxPercent: state.ctxPercent || 0,
-      rounds: state.rounds || 0,
-      steps: state.steps || 0,
-      tokRate: state.tokRate || 0,
-      todos: [...(state.todos || [])],
-      queued: [...(state.queued || [])],
-      tasks,
-      files: fileList,
-      tools: toolsForWeb(),
-      commands: commandsForWeb(),
-      // The workspace tree, for `@` completion in the composer. Cached (below)
-      // because walking a real project is synchronous I/O on the render path.
-      workspaceFiles: workspaceFilesForWeb(),
-      quick: QUICK_COMMANDS,
-      // The enumerable settings the browser can CHANGE, with the current value.
-      //
-      // The terminal exposes these as pickers, which the browser cannot render —
-      // that is why /model and friends did nothing there. Sending the options
-      // with the status lets the browser draw its own control and post the choice
-      // back through `dispatch` ("/model <alias>"), which is the same path the
-      // keyboard takes.
-      options: optionsForWeb(),
-      // A blocking prompt, if one is on screen — the browser renders it as a modal
-      // and answers through the `approve` / `answerQuestion` actions.
-      pending: pendingForWeb(),
-    };
-
-    // Reuse the previous identity for any field whose CONTENT is unchanged.
-    //
-    // `setStatus` skips the broadcast when nothing changed, and it decides that by
-    // identity. Most fields above are rebuilt on every call (todos, queued, tasks
-    // and the file list all come from fresh arrays), so without this every frame
-    // would look like a change and the full status would be pushed over SSE twelve
-    // times a second for nothing. Comparing here — once, shallowly — is what makes
-    // the "did anything actually change" test meaningful.
-    const prev = (hub && hub.status) || null;
-    if (prev) {
-      for (const k of Object.keys(next)) {
-        if (next[k] === prev[k]) continue;
-        if (shallowEqualArray(next[k], prev[k])) next[k] = prev[k];
-      }
-    }
-    return next;
-  }
 
   /** True when two arrays hold the same content (compared one level deep). */
   function shallowEqualArray(a, b) {
@@ -14580,7 +14264,7 @@ export async function startTUI(opts) {
   }
   // Built ONCE per session and reused by reference.
   //
-  // `webStatus` runs on every frame (syncWeb is called from paintNow), so building
+  // Building these lists on every frame cost a map over ~20 tools and ~60 commands at the
   // these lists each time cost a map over ~20 tools and ~60 commands at the
   // spinner's 80 ms cadence — and it defeated `setStatus`'s change detection,
   // which compares by identity. The registries do not change while a session runs,
@@ -14850,8 +14534,6 @@ export async function startTUI(opts) {
     // every change reaches the screen through this one function, so it catches the
     // rows that bypass addChat (streamed prose, tool rows, the plan bubble, an
     // abort) without instrumenting each of those call sites. `syncChat` is a no-op
-    // until `/web` runs, and it is incremental, so an idle frame costs nothing.
-    if (web) void syncWeb();
     // Re-set AFTER the write: `_frameTickAt` names the LAST frame, so it has to be
     // captured once that frame is on the terminal, not before it.
     state._frameTickAt = getTerminalFlushTick();
@@ -14974,6 +14656,11 @@ export async function startTUI(opts) {
     paintScheduled = true;
     if (wait === 0) { setImmediate(paintNow); return; }
     setTimeout(paintNow, wait);
+  }
+
+  /** Kept as a named hook because the streaming path calls it in several places. */
+  function anchorScroll() {
+    renderSoon();
   }
   // THE MERMAID REPAINT HOOK.
   //
@@ -15449,15 +15136,11 @@ export async function startTUI(opts) {
   // instead of reaching for `state` and `renderFrame` directly, which is what lets the same
   // code run in the web daemon where there is no terminal to draw on.
   const view = tuiView({
-    // `hub` is assigned later (startWeb), so it is read through a getter rather than captured
-    // here — a captured copy would be the null we have now, and every web push would no-op.
-    get hub() { return hub; },
-    get hub() { return hub; },
+    // The view object the turn loop draws through.
     renderFrame,
     renderSoon,
     addChat,
     notice,
-    syncWeb: (...a) => syncWeb(...a),
     openEditor,
     openPicker,
     openForm,
@@ -17611,7 +17294,6 @@ export async function startTUI(opts) {
     // the editor for a steered draft).
     if (draft) { state.input = ''; state.caret = 0; state.pastes.clear(); state.pasteCounter = 0; }
     state.queued = [];
-    if (web && hub) { try { hub.pubStatusField('queued', []); } catch { /* best-effort */ } }
     renderFrame();
   }
 
@@ -17621,7 +17303,6 @@ export async function startTUI(opts) {
     if (!state.queued || !state.queued.length) return false;
     const text = state.queued[state.queued.length - 1];
     state.queued = state.queued.slice(0, -1);
-    if (web && hub) { try { hub.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ } }
     state.input = text;
     state.caret = text.length;
     // Drop the matching transcript entry: the item is back in the composer.
@@ -19326,7 +19007,7 @@ export async function startTUI(opts) {
       // An entry from the SECOND level (arguments) is not a command name: it must
       // never be turned into `submit('/' + name)`. That is what produced
       // "Unknown command: /" — typing an argument that matches no completion
-      // (`/trim 0`, `/web 0.0.0.0`) left a hint-only row selected, and Enter sent
+      // (`/trim 0`, `/set model x`) left a hint-only row selected, and Enter sent
       // the literal "/". `_cmdName` marks a row as belonging to the argument level.
       const argLevel = !!(selItem && selItem._cmdName);
       if (argLevel && selItem._argWord && selItem.name) {
@@ -19754,8 +19435,6 @@ function wheelStep(state, family) {
       // turn happened to trigger next. Push an independent `queued` event so the
       // browser updates the queue pane immediately (claude-code-style granular
       // event instead of a full-status snapshot).
-      if (web) void syncWeb();
-      if (web && hub) { try { hub.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ } }
       return;
     }
 
@@ -19865,685 +19544,6 @@ function wheelStep(state, family) {
   // these are settings, not conversation, and must survive an abrupt exit.
   function persistState() { return sessHost.persistState(); }
 
-  // ---- /web: serve this session to a browser ---------------------------------
-  // Started on demand. The browser talks to the SAME session: prompts it sends go
-  // through `submit` (identical to typing), slash commands through `dispatch`, and
-  // its transcript is the TUI's own `state.chat` mirrored by syncChat() on every
-  // paint. Nothing here reimplements agent behaviour — it only relays.
-  async function startWeb(bindIp, port) {
-    if (web) { notice(`Web UI already running at ${web.url}`); return web; }
-    hub = new SessionHub();
-    // Actions the browser can take. Each one calls the SAME function the keyboard
-    // calls, which is what keeps the two front-ends behaviourally identical.
-    // Straight through to the core. It validates and throws in the same shape as before, so
-    // the HTTP layer (which maps a throw to 409) is unaffected.
-    // `opts.new` starts a FRESH session before the prompt runs.
-    //
-    // The caller does not know the new session's id in advance, so asking them to create one first
-    // means two requests and a round trip to learn an id that this side invents anyway. Passing
-    // `new: true` lets the daemon accept a prompt against any session URL and have it run in a new
-    // session instead — the same thing `/new` does, minus the slash command.
-    hub.actions.submit = async (text, opts) => {
-      if (opts && opts.new) {
-        // Flush the outgoing session first: its todos and transcript belong to the id being replaced,
-        // and `dispatch` does exactly what `/new` does, so the two cannot drift apart.
-        await core.dispatch('new', '');
-        // The hub's rows and event ring belong to the session that just ended. Clearing them keeps a
-        // viewer from showing the previous conversation under the new id.
-        hub.rows = [];
-        hub.events = [];
-      }
-      // `core.submit` AWAITS THE WHOLE TURN, so its result is the finished turn — no polling needed.
-      const out = await core.submit(text);
-      // `opts.return` asks for the transcript of what just ran:
-      //
-      //   "turn"  the rows of this turn, tool results included
-      //   "full"  every row the session holds
-      //   "none"  (default) whatever `core.submit` returned, unchanged
-      //
-      // Without this a caller had to submit, wait an unknown time, then issue a second request for
-      // `/api/state` — two round trips and a guess at how long the turn would take.
-      const want = opts && opts.return;
-      if (!want || want === 'none') return out;
-      // FORCE ONE SYNC: `syncChat` does nothing while no browser is subscribed, so `hub.rows` would be
-      // empty here and the caller would get an empty transcript from a turn that plainly ran.
-      try { hub.syncChat(state.chat || []); } catch { /* the reply still carries `result` */ }
-      // The turn begins at the last user row; everything after it is what the prompt produced.
-      const rows = Array.isArray(hub.rows) ? hub.rows : [];
-      let from = 0;
-      for (let k = rows.length - 1; k >= 0; k--) { if (rows[k] && rows[k].role === 'user') { from = k; break; } }
-      const slice = want === 'full' ? rows : rows.slice(from);
-      const detail = (opts && opts.detail) || 'full';
-      const shaped = detail === 'minimal' ? slice.filter((r) => r.role !== 'tool')
-        : detail === 'summary' ? slice.map((r) => (r.role === 'tool' ? { ...r, text: '', liveOutput: '', diff: undefined } : r))
-          : slice;
-      return { result: out, rows: shaped, detail, sessionId: session && session.id };
-    };
-    hub.actions.dispatch = async (cmd, arg) => {
-      const out = await core.dispatch(cmd, arg);
-      // The core runs the command; the repaint is this front end's business, so it stays
-      // here rather than in the core. A headless run has nothing to repaint and passes a
-      // no-op view.
-      v.render();
-      return out;
-    };
-    hub.actions.interrupt = () => core.interrupt();
-    hub.actions.stopTask = async (id) => {
-      const ctxLike = state.agent && state.agent.ctx ? state.agent.ctx : { tasks: state.tasks };
-      stopTask(ctxLike, String(id || ''));
-    };
-    hub.actions.setMode = async (mode) => {
-      const m = String(mode || '');
-      if (!['ask', 'yolo', 'auto'].includes(m)) throw new Error('unknown mode: ' + m);
-      setPermission(state, m);
-      persistState();
-      renderFrame();
-    };
-    hub.actions.shell = async (cmd) => {
-      const c = String(cmd || '').trim();
-      if (!c) throw new Error('empty command');
-      await runShellCommand(c);
-    };
-    // ANSWER A RUNNING COMMAND FROM THE BROWSER.
-    //
-    // The terminal has Ctrl+G for this; the web UI had no equivalent, so a command that prompted was simply stuck
-    // for anyone watching in a browser. Both go through the SAME foreground hook, so the two front ends cannot
-    // disagree about which process a line is going to.
-    hub.actions.stdinLine = async (line) => {
-      const fg = state.agent && state.agent.ctx && state.agent.ctx._foreground;
-      if (!fg || typeof fg.write !== 'function') throw new Error('no command is running in the foreground');
-      if (!fg.write(String(line == null ? '' : line) + '\n')) throw new Error('the command has finished');
-    };
-    // Move the running command to the background. Ctrl+B's equivalent.
-    hub.actions.detach = async () => {
-      const fg = state.agent && state.agent.ctx && state.agent.ctx._foreground;
-      if (!fg || typeof fg.detach !== 'function') throw new Error('nothing to background');
-      const id = fg.detach();
-      if (!id) throw new Error('the command has finished');
-      try { state.agent.ctx._foreground = null; } catch { /* the agent may already be gone */ }
-      notice(`Moved to background: ${id}`, 'info');
-      renderFrame();
-      return id;
-    };
-    // The two handshakes the agent blocks on. Resolving these from the browser is
-    // what lets a phone answer an approval the terminal is showing.
-    hub.actions.approve = async (id, ok) => {
-      const ap = state.approvalPending;
-      if (!ap) throw new Error('no approval is pending');
-      state.approvalPending = null;
-      ap.resolve(!!ok);
-      renderFrame();
-    };
-    // The plan under review in Plan mode. Same idea as `approve`: the turn is blocked on a
-    // promise, and a browser has to be able to settle it. Without this, a plan raised in
-    // Plan mode left the web UI stuck on a spinning turn with no way forward except finding
-    // the terminal that raised it.
-    hub.actions.answerPlan = async (id, outcome) => {
-      const pp = state.planPending;
-      if (!pp) throw new Error('no plan is pending');
-      const want = String(outcome || '').toLowerCase();
-      // The terminal produces exactly these three (handleKey: enter -> approve, e -> edit,
-      // esc -> keep). An unknown one is refused rather than coerced, so a stale browser tab
-      // cannot settle a review with a meaning nobody chose.
-      if (!['approve', 'edit', 'keep'].includes(want)) {
-        throw new Error(`unknown plan outcome: ${outcome} (expected approve, edit or keep)`);
-      }
-      state.planPending = null;
-      pp.resolve(want);
-      renderFrame();
-    };
-    // The full-screen editor's Save and Cancel, so the six commands that open one
-    // (/memory, /personal, /permissions, /output-style, /keybindings, /set-system-prompt)
-    // are usable from a browser. They call the SAME `onSave` the terminal's Ctrl+S calls,
-    // so a value written from the web takes the identical path — including the validation
-    // the command puts in its own onSave.
-    hub.actions.saveEditor = async (id, text) => {
-      const ed = state.editor;
-      if (!ed) throw new Error('no editor is open');
-      if (typeof ed.onSave !== 'function') {
-        throw new Error('this editor is read-only: no onSave handler');
-      }
-      const value = String(text == null ? '' : text);
-      // Close first, then save: onSave may itself open a picker or write a notice, and it
-      // must not be overwritten by a stale editor still being on screen.
-      state.editor = null;
-      renderFrame();
-      ed.onSave(value);
-    };
-    hub.actions.cancelEditor = async (id) => {
-      if (!state.editor) throw new Error('no editor is open');
-      state.editor = null;
-      renderFrame();
-    };
-    hub.actions.answerQuestion = async (id, answers, extra, note, advance) => {
-      const q = state.question;
-      if (!q) throw new Error('no question is pending');
-      const list = Array.isArray(answers) ? answers : [];
-      const cur = (q.items && q.items[q.index]) || {};
-      const key = cur.question || 'answer';
-      // The per-question answer: the picked option label(s), unless a free-text
-      // "Other" was provided (then that wins, matching the terminal).
-      const other = extra == null ? '' : String(extra).trim();
-      if (other) q.answers[key] = other;
-      else if (list.length) q.answers[key] = list.join(', ');
-      // The whole-request note is only meaningful on the last question; store it
-      // for the final resolve rather than as this question's answer.
-      if (note != null) q.supplement = String(note);
-
-      const total = (q.items || []).length;
-      const isLast = q.index >= total - 1;
-      const more = advance !== false && !isLast;
-      if (more) {
-        // Advance to the next question and let the status broadcast re-open the
-        // modal with it. Do NOT resolve yet — the agent is still blocked.
-        q.index += 1;
-        q.sel = 0;
-        q.picked = new Set();
-        try { syncWebNow(); } catch { /* best-effort */ }
-        renderFrame();
-        return { ok: true, index: q.index, total };
-      }
-      const answersOut = { ...q.answers };
-      state.question = null;
-      q.resolve({ answers: answersOut, additional: q.supplement || '' });
-      try { syncWebNow(); } catch { /* best-effort */ }
-      renderFrame();
-      return { ok: true, done: true };
-    };
-
-    // ---- session settings the browser can change ------------------------------
-    //
-    // Every one of these runs the SAME code the terminal's slash command does, and
-    // persists, so a change made in the browser survives a restart and shows up in
-    // the terminal immediately. Nothing is reimplemented here — the point is that
-    // the two front-ends are views of one session.
-
-    /** Push the transcript and status to the hub right now, not on the next paint. */
-    function syncWebNow() {
-      if (!web || !hub) return;
-      try { hub.syncChat(state.chat); } catch { /* the UI must never break the TUI */ }
-      try { hub.setStatus(webStatus()); } catch { /* best-effort */ }
-      renderFrame();
-    }
-
-    hub.actions.setTitle = async (title) => {
-      const t = String(title || '').trim();
-      if (!t) throw new Error('title required');
-      session.title = t.slice(0, 200);
-      try { sess.saveSession(session); } catch { /* the title is cosmetic */ }
-      writeWindowTitle(session, stdout);
-      syncWebNow();
-    };
-
-
-    // Steer: inject text into the RUNNING turn instead of queueing a new one.
-    // `agent.steer()` buffers it for the next model call — nothing can be inserted
-    // into a request already in flight.
-    hub.actions.steer = async (text) => {
-      const t = String(text || '').trim();
-      if (!t) throw new Error('text required');
-      if (!state.running || !state.agent) throw new Error('nothing is running');
-      state.agent.steer(t);
-      addChat({ role: 'steer', text: t });
-    };
-
-    // Edit a QUEUED message: pull it back out of the queue so the browser can put
-    // it in the composer, exactly like the terminal's ↑-to-recall (see
-    // recallQueued). Matched by TEXT, not index — the browser's list is rebuilt on
-    // every status frame, so an index captured at click time can point at a
-    // different item by the time it arrives.
-    //
-    // Returns the removed text so the caller can seed its composer with it.
-    hub.actions.editQueued = async (text) => {
-      const t = String(text == null ? '' : text);
-      const i = state.queued.findIndex((q) => String(q) === t);
-      if (i < 0) throw new Error('that message is no longer queued');
-      state.queued.splice(i, 1);
-      // Drop the matching transcript entry too: the message is now being edited,
-      // not waiting, so leaving a `queued` row would double it.
-      for (let k = state.chat.length - 1; k >= 0; k--) {
-        if (state.chat[k].role === 'queued' && state.chat[k].text === t) { state.chat.splice(k, 1); break; }
-      }
-      if (web && hub) { try { hub.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ } }
-      syncWebNow();
-      return { ok: true, text: t };
-    };
-
-    // Remove a queued message outright (the browser's ✕), without editing it.
-    hub.actions.dropQueued = async (text) => {
-      const t = String(text == null ? '' : text);
-      const i = state.queued.findIndex((q) => String(q) === t);
-      if (i < 0) throw new Error('that message is no longer queued');
-      state.queued.splice(i, 1);
-      for (let k = state.chat.length - 1; k >= 0; k--) {
-        if (state.chat[k].role === 'queued' && state.chat[k].text === t) { state.chat.splice(k, 1); break; }
-      }
-      if (web && hub) { try { hub.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ } }
-      syncWebNow();
-      return { ok: true };
-    };
-
-    // The effective config, with secrets REPLACED by a set/unset flag. The browser
-    // needs to show what is in force without ever receiving a key.
-    hub.actions.getConfig = async () => effectiveSnapshot(cfg);
-
-    /**
-     * Set one root-level key in config.toml.
-     *
-     * `key` is whitelisted: this surface can be reached over the network, and
-     * "write any key" would let a caller rewrite the whole file, including the
-     * provider table and the access token.
-     */
-    hub.actions.setConfig = async (key, value) => {
-      const ALLOWED = new Set([
-        'calm_mode', 'auto_update', 'auto_compact', 'prompt_cache',
-        'temperature', 'top_p', 'presence_penalty', 'sampling',
-        'tool_allow_external_paths', 'subagent_model', 'swarm_mode', 'theme',
-      ]);
-      const k = String(key || '');
-      if (!ALLOWED.has(k)) throw new Error(`not a settable key: ${k}`);
-      const raw = String(value);
-      if (/^(true|false)$/i.test(raw)) setConfigBool(k, /^true$/i.test(raw));
-      else setConfigString(k, raw);
-      // Re-read so the change is live without a restart.
-      Object.assign(cfg, resolveConfig());
-      state.reasoning = !!cfg.reasoning;
-      syncWebNow();
-      return effectiveSnapshot(cfg);
-    };
-
-    // ---- providers and models -------------------------------------------------
-    //
-    // These edit config.toml through the same helpers /provider uses, then
-    // re-resolve so the change is live. The option caches are invalidated because
-    // `webStatus` reuses arrays by identity — without that the browser would keep
-    // showing a provider that has just been deleted.
-
-    function invalidateOptionCaches() {
-      toolsCache = null;
-      commandsCache = null;
-      wsFilesCache = { root: '', at: 0, files: null };
-    }
-
-    /** Every provider with its base URL and model count, for the settings UI. */
-    hub.actions.listProviders = async () => {
-      const pr = (cfg.raw && cfg.raw.providers) || {};
-      const models = (cfg.raw && cfg.raw.models) || {};
-      return Object.keys(pr).map((name) => ({
-        name,
-        baseUrl: String(pr[name].base_url || pr[name].baseUrl || ''),
-        protocol: String(pr[name].protocol || 'openai'),
-        keySet: !!(pr[name].api_key || pr[name].apiKey),
-        current: name === cfg.provider,
-        models: Object.keys(models).filter((k) => (models[k].provider || '') === name),
-      }));
-    };
-
-    hub.actions.addProvider = async (name, baseUrl, apiKey, protocol) => {
-      const n = String(name || '').trim();
-      if (!n) throw new Error('provider name required');
-      if (!/^[A-Za-z0-9_-]+$/.test(n)) throw new Error('name may contain letters, digits, - and _ only');
-      // Accept the protocol value OR a Type label ("OpenAI Responses").
-      const proto = typeToProtocol(protocol);
-      addProvider(n, { base_url: String(baseUrl || ''), api_key: String(apiKey || ''), protocol: proto });
-      cfg.raw.providers = cfg.raw.providers || {};
-      cfg.raw.providers[n] = { base_url: String(baseUrl || ''), api_key: String(apiKey || ''), protocol: proto };
-      invalidateOptionCaches();
-      syncWebNow();
-      return hub.actions.listProviders();
-    };
-
-    hub.actions.removeProvider = async (name) => {
-      const n = String(name || '');
-      if (!n) throw new Error('provider name required');
-      const pr = (cfg.raw && cfg.raw.providers) || {};
-      if (!pr[n]) throw new Error(`no such provider: ${n}`);
-      removeProvider(n);
-      delete pr[n];
-      // Its models go too: a model keyed to a provider that no longer exists is
-      // unselectable and only clutters the picker.
-      for (const key of Object.keys(cfg.raw.models || {})) {
-        if (key.split('/')[0] === n) delete cfg.raw.models[key];
-      }
-      if (cfg.provider === n) { cfg.provider = ''; state.provider = ''; }
-      invalidateOptionCaches();
-      syncWebNow();
-      return hub.actions.listProviders();
-    };
-
-    // Read the provider's model list from its /models endpoint and register every
-    // model, so the picker fills in without the user typing ids. Best-effort: an
-    // unreachable endpoint leaves the provider added.
-    hub.actions.discoverModels = async (name) => {
-      const n = String(name || '');
-      const pr = (cfg.raw && cfg.raw.providers) || {};
-      const p = pr[n];
-      if (!p) throw new Error(`no such provider: ${n}`);
-      const baseUrl = p.base_url || p.baseUrl || '';
-      if (!baseUrl) throw new Error('provider has no base_url');
-      // `throwOnError`: the caller asked for this explicitly, so an unreachable
-      // endpoint or a rejected key must surface as an error rather than as
-      // "found 0 models", which is indistinguishable from an empty catalogue.
-      const found = await fetchModels({
-        baseUrl,
-        apiKey: p.api_key || p.apiKey || '',
-        protocol: p.protocol || 'openai',
-        throwOnError: true,
-      });
-      cfg.raw.models = cfg.raw.models || {};
-      let added = 0;
-      for (const m of found) {
-        const key = modelKey(n, m.id);
-        if (!cfg.raw.models[key]) added++;
-        addModel(n, m.id, { display_name: m.display, contextLength: m.contextLength, maxTokens: m.maxTokens });
-        cfg.raw.models[key] = {
-          provider: n, model: m.id,
-          display_name: m.display || undefined,
-          maxTokens: m.maxTokens || undefined,
-          contextLength: m.contextLength || undefined,
-          reasoning: m.reasoning || undefined,
-          efforts: m.efforts || undefined,
-        };
-      }
-      invalidateOptionCaches();
-      syncWebNow();
-      return { found: found.length, added };
-    };
-
-    // The models.dev catalogue, for "import a known provider".
-    hub.actions.listKnownProviders = async () => {
-      const catalog = await fetchCatalog();
-      if (!catalog) throw new Error('could not reach models.dev');
-      return Object.values(catalog)
-        .filter((p) => p && p.id && p.api)
-        .map((p) => ({ id: p.id, name: p.name || p.id, api: p.api }))
-        .sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    };
-
-    /**
-     * Import a models.dev entry as a provider, then discover its models.
-     *
-     * The key is required from the caller: models.dev publishes endpoints, not
-     * credentials, so this cannot complete without the user supplying one.
-     */
-    hub.actions.importKnownProvider = async (catalogId, name, apiKey) => {
-      const catalog = await fetchCatalog();
-      if (!catalog) throw new Error('could not reach models.dev');
-      const entry = catalog[String(catalogId || '')];
-      if (!entry || !entry.api) throw new Error(`unknown provider: ${catalogId}`);
-      const n = String(name || entry.id || '').trim();
-      if (!n) throw new Error('provider name required');
-      const proto = /anthropic/i.test(String(entry.api)) ? 'anthropic' : 'openai';
-      addProvider(n, { base_url: entry.api, api_key: String(apiKey || ''), protocol: proto });
-      cfg.raw.providers = cfg.raw.providers || {};
-      cfg.raw.providers[n] = { base_url: entry.api, api_key: String(apiKey || ''), protocol: proto };
-      invalidateOptionCaches();
-      syncWebNow();
-      // Models are a bonus — a bad key must not undo the provider.
-      let discovered = { found: 0, added: 0 };
-      try { discovered = await hub.actions.discoverModels(n); } catch { /* best-effort */ }
-      return { name: n, baseUrl: entry.api, protocol: proto, ...discovered };
-    };
-
-
-
-    // Brought in on first use: see the note at the top of this file.
-    const { startWebServer } = await import('./web.js');
-    const srv = await startWebServer({
-      hub,
-      bindIp: bindIp || '127.0.0.1',
-      port: port == null ? 0 : port,
-      onNotice: (m, k) => notice(m, k),
-    });
-    web = srv;
-    // Seed the browser with what already exists, so opening the page mid-session
-    // shows the conversation rather than an empty pane.
-    try { hub.syncChat(state.chat); hub.setStatus(webStatus()); } catch { /* best-effort */ }
-    return srv;
-  }
-
-  function stopWeb() {
-    if (!web) { notice(uiText('Web UI is not running'), 'error'); return false; }
-    // Tell the daemon first, so its directory stops listing this session instead
-    // of showing a link to a port that is about to disappear.
-    if (webDaemon) {
-      try { webDaemon.detach(); } catch { /* best-effort */ }
-      webDaemon = null;
-    }
-    try { web.close(); } catch { /* already gone */ }
-    web = null;
-    hub = null;
-    return true;
-  }
-
-  /**
-   * Bring up the GLOBAL web UI for this session.
-   *
-   * Two servers are involved and the distinction matters:
-   *   * `startWeb()` here — this session's OWN server, holding the transcript,
-   *     the actions and the SSE stream. It binds a random loopback port.
-   *   * the daemon — one per machine, on the FIXED port from config.toml. It
-   *     serves the directory and proxies /s/<id>/* to the session above.
-   *
-   * The user asked for a fixed address that survives restarts and lists every
-   * session, so the daemon is what they open. If one is already running this
-   * session just registers with it — that is the "reuse, do not start another"
-   * behaviour, and it is also the only option, since a second daemon could not
-   * bind the fixed port anyway.
-   */
-  async function attachGlobalWeb(bindIp, port) {
-    // The bind address: an explicit /web argument wins, else the config value,
-    // else loopback. It decides BOTH bindings — the session's own server and the
-    // daemon the browser actually opens — so `/web 0.0.0.0` is really reachable
-    // from another machine instead of silently listening on 127.0.0.1.
-    const host = String(bindIp || cfg.webHost || '127.0.0.1');
-    // The session's own server first: the daemon needs a port to proxy to.
-    const srv = await startWeb(host, port == null ? 0 : port);
-    try {
-      // IMPORTED HERE, NOT AT THE TOP. This chain pulls in web-daemon.js and measures ~76ms
-      // to evaluate, and only /web ever reaches it — every other session paid that on
-      // startup for a command it never runs.
-      const { attachToDaemon } = await import('./web-daemon-client.js');
-      webDaemon = await attachToDaemon({
-        id: (session && session.id) || 'session',
-        port: srv.port,
-        token: srv.token,
-        title: (session && session.title) || '',
-        workspace: state.cwd || cfg.workspace || '',
-        host,
-      });
-    } catch (e) {
-      // The daemon is a convenience layer; the session's own server still works,
-      // so fall back to reporting that rather than failing /web outright.
-      notice(`Global web UI unavailable (${e.message}); this session is still served directly`, 'error');
-      webDaemon = null;
-    }
-    // The daemon's token is the one the user pastes into the login page. It comes
-    // from config.toml, so it is the same value every session reports — which is
-    // the point: a saved browser login keeps working.
-    return { srv, daemon: webDaemon, token: ensureWebToken() };
-  }
-
-
-
-  const host = {
-    // The one spawner, so the model's TeamCreate tool and the /team command start the same
-    // kind of teammate.
-    spawnTeammates,
-    addChat, openPicker, openForm, notice, openPanel, openEditor, editComposerExternal, openTasksPanel, openRegistryBrowser,
-    // While the side-thread box is open, a typed message goes to the SIDE THREAD, not
-    // to the agent — this is the half of kimi's design that makes the box usable:
-    // its `sendUserInput` feeds the panel from the ordinary composer, so a follow-up
-    // needs no command. `opts.toMain` is the escape hatch for the paths that must
-    // reach the agent regardless (a schedule, a command's own prompt).
-    sendPrompt: (text, opts) => {
-      const o = opts || {};
-      if (state.btwPanel && !o.toMain && !o.fromSchedule) {
-        void askSideQuestion(state, cfg, text, renderSoon);
-        return;
-      }
-      void runAgent(text, o);
-    },
-    quit: () => { state._quit = true; },
-    saveSession: (s) => { (async () => { try { const { runHooks } = await import('./plugin.js'); await runHooks('onSessionSave', s || session); } catch {} })(); sess.saveSession(s); },
-    // Rebinds the closure's session AND the mirror on `state`. /move replaces it, and without
-    // this the caller and the command disagreed about which session was current — every later
-    // save wrote the old object, still stamped with the directory it was moved away from.
-    replaceSession: (s) => { if (!s) return; session = s; state.session = s; if (s.workspace) state.workspace = s.workspace; writeWindowTitle(session, stdout); },
-    getMessages: () => (session && session.messages ? session.messages : []),
-    clearSession: () => { if (session) session.messages = []; if (state) { state.ctxTokens = 0; state.ctxPercent = 0; } renderFrame(); },
-    getConfig: (key) => (cfg && key != null ? cfg[key] : undefined),
-    setConfig: (key, val) => { if (cfg && key != null) cfg[key] = val; },
-    // Persist a TOML root-level key to config.toml and keep the live cfg in sync.
-    persistConfig: (key, val) => {
-      try {
-        setConfigString(String(key), typeof val === 'string' ? val : JSON.stringify(val));
-        if (cfg && key != null) cfg[key] = val;
-        return true;
-      } catch (e) { return false; }
-    },
-    reloadConfig: () => resolveConfig(),
-    // Full reload: unload the current plugins, then re-run discovery/load and return
-    // any notices (so a freshly added/edited plugin shows up without restarting).
-    // `fresh: true` re-imports each file with a cache-busting query — without it the
-    // ESM cache hands back the module instance from the previous load and an EDIT to
-    // a plugin file would change nothing.
-    reloadPlugins: async () => {
-      const { loadPlugins, takePluginNotices } = await import('./plugin.js');
-      await loadPlugins(cfg.pluginDir || undefined, { fresh: true });
-      return takePluginNotices();
-    },
-    persistState,
-    // `dispatch` is module-level and reloads the keybinding file after /keybindings edits it.
-    // It cannot call this by name — the function is nested inside `startTUI` — so the same
-    // indirection `renderFrame` below exists for. Without it, `/keybindings` threw
-    // `refreshKeybindings is not defined` and killed the process, exactly as `submit` did.
-    refreshKeybindings,
-    startWeb,
-    startWebGlobal: attachGlobalWeb,
-    startWebGlobal: attachGlobalWeb,
-    stopWeb,
-    webInfo: () => web,
-    // `dispatch` is module-level and was declared with a `renderFrame` parameter
-    // that NONE of its four callers ever passed. That was harmless until /compact
-    // started calling it, which threw "renderFrame is not a function". Reaching it
-    // through `host` means a future caller cannot forget it again.
-    renderFrame,
-
-    // ---- capabilities a plugin can drive -------------------------------------
-    //
-    // These forward to the SAME code the slash commands use, so a plugin cannot reach a
-    // state the command could not: opening the tree runs the identical builder, and
-    // switching the theme drops `lastFrame` the same way /theme does (without which the
-    // differential painter would emit nothing and the screen would keep the old colours).
-
-    openFileTree(filter) {
-      const cwd = state.cwd || cfg.workspace || process.cwd();
-      let files = [];
-      try { files = walkFiles(cwd, { includeIgnored: false }); } catch { return false; }
-      const root = buildTree(files, cwd);
-      if (!root.children.length) return false;
-      const expanded = new Set();
-      for (const c of root.children) if (c.dir) expanded.add(c.rel);
-      state.fileTree = { root, expanded, sel: 0, scroll: 0, filter: String(filter || '').trim(), cwd };
-      state.picker = null; state.form = null; state.panel = null; state.menuOpen = false;
-      renderFrame();
-      return true;
-    },
-    closeFileTree() {
-      if (!state.fileTree) return;
-      state.fileTree = null;
-      state.hoverHit = null;
-      renderFrame();
-    },
-    getTheme() { return state.theme || null; },
-    setTheme(name) {
-      if (!hasTheme(name)) return false;
-      state.theme = name;
-      setTheme(name);
-      try { setConfigString('theme', name); } catch { /* the session still uses it */ }
-      // The full repaint: see the same note in the /theme command.
-      lastFrame = null;
-      renderFrame();
-      return true;
-    },
-    subagents() { return listRuns().map((r) => ({ id: r.agentId, runId: r.runId, taskId: r.taskId, type: r.type, description: r.description, startedAt: r.startedAt })); },
-    messageSubagent(ref, text) { return sendToRun(ref, text); },
-    interruptSubagent(ref) { return ref ? interruptRun(ref) : interruptAll(); },
-    closeSubagent(ref) { return closeRun(ref); },
-    isKeyBound(key) {
-      const k = normalizeKey(key);
-      if (!k) return false;
-      // Three sources, and all three have to be checked or a plugin gets a wrong answer:
-      //   * the user's own keybindings file (a data structure);
-      //   * a plugin's claim from registerKeybind (also data);
-      //   * the BUILT-IN keys the TUI dispatches in its switch — not data, so the list
-      //     below is the subset a plugin would realistically take and silently break.
-      if (keybindings.bindings.has(k)) return true;
-      if (pluginKeybinds().some((kb) => kb.key === k)) return true;
-      return BUILTIN_KEYS.has(k);
-    },
-    boundKeys() {
-      const out = new Set([...keybindings.bindings.keys()]);
-      for (const k of BUILTIN_KEYS) out.add(k);
-      for (const kb of pluginKeybinds()) out.add(kb.key);
-      return [...out];
-    },
-  };
-  // The core's `dispatch` needs this object, and it is declared here rather than at the core
-  // because a command's callbacks (`openPicker`, `openPanel`, …) are defined in this same
-  // literal. Until this line runs, a command dispatched THROUGH THE CORE has no UI callbacks;
-  // nothing dispatches before the TUI is fully built, so that window is not reachable.
-  commandHost = host;
-
-  // Hand the full host surface to the plugin system so api.* can forward (sendPrompt,
-  // openPanel, notice, getMessages, setConfig, ...). Done once, here, after `host` exists.
-  (async () => { try { const { setPluginHost } = await import('./plugin.js'); setPluginHost(host); } catch {} })();
-
-  // Surface what the plugins did. `loadPlugins()` already ran (index.js, before the TUI
-  // existed) and collected its notices, including any load failure — which previously went
-  // only to stderr, invisible while the TUI owns the screen. A plugin that failed to load
-  // simply did not appear, with nothing explaining why.
-  void (async () => {
-    try {
-      const { takePluginNotices, runHooks } = await import('./plugin.js');
-      // onStartup: plugins that want to greet / schedule / open a panel on launch.
-      try { await runHooks('onStartup'); } catch (e) { console.error('[hncode-plugin] onStartup error:', e.message); }
-      const notes = takePluginNotices();
-      if (!notes.length) return;
-      // ONE collapsible block instead of a wall of lines: a plugin set can emit
-      // dozens of notices, which pushed the actual conversation off screen at
-      // startup. Collapsed it is a single summary line; Ctrl+L expands it in place
-      // (see the `c-l` handler next to the other Ctrl shortcuts).
-      const icon = { error: '✗', warn: '!', info: '•' };
-      const detail = notes.map((n) => `${icon[n.level] || '•'} plugin: ${n.text}`);
-      const errs = notes.filter((n) => n.level === 'error').length;
-      const first = notes[0];
-      const summary = `plugin: ${first.text}`;
-      const suffix = notes.length > 1
-        ? `  (+${notes.length - 1} more${errs ? `, ${errs} error${errs === 1 ? '' : 's'}` : ''} · ctrl+l)`
-        : '';
-      const msg = {
-        role: notes.some((n) => n.level === 'error') ? 'aborted' : 'system',
-        text: summary + suffix,
-        // Collapsed by default; Ctrl+L flips `expanded` and the renderer prints
-        // `allLines` instead of the single summary.
-        pluginLog: true,
-        expanded: false,
-        allLines: detail,
-      };
-      state.chat.push(msg);
-      renderFrame();
-    } catch { /* notices are best-effort; never break startup */ }
-  })();
-
-  // Appending streamed text can also add rows (the message wraps as it grows).
-  // No arithmetic is needed here: renderChatLines() anchors the scrolled-up window
-  // by row against the exact row count, so this only has to schedule a repaint.
-  // Kept as a named hook because the streaming path calls it in several places.
-  function anchorScroll() {
-    renderSoon();
-  }
   // ---- paced streaming ------------------------------------------------------
   // Answer and reasoning deltas are NOT painted as they arrive: they go into a
   // StreamBuffer that drips them out at a smooth, time-paced rate. A provider that
@@ -20800,13 +19800,6 @@ function wheelStep(state, family) {
     // The /tasks panel owns a flash timer; leaving it armed keeps the process
     // alive until it fires after exit.
     if (state.tasksPanel && state.tasksPanel.flashTimer) clearTimeout(state.tasksPanel.flashTimer);
-    // Leaving the daemon registered would keep this session listed as "live" in
-    // the browser until its heartbeat went stale. Deregistering now flips the page
-    // to the read-only view straight away.
-    if (webDaemon) {
-      try { webDaemon.detach(); } catch { /* best-effort */ }
-      webDaemon = null;
-    }
     try { sess.saveSession(session); } catch {}
     stdout.write('\x1b[<u\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l');
     stdout.write(alternateScreen(false));
@@ -21008,35 +20001,6 @@ function quit() {
 
 
 
-  // WEB UI (--web): same opt-in shape as --control. It starts AFTER the first
-  // paint (the UI is already up by this point), and a failure is reported in the
-  // transcript rather than killing the session — a port already in use must not
-  // stop the user from working.
-  if (opts.web && typeof opts.web === 'object') {
-    try {
-      const srv = await startWeb(opts.web.bindIp, opts.web.port);
-      const lan = !srv.loopback;
-      addChat({
-        role: 'system',
-        text: [
-          `Web UI: ${srv.url}`,
-          `Bind:   ${srv.host}:${srv.port}${lan ? '  (reachable from the network)' : '  (this machine only)'}`,
-          '',
-          uiText('Access token (paste it into the login page):'),
-          '',
-          `    ${srv.token}`,
-          '',
-          'Anyone with this token can run commands as you in this workspace.',
-          'Stop the server with /web off.',
-        ].join('\n'),
-      });
-      renderFrame();
-    } catch (e) {
-      addChat({ role: 'warn', text: `Could not start the web UI: ${e.message}` });
-      renderFrame();
-    }
-  }
-  process.on('exit', () => { try { if (web) web.close(); } catch { /* already gone */ } });
 
 
   // Keep the process alive for the whole session. startTUI is async and returns

@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HNCode</title>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="fonts/noto.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- title bar: drag area plus the window controls the frame no longer draws -->
+  <header class="titlebar">
+    <span class="titlebar-name">HNCode</span>
+    <div class="win-controls">
+      <button class="win-btn" id="winMin" type="button" aria-label="Minimize">
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5h6"/></svg>
+      </button>
+      <button class="win-btn" id="winMax" type="button" aria-label="Maximize">
+        <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="2.5" y="2.5" width="5" height="5" rx="1"/></svg>
+      </button>
+      <button class="win-btn close" id="winClose" type="button" aria-label="Close">
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="app" id="app">
+    <!-- sessions rail -->
+    <aside class="rail">
+      <nav class="rail-actions">
+        <button class="rail-action primary" id="newSession" type="button" data-i18n="sessions.new">New session</button>
+        <button class="rail-action" id="openSettings" type="button" data-i18n="settings">Settings</button>
+      </nav>
+      <input class="rail-search-input" id="searchInput" type="search" autocomplete="off" data-i18n-ph="sessions.searchPh">
+      <div class="rail-list" id="sessionList" role="listbox"></div>
+    </aside>
+
+    <!-- conversation -->
+    <main class="convo">
+      <header class="convo-head">
+        <div class="convo-title" id="convoTitle"></div>
+        <div class="convo-meta" id="convoMeta"></div>
+      </header>
+      <div class="convo-body" id="chatBody"></div>
+
+      <div class="composer-wrap">
+        <form class="composer" id="composer">
+          <textarea id="prompt" rows="1" placeholder="Message hncode…" data-i18n-ph="chat.placeholder"></textarea>
+          <div class="composer-row">
+            <span class="composer-spacer"></span>
+            <button class="model-chip" id="modelChip" type="button">
+              <span id="modelName">model</span>
+              <span class="model-effort" id="modelEffort"></span>
+            </button>
+            <button class="send-round" id="sendBtn" type="submit" title="Send" data-i18n-title="chat.send">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5V3.5M4 7.5L8 3.5l4 4"/></svg>
+            </button>
+          </div>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <!-- first-run: language, then theme, then the app -->
+  <div class="onboard" id="onboard" hidden>
+    <div class="onboard-card">
+      <div class="onboard-step" id="stepLang">
+        <h1 data-i18n="onboard.langTitle">Choose your language</h1>
+        <div class="onboard-options" id="onboardLangs">
+          <button type="button" data-value="zh">中文</button>
+          <button type="button" data-value="en">English</button>
+        </div>
+        <button class="onboard-next" id="langNext" type="button" data-i18n="onboard.next">Continue</button>
+      </div>
+      <div class="onboard-step" id="stepTheme" hidden>
+        <h1 data-i18n="onboard.themeTitle">Choose a theme</h1>
+        <div class="onboard-options" id="onboardThemes">
+          <button type="button" data-value="system" data-i18n="settings.theme.system">Match system</button>
+          <button type="button" data-value="light" data-i18n="settings.theme.light">Light</button>
+          <button type="button" data-value="dark" data-i18n="settings.theme.dark">Dark</button>
+        </div>
+        <button class="onboard-next" id="themeNext" type="button" data-i18n="onboard.start">Start</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- slash-command palette: appears when the composer starts with "/" -->
+  <div class="command-panel" id="commandPanel" hidden>
+    <div class="command-head" data-i18n="commands.title">Commands</div>
+    <div class="command-list" id="commandList"></div>
+  </div>
+
+  <!-- model picker -->
+  <div class="popover" id="modelPopover" hidden>
+    <div class="popover-head" data-i18n="model.title">Choose model</div>
+    <input class="popover-search" id="modelSearch" type="search" autocomplete="off" data-i18n-ph="model.search">
+    <div class="model-list" id="modelList"></div>
+    <div class="effort-row" id="effortRow" hidden>
+      <span class="effort-label" data-i18n="model.thinking">Thinking</span>
+      <div class="segment" id="effortSegment"></div>
+    </div>
+    <button class="popover-foot" id="configProviders" type="button">
+      <span data-i18n="model.providers">Configure providers</span>
+      <span class="chev">›</span>
+    </button>
+  </div>
+
+  <!-- settings: categories on the left, one pane at a time -->
+  <div class="sheet" id="settingsSheet" hidden>
+    <div class="settings-card" role="dialog" aria-modal="true">
+      <nav class="settings-nav">
+        <h2 data-i18n="settings">Settings</h2>
+        <button class="nav-item on" type="button" data-pane="appearance" data-i18n="settings.appearance">Appearance</button>
+        <button class="nav-item" type="button" data-pane="behaviour" data-i18n="settings.behaviour">Behaviour</button>
+        <button class="nav-item" type="button" data-pane="limits" data-i18n="settings.limits">Tools &amp; limits</button>
+        <button class="nav-item" type="button" data-pane="providers" data-i18n="settings.providers">Providers</button>
+        <button class="nav-item" type="button" data-pane="about" data-i18n="settings.about">About</button>
+      </nav>
+
+      <div class="settings-main">
+        <header class="settings-head">
+          <span id="settingsTitle" data-i18n="settings.appearance">Appearance</span>
+          <button class="icon-btn" id="closeSettings" type="button" aria-label="Close">×</button>
+        </header>
+
+        <div class="settings-body">
+          <section class="pane" id="pane-appearance">
+            <div class="field">
+              <label data-i18n="settings.theme">Theme</label>
+              <div class="segment" id="themeSegment">
+                <button type="button" data-value="auto" data-i18n="settings.theme.system">Match system</button>
+                <button type="button" data-value="light" data-i18n="settings.theme.light">Light</button>
+                <button type="button" data-value="dark" data-i18n="settings.theme.dark">Dark</button>
+              </div>
+            </div>
+            <div class="field">
+              <label data-i18n="settings.language">Interface language</label>
+              <div class="segment" id="langSegment">
+                <button type="button" data-value="zh">中文</button>
+                <button type="button" data-value="en">English</button>
+              </div>
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.reducedMotion">Reduce motion</label>
+                <p class="hint" data-i18n="settings.reducedMotionHint">Replace animation with a slow indicator.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="reduced_motion">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.titleDisplay">Show session title</label>
+                <p class="hint" data-i18n="settings.titleDisplayHint">Print the name above the conversation.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="title_display">
+            </div>
+          </section>
+
+          <section class="pane" id="pane-behaviour" hidden>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.swarm">Swarm mode</label>
+                <p class="hint" data-i18n="settings.swarmHint">Split work across parallel subagents.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="swarm_mode">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.autoTitle">Auto title</label>
+                <p class="hint" data-i18n="settings.autoTitleHint">Name a session from its first message.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="auto_title">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.vim">Vim keys</label>
+                <p class="hint" data-i18n="settings.vimHint">Normal/insert modes in the composer.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="vim_mode">
+            </div>
+          </section>
+
+          <section class="pane" id="pane-limits" hidden>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.externalPaths">Allow external paths</label>
+                <p class="hint" data-i18n="settings.externalPathsHint">Let tools read and write outside the workspace.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="tool_allow_external_paths">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.autoCompact">Auto compact</label>
+                <p class="hint" data-i18n="settings.autoCompactHint">Summarise the context when it fills up.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="auto_compact">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.autoTrim">Auto trim</label>
+                <p class="hint" data-i18n="settings.autoTrimHint">Drop old tool output as the context grows.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="auto_trim">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.autoUpdate">Auto update</label>
+                <p class="hint" data-i18n="settings.autoUpdateHint">Install new versions in the background.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="auto_update">
+            </div>
+
+            <div class="field">
+              <label data-i18n="settings.compactThreshold">Compact threshold</label>
+              <p class="hint" data-i18n="settings.compactThresholdHint">Share of the context window that triggers a compaction.</p>
+              <div class="range-row">
+                <input type="range" class="range" data-key="compact_threshold"
+                       min="0.5" max="0.95" step="0.05" data-type="number">
+                <output class="range-out" data-out="compact_threshold">0.8</output>
+              </div>
+            </div>
+
+            <div class="field">
+              <label data-i18n="settings.compactKeep">Keep after compact</label>
+              <p class="hint" data-i18n="settings.compactKeepHint">Fraction of the conversation kept verbatim.</p>
+              <div class="range-row">
+                <input type="range" class="range" data-key="compact_keep_ratio"
+                       min="0.1" max="0.6" step="0.05" data-type="number">
+                <output class="range-out" data-out="compact_keep_ratio">0.2</output>
+              </div>
+            </div>
+
+            <div class="field">
+              <label data-i18n="settings.renderFps">Render rate</label>
+              <p class="hint" data-i18n="settings.renderFpsHint">Frames per second while a reply streams.</p>
+              <div class="segment" data-enum="render_fps">
+                <button type="button" data-value="30">30</button>
+                <button type="button" data-value="60">60</button>
+                <button type="button" data-value="120">120</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label data-i18n="settings.currency">Cost currency</label>
+              <p class="hint" data-i18n="settings.currencyHint">Which currency session cost is shown in.</p>
+              <div class="segment" data-enum="cost_currency">
+                <button type="button" data-value="USD">USD</button>
+                <button type="button" data-value="CNY">CNY</button>
+              </div>
+            </div>
+
+              </div>
+            </div>
+          </section>
+
+          <section class="pane" id="pane-providers" hidden>
+            <p class="hint pane-lead" data-i18n="settings.providersHint">A provider is a base URL, a key and a protocol.</p>
+            <div class="provider-list" id="providerList"></div>
+          </section>
+
+          <section class="pane" id="pane-about" hidden>
+            <div class="about" id="aboutText"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- approval dialog -->
+  <div class="sheet" id="approvalSheet" hidden>
+    <div class="sheet-card approve-card" role="dialog" aria-modal="true">
+      <header class="sheet-head">
+        <h2 data-i18n="approval.title">Allow this action?</h2>
+      </header>
+      <div class="sheet-body">
+        <p id="approvalAsk"></p>
+        <pre class="approval-detail" id="approvalDetail" hidden></pre>
+        <button class="link-btn" id="approvalDetailToggle" type="button" data-i18n="approval.detail">Show details</button>
+      </div>
+      <footer class="sheet-foot">
+        <button class="btn secondary" id="approvalDeny" type="button" data-i18n="approval.deny">Deny</button>
+        <button class="btn primary" id="approvalAllow" type="button" data-i18n="approval.allow">Allow</button>
+      </footer>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

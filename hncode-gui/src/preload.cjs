@@ -1,0 +1,56 @@
+// The renderer gets a NARROW bridge, not Node.
+//
+// Every capability is an explicit method with an explicit name. The renderer never sees
+// `require`, `fs`, or `child_process`, so a stray script in a message cannot turn a markdown
+// link into a shell command.
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('hncode', {
+  sessions: {
+    list: () => ipcRenderer.invoke('sessions:list'),
+    messages: (id) => ipcRenderer.invoke('sessions:messages', id),
+    remove: (id) => ipcRenderer.invoke('sessions:delete', id),
+    rename: (id, title) => ipcRenderer.invoke('sessions:rename', id, title),
+  },
+  turn: {
+    start: (id, text, opts) => ipcRenderer.invoke('turn:start', id, text, opts),
+    stop: (id) => ipcRenderer.invoke('turn:stop', id),
+    approve: (id, approvalId, approved) => ipcRenderer.invoke('turn:approve', id, approvalId, approved),
+    onStart: (fn) => ipcRenderer.on('turn-start', (_e, p) => fn(p)),
+    onEvent: (fn) => ipcRenderer.on('turn-event', (_e, p) => fn(p)),
+    onDone: (fn) => ipcRenderer.on('turn-done', (_e, p) => fn(p)),
+    onError: (fn) => ipcRenderer.on('turn-error', (_e, p) => fn(p)),
+    onStderr: (fn) => ipcRenderer.on('turn-stderr', (_e, p) => fn(p)),
+  },
+  models: {
+    read: () => ipcRenderer.invoke('models:read'),
+    save: (choice) => ipcRenderer.invoke('models:save', choice),
+    providers: () => ipcRenderer.invoke('providers:list'),
+    readProviders: () => ipcRenderer.invoke('providers:read'),
+    saveProvider: (p) => ipcRenderer.invoke('providers:save', p),
+  },
+  settings: {
+    read: () => ipcRenderer.invoke('settings:read'),
+    save: (key, value) => ipcRenderer.invoke('settings:save', key, value),
+  },
+  commands: {
+    list: () => ipcRenderer.invoke('commands:list'),
+  },
+  lang: {
+    get: () => ipcRenderer.invoke('lang:get'),
+    set: (lang) => ipcRenderer.invoke('lang:set', lang),
+  },
+  win: {
+    minimize: () => ipcRenderer.invoke('win:minimize'),
+    maximize: () => ipcRenderer.invoke('win:maximize'),
+    close: () => ipcRenderer.invoke('win:close'),
+  },
+  theme: {
+    get: () => ipcRenderer.invoke('theme:get'),
+    set: (theme) => ipcRenderer.invoke('theme:set', theme),
+    onChange: (fn) => ipcRenderer.on('theme:changed', (_e, t) => fn(t)),
+  },
+  info: () => ipcRenderer.invoke('app:info'),
+  errorBox: (msg) => ipcRenderer.invoke('dialog:error', msg),
+});

@@ -1,0 +1,44 @@
+{
+  "name": "hncode-gui",
+  "version": "0.1.0",
+  "description": "A lightweight cross-platform desktop GUI for hncode",
+  "main": "src/main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:win7": "electron-builder --win --x64 --ia32 --config electron-builder.win7.yml",
+    "dist": "electron-builder --config electron-builder.yml"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "22.3.27",
+    "electron-builder": "24.13.3"
+  },
+  "build": {
+    "appId": "com.hncode.gui",
+    "productName": "HNCode",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ]
+    }
+  },
+  "allowScripts": {
+    "electron": true
+  }
+}
