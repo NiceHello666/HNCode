@@ -273,6 +273,13 @@ const ZH = {
   'action.saveImage': '保存会话为图片',
   'queue.steer': '插入本轮',
   'queue.steerHint': '把这条消息插入正在进行的回复，而不是等它结束',
+  'ctx.title': '上下文窗口',
+  'ctx.unavailable': '还没有上下文数据',
+  'ctx.system': '系统提示',
+  'ctx.tools': '工具定义',
+  'ctx.user': '用户消息',
+  'ctx.assistant': '助手回复',
+  'ctx.toolResults': '工具结果',
 };
 
 const EN = {
@@ -546,6 +553,13 @@ const EN = {
   'action.saveImage': 'Save conversation as image',
   'queue.steer': 'Steer now',
   'queue.steerHint': 'Inject this line into the running turn instead of waiting',
+  'ctx.title': 'Context window',
+  'ctx.unavailable': 'No context data yet',
+  'ctx.system': 'System prompt',
+  'ctx.tools': 'Tool definitions',
+  'ctx.user': 'User messages',
+  'ctx.assistant': 'Assistant replies',
+  'ctx.toolResults': 'Tool results',
 };
 
 let lang = 'en';

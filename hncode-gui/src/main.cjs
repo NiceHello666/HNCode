@@ -328,9 +328,9 @@ function runShell(command, cwd) {
     child.stderr.on('data', cap);
     child.on('error', (e) => resolve({ code: -1, output: String(e.message || e) }));
     child.on('close', (code) => resolve({ code, output: sanitize(out) }));
-    // A command that hangs must not hold the window; two minutes is the same ceiling the CLI's
-    // foreground default uses.
-    setTimeout(() => { try { child.kill(); } catch { /* gone */ } }, 120_000).unref();
+    // A command that hangs must not hold the window. Five minutes matches the CLI's Bash
+    // tool, so the same `!cmd` behaves the same in both front ends.
+    setTimeout(() => { try { child.kill(); } catch { /* gone */ } }, 300_000).unref();
   });
 }
 

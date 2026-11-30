@@ -390,7 +390,9 @@ function currentAssistant() {
  * the unused fraction. The tooltip states the same thing in words, because a ring on its own
  * cannot say how many tokens are left.
  */
-function updateContextRing(tokens, max) {
+function updateContextRing(tokens, max, breakdown) {
+  // The breakdown arrives with every context event; keep it for the ring's panel.
+  if (breakdown) state.contextBreakdown = breakdown;
   const used = Number(tokens) || 0;
   const cap = Number(max) || 0;
   const CIRC = 50.27;
@@ -506,7 +508,7 @@ function onTurnEvent({ sessionId, event }) {
       return;
     case 'context':
       // The window gauge. It changes no message, so it returns early instead of re-rendering.
-      updateContextRing(event.tokens, event.max);
+      updateContextRing(event.tokens, event.max, event.breakdown);
       return;
     case 'approval-request':
       showApproval(sessionId, event);
@@ -910,18 +912,62 @@ window.hncode.turn.onEvent(onTurnEvent);
 window.hncode.turn.onDone(onTurnDone);
 window.hncode.turn.onError(onTurnError);
 
-// The context ring is a button: clicking it asks the agent for the breakdown.
+// The CLI writes fatal errors (no api_key, bad provider, config failure) to stderr, not to
+// the event stream. Ignoring them made a failed start look exactly like a button that did
+// nothing. Show them in the transcript, where the user is looking.
+window.hncode.turn.onStderr(({ sessionId, text }) => {
+  if (sessionId !== state.currentId) return;
+  const m = currentAssistant();
+  m.text += (m.text ? '\n' : '') + text;
+  m.streaming = false;
+  state.activeTurn = false;
+  updateComposer();
+  renderMessages();
+});
+
+// The ring opens the breakdown that arrived on the context event — the same numbers the
+// terminal's /context prints, with no prompt sent and no GUI-only calculation.
 for (const id of ['#ctxRing', '#newCtxRing']) {
-  $(id)?.addEventListener('click', () => {
-    // The new-session pane and the composer have different textareas; use the one that is
-    // currently on screen. send() handles the "no session yet" case, including the folder.
-    const input = $('#newPane').hidden ? $('#prompt') : $('#newPrompt');
-    if (input.value.trim()) return;   // never overwrite something the user was typing
-    input.value = '/context';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    send();
+  $(id)?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const panel = $('#ctxPanel');
+    if (!panel.hidden) { hidePopover(panel); return; }
+    paintContextBreakdown();
+    const anchor = $('#newPane').hidden ? $('#ctxRing') : $('#newCtxRing');
+    placePopover(panel, anchor);
   });
 }
+
+/** Draw the breakdown as labelled proportions, largest first. */
+function paintContextBreakdown() {
+  const box = $('#ctxBreakdown');
+  box.textContent = '';
+  const b = state.contextBreakdown;
+  if (!b) { box.appendChild(el('div', 'mm-empty', t('ctx.unavailable'))); return; }
+
+  const labels = [
+    [t('ctx.system'), b.byRole.system, b.countByRole.system],
+    [t('ctx.tools'), b.toolDefTokens, b.toolCount],
+    [t('ctx.user'), b.byRole.user, b.countByRole.user],
+    [t('ctx.assistant'), b.byRole.assistant, b.countByRole.assistant],
+    [t('ctx.toolResults'), b.byRole.tool, b.countByRole.tool],
+  ];
+  const total = labels.reduce((n, r) => n + r[1], 0) || 1;
+  for (const [label, tokens, count] of labels.sort((a, b2) => b2[1] - a[1])) {
+    const row = el('div', 'ctx-row');
+    const top = el('div', 'ctx-row-top');
+    top.appendChild(el('span', 'ctx-name', label));
+    top.appendChild(el('span', 'ctx-num', Math.round(tokens / total * 100) + '% · ' + count));
+    row.appendChild(top);
+    const bar = el('div', 'ctx-bar');
+    const fill = el('div', 'ctx-fill-bar');
+    fill.style.width = Math.max(0, Math.min(100, tokens / total * 100)) + '%';
+    bar.appendChild(fill);
+    row.appendChild(bar);
+    box.appendChild(row);
+  }
+}
+
 
 // ---- model picker -----------------------------------------------------------
 

@@ -23,6 +23,7 @@ import {
 import { copyText, readText, warmClipboard, readClipboardContentAsync, readClipboardTextOnly, imageUrlFromClipboardText, cleanupPastedImages, stopClipboardHelper } from './clipboard.js';
 import { Dictation } from './voice.js';
 import { visualWidth, estimateTokens, estimateTokensFloat, estimateMessagesTokens, estimateMessageTokens, messageTokens, expandTabs } from './term.js';
+import { contextBreakdown } from './context.js';
 // The extracted modules are pulled in as NAMESPACES and unpacked into local bindings. That way adding a helper to
 // one of them is a one-line change there, rather than an edit to a long named-import list that silently leaves a
 // name out and fails at runtime with "X is not defined".
@@ -3555,34 +3556,6 @@ export function refreshGitInfo(state, opts = {}) {
       state._gitInfo = null;   // a git failure must never break rendering
       if (typeof state._requestRender === 'function') state._requestRender();
     });
-}
-/**
- * Tokens per content type, and how many messages of each kind there are.
- *
- * Shared by `/context` (which prints the table) and by the status bar's bar (which draws
- * it), so the two can never disagree about what is being counted.
- */
-export function contextBreakdown(session, cfg) {
-  // `cfg` is optional because the render path reaches this through `state.cfg`, and a state
-  // built directly (several tests do) has no `cfg` at all. An absent config must not take
-  // the frame down; it only means the tool-definition count falls back to the full list.
-  const conf = cfg || {};
-  const byRole = { system: 0, user: 0, assistant: 0, tool: 0, other: 0 };
-  const countByRole = { system: 0, user: 0, assistant: 0, tool: 0, other: 0 };
-  for (const m of ((session && session.messages) || [])) {
-    // Per-message estimator, memoised: `estimateMessagesTokens([m])` re-ran the whole message
-    // loop for a single-element array, which on a long transcript made /context O(n²). The
-    // memo means re-opening /context — or opening it after the bar already priced these
-    // messages — is a WeakMap hit per message instead of a fresh walk of every tool body.
-    const t = messageTokens(m, conf);
-    const r = (m.role === 'system' || m.role === 'user' || m.role === 'assistant' || m.role === 'tool') ? m.role : 'other';
-    byRole[r] += t;
-    countByRole[r] += 1;
-  }
-  // Tool definitions ride every request (name + schema), priced here the same way
-  // usedTokens() prices them.
-  const toolCount = Array.isArray(conf.toolFilter) ? conf.toolFilter.length : (toolNames().length);
-  return { byRole, countByRole, toolDefTokens: toolCount * 8, toolCount };
 }
 
 /**

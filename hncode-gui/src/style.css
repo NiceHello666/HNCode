@@ -1278,3 +1278,16 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
 }
 .queue-item:hover .queue-steer, .queue-steer:focus-visible { opacity: 1; }
 .queue-steer:hover { background: var(--panel-2); color: var(--fg); }
+
+/* ---- context breakdown ------------------------------------------------------
+ *
+ * Proportions, not raw token counts: the point of the ring is "how full is it", and the point of
+ * this panel is "what is filling it". Counts still appear beside each label for precision.
+ */
+.ctx-panel { width: 300px; padding: 4px 10px 10px; }
+.ctx-row { padding: 6px 0; }
+.ctx-row-top { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.ctx-name { font-size: 12px; color: var(--fg); }
+.ctx-num { font-size: 11px; color: var(--fg-faint); font-variant-numeric: tabular-nums; }
+.ctx-bar { height: 4px; border-radius: 2px; background: var(--panel-3); overflow: hidden; }
+.ctx-fill-bar { height: 100%; border-radius: 2px; background: var(--accent); }

@@ -621,7 +621,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
           // It used to be dropped as a TUI-only display detail, which meant a GUI had no way to
           // show how full the window was — the one number a long session most needs. It carries
           // two integers and goes out at most once per model call.
-          if (e.type === 'context') { line.tokens = e.tokens; line.max = e.max; }
+          if (e.type === 'context') { line.tokens = e.tokens; line.max = e.max; line.breakdown = e.breakdown; }
           if (e.text) line.text = e.text;
           if (e.name) line.name = e.name;
           if (e.id) line.id = e.id;

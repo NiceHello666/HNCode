@@ -7,6 +7,7 @@ import { tools, combinedTools, getTool, llmTools } from './tools/index.js';
 import { validateToolArgs } from './tools/validate-args.js';
 import { DELEGATION_TOOLS } from './subagent-types.js';
 import { estimateMessagesTokens, estimateRequestOverhead, estimateTokens, measureToolDefTokens, messageTokens, TokenLedger, forgetMessageTokens } from './term.js';
+import { contextBreakdown } from './context.js';
 import { runHooks, runPatch, runPatchSync } from './plugin.js';
 import { loadHooks, runShellHooks } from './hooks.js';
 import {
@@ -1068,7 +1069,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
       // Live context gauge: report the estimated size of the request about to be
       // sent, so the TUI's context readout is refreshed at every step rather than
       // only once the whole turn ends.
-      this.onEvent({ type: 'context', tokens: usedNow, max: maxCtx });
+      this.onEvent({ type: 'context', tokens: usedNow, max: maxCtx, breakdown: contextBreakdown({ messages: this.messages }, this.ctx) });
 
       // Inject any user steering messages typed during the previous step.
       // They are appended right after the last assistant/tool round so the
@@ -1434,7 +1435,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
 
       // Report the context after this step's tool results were appended: that is
       // exactly what the next request will carry, so the gauge grows with history.
-      this.onEvent({ type: 'context', tokens: this.usedTokens(), max: maxCtx });
+      this.onEvent({ type: 'context', tokens: this.usedTokens(), max: maxCtx, breakdown: contextBreakdown({ messages: this.messages }, this.ctx) });
 
     }
 
