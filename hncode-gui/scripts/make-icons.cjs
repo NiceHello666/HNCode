@@ -53,23 +53,24 @@ app.whenReady().then(async () => {
       display: flex; align-items: center; justify-content: center;
       background: #1D2126; border-radius: 22%;
     }
-    #line { display: flex; align-items: center; }
-    #chev {
+    #line { display: flex; align-items: baseline; }
+    #chev, #h {
       font-family: JBM; font-weight: 700;
-      font-size: ${Math.round(MASTER * 0.62)}px;
+      font-size: ${Math.round(MASTER * 0.46)}px;
       line-height: 0.72;
       color: #E8EBEF;
-      transform: translateY(${Math.round(-MASTER * 0.012)}px);
     }
+    #h { margin-left: ${Math.round(MASTER * 0.015)}px; }
     #cursor {
-      width: ${Math.round(MASTER * 0.115)}px;
-      height: ${Math.round(MASTER * 0.34)}px;
-      margin-left: ${Math.round(MASTER * 0.055)}px;
+      width: ${Math.round(MASTER * 0.07)}px;
+      height: ${Math.round(MASTER * 0.24)}px;
+      margin-left: ${Math.round(MASTER * 0.03)}px;
+      align-self: center;
       background: #4C9AFF;
-      border-radius: ${Math.round(MASTER * 0.028)}px;
+      border-radius: ${Math.round(MASTER * 0.02)}px;
     }
   </style></head><body>
-    <div id="plate"><div id="line"><div id="chev">&gt;</div><div id="cursor"></div></div></div>
+    <div id="plate"><div id="line"><div id="chev">&gt;</div><div id="h">H</div><div id="cursor"></div></div></div>
   </body></html>`;
 
   const win = new BrowserWindow({
