@@ -72,3 +72,12 @@ information that belongs in the transcript, where a separate panel would duplica
 | `retry` | Does not exist in the CLI and the CLI could have it — forbidden by AGENTS.md. |
 | save-as-image | Allowed and built: a terminal cannot capture the transcript as a PNG. |
 | paste image | Same contract as `@`: the GUI saves the image and inserts its path, which is what the TUI does. |
+
+## Turn events surfaced in the desktop
+
+The CLI emits more than text. The GUI consumes: context (ring + breakdown), todos, usage,
+compacting, compacted, results_trimmed, truncation_recovery, approval-request,
+question-request, result (including its error), and the full tool lifecycle.
+step_start and done carry no new information for a window; tool_stdin_waiting is deliberately
+not shown because TaskInput has no GUI control yet — displaying a prompt the user cannot
+answer would be worse than leaving it out.
