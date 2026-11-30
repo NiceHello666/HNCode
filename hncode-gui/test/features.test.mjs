@@ -63,6 +63,9 @@ const cases = [
   ['shell escape handler exists', main, 'shell:run'],
   ['image paste handler exists', main, 'media:save'],
   ['save-as-image handler exists', main, 'session:saveImage'],
+  ['rail paging', app, 'SESSIONS_PER_PAGE'],
+  ['transcript paging', app, 'loadEarlierMessages'],
+  ['scroll loads older rows', app, "$('#chatBody').addEventListener('scroll'"],
 ];
 
 for (const [name, src, needle] of cases) {
