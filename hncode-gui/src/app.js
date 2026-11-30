@@ -1092,7 +1092,9 @@ function paintContextBreakdown() {
  */
 function renderModelChip() {
   const m = state.selectedModel || state.models.current || 'model';
-  const effort = state.selectedEffort && state.selectedEffort !== 'off' ? state.selectedEffort : '';
+  const rawEffort = state.selectedEffort && state.selectedEffort !== 'off' ? state.selectedEffort : '';
+  // The TUI prints a readable level, not the config key; the menu uses the same labels.
+  const effort = rawEffort && EFFORT_LABEL[rawEffort] ? t(EFFORT_LABEL[rawEffort]) : rawEffort;
   for (const [nameId, effortId] of [['#modelName', '#modelEffort'], ['#newModelName', '#newModelEffort']]) {
     const n = $(nameId);
     const e = $(effortId);
