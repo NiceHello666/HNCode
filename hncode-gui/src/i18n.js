@@ -301,6 +301,7 @@ const ZH = {
   'stats.steps': '步骤',
   'stats.context': '上下文',
   'stats.todos': '待办',
+  'stats.tokens': 'Tokens',
 };
 
 const EN = {
@@ -602,6 +603,7 @@ const EN = {
   'stats.steps': 'Steps',
   'stats.context': 'Context',
   'stats.todos': 'Todos',
+  'stats.tokens': 'Tokens',
 };
 
 let lang = 'en';
