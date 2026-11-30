@@ -1,9 +1,9 @@
 import fs from 'node:fs';
-const f = 'hncode-gui/src/preload.cjs';
+const f = 'hncode-gui/test/features.test.mjs';
 let s = fs.readFileSync(f, 'utf8');
-s = s.replace(
-  "    messages: (id) => ipcRenderer.invoke('sessions:messages', id),",
-  "    messages: (id, limit, before) => ipcRenderer.invoke('sessions:messages', id, limit, before),",
-);
+const pre = fs.readFileSync('hncode-gui/src/preload.cjs', 'utf8');
+const extra = "  ['paging args reach the main process', pre, \"messages: (id, limit, before)\"],\n";
+const i = s.lastIndexOf('];');
+s = s.slice(0, i) + extra + s.slice(i);
 fs.writeFileSync(f, s, 'utf8');
-console.log('messages bridge forwards paging');
+console.log('paging bridge covered');

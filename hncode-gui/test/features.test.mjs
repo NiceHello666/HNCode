@@ -66,6 +66,7 @@ const cases = [
   ['rail paging', app, 'SESSIONS_PER_PAGE'],
   ['transcript paging', app, 'loadEarlierMessages'],
   ['scroll loads older rows', app, "$('#chatBody').addEventListener('scroll'"],
+  ['paging args reach the main process', pre, "messages: (id, limit, before)"],
 ];
 
 for (const [name, src, needle] of cases) {
