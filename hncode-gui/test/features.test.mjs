@@ -70,6 +70,12 @@ const cases = [
   ['paging args reach the main process', pre, "messages: (id, limit, before)"],
   ['session stats panel', html, 'id="statsPanel"'],
   ['session stats rendered', app, 'paintSessionStats'],
+  ['session list uses CLI metadata', main, 'sess.listSessions()'],
+  ['preview forwarded', main, "preview: s.title || ''"],
+  ['stats forwarded', main, 'ctxTokens: s.ctxTokens'],
+  ['session mode handler', main, 'sessions:setMode'],
+  ['turn done carries both ids', main, 'finalId, code'],
+  ['message bridge forwards paging', pre, 'messages: (id, limit, before)'],
 ];
 
 for (const [name, src, needle] of cases) {
