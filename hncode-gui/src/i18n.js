@@ -271,6 +271,8 @@ const ZH = {
   'chat.copyFailed': '复制失败',
   'action.copyLast': '复制最后一条回复',
   'action.saveImage': '保存会话为图片',
+  'queue.steer': '插入本轮',
+  'queue.steerHint': '把这条消息插入正在进行的回复，而不是等它结束',
 };
 
 const EN = {
@@ -542,6 +544,8 @@ const EN = {
   'chat.copyFailed': 'Copy failed',
   'action.copyLast': 'Copy the last reply',
   'action.saveImage': 'Save conversation as image',
+  'queue.steer': 'Steer now',
+  'queue.steerHint': 'Inject this line into the running turn instead of waiting',
 };
 
 let lang = 'en';

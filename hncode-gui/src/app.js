@@ -37,7 +37,7 @@ const state = {
   selectedModel: '',
   selectedEffort: '',
   workspace: '',       // the folder a NEW session will run in
-  permission: 'ask',   // 'ask' | 'yolo' | 'auto' — how much runs without asking
+  permission: localStorage.getItem('hncode.permission') || 'ask',   // UI state, like the TUI
   sessionShown: 0,     // how many rail rows have been drawn, for paging
   modelSub: null,      // which submenu is open beside the model root: 'Model' | 'Effort' | null
   queued: [],          // lines typed while a turn runs, sent when it ends
@@ -817,10 +817,25 @@ function renderQueue() {
   if (!box) return;
   box.textContent = '';
   box.hidden = !state.queued.length;
-  for (const text of state.queued) {
-    const row = el('div', 'queue-item', text.length > 80 ? text.slice(0, 80) + '…' : text);
+
+  state.queued.forEach((text, i) => {
+    const row = el('div', 'queue-item');
+    row.appendChild(el('span', 'queue-text', text.length > 80 ? text.slice(0, 80) + '…' : text));
+
+    // The terminal steers with Ctrl-S, which a window has no key for. A small button on
+    // the queued line is the same operation made visible: inject THIS line into the turn
+    // that is running instead of waiting for it to finish.
+    const steer = el('button', 'queue-steer', t('queue.steer'));
+    steer.type = 'button';
+    steer.title = t('queue.steerHint');
+    steer.addEventListener('click', () => {
+      const [line] = state.queued.splice(i, 1);
+      renderQueue();
+      if (line) window.hncode.turn.steer(state.currentId, line);
+    });
+    row.appendChild(steer);
     box.appendChild(row);
-  }
+  });
 }
 
 /** Send the next queued line once a turn has finished. */
@@ -835,6 +850,23 @@ function drainQueue() {
 }
 
 // @ file references in the composer, with the same token semantics as the terminal.
+/** Insert a pasted/dropped image as its path, the way the TUI stores a paste. */
+async function attachImage(file, input) {
+  if (!file || !file.type || !file.type.startsWith('image/')) return false;
+  const dataUrl = await new Promise((resolve) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.readAsDataURL(file);
+  });
+  const saved = await window.hncode.media.save(dataUrl, file.name);
+  if (!saved) return false;
+  const pos = input.selectionStart ?? input.value.length;
+  const next = input.value.slice(0, pos) + saved + ' ' + input.value.slice(pos);
+  input.value = next;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+
 const mention = createMention({ t, $, state });
 // Session-end actions: copy the last reply, save the conversation as an image.
 const sessionActions = createSessionActions({ t, $, state });
@@ -850,6 +882,19 @@ questionDialog.setDelivery(({ sessionId, id, answers }) => {
 window.hncode.turn.onEvent(onTurnEvent);
 window.hncode.turn.onDone(onTurnDone);
 window.hncode.turn.onError(onTurnError);
+
+// The context ring is a button: clicking it asks the agent for the breakdown.
+for (const id of ['#ctxRing', '#newCtxRing']) {
+  $(id)?.addEventListener('click', () => {
+    // The new-session pane and the composer have different textareas; use the one that is
+    // currently on screen. send() handles the "no session yet" case, including the folder.
+    const input = $('#newPane').hidden ? $('#prompt') : $('#newPrompt');
+    if (input.value.trim()) return;   // never overwrite something the user was typing
+    input.value = '/context';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    send();
+  });
+}
 
 // ---- model picker -----------------------------------------------------------
 
@@ -1036,6 +1081,23 @@ for (const id of ['#sendBtn', '#newSendBtn']) {
 }
 
 $('#composer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
+  $('#prompt')?.addEventListener('paste', async (e) => {
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
+      e.preventDefault();
+      if (await attachImage(item.getAsFile(), e.currentTarget)) break;
+    }
+  });
+
+  $('#prompt')?.addEventListener('drop', async (e) => {
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    e.preventDefault();
+    await attachImage(file, e.currentTarget);
+  });
+
 $('#prompt').addEventListener('keydown', (e) => {
   if (mention.keydown(e, e.target)) return;
   const open = !$('#commandPanel').hidden;
@@ -1136,6 +1198,23 @@ $('#sessionList').addEventListener('scroll', (e) => {
 
 // The new-session composer behaves like the main one.
 $('#newComposer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
+  $('#newPrompt')?.addEventListener('paste', async (e) => {
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
+      e.preventDefault();
+      if (await attachImage(item.getAsFile(), e.currentTarget)) break;
+    }
+  });
+
+  $('#newPrompt')?.addEventListener('drop', async (e) => {
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    e.preventDefault();
+    await attachImage(file, e.currentTarget);
+  });
+
 $('#newPrompt').addEventListener('keydown', (e) => {
   if (mention.keydown(e, e.target)) return;
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }

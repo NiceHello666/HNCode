@@ -478,6 +478,29 @@ ipcMain.handle('turn:steer', (_e, sessionId, text) => writeToChild(sessionId, { 
 ipcMain.handle('shell:run', (_e, command, cwd) => runShell(command, cwd));
 
 // A terminal cannot do this, which is what makes it a legitimate desktop-only action.
+
+/**
+ * Save a pasted or dropped image to a stable path and return it.
+ *
+ * This is the GUI presentation of the CLI's ReadMediaFile tool: the file path is what gets
+ * inserted into the prompt, and the agent reads it from there. Nothing GUI-only happens to
+ * the image — the same path would work if it were typed into the TUI.
+ */
+ipcMain.handle('media:save', async (_e, dataUrl, name) => {
+  try {
+    const m = /^data:([^;,]+);base64,(.*)$/s.exec(String(dataUrl || ''));
+    if (!m) return null;
+    const ext = ({
+      'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp',
+    })[m[1]] || 'png';
+    const dir = path.join(os.homedir(), '.hncode', 'media');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`);
+    fs.writeFileSync(file, Buffer.from(m[2], 'base64'));
+    return file;
+  } catch { return null; }
+});
+
 ipcMain.handle('session:saveImage', async () => {
   if (!mainWindow) return false;
   const res = await dialog.showSaveDialog(mainWindow, {

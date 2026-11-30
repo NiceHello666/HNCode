@@ -40,6 +40,9 @@ contextBridge.exposeInMainWorld('hncode', {
   commands: {
     list: () => ipcRenderer.invoke('commands:list'),
   },
+  media: {
+    save: (dataUrl, name) => ipcRenderer.invoke('media:save', dataUrl, name),
+  },
   session: {
     saveImage: () => ipcRenderer.invoke('session:saveImage'),
   },
