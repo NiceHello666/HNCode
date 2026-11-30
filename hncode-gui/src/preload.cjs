@@ -9,7 +9,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('hncode', {
   sessions: {
     list: () => ipcRenderer.invoke('sessions:list'),
-    messages: (id) => ipcRenderer.invoke('sessions:messages', id),
+    messages: (id, limit, before) => ipcRenderer.invoke('sessions:messages', id, limit, before),
     remove: (id) => ipcRenderer.invoke('sessions:delete', id),
     rename: (id, title) => ipcRenderer.invoke('sessions:rename', id, title),
     setMode: (id, mode) => ipcRenderer.invoke('sessions:setMode', id, mode),
