@@ -51,6 +51,10 @@ contextBridge.exposeInMainWorld('hncode', {
     set: (theme) => ipcRenderer.invoke('theme:set', theme),
     onChange: (fn) => ipcRenderer.on('theme:changed', (_e, t) => fn(t)),
   },
+  update: {
+    onReady: (fn) => ipcRenderer.on('update:ready', (_e, v) => fn(v)),
+    install: () => ipcRenderer.invoke('update:install'),
+  },
   info: () => ipcRenderer.invoke('app:info'),
   errorBox: (msg) => ipcRenderer.invoke('dialog:error', msg),
 });

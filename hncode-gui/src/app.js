@@ -733,6 +733,16 @@ function applyCommand(name) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+// ---- update notice ---------------------------------------------------------
+
+// A downloaded update waits for the user: restarting under a running turn is worse than a
+// banner that sits there until they are ready.
+window.hncode.update.onReady((v) => {
+  $('#updateText').textContent = t('update.ready', { v: (v && v.version) || '' });
+  $('#updateBar').hidden = false;
+});
+$('#updateInstall').addEventListener('click', () => window.hncode.update.install());
+
 // ---- window controls ---------------------------------------------------------
 
 $('#winMin').addEventListener('click', () => window.hncode.win.minimize());

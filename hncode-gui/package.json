@@ -1,15 +1,19 @@
 {
   "name": "hncode-gui",
-  "version": "0.1.0",
-  "description": "A lightweight cross-platform desktop GUI for hncode",
+  "version": "0.8.6",
+  "description": "Desktop GUI for hncode 0.8.6",
   "main": "src/main.cjs",
   "private": true,
   "scripts": {
     "start": "electron .",
     "dist:win7": "electron-builder --win --x64 --ia32 --config electron-builder.win7.yml",
-    "dist": "electron-builder --config electron-builder.yml"
+    "dist": "electron-builder --config electron-builder.yml",
+    "sync-version": "node scripts/sync-version.mjs",
+    "dist:gui": "npm run sync-version && electron-builder"
   },
-  "dependencies": {},
+  "dependencies": {
+    "electron-updater": "6.1.7"
+  },
   "devDependencies": {
     "electron": "22.3.27",
     "electron-builder": "24.13.3"
@@ -22,21 +26,61 @@
       "package.json"
     ],
     "asar": true,
+    "directories": {
+      "buildResources": "build"
+    },
     "win": {
       "target": [
-        "nsis"
-      ]
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "HNCode",
+      "multiLanguageInstaller": true,
+      "installerLanguages": [
+        "zh_CN",
+        "en_US"
+      ],
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh"
     },
     "mac": {
       "target": [
         "dmg"
-      ]
+      ],
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.icns"
     },
     "linux": {
       "target": [
         "AppImage"
-      ]
-    }
+      ],
+      "category": "Development",
+      "icon": "build/icons",
+      "desktop": {
+        "Name": "HNCode",
+        "Comment": "Desktop GUI for the hncode coding agent"
+      }
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/NiceHello666/HNCode/releases/download/gui-latest/",
+        "channel": "latest"
+      }
+    ]
   },
   "allowScripts": {
     "electron": true

@@ -591,3 +591,14 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .diff-text { white-space: pre-wrap; word-break: break-word; color: var(--fg-dim); }
 .diff-row.add .diff-text { color: var(--fg); }
 .diff-row.del .diff-text { color: var(--fg); }
+
+/* ---- update notice ---------------------------------------------------------- */
+
+.update-bar {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  padding: 8px 20px;
+  font-size: 12px; color: var(--fg-dim);
+  background: var(--accent-soft);
+  border-top: 1px solid var(--line);
+}
+.update-bar[hidden] { display: none; }

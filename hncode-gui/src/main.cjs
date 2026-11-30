@@ -340,6 +340,7 @@ app.whenReady().then(() => {
   loadLang();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+  startAutoUpdate();
 });
 
 app.on('window-all-closed', () => {
@@ -414,4 +415,43 @@ ipcMain.handle('commands:list', async () => {
     rendererLog('[commands] ' + e.message);
   }
   return commandCache;
+});
+
+// ---- auto update -------------------------------------------------------------
+//
+// The CLI updates itself with npm; a packaged GUI has no npm in front of it. The feed is
+// the same release the installer came from, and the switch is the SAME `auto_update` key the
+// CLI reads — a user who turned updates off there has turned them off here.
+function startAutoUpdate() {
+  if (!app.isPackaged) return;                 // a dev run has no feed and nothing to replace
+  let enabled = true;
+  try { enabled = readSettings().auto_update !== false && readSettings().auto_update !== "false"; } catch { /* default on */ }
+  if (!enabled) return;
+
+  let autoUpdater;
+  try { ({ autoUpdater } = require("electron-updater")); } catch (e) { rendererLog("[update] " + e.message); return; }
+
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on("error", (e) => rendererLog("[update] error " + (e && e.message)));
+  autoUpdater.on("update-available", (i) => rendererLog("[update] available " + (i && i.version)));
+  autoUpdater.on("update-downloaded", (i) => {
+    rendererLog("[update] downloaded " + (i && i.version));
+    // Say so rather than restarting under the user: a turn may be mid-flight.
+    if (mainWindow) mainWindow.webContents.send("update:ready", { version: i && i.version });
+  });
+
+  // Once at launch, then every six hours. A tighter interval buys nothing: the release
+  // cadence is days.
+  autoUpdater.checkForUpdates().catch(() => {});
+  const timer = setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
+  if (timer.unref) timer.unref();
+}
+
+ipcMain.handle("update:install", () => {
+  try {
+    const { autoUpdater } = require("electron-updater");
+    autoUpdater.quitAndInstall();
+    return true;
+  } catch { return false; }
 });

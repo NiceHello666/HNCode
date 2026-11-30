@@ -117,6 +117,8 @@ const ZH = {
   'settings.currencyHint': '会话费用以哪种货币显示。',
   'commands.title': '命令',
   'commands.empty': '没有匹配的命令',
+  'update.ready': '新版本 {v} 已下载',
+  'update.install': '立即重启',
 };
 
 const EN = {
@@ -234,6 +236,8 @@ const EN = {
   'settings.currencyHint': 'Which currency session cost is shown in.',
   'commands.title': 'Commands',
   'commands.empty': 'No matching commands',
+  'update.ready': 'Version {v} is ready',
+  'update.install': 'Restart now',
 };
 
 let lang = 'en';
