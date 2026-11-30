@@ -35,6 +35,17 @@ function fenceLang(info) {
  * One pass with a single alternation, so a `**` inside backticks stays literal — the code branch
  * matches first and consumes it.
  */
+async function fillMath(node) {
+  try {
+    const svg = await window.hncode.tex.svg(node.dataset.tex);
+    if (!svg) return;                       // keep the source if TeX could not parse it
+    const wrap = document.createElement('span');
+    wrap.className = 'md-math-svg';
+    wrap.innerHTML = svg;                   // SVG comes from hncode's renderer, not the model
+    node.replaceWith(wrap);
+  } catch { /* offline or bridge unavailable: the source stays visible */ }
+}
+
 function inlineInto(parent, text) {
   const re = /`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\n]+)\*|~~([^~]+)~~|\[([^\]]+)\]\(([^)\s]+)\)|\$([^$\n]+)\$/g;
   let last = 0;
@@ -61,8 +72,10 @@ function inlineInto(parent, text) {
         parent.appendChild(document.createTextNode(m[6]));
       }
     } else if (m[8] !== undefined) {
-      // Inline math keeps its source: readable, and clearly not prose.
-      parent.appendChild(el2('code', 'md-math', m[8]));
+      const math = el2('span', 'md-math', m[8]);
+      math.dataset.tex = m[8];
+      fillMath(math);
+      parent.appendChild(math);
     }
     last = re.lastIndex;
   }
@@ -93,6 +106,13 @@ function codeBlock(source, lang) {
   bar.appendChild(copy);
   wrap.appendChild(bar);
 
+  if (['math', 'tex', 'latex'].includes(lang)) {
+    const math = el2('div', 'md-math-block', source);
+    math.dataset.tex = source;
+    fillMath(math);
+    wrap.appendChild(math);
+    return wrap;
+  }
   const pre = el2('pre', 'md-pre');
   if (lang) pre.dataset.lang = lang;
   // HIGHLIGHTED, and still one piece of text: the spans carry colour, the characters are
