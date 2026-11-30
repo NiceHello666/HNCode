@@ -76,6 +76,7 @@ const cases = [
   ['session mode handler', main, 'sessions:setMode'],
   ['turn done carries both ids', main, 'finalId, code'],
   ['message bridge forwards paging', pre, 'messages: (id, limit, before)'],
+  ['turn completion is guarded', app, 'turn-done failed'],
 ];
 
 for (const [name, src, needle] of cases) {
