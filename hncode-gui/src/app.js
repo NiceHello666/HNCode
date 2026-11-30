@@ -545,6 +545,13 @@ function onTurnEvent({ sessionId, event }) {
         state.currentId = event.sessionId;
         window.hncode.turn.remap(transient, event.sessionId);
       }
+      // A non-zero exit still emits a result, with the failure in `error`. Without this the
+      // transcript showed a clean ending for a run that actually failed.
+      if (event.error) {
+        const msg = (event.error && event.error.message) || String(event.error);
+        state.messages.push({ role: 'assistant', text: t('error.send', { msg }), tools: [], streaming: false });
+        renderMessages();
+      }
       return;
     case 'context':
       // The window gauge. It changes no message, so it returns early instead of re-rendering.
