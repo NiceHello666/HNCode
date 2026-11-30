@@ -95,6 +95,7 @@ const cases = [
   ['retention keys readable', read('hncode-gui/src/config-read.cjs'), "'save_thinking'"],
   ['model command opens the menu', read('hncode-gui/src/command-runner.js'), 'openModelPopover('],
   ['settings use CLI coercion', main, 'coerceSetting(key, value)'],
+  ['system theme changes are followed', app, 'theme.onChange'],
 ];
 
 for (const [name, src, needle] of cases) {

@@ -1051,6 +1051,14 @@ questionDialog.setDelivery(({ sessionId, id, answers }) => {
   window.hncode.turn.answer(sessionId, id, answers);
 });
 
+// The main process watches the OS light/dark setting. In auto mode the window has to follow
+// it live, not only at launch.
+window.hncode.theme.onChange((next) => {
+  if (state.theme !== 'auto') return;
+  state.systemTheme = next.system || next.resolved || 'light';
+  applyTheme(state.theme);
+});
+
 window.hncode.turn.onEvent(onTurnEvent);
 window.hncode.turn.onDone(onTurnDone);
 window.hncode.turn.onError(onTurnError);
