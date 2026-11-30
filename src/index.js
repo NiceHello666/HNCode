@@ -531,8 +531,13 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
         // `json` mode keeps stdout clean for the final envelope, so events go to
         // stderr there. `stream-json` is the streaming contract: one event/line.
         if (format === 'stream-json') {
-          if (e.type === 'context') return; // TUI-only gauge; not part of the stream
           const line = { type: e.type };
+          // THE CONTEXT GAUGE IS PART OF THE STREAM NOW.
+          //
+          // It used to be dropped as a TUI-only display detail, which meant a GUI had no way to
+          // show how full the window was — the one number a long session most needs. It carries
+          // two integers and goes out at most once per model call.
+          if (e.type === 'context') { line.tokens = e.tokens; line.max = e.max; }
           if (e.text) line.text = e.text;
           if (e.name) line.name = e.name;
           if (e.id) line.id = e.id;

@@ -51,22 +51,101 @@
         <button class="link-btn" id="updateInstall" type="button" data-i18n="update.install">Restart now</button>
       </div>
 
-      <div class="composer-wrap">
-        <form class="composer" id="composer">
-          <textarea id="prompt" rows="1" placeholder="Message hncode…" data-i18n-ph="chat.placeholder"></textarea>
-          <div class="composer-row">
-            <span class="composer-spacer"></span>
-            <button class="model-chip" id="modelChip" type="button">
-              <span id="modelName">model</span>
-              <span class="model-effort" id="modelEffort"></span>
-            </button>
-            <button class="send-round" id="sendBtn" type="submit" title="Send" data-i18n-title="chat.send">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5V3.5M4 7.5L8 3.5l4 4"/></svg>
-            </button>
+      <!-- The empty state is where a session BEGINS. The greeting, then a strip of the two
+           session-wide choices, then the composer they belong to. The strip reads as the
+           composer's own header: same width, attached to it, one shade greyer. -->
+      <div class="new-pane" id="newPane" hidden>
+        <div class="new-inner">
+          <h1 class="new-greeting" id="newGreeting">HNCode</h1>
+
+          <div class="new-card">
+            <div class="new-strip">
+              <button class="strip-btn" id="wsChip" type="button">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 2H14v6.5H2z"/></svg>
+                <span id="wsName"></span>
+                <span class="chev">⌄</span>
+              </button>
+              <button class="strip-btn" id="permChip" type="button"></button>
+            </div>
+
+            <form class="new-composer" id="newComposer">
+              <textarea id="newPrompt" rows="2" placeholder="Message hncode…" data-i18n-ph="chat.placeholder"></textarea>
+              <div class="composer-row">
+                <span class="composer-spacer"></span>
+                <button class="ctx-ring" id="newCtxRing" type="button" hidden>
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <circle class="ctx-track" cx="10" cy="10" r="8"/>
+                    <circle class="ctx-fill" id="newCtxFill" cx="10" cy="10" r="8"/>
+                  </svg>
+                </button>
+                <button class="model-chip" id="newModelChip" type="button">
+                  <span id="newModelName">model</span>
+                  <span class="model-effort" id="newModelEffort"></span>
+                </button>
+                <button class="send-round" id="newSendBtn" type="submit" title="Send" data-i18n-title="chat.send">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5V3.5M4 7.5L8 3.5l4 4"/></svg>
+                </button>
+              </div>
+            </form>
           </div>
-        </form>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="new-card">
+          <div class="new-strip">
+            <button class="strip-btn" id="wsChip2" type="button">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 2H14v6.5H2z"/></svg>
+              <span id="wsName2"></span>
+            </button>
+            <button class="strip-btn" id="permChip2" type="button"></button>
+          </div>
+          <form class="composer" id="composer">
+            <textarea id="prompt" rows="1" placeholder="Message hncode…" data-i18n-ph="chat.placeholder"></textarea>
+            <div class="composer-row">
+              <span class="composer-spacer"></span>
+              <button class="ctx-ring" id="ctxRing" type="button" hidden>
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <circle class="ctx-track" cx="10" cy="10" r="8"/>
+                  <circle class="ctx-fill" id="ctxFill" cx="10" cy="10" r="8"/>
+                </svg>
+              </button>
+              <button class="model-chip" id="modelChip" type="button">
+                <span id="modelName">model</span>
+                <span class="model-effort" id="modelEffort"></span>
+              </button>
+              <button class="send-round" id="sendBtn" type="submit" title="Send" data-i18n-title="chat.send">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5V3.5M4 7.5L8 3.5l4 4"/></svg>
+              </button>
+            </div>
+          </form>
+        </div>
+        <!-- A running turn says so, in words. The TUI shimmers this line because a terminal has
+             no other way to show motion; a window does, so the dot breathes and the label is
+             plain text that translates. -->
+        <div class="working" id="workingBar" hidden>
+          <span class="working-dot"></span>
+          <span data-i18n="chat.working">Working…</span>
+        </div>
       </div>
     </main>
+  </div>
+
+  <!-- workspace picker: recent folders, a native picker, or a drop target -->
+  <div class="popover ws-popover" id="wsPopover" hidden>
+    <div class="popover-head" data-i18n="ws.title">Workspace</div>
+    <div class="ws-recent" id="wsRecent"></div>
+    <button class="ws-browse" id="wsBrowse" type="button">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 2H14v6.5H2z"/></svg>
+      <span data-i18n="ws.browse">Choose a folder…</span>
+    </button>
+    <div class="ws-drop" id="wsDrop" data-i18n="ws.drop">Or drop a folder here</div>
+  </div>
+
+  <!-- permission picker -->
+  <div class="popover perm-popover" id="permPopover" hidden>
+    <div class="popover-head" data-i18n="perm.title">Permission</div>
+    <div id="permList"></div>
   </div>
 
   <!-- first-run: language, then theme, then the app -->

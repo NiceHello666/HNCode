@@ -46,6 +46,11 @@ contextBridge.exposeInMainWorld('hncode', {
     maximize: () => ipcRenderer.invoke('win:maximize'),
     close: () => ipcRenderer.invoke('win:close'),
   },
+  ws: {
+    recent: () => ipcRenderer.invoke('ws:recent'),
+    pick: () => ipcRenderer.invoke('ws:pick'),
+    use: (dir) => ipcRenderer.invoke('ws:use', dir),
+  },
   theme: {
     get: () => ipcRenderer.invoke('theme:get'),
     set: (theme) => ipcRenderer.invoke('theme:set', theme),

@@ -32,7 +32,7 @@
   --shadow: 0 8px 24px rgba(0, 0, 0, .10);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .06);
   --titlebar-h: 36px;
-  --rail-w: 38.2%;              /* the golden section, not a guess */
+  --rail-w: 23.6%;              /* the golden section's shorter share */
   /* JetBrains Mono leads, Noto Sans SC catches every glyph it has no coverage for. */
   --font: 'JetBrains Mono', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono', 'Noto Sans SC', 'Cascadia Mono', Consolas, monospace;
@@ -193,6 +193,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .convo-title { font-size: 14px; font-weight: 500; color: var(--fg); }
 .convo-meta { font-size: 12px; color: var(--fg-faint); font-variant-numeric: tabular-nums; }
 .convo-body { flex: 1; overflow-y: auto; padding: 4px 20px 8px; min-height: 0; }
+/* `flex: 1` out-specifies the hidden attribute, so it needs saying explicitly. */
+.convo-body[hidden] { display: none; }
 
 .chat-empty {
   height: 100%; display: flex; flex-direction: column;
@@ -201,28 +203,43 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 }
 .chat-empty strong { font-size: 15px; font-weight: 400; color: var(--fg-dim); }
 
-/* The assistant is the document: full width, left aligned, no bubble. The user is the
-   interruption: a bubble on the right. That asymmetry is what makes a long turn scannable. */
-.msg { display: flex; flex-direction: column; margin: 0 auto 18px; max-width: 62%; }
+/* Both sides speak in bubbles: the assistant on the left, the user on the right. The previous
+   pass gave only the user a bubble on the theory that a reply is "the document", but a reply
+   set as bare text against the page has no edge, and in a long turn it is impossible to see
+   where one answer ended and the next tool card began. */
+.msg { display: flex; flex-direction: column; margin: 0 auto 18px; width: 100%; }
 .msg-role { font-size: 11px; font-weight: 500; color: var(--fg-faint); margin-bottom: 4px; }
 .msg-text { white-space: pre-wrap; word-break: break-word; line-height: 1.72; font-size: 14px; }
 
 .msg.assistant { align-items: flex-start; }
+.msg.assistant .msg-text {
+  max-width: 82%;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 12px 12px 12px 4px;
+  padding: 10px 14px;
+}
+
 .msg.user { align-items: flex-end; }
 .msg.user .msg-text {
   max-width: 76%;
   background: var(--bubble);
   border-radius: 12px 12px 4px 12px;
-  padding: 8px 12px;
+  padding: 10px 14px;
 }
 
 .caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; background: var(--fg-dim); vertical-align: text-bottom; animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
 
-/* A tool call is one quiet line. It must not compete with the answer. */
+/* A tool call is one quiet line, on the assistant's side.
+ *
+ * It used to be centred with `margin: 0 auto`, which put the card in the middle of the column
+ * while the reply it belongs to started at the left edge — so a turn read as an answer, then an
+ * unrelated box, then more answer. Left-aligning it to the same edge as the assistant bubble
+ * makes the card read as part of that turn. */
 .tool {
-  max-width: 720px; margin: 0 auto 12px;
+  max-width: 82%; margin: 0 0 12px;
   border: 1px solid var(--line); border-radius: var(--r);
   background: var(--panel);
   overflow: hidden;
@@ -246,18 +263,163 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .diff-add { color: var(--ok); }
 .diff-del { color: var(--err); }
 
+/* ---- new session ------------------------------------------------------------
+ *
+ * Before the first message there is no transcript, so the whole group is centred: the greeting,
+ * then a card made of two attached parts.
+ *
+ * THE CARD IS ONE OBJECT WITH TWO BANDS. The strip on top holds the two session-wide choices
+ * (folder, permission) and sits a shade greyer than the input below it, with only its top
+ * corners rounded — so it reads as the composer's own header rather than as two loose chips
+ * floating above it.
+ */
+.new-pane {
+  flex: 1;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 20px;
+  min-height: 0;
+}
+.new-pane[hidden] { display: none; }
+.new-inner { width: 78%; max-width: 660px; }
+
+/* The greeting types itself in once, on the frame the pane appears. */
+.new-greeting {
+  margin: 0 0 20px;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  line-height: 1.22;
+  color: var(--fg);
+  min-height: 1.22em;
+}
+.new-greeting .caret {
+  display: inline-block;
+  width: 2px; height: .95em;
+  margin-left: 3px;
+  background: var(--fg-dim);
+  vertical-align: text-bottom;
+  animation: blink 1s steps(2) infinite;
+}
+.new-greeting.done .caret { display: none; }
+
+.new-card {
+  border: 1px solid rgba(115, 115, 115, .28);
+  border-radius: var(--r-lg);
+  overflow: hidden;                       /* the strip's corners follow the card's */
+  background: var(--input);
+  box-shadow: 0 2px 8px rgba(24, 24, 24, .06);
+}
+.new-card:focus-within { border-color: rgba(115, 115, 115, .45); }
+
+.new-strip {
+  display: flex; align-items: center; gap: 4px;
+  padding: 6px 8px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+/* A strip control is quiet: no box of its own, just a hit area that tints under the pointer. */
+.strip-btn {
+  display: flex; align-items: center; gap: 6px;
+  height: 26px; padding: 0 9px;
+  border-radius: var(--r-sm);
+  color: var(--fg-dim); font-size: 11.5px;
+  max-width: 60%;
+  transition: background .12s ease-out, color .12s ease-out;
+}
+.strip-btn:hover { background: var(--panel-3); color: var(--fg); }
+.strip-btn svg { width: 13px; height: 13px; flex: 0 0 13px; }
+.strip-btn span {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.strip-btn .chev { color: var(--fg-faint); font-size: 11px; }
+/* Auto never interrupts — the one level a person can leave on and forget — so it is the one
+   that earns a warning colour. */
+.strip-btn.auto { color: var(--err); }
+.strip-btn.auto:hover { background: rgba(229, 72, 77, .12); }
+
+.new-composer {
+  padding: 12px 12px 8px;
+}
+.new-composer textarea {
+  display: block; width: 100%; border: 0; outline: 0; resize: none; background: none;
+  max-height: 160px; padding: 0 2px 8px;
+  font-size: 14px; line-height: 1.6;
+}
+.new-composer textarea::placeholder { color: var(--fg-faint); }
+
+/* ---- workspace popover ------------------------------------------------------ */
+
+.ws-popover, .perm-popover { width: 300px; }
+.ws-popover[hidden], .perm-popover[hidden] { display: none; }
+.ws-recent { max-height: 200px; overflow-y: auto; padding: 0 6px 6px; }
+.ws-recent:empty { display: none; }
+.ws-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 9px; border-radius: var(--r-sm);
+  cursor: pointer; font-size: 12px;
+}
+.ws-item:hover { background: var(--panel-2); }
+.ws-item .ws-path {
+  flex: 1; min-width: 0;
+  font-family: var(--mono); font-size: 11.5px; color: var(--fg-dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ws-browse {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 10px 14px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--fg-dim); font-size: 12px; text-align: left;
+}
+.ws-browse:hover { background: var(--panel-2); color: var(--fg); }
+.ws-browse svg { width: 14px; height: 14px; }
+.ws-drop {
+  padding: 14px;
+  border-top: 1px dashed var(--line);
+  color: var(--fg-faint); font-size: 11.5px; text-align: center;
+}
+.ws-drop.over { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+/* Permission options: a name and what it allows. */
+.perm-item {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 9px 14px; cursor: pointer;
+}
+.perm-item:hover { background: var(--panel-2); }
+.perm-item.on { background: var(--accent-soft); }
+.perm-item .pi-name { font-size: 12.5px; color: var(--fg); }
+.perm-item .pi-desc { font-size: 11px; color: var(--fg-faint); line-height: 1.4; }
+
 /* ---- composer: a card inside the card, model then send ---------------------- */
 
 .composer-wrap { padding: 8px 20px 16px; }
+/* The card owns the border, the radius and the shadow now; the form inside it is just padding,
+   so the strip above and the input below read as one object. */
+.composer-wrap .new-card { max-width: 82%; margin: 0; }
 .composer {
-  max-width: 720px; margin: 0 auto;
-  background: var(--input);
-  border: 1px solid rgba(115, 115, 115, .28);
-  border-radius: var(--r-lg);
-  box-shadow: 0 2px 8px rgba(24, 24, 24, .06);
   padding: 12px 12px 8px;
 }
-.composer:focus-within { border-color: rgba(115, 115, 115, .45); }
+
+/* A running turn, said in words. The dot breathes rather than sweeping a gradient: a shimmer
+   needs the text to have no other job, and this label is a translated sentence. */
+.working {
+  display: flex; align-items: center; gap: 8px;
+  max-width: 82%; margin: 10px 0 0 4px;
+  font-size: 12px; color: var(--fg-dim);
+}
+.working[hidden] { display: none; }
+.working-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent);
+  animation: breathe 1.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .35; transform: scale(.85); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .working-dot { animation: none; }
+}
 .composer textarea {
   display: block; width: 100%;
   border: 0; outline: 0; resize: none; background: none;
@@ -277,6 +439,37 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .model-chip:hover { background: var(--panel-2); color: var(--fg); }
 .model-effort { color: var(--fg-faint); font-size: 11px; }
 .model-effort:empty { display: none; }
+
+/* ---- context ring ----------------------------------------------------------
+ *
+ * How full the context window is, as a ring beside the model: the two facts belong together,
+ * because they describe the same request. It stays hidden until the first `context` event, so a
+ * fresh session shows nothing rather than an empty gauge.
+ *
+ * Colour is the message: neutral under 60%, amber towards 85%, red past it. The ring is the
+ * only place in the interface where colour carries meaning without a label, which is why the
+ * tooltip repeats it in words.
+ */
+.ctx-ring {
+  width: 22px; height: 22px; flex: 0 0 22px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  color: var(--fg-faint);
+}
+.ctx-ring[hidden] { display: none; }
+.ctx-ring:hover { background: var(--panel-2); }
+.ctx-ring svg { width: 18px; height: 18px; transform: rotate(-90deg); }
+.ctx-track { fill: none; stroke: var(--panel-3); stroke-width: 2.5; }
+.ctx-fill {
+  fill: none; stroke: var(--fg-dim); stroke-width: 2.5; stroke-linecap: round;
+  stroke-dasharray: 50.27;      /* 2 * pi * r, r = 8 */
+  stroke-dashoffset: 50.27;
+  transition: stroke-dashoffset .3s ease, stroke .3s ease;
+}
+.ctx-ring.warn .ctx-fill { stroke: var(--warn); }
+.ctx-ring.hot .ctx-fill { stroke: var(--err); }
+.ctx-ring.hot { color: var(--err); }
+@media (prefers-reduced-motion: reduce) { .ctx-fill { transition: none; } }
 
 .send-round {
   width: 28px; height: 28px; flex: 0 0 auto;
@@ -340,7 +533,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   overflow: hidden;
 }
 .settings-nav {
-  width: 190px; flex: 0 0 190px;
+  width: 23.6%; flex: 0 0 23.6%;
+  min-width: 132px;
   padding: 16px 10px;
   background: var(--bg);
   border-right: 1px solid var(--line);
@@ -348,7 +542,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 }
 .settings-nav h2 { margin: 0 0 10px 8px; font-size: 13px; font-weight: 500; color: var(--fg-dim); }
 .nav-item {
-  height: 32px; padding: 0 8px;
+  height: 30px; padding: 0 8px;
   border-radius: var(--r-sm);
   color: var(--fg); font-size: 13px; text-align: left;
   display: flex; align-items: center;
@@ -363,7 +557,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   border-bottom: 1px solid var(--line-soft);
   font-size: 14px; font-weight: 500;
 }
-.settings-body { flex: 1; overflow-y: auto; padding: 16px; }
+.settings-body { flex: 1; min-width: 0; overflow-y: auto; padding: 16px 20px 16px 16px; }
 .pane[hidden] { display: none; }
 .pane-lead { margin: 0 0 14px; }
 
@@ -402,16 +596,16 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .switch:checked::after { transform: translateX(16px); background: var(--solid-fg); }
 
 /* Provider rows: a name, a URL and a key, each editable in place. */
-.provider-list { display: flex; flex-direction: column; gap: 8px; }
+.provider-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .provider {
   border: 1px solid var(--line); border-radius: var(--r);
   padding: 10px 12px;
 }
 .provider-name { font-size: 13px; font-weight: 500; margin-bottom: 6px; }
-.provider-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
-.provider-row label { width: 72px; flex: 0 0 72px; font-size: 12px; color: var(--fg-dim); }
+.provider-row { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+.provider-row label { width: 56px; flex: 0 0 56px; font-size: 12px; color: var(--fg-dim); }
 .provider-row input {
-  flex: 1; height: 30px; padding: 0 8px;
+  flex: 1; min-width: 0; height: 30px; padding: 0 8px;
   border: 1px solid var(--line); border-radius: var(--r-sm);
   background: var(--input); font-size: 12px;
   font-family: var(--mono);
@@ -421,9 +615,21 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .segment { display: flex; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
 .segment button { flex: 1; height: 30px; font-size: 13px; color: var(--fg-dim); background: var(--panel); }
 .segment button + button { border-left: 1px solid var(--line); }
-.segment button.on { background: var(--panel-3); color: var(--fg); }
-.about { font-size: 12.5px; color: var(--fg-dim); line-height: 1.9; }
-.about .k { color: var(--fg-faint); display: inline-block; min-width: 96px; }
+.segment button.on { background: var(--solid); color: var(--solid-fg); font-weight: 500; }
+.about { font-size: 12.5px; color: var(--fg-dim); }
+.about-row {
+  display: flex; gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.about-row:last-child { border-bottom: 0; }
+.about .k { flex: 0 0 76px; color: var(--fg-faint); }
+.about .v {
+  flex: 1; min-width: 0;
+  color: var(--fg);
+  font-family: var(--mono); font-size: 11.5px;
+  word-break: break-all;
+}
 
 .approve-card p { margin: 0 0 10px; line-height: 1.6; }
 .link-btn { color: var(--accent); font-size: 11.5px; }
@@ -475,50 +681,110 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 ::-webkit-scrollbar-thumb:hover { background: var(--fg-faint); }
 ::-webkit-scrollbar-track { background: transparent; }
 
-/* ---- motion ----------------------------------------------------------------- */
+/* ---- motion -----------------------------------------------------------------
+ *
+ * Motion here answers an action: a message arrives, a sheet opens, a row is picked. Nothing
+ * loops except the two indicators that mean "still working", and everything is off under
+ * prefers-reduced-motion. A window that animates without being asked is a window that feels
+ * slow, so the durations are short — 90 to 220ms — and the easing is ease-out throughout.
+ */
 
 @keyframes fade-up {
-  from { opacity: 0; transform: translateY(4px); }
+  from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 @keyframes fade-in {
   from { opacity: 0; }
   to   { opacity: 1; }
 }
+@keyframes slide-in-left {
+  from { opacity: 0; transform: translateX(-6px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes slide-in-right {
+  from { opacity: 0; transform: translateX(6px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
 @keyframes sheet-in {
-  from { opacity: 0; transform: scale(.98) translateY(6px); }
+  from { opacity: 0; transform: scale(.97) translateY(8px); }
   to   { opacity: 1; transform: scale(1) translateY(0); }
 }
 @keyframes pop-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes backdrop-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
-/* The app settles once, on launch. */
-.app, .titlebar { animation: fade-in .18s ease-out both; }
+/* The shell settles once, on launch, so the window does not appear to snap into place. */
+.titlebar, .rail, .convo { animation: fade-in .2s ease-out both; }
+.convo { animation-delay: .05s; }
 
-/* A message lands as it arrives; a streamed one does not re-animate on every chunk because
-   the class is applied once when the node is created. */
-.msg { animation: fade-up .2s ease-out both; }
+/* A message lands as it arrives. The node is created once per message, so a streaming reply
+   does not re-animate on every chunk. */
+.msg { animation: fade-up .22s cubic-bezier(.2, .8, .3, 1) both; }
+.msg.user { animation-name: slide-in-right; }
+.msg.assistant { animation-name: fade-up; }
 
-/* Sheets and the popover answer a click, so they move. */
-.sheet-card { animation: sheet-in .16s cubic-bezier(.2, .8, .3, 1) both; }
-.popover { animation: pop-in .13s ease-out both; }
-.onboard-card { animation: fade-up .22s ease-out both; }
+/* A tool card opens and closes: the detail grows rather than appearing, which is what makes the
+   relationship between the row and what it revealed legible. */
+.tool { animation: fade-up .2s ease-out both; }
+.tool-detail { animation: fade-in .16s ease-out both; }
+.tool-chevron { transition: transform .18s cubic-bezier(.2, .8, .3, 1); }
 
-/* A running tool's dot breathes, which is the only way a static card shows it is alive. */
-@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+/* The new-session pane arrives as one group. */
+.new-greeting { animation: fade-up .3s ease-out both; }
+.ws-chip { animation: fade-up .28s ease-out .04s both; }
+.new-composer { animation: fade-up .3s ease-out .08s both; }
+
+/* Sheets, popovers, and the dim behind them. */
+.sheet { animation: backdrop-in .14s ease-out both; }
+.sheet-card { animation: sheet-in .18s cubic-bezier(.2, .8, .3, 1) both; }
+.popover { animation: pop-in .14s cubic-bezier(.2, .8, .3, 1) both; }
+.onboard-card { animation: fade-up .24s ease-out both; }
+.onboard-step { animation: fade-in .2s ease-out both; }
+
+/* The rail: a row slides in from the left as it is added, and the selected row's tint fades in
+   instead of switching. */
+.session { transition: background .12s ease-out, border-color .12s ease-out; }
+.session.active { animation: slide-in-left .16s ease-out both; }
+
+/* Controls answer the pointer. Transitions rather than animations: they must reverse when the
+   pointer leaves, which an animation cannot do. */
+.rail-action, .gbtn, .nav-item, .model-chip, .perm-chip, .ws-chip,
+.ws-item, .ws-browse, .model-item, .command-item, .perm-item, .link-btn, .icon-btn {
+  transition: background .12s ease-out, color .12s ease-out, border-color .12s ease-out;
+}
+.send-round { transition: background .15s ease-out, opacity .15s ease-out, transform .1s ease-out; }
+.send-round:active { transform: scale(.94); }
+
+/* A running tool's dot and the working label breathe: the only two looping animations, and both
+   mean the same thing. */
+@keyframes breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .35; transform: scale(.85); }
+}
 .tool-status.running { animation: breathe 1.4s ease-in-out infinite; }
 
+/* The context ring fills as the window does. */
+.ctx-fill { transition: stroke-dashoffset .35s ease-out, stroke .3s ease-out; }
+
 @media (prefers-reduced-motion: reduce) {
-  .app, .titlebar, .msg, .sheet-card, .popover, .onboard-card { animation: none; }
-  .tool-status.running { animation: none; }
-  .caret { animation: none; }
+  .titlebar, .rail, .convo, .msg, .tool, .tool-detail,
+  .new-greeting, .ws-chip, .new-composer,
+  .sheet, .sheet-card, .popover, .onboard-card, .onboard-step,
+  .session.active, .tool-status.running { animation: none; }
+  .tool-chevron, .ctx-fill, .session,
+  .rail-action, .gbtn, .nav-item, .model-chip, .perm-chip, .ws-chip,
+  .ws-item, .ws-browse, .model-item, .command-item, .perm-item, .link-btn, .icon-btn,
+  .send-round { transition: none; }
 }
 
 /* ---- numeric settings ------------------------------------------------------- */
 
-.range-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.range-row { display: flex; align-items: center; gap: 14px; margin-top: 10px; max-width: 78%; }
 .range {
   flex: 1; height: 20px;
   appearance: none; -webkit-appearance: none;
@@ -534,8 +800,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   border: 2px solid var(--panel);
 }
 .range-out {
-  width: 40px; flex: 0 0 40px;
-  font-size: 12px; color: var(--fg-dim);
+  width: 34px; flex: 0 0 34px;
+  font-size: 12px; color: var(--fg);
   font-variant-numeric: tabular-nums; text-align: right;
 }
 

@@ -31,7 +31,17 @@ const state = {
   models: { models: [], current: '', effort: '' },
   selectedModel: '',
   selectedEffort: '',
+  workspace: '',       // the folder a NEW session will run in
+  permission: 'ask',   // 'ask' | 'yolo' | 'auto' — how much runs without asking
+  sessionShown: 0,     // how many rail rows have been drawn, for paging
 };
+
+/** How each permission level is described. The chip shows the name; the popover shows both. */
+const PERMISSIONS = [
+  { id: 'ask', labelKey: 'perm.ask', descKey: 'perm.askDesc' },
+  { id: 'yolo', labelKey: 'perm.yolo', descKey: 'perm.yoloDesc' },
+  { id: 'auto', labelKey: 'perm.auto', descKey: 'perm.autoDesc' },
+];
 
 // ---- i18n --------------------------------------------------------------------
 
@@ -112,42 +122,72 @@ function parseDiff(text) {
 
 // ---- sessions rail -----------------------------------------------------------
 
-function renderSessions() {
-  const list = $('#sessionList');
-  list.textContent = '';
+/**
+ * Draw the rail.
+ *
+ * A machine with thousands of sessions cannot hand all of them to the DOM at launch: building
+ * every row is what made startup stall. Fifty are drawn, and scrolling to the bottom appends
+ * the next fifty — the list is sorted newest-first, so the ones anyone wants are already there.
+ */
+const SESSIONS_PER_PAGE = 50;
+
+function sessionRow(s) {
+  const row = el('div', 'session' + (s.id === state.currentId ? ' active' : ''));
+  row.setAttribute('role', 'option');
+  row.appendChild(el('div', 'session-title', s.title));
+  row.appendChild(el('div', 'session-preview', s.preview || s.workspace));
+  row.appendChild(el('div', 'session-meta', `${relativeTime(s.updatedAt)} · ${s.messageCount}`));
+  row.addEventListener('click', () => openSession(s.id));
+  row.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (confirm(t('sessions.confirmDelete'))) {
+      window.hncode.sessions.remove(s.id).then(refreshSessions);
+    }
+  });
+  return row;
+}
+
+function filteredSessions() {
   const q = ($('#searchInput').value || '').trim().toLowerCase();
-  const shown = state.sessions.filter((s) => !q
-    || String(s.title).toLowerCase().includes(q)
+  if (!q) return state.sessions;
+  return state.sessions.filter((s) => String(s.title).toLowerCase().includes(q)
     || String(s.preview).toLowerCase().includes(q));
+}
+
+function renderSessions(reset = true) {
+  const list = $('#sessionList');
+  const shown = filteredSessions();
+  if (reset) {
+    list.textContent = '';
+    state.sessionShown = 0;
+  }
 
   if (!shown.length) {
+    list.textContent = '';
     const empty = el('div', 'rail-empty');
+    const q = ($('#searchInput').value || '').trim();
     empty.appendChild(el('strong', '', q ? t('sessions.noMatch') : t('sessions.empty')));
     if (!q) empty.appendChild(el('span', '', t('sessions.emptyHint')));
     list.appendChild(empty);
     return;
   }
 
-  for (const s of shown) {
-    const row = el('div', 'session' + (s.id === state.currentId ? ' active' : ''));
-    row.setAttribute('role', 'option');
-    row.appendChild(el('div', 'session-title', s.title));
-    row.appendChild(el('div', 'session-preview', s.preview || s.workspace));
-    row.appendChild(el('div', 'session-meta', `${relativeTime(s.updatedAt)} · ${s.messageCount}`));
-    row.addEventListener('click', () => openSession(s.id));
-    row.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      if (confirm(t('sessions.confirmDelete'))) {
-        window.hncode.sessions.remove(s.id).then(refreshSessions);
-      }
-    });
-    list.appendChild(row);
-  }
+  const from = state.sessionShown || 0;
+  const to = Math.min(shown.length, from + SESSIONS_PER_PAGE);
+  for (let i = from; i < to; i++) list.appendChild(sessionRow(shown[i]));
+  state.sessionShown = to;
+}
+
+/** Append the next page when the rail is scrolled near its end. */
+function loadMoreSessions() {
+  const list = $('#sessionList');
+  if (!list || state.sessionShown >= filteredSessions().length) return;
+  renderSessions(false);
 }
 
 async function refreshSessions() {
   state.sessions = await window.hncode.sessions.list();
-  renderSessions();
+  renderSessions(true);
 }
 
 // ---- conversation ------------------------------------------------------------
@@ -155,6 +195,8 @@ async function refreshSessions() {
 async function openSession(id) {
   if (state.activeTurn) window.hncode.turn.stop(state.currentId);
   state.currentId = id;
+  // An existing session has a transcript, so the new-session pane steps aside.
+  showNewPane(false);
   const s = state.sessions.find((x) => x.id === id);
   $('#convoTitle').textContent = s ? s.title : '';
   $('#convoMeta').textContent = s ? `${s.model || ''} · ${s.workspace || ''}` : '';
@@ -165,20 +207,17 @@ async function openSession(id) {
     ? { role: 'tool', tool: { name: m.name, args: m.args, output: m.text, status: m.failed ? 'err' : 'ok', open: false } }
     : { role: m.role, text: m.text, tools: [], streaming: false }));
   renderMessages();
-  renderSessions();
+  // Redraw in place: resetting here would throw away how far the rail had been scrolled.
+  renderSessions(false);
   requestAnimationFrame(scrollToBottom);
 }
 
 function renderMessages() {
   const body = $('#chatBody');
   body.textContent = '';
-  if (!state.messages.length) {
-    const empty = el('div', 'chat-empty');
-    empty.appendChild(el('strong', '', t('chat.empty')));
-    empty.appendChild(el('span', '', t('chat.emptyHint')));
-    body.appendChild(empty);
-    return;
-  }
+  // No empty-state text. The new-session pane already says everything an empty transcript would,
+  // and printing "no messages yet" behind it was a second, contradictory headline.
+  if (!state.messages.length) return;
   for (const m of state.messages) {
     // A tool call is its own card, in sequence. Folding tool output into the assistant
     // bubble made a long turn one enormous block that could not be scanned.
@@ -207,8 +246,14 @@ function renderTool(tool) {
   const dot = el('span', 'tool-status' + (tool.status ? ' ' + tool.status : ''));
   const label = toolLabel(tool.name, tool.args);
 
-  // Counts come from the diff when the tool reported one, and from the output otherwise.
-  const counts = tool.diff ? countsOfDiff(tool.diff) : parseDiff(tool.output);
+  // ONLY A TOOL THAT EDITS FILES HAS A DIFF.
+  //
+  // `parseDiff` counted any line starting with "-" as a deletion, so a tool whose output merely
+  // contained a markdown bullet — a skill listing "-6 items" — showed a red "-6" in its header.
+  // The counts mean something only for the tools that report an edit, and for those the payload
+  // says so; a file tool without a structured diff is the only fallback worth parsing.
+  const editsFiles = /^(Edit|Write|NotebookEdit)$/.test(tool.name || '');
+  const counts = tool.diff ? countsOfDiff(tool.diff) : (editsFiles ? parseDiff(tool.output) : { add: 0, del: 0 });
 
   sum.appendChild(dot);
   sum.appendChild(el('span', 'tool-kind', label.verb));
@@ -284,6 +329,43 @@ function currentAssistant() {
   return m;
 }
 
+/**
+ * Draw the context gauge.
+ *
+ * `tokens` and `max` come from the CLI's `context` event, which used to be stripped from the
+ * stream. The ring's circumference is 2*pi*8 = 50.27, so the dash offset is that number times
+ * the unused fraction. The tooltip states the same thing in words, because a ring on its own
+ * cannot say how many tokens are left.
+ */
+function updateContextRing(tokens, max) {
+  const ring = $('#ctxRing');
+  if (!ring) return;
+  const used = Number(tokens) || 0;
+  const cap = Number(max) || 0;
+  if (!cap) { ring.hidden = true; return; }
+
+  const frac = Math.max(0, Math.min(1, used / cap));
+  const CIRC = 50.27;
+  ring.hidden = false;
+  const fill = $('#ctxFill');
+  if (fill) fill.style.strokeDashoffset = String(CIRC * (1 - frac));
+
+  ring.classList.toggle('warn', frac >= 0.6 && frac < 0.85);
+  ring.classList.toggle('hot', frac >= 0.85);
+  ring.title = t('ctx.tip', {
+    used: compactTokens(used),
+    max: compactTokens(cap),
+    pct: Math.round(frac * 100),
+  });
+}
+
+/** 12345 -> "12.3k", 1234567 -> "1.23M": the tooltip must stay one line. */
+function compactTokens(n) {
+  if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'k';
+  return String(n);
+}
+
 function onTurnEvent({ sessionId, event }) {
   if (sessionId !== state.currentId) return;
   const m = currentAssistant();
@@ -294,6 +376,11 @@ function onTurnEvent({ sessionId, event }) {
     case 'think':
       // Thinking is folded into the assistant's note rather than shown as a separate bubble.
       break;
+    case 'context':
+      // The window gauge. It changes no message, so it returns early instead of re-rendering
+      // the list.
+      updateContextRing(event.tokens, event.max);
+      return;
     case 'tool_start':
       m.tools.push({ id: event.id, name: event.name, args: {}, output: '', status: 'running', open: false });
       break;
@@ -379,33 +466,179 @@ function answerApproval(approved) {
 
 // ---- composer ----------------------------------------------------------------
 
+// ---- workspace and permission ------------------------------------------------
+
+/** The state a session is in before its first message: workspace and permission, no history. */
+function showNewPane(on) {
+  $('#newPane').hidden = !on;
+  $('.composer-wrap').hidden = on;
+  // The transcript keeps its space even when empty, which pushed the centred group downward by
+  // half a screen. Hiding it is what lets the pane centre against the whole card.
+  $('#chatBody').hidden = on;
+  if (on) {
+    requestAnimationFrame(() => {
+      typeGreeting();
+      $('#newPrompt').focus();
+    });
+  }
+}
+
+/**
+ * Type a greeting in, one character at a time.
+ *
+ * The long form only fits when the pane is wide enough for it AND for the margins beside it; a
+ * sentence that wraps to a second line is worse than the short name, so the width decides, not
+ * the language. Which sentence is picked at random, so opening a session twice does not feel
+ * like the same screen twice. Reduced motion skips straight to the finished text.
+ */
+let greetingRun = 0;
+function typeGreeting() {
+  const node = $('#newGreeting');
+  if (!node) return;
+
+  const wide = (node.clientWidth || 0) >= 420;
+  let text;
+  if (wide) {
+    const list = t('new.greetings');
+    const pool = Array.isArray(list) ? list : [];
+    text = pool.length ? pool[Math.floor(Math.random() * pool.length)] : t('new.greetingShort');
+  } else {
+    text = t('new.greetingShort');
+  }
+
+  const run = ++greetingRun;
+  node.textContent = '';
+  node.classList.remove('done');
+
+  const caret = el('span', 'caret');
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    node.textContent = text;
+    node.classList.add('done');
+    return;
+  }
+
+  let i = 0;
+  // 70ms a character with a short delay before the first: at 38ms a ten-character line finished
+  // before the eye had moved to it, and the typing read as a pop-in.
+  const tick = () => {
+    if (run !== greetingRun) return;          // a newer run took over
+    node.textContent = text.slice(0, i);
+    node.appendChild(caret);
+    if (i++ < text.length) setTimeout(tick, 70);
+    else node.classList.add('done');
+  };
+  setTimeout(tick, 160);
+}
+
+function renderWorkspace() {
+  const name = state.workspace || t('ws.none');
+  // Two places show the folder: the new-session strip and the running session's strip.
+  for (const id of ['#wsName', '#wsName2']) {
+    const n = $(id);
+    if (!n) continue;
+    n.textContent = name;
+    n.title = state.workspace || '';
+  }
+}
+
+function renderPermission() {
+  const p = PERMISSIONS.find((x) => x.id === state.permission) || PERMISSIONS[0];
+  for (const id of ['#permChip', '#permChip2']) {
+    const chip = $(id);
+    if (!chip) continue;
+    chip.textContent = t(p.labelKey);
+    // Only "auto" wears a colour: it is the level that stops asking entirely.
+    chip.classList.toggle('auto', p.id === 'auto');
+  }
+  const list = $('#permList');
+  if (list) {
+    list.textContent = '';
+    for (const opt of PERMISSIONS) {
+      const row = el('div', 'perm-item' + (opt.id === state.permission ? ' on' : ''));
+      row.appendChild(el('div', 'pi-name', t(opt.labelKey)));
+      row.appendChild(el('div', 'pi-desc', t(opt.descKey)));
+      row.addEventListener('click', () => {
+        state.permission = opt.id;
+        renderPermission();
+        $('#permPopover').hidden = true;
+      });
+      list.appendChild(row);
+    }
+  }
+}
+
+/** Open a popover above the control that asked for it. */
+function placePopover(pop, anchor) {
+  pop.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  const w = pop.offsetWidth || 300;
+  pop.style.left = Math.min(window.innerWidth - w - 12, Math.max(12, r.left)) + 'px';
+  pop.style.bottom = (window.innerHeight - r.top + 8) + 'px';
+}
+
+async function openWorkspacePicker(anchor) {
+  const recent = await window.hncode.ws.recent();
+  const box = $('#wsRecent');
+  box.textContent = '';
+  for (const dir of recent) {
+    const row = el('div', 'ws-item');
+    row.appendChild(el('span', 'ws-path', dir));
+    row.addEventListener('click', () => {
+      state.workspace = dir;
+      renderWorkspace();
+      $('#wsPopover').hidden = true;
+    });
+    box.appendChild(row);
+  }
+  placePopover($('#wsPopover'), anchor);
+}
+
 function updateComposer() {
   const send = $('#sendBtn');
   send.classList.toggle('stop', state.activeTurn);
   send.title = state.activeTurn ? t('chat.stop') : t('chat.send');
+  // The running indicator lives under the composer, where the eye already is while waiting.
+  const bar = $('#workingBar');
+  if (bar) bar.hidden = !state.activeTurn;
 }
 
-function send() {
-  const input = $('#prompt');
+/**
+ * Start a turn.
+ *
+ * From the new-session pane the text comes from a different textarea and the workspace has to
+ * be attached: without a folder the CLI would run in the user's home, which is never what they
+ * meant. From an existing session the workspace came with the session.
+ */
+async function send() {
+  const isNew = !state.currentId;
+  const input = isNew ? $('#newPrompt') : $('#prompt');
   const text = input.value.trim();
   if (!text) return;
   if (state.activeTurn) {
     window.hncode.turn.stop(state.currentId);
     return;
   }
-  if (!state.currentId) {
-    // A fresh session: hncode creates one on the first turn; we discover its id from the
-    // session list once the turn ends. For now use a transient id.
+
+  if (isNew) {
+    if (!state.workspace) {
+      // Ask for the folder before sending: a turn in the wrong directory writes in the wrong
+      // place, and undoing that is worse than one more click.
+      await openWorkspacePicker($('#wsChip'));
+      return;
+    }
     state.currentId = 'new-' + Date.now().toString(36);
+    showNewPane(false);
   }
+
   state.messages.push({ role: 'user', text, tools: [], streaming: false });
   input.value = '';
   input.style.height = '';
   state.activeTurn = true;
   updateComposer();
   renderMessages();
-  const s = state.sessions.find((x) => x.id === state.currentId);
-  window.hncode.turn.start(state.currentId, text, { workspace: s && s.workspace });
+  // A new session's folder is the one just chosen; an existing session's came with it.
+  const workspace = isNew ? state.workspace : (state.sessions.find((x) => x.id === state.currentId) || {}).workspace;
+  window.hncode.turn.start(state.currentId, text, { workspace, permission: state.permission });
 }
 
 // ---- wiring ------------------------------------------------------------------
@@ -416,11 +649,20 @@ window.hncode.turn.onError(onTurnError);
 
 // ---- model picker -----------------------------------------------------------
 
+/**
+ * The model chip exists twice — once in the new-session pane and once in the composer — and
+ * both must show the same choice. Only the main one was wired, so a new session displayed the
+ * literal placeholder "model" and its chip did nothing when clicked.
+ */
 function renderModelChip() {
   const m = state.selectedModel || state.models.current || 'model';
-  $('#modelName').textContent = m;
-  $('#modelEffort').textContent = state.selectedEffort && state.selectedEffort !== 'off'
-    ? state.selectedEffort : '';
+  const effort = state.selectedEffort && state.selectedEffort !== 'off' ? state.selectedEffort : '';
+  for (const [nameId, effortId] of [['#modelName', '#modelEffort'], ['#newModelName', '#newModelEffort']]) {
+    const n = $(nameId);
+    const e = $(effortId);
+    if (n) n.textContent = m;
+    if (e) e.textContent = effort;
+  }
 }
 
 function renderModelList(filter) {
@@ -466,12 +708,12 @@ function renderEffort(m) {
   }
 }
 
-function openModelPopover() {
-  const chip = $('#modelChip');
+function openModelPopover(anchor) {
+  const chip = anchor || $('#modelChip');
   const pop = $('#modelPopover');
   pop.hidden = false;
   const r = chip.getBoundingClientRect();
-  const w = 300;
+  const w = 320;
   const left = Math.min(window.innerWidth - w - 12, Math.max(12, r.left));
   pop.style.left = left + 'px';
   pop.style.bottom = (window.innerHeight - r.top + 8) + 'px';
@@ -518,19 +760,93 @@ $('#newSession').addEventListener('click', () => {
   $('#convoMeta').textContent = '';
   renderMessages();
   renderSessions();
-  $('#prompt').focus();
+  // The new-session pane, not the empty transcript: it carries the folder and the permission,
+  // which a session cannot start without.
+  showNewPane(true);
+  renderWorkspace();
+  renderPermission();
 });
 
-$('#searchInput').addEventListener('input', renderSessions);
+// ---- workspace and permission wiring -----------------------------------------
+
+// The folder control exists in both strips and opens the same picker.
+for (const id of ['#wsChip', '#wsChip2']) {
+  $(id)?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if ($('#wsPopover').hidden) openWorkspacePicker(e.currentTarget);
+    else $('#wsPopover').hidden = true;
+  });
+}
+
+$('#wsBrowse').addEventListener('click', async () => {
+  const dir = await window.hncode.ws.pick();
+  if (dir) { state.workspace = dir; renderWorkspace(); }
+  $('#wsPopover').hidden = true;
+});
+
+// Drag a folder onto the drop target. Electron reports the REAL path in `file.path`, which is
+// the only way a drop can name a workspace; a browser would hand over an opaque handle.
+const dropZone = $('#wsDrop');
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
+dropZone.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('over');
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  const dir = f && f.path;
+  if (!dir) return;
+  const ok = await window.hncode.ws.use(dir);
+  if (ok) { state.workspace = ok; renderWorkspace(); $('#wsPopover').hidden = true; }
+});
+
+for (const id of ['#permChip', '#permChip2']) {
+  $(id)?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!$('#permPopover').hidden) { $('#permPopover').hidden = true; return; }
+    renderPermission();
+    placePopover($('#permPopover'), e.currentTarget);
+  });
+}
+
+// One handler closes every transient popover, so clicking anywhere else dismisses them.
+document.addEventListener('click', (e) => {
+  for (const id of ['#wsPopover', '#permPopover']) {
+    const pop = $(id);
+    if (!pop.hidden && !pop.contains(e.target)) pop.hidden = true;
+  }
+});
+
+// The rail pages as it is scrolled, rather than drawing thousands of rows at launch.
+$('#sessionList').addEventListener('scroll', (e) => {
+  const n = e.currentTarget;
+  if (n.scrollTop + n.clientHeight >= n.scrollHeight - 120) loadMoreSessions();
+});
+
+// The new-session composer behaves like the main one.
+$('#newComposer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
+$('#newPrompt').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+$('#newPrompt').addEventListener('input', (e) => {
+  const n = e.target;
+  n.style.height = 'auto';
+  n.style.height = Math.min(160, n.scrollHeight) + 'px';
+});
+
+// Explicit call: as a bare handler the event object would arrive as `reset`.
+$('#searchInput').addEventListener('input', () => renderSessions(true));
 $('#searchInput').addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { $('#searchInput').value = ''; renderSessions(); $('#searchInput').blur(); }
+  if (e.key === 'Escape') { $('#searchInput').value = ''; renderSessions(true); $('#searchInput').blur(); }
 });
 
-$('#modelChip').addEventListener('click', (e) => {
-  e.stopPropagation();
-  if ($('#modelPopover').hidden) openModelPopover();
-  else closeModelPopover();
-});
+// Both chips open the same picker, anchored to whichever one was clicked.
+for (const id of ['#modelChip', '#newModelChip']) {
+  $(id)?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if ($('#modelPopover').hidden) openModelPopover(e.currentTarget);
+    else closeModelPopover();
+  });
+}
 document.addEventListener('click', (e) => {
   if (!$('#modelPopover').hidden && !$('#modelPopover').contains(e.target)) closeModelPopover();
 });
@@ -678,14 +994,18 @@ $('#approvalDetailToggle').addEventListener('click', () => {
 async function updateAbout() {
   const info = await window.hncode.info();
   $('#aboutText').textContent = '';
-  const row = (k, v) => {
-    const d = el('div');
-    d.appendChild(el('span', 'k', k));
-    d.appendChild(document.createTextNode(v));
+
+  const row = (label, value) => {
+    const d = el('div', 'about-row');
+    d.appendChild(el('span', 'k', label));
+    const v = el('span', 'v', value);
+    d.appendChild(v);
     $('#aboutText').appendChild(d);
   };
-  row(t('settings.version', { v: info.version }));
+
+  row(t('settings.versionLabel'), info.version || '—');
   row(t('settings.hncode'), info.bin || t('settings.notFound'));
+  row(t('settings.platform'), info.platform || '—');
 }
 
 // ---- slash-command palette ---------------------------------------------------
@@ -804,9 +1124,19 @@ async function startApp() {
   state.selectedModel = state.models.current;
   state.selectedEffort = state.models.effort;
   renderModelChip();
+  renderWorkspace();
+  renderPermission();
   await refreshSessions();
-  if (state.sessions.length) openSession(state.sessions[0].id);
-  else renderMessages();
+  // LAUNCH LANDS ON THE NEW-SESSION PANE, always.
+  //
+  // Opening the most recent session meant starting work by reading someone else's transcript;
+  // the screen a person wants on launch is the one where they say what they are about to do.
+  // An existing session is one click away in the rail.
+  renderMessages();
+  // A launch is a new session, so nothing is open yet: send() must take the new-session
+  // branch rather than appending to whichever session happened to be selected last.
+  state.currentId = null;
+  showNewPane(true);
 }
 
 (async () => {

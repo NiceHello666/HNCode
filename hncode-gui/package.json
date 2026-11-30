@@ -6,13 +6,14 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist:win7": "electron-builder --win --x64 --ia32 --config electron-builder.win7.yml",
-    "dist": "electron-builder --config electron-builder.yml",
     "sync-version": "node scripts/sync-version.mjs",
-    "dist:gui": "npm run sync-version && electron-builder"
+    "icons": "electron scripts/make-icons.cjs",
+    "dist": "npm run sync-version && npm run icons && electron-builder --publish never",
+    "dist:dir": "npm run sync-version && electron-builder --dir --publish never"
   },
   "dependencies": {
-    "electron-updater": "6.1.7"
+    "electron-updater": "6.1.7",
+    "@hncode/hncode": "file:.."
   },
   "devDependencies": {
     "electron": "22.3.27",
@@ -80,6 +81,9 @@
         "url": "https://github.com/NiceHello666/HNCode/releases/download/gui-latest/",
         "channel": "latest"
       }
+    ],
+    "asarUnpack": [
+      "**/node_modules/@hncode/hncode/**"
     ]
   },
   "allowScripts": {

@@ -148,14 +148,39 @@ function hncodeRoot() {
 }
 
 let rendererLog = () => {};
+/**
+ * Where the CLI lives, in priority order.
+ *
+ * The BUNDLED copy comes first, and that is the whole point of shipping it as a dependency: a
+ * user who double-clicks the installer gets a working app without ever installing hncode, and
+ * the version they get is the one this GUI was built against rather than whatever happens to be
+ * global on their machine. A developer running from source falls through to the checkout, and
+ * HNCODE_BIN still overrides both.
+ */
 function hncodePath() {
   if (process.env.HNCODE_BIN && fs.existsSync(process.env.HNCODE_BIN)) return process.env.HNCODE_BIN;
-  const candidates = [
-    path.join(os.homedir(), 'AppData', 'Roaming', 'npm', 'node_modules', 'hncode', 'bin', 'hncode'),
-    path.join('/usr', 'local', 'lib', 'node_modules', 'hncode', 'bin', 'hncode'),
-    path.join('/usr', 'lib', 'node_modules', 'hncode', 'bin', 'hncode'),
-  ];
-  for (const c of candidates) if (fs.existsSync(c)) return c;
+
+  const candidates = [];
+
+  // 1. Inside this package. Unpacked from the asar, because it is executed as a file.
+  const bundled = path.join(
+    process.resourcesPath || '',
+    'app.asar.unpacked', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode',
+  );
+  candidates.push(bundled);
+
+  // 2. The same place when running unpackaged (npm start), which is how a dev run finds it.
+  candidates.push(path.join(__dirname, '..', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode'));
+
+  // 3. The checkout this GUI was built from, for working on both at once.
+  candidates.push(path.join(__dirname, '..', '..', 'bin', 'hncode'));
+
+  // 4. A global install, for a user who already had hncode.
+  candidates.push(path.join(os.homedir(), 'AppData', 'Roaming', 'npm', 'node_modules', 'hncode', 'bin', 'hncode'));
+  candidates.push(path.join('/usr', 'local', 'lib', 'node_modules', 'hncode', 'bin', 'hncode'));
+  candidates.push(path.join('/usr', 'lib', 'node_modules', 'hncode', 'bin', 'hncode'));
+
+  for (const c of candidates) if (c && fs.existsSync(c)) return c;
   return null;
 }
 
@@ -178,9 +203,17 @@ function startTurn(sessionId, text, opts = {}) {
     return { ok: false, error: 'no hncode' };
   }
   const args = [bin];
-  if (sessionId) args.push('-S', sessionId);
+  // A session that does not exist yet must NOT be passed to `-S`: the CLI would look for that
+  // file, fail to find it and start a different session, and the id the GUI keyed its events on
+  // would never match again. `new-…` is the renderer's placeholder for exactly that case.
+  const isNew = !sessionId || String(sessionId).startsWith('new-');
+  if (!isNew) args.push('-S', sessionId);
   args.push('-p', String(text), '--output-format', 'stream-json', '--approval');
   if (opts.workspace) args.push('--workspace', opts.workspace);
+  // How much runs without asking. `ask` is the default the CLI already uses; the other two are
+  // the CLI's own flags, so the GUI never invents a policy of its own.
+  if (opts.permission === 'yolo') args.push('-y');
+  else if (opts.permission === 'auto') args.push('--auto');
 
   // Windows needs the `.cmd` shim when launched directly; going through the same shell the
   // user's PATH resolves avoids guessing whether `bin` is a script or a `.cmd`.
@@ -376,6 +409,47 @@ ipcMain.handle('win:maximize', () => {
   return mainWindow.isMaximized();
 });
 ipcMain.handle('win:close', () => { mainWindow && mainWindow.close(); });
+
+// ---- workspace -----------------------------------------------------------------
+//
+// A session's workspace is its cwd, so it cannot be invented by the renderer. The native
+// picker is the reliable way to get an absolute path; the renderer's drag-and-drop supplies
+// one too, but Electron's file drop yields a path only for a real folder.
+const RECENT_LIMIT = 8;
+
+function recentPath() {
+  return path.join(app.getPath('userData'), 'recent-workspaces.json');
+}
+
+function readRecent() {
+  try { return JSON.parse(fs.readFileSync(recentPath(), 'utf8')) || []; } catch { return []; }
+}
+
+function pushRecent(dir) {
+  const list = readRecent().filter((p) => p !== dir);
+  list.unshift(dir);
+  try { fs.writeFileSync(recentPath(), JSON.stringify(list.slice(0, RECENT_LIMIT))); } catch { /* best effort */ }
+  return readRecent();
+}
+
+ipcMain.handle('ws:recent', () => readRecent());
+ipcMain.handle('ws:pick', async () => {
+  if (!mainWindow) return null;
+  const res = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openDirectory', 'createDirectory'],
+    title: 'Choose a workspace',
+  });
+  if (res.canceled || !res.filePaths.length) return null;
+  pushRecent(res.filePaths[0]);
+  return res.filePaths[0];
+});
+ipcMain.handle('ws:use', (_e, dir) => {
+  // A dropped folder arrives as a path; anything without one is not a workspace.
+  if (!dir || typeof dir !== 'string') return null;
+  try { if (!fs.statSync(dir).isDirectory()) return null; } catch { return null; }
+  pushRecent(dir);
+  return dir;
+});
 
 // THE THEME COMES FROM HNCODE'S OWN CONFIG, resolved against the OS.
 //
