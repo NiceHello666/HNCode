@@ -1548,6 +1548,16 @@ $('#convoRename')?.addEventListener('click', () => {
   };
 });
 
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !state.activeTurn) return;
+  const dialogs = ['#approvalSheet', '#questionSheet', '#providerSheet', '#modelPopover', '#commandPanel'];
+  if (dialogs.some((id) => $(id) && !$(id).hidden)) return;
+  // In a text field Escape still stops only when the field is empty; a half-typed line
+  // is the user's, not the turn's.
+  if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.value.trim()) return;
+  e.preventDefault();
+  window.hncode.turn.stop(state.currentId);
+});
 $('#approvalSheet')?.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); answerApproval(false); }
 });
