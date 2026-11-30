@@ -302,6 +302,10 @@ const ZH = {
   'stats.context': '上下文',
   'stats.todos': '待办',
   'stats.tokens': 'Tokens',
+  'notice.compacting': '正在压缩上下文…',
+  'notice.compacted': '上下文已从 {before} 压缩到 {after}',
+  'notice.trimmed': '已精简 {n} 条工具结果',
+  'notice.recovery': '请求被截断，正在恢复第 {n} 次',
 };
 
 const EN = {
@@ -604,6 +608,10 @@ const EN = {
   'stats.context': 'Context',
   'stats.todos': 'Todos',
   'stats.tokens': 'Tokens',
+  'notice.compacting': 'Compacting context…',
+  'notice.compacted': 'Context compacted from {before} to {after}',
+  'notice.trimmed': 'Trimmed {n} tool results',
+  'notice.recovery': 'Request truncated, recovering (attempt {n})',
 };
 
 let lang = 'en';

@@ -84,6 +84,9 @@ const cases = [
   ['todo events handled', app, "case 'todos':"],
   ['usage events handled', app, "case 'usage':"],
   ['live token total shown', app, "t('stats.tokens')"],
+  ['context notices are shown', app, 'function showContextNotice'],
+  ['compacting event handled', app, "case 'compacting':"],
+  ['trim event handled', app, "case 'results_trimmed':"],
 ];
 
 for (const [name, src, needle] of cases) {

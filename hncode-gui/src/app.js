@@ -484,6 +484,13 @@ function updateStreamingTail(m) {
   scrollToBottom();
 }
 
+/** A context-management event is shown as a quiet tool-style card, not mixed into the reply. */
+function showContextNotice(text) {
+  state.messages.push({ role: 'tool', text: '', streaming: false,
+    tool: { name: 'Context', args: {}, output: text, status: 'ok', open: false } });
+  renderMessages();
+}
+
 function onTurnEvent({ sessionId, event }) {
   if (sessionId !== state.currentId) return;
   // `currentAssistant()` is deliberately NOT called here: gauge and lifecycle events must
@@ -553,6 +560,18 @@ function onTurnEvent({ sessionId, event }) {
         state.messages.push({ role: 'assistant', text: t('error.send', { msg }), tools: [], streaming: false });
         renderMessages();
       }
+      return;
+    case 'compacting':
+      showContextNotice(t('notice.compacting'));
+      return;
+    case 'compacted':
+      showContextNotice(t('notice.compacted', { before: compactTokens(event.before), after: compactTokens(event.after) }));
+      return;
+    case 'results_trimmed':
+      showContextNotice(t('notice.trimmed', { n: event.elided || 0 }));
+      return;
+    case 'truncation_recovery':
+      showContextNotice(t('notice.recovery', { n: event.attempt || 1 }));
       return;
     case 'todos':
       // The agent maintains a todo list through its own tool; keep the latest state so the
