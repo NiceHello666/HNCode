@@ -220,10 +220,10 @@ async function openSession(id) {
     state.permission = s.mode;
     localStorage.setItem('hncode.permission', s.mode);
   }
-  if (s.effort) {
-    state.selectedEffort = s.effort;
-    renderModelChip();
-  }
+  // Reset when the session has none: carrying the previous session's level into a new one
+  // silently changed how hard it thinks.
+  state.selectedEffort = s.effort || '';
+  renderModelChip();
   renderPermission();
 
   // THE FOLDER COMES FROM THE SESSION, and it has to be written into state: the strip renders
