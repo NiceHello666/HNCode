@@ -1747,7 +1747,7 @@ $('#convoMeta')?.addEventListener('click', () => {
 });
 
 const runCommand = createCommandRunner({
-  $, state, openSettings, renderPermission, closeModelPopover, openSub,
+  $, state, openSettings, renderPermission, closeModelPopover, openSub, openModelPopover,
 });
 
 function applyCommand(name) {

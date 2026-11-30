@@ -16,7 +16,7 @@ export const NATIVE_COMMANDS = new Set([
 ]);
 
 export function createCommandRunner({ $, state, openSettings, renderPermission,
-  closeModelPopover, openSub }) {
+  closeModelPopover, openSub, openModelPopover }) {
   // Synchronous on purpose: the caller uses the return value to decide whether the command was
   // consumed here or should be left as a prompt for the model. An async function would always
   // return a truthy Promise and swallow every command.
@@ -24,7 +24,8 @@ export function createCommandRunner({ $, state, openSettings, renderPermission,
     switch (name) {
       case 'model':
       case 'effort':
-        closeModelPopover();
+        // openSub only toggles panes; the popover itself must be shown and anchored first.
+        openModelPopover($('#modelChip'));
         openSub(name === 'model' ? 'Model' : 'Effort');
         return true;
 
