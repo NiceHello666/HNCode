@@ -203,6 +203,7 @@ async function refreshSessions() {
 
 async function openSession(id) {
   if (state.activeTurn) window.hncode.turn.stop(state.currentId);
+  state.liveTodos = [];
   state.currentId = id;
   // An existing session has a transcript, so the new-session pane steps aside.
   showNewPane(false);
@@ -1698,7 +1699,7 @@ function paintSessionStats() {
     [t('stats.rounds'), String(s.rounds || 0)],
     [t('stats.steps'), String(s.steps || 0)],
     [t('stats.context'), s.ctxTokens ? `${s.ctxTokens} / ${s.ctxMax || '?'}` : ''],
-    [t('stats.todos'), Array.isArray(s.todos) ? s.todos.length : 0],
+    [t('stats.todos'), (state.liveTodos || s.todos || []).length],
   ];
   for (const [k, v] of rows) {
     if (!v) continue;
