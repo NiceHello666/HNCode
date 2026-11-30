@@ -209,7 +209,11 @@ async function openSession(id) {
 
   const s = state.sessions.find((x) => x.id === id) || {};
   $('#convoTitle').textContent = s.title || '';
-  $('#convoMeta').textContent = [s.model, s.workspace].filter(Boolean).join(' · ');
+  const mode = s.mode && s.mode !== 'ask' ? t('mode.' + s.mode) : '';
+  const badges = [s.plan && 'plan', s.focus && 'focus', s.swarm && 'swarm', s.ptcMode && 'ptc']
+    .filter(Boolean).map((k) => t('mode.' + k));
+  const effort = s.effort ? t('model.effort' + s.effort.charAt(0).toUpperCase() + s.effort.slice(1)) : '';
+  $('#convoMeta').textContent = [s.model, effort, mode, ...badges, s.workspace].filter(Boolean).join(' · ');
 
   // THE FOLDER COMES FROM THE SESSION, and it has to be written into state: the strip renders
   // from `state.workspace`, which was only ever set by the new-session picker. Opening a session
@@ -539,14 +543,16 @@ async function onTurnDone({ sessionId, finalId }) {
   setTimeout(drainQueue, 60);
 }
 
-function onTurnError({ sessionId, error }) {
-  if (sessionId !== state.currentId) return;
+function onTurnError({ sessionId, finalId, error }) {
+  if (finalId !== state.currentId && sessionId !== state.currentId) return;
   const m = currentAssistant();
   m.text += `\n\n${t('error.send', { msg: error })}`;
   m.streaming = false;
   state.activeTurn = false;
   updateComposer();
   renderMessages();
+  refreshSessions();
+  setTimeout(drainQueue, 60);
 }
 
 // ---- approval ----------------------------------------------------------------
@@ -558,6 +564,8 @@ function showApproval(sessionId, event) {
   detail.textContent = JSON.stringify(event.args || {}, null, 2);
   detail.hidden = true;
   $('#approvalSheet').hidden = false;
+  // The terminal answers an approval with one key; a window should not require a mouse.
+  requestAnimationFrame(() => $('#approvalAllow').focus());
 }
 
 function answerApproval(approved) {
@@ -669,6 +677,12 @@ function renderPermission() {
       row.appendChild(el('div', 'pi-desc', t(opt.descKey)));
       row.addEventListener('click', () => {
         state.permission = opt.id;
+    localStorage.setItem('hncode.permission', opt.id);
+    // The TUI writes the mode into the session; do the same so a resumed session starts in
+    // the same mode. Fire-and-forget: no need to block the dialog on a disk write.
+    if (state.currentId && !String(state.currentId).startsWith('new-')) {
+      window.hncode.sessions.setMode(state.currentId, opt.id);
+    }
         renderPermission();
         hidePopover($('#permPopover'));
       });
@@ -1454,6 +1468,10 @@ $('#convoRename')?.addEventListener('click', () => {
     if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
     if (e.key === 'Escape') { input.value = label.textContent; input.blur(); }
   };
+});
+
+$('#approvalSheet')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); answerApproval(false); }
 });
 
 $('#openSettings').addEventListener('click', () => openSettings('appearance'));

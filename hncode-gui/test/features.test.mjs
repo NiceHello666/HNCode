@@ -1,0 +1,55 @@
+// Regression guard for features that had been silently removed by later edits.
+//
+// Several times a function was rewritten from a stale view of the file and swallowed the code
+// that had been inserted below it: the permission chip stopped writing to the session, the mode
+// badges vanished, the mention and context panels disappeared from the HTML. Syntax checks could
+// not see any of it. This test names each feature, so losing one fails loudly.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// This test lives at <repo>/hncode-gui/test, so two levels up is the repository root.
+const root = path.resolve(import.meta.dirname, '../..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+
+const app = read('hncode-gui/src/app.js');
+const main = read('hncode-gui/src/main.cjs');
+const html = read('hncode-gui/src/index.html');
+const cli = read('src/index.js');
+const agent = read('src/agent.js');
+const tui = read('src/tui.js');
+
+const cases = [
+  ['workspace is filled on boot', app, 'ws.default()'],
+  ['permission mode is written to the session', app, 'sessions.setMode'],
+  ['mode badges in the header', app, "s.plan && 'plan'"],
+  ['live tool cards render', app, 'for (const tool of m.tools)'],
+  ['session actions are painted once', app, 'sessionActions.paint()'],
+  ['context breakdown is stored', app, 'state.contextBreakdown'],
+  ['context panel is drawn', app, 'paintContextBreakdown'],
+  ['AskUserQuestion dialog opens', app, 'questionDialog.open'],
+  ['queue can steer', app, 'queue.steer'],
+  ['stderr is surfaced', app, 'turn.onStderr'],
+  ['command palette is filtered', app, 'NATIVE_COMMANDS.has(c.name)'],
+  ['turn-done carries the real id', app, 'openSession(finalId || sessionId)'],
+  ['turn-error carries the real id', app, 'function onTurnError({ sessionId, finalId, error })'],
+  ['approvals answer from the keyboard', app, "approvalAllow').focus"],
+  ['the mention panel exists', html, 'id="mentionPanel"'],
+  ['the context panel exists', html, 'id="ctxPanel"'],
+  ['the question dialog exists', html, 'id="questionSheet"'],
+  ['auto mode skips approval', cli, 'if (cfg.auto) return true'],
+  ['session list has a JSON form', cli, 'args.json'],
+  ['share the context breakdown', fs.readFileSync(path.join(root, 'src/context.js'), 'utf8'), 'export function contextBreakdown'],
+  ['agent emits the breakdown', agent, 'breakdown: contextBreakdown'],
+  ['TUI uses the shared breakdown', tui, "from './context.js'"],
+  ['session mode handler exists', main, 'ipcMain.handle(\'sessions:setMode\''],
+  ['shell escape handler exists', main, 'shell:run'],
+  ['image paste handler exists', main, 'media:save'],
+  ['save-as-image handler exists', main, 'session:saveImage'],
+];
+
+for (const [name, src, needle] of cases) {
+  test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
+}

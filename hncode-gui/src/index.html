@@ -177,6 +177,16 @@
   </div>
 
   <!-- slash-command palette: appears when the composer starts with "/" -->
+  <!-- @ file references and the context breakdown are popovers above the composer. -->
+  <div class="popover mention-panel" id="mentionPanel" hidden>
+    <div class="mm-sub-head" data-i18n="mention.title">Files in workspace</div>
+    <div class="mention-list" id="mentionList"></div>
+  </div>
+  <div class="popover ctx-panel" id="ctxPanel" hidden>
+    <div class="mm-sub-head" data-i18n="ctx.title">Context window</div>
+    <div id="ctxBreakdown"></div>
+  </div>
+
   <div class="command-panel" id="commandPanel" hidden>
     <div class="command-head" data-i18n="commands.title">Commands</div>
     <div class="command-list" id="commandList"></div>
