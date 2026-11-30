@@ -245,28 +245,26 @@ async function openSession(id) {
 function renderMessages() {
   const body = $('#chatBody');
   body.textContent = '';
-  // No empty-state text. The new-session pane already says everything an empty transcript would,
-  // and printing "no messages yet" behind it was a second, contradictory headline.
+  // No empty-state text: the new-session pane already says everything an empty transcript
+  // would, and a second contradictory headline behind it was worse than nothing.
   if (!state.messages.length) return;
+
   for (const m of state.messages) {
-    // A tool call is its own card, in sequence. Folding tool output into the assistant
-    // bubble made a long turn one enormous block that could not be scanned.
+    // A tool call from a SAVED session is its own row.
     if (m.role === 'tool') {
       if (m.tool) body.appendChild(renderTool(m.tool));
       continue;
     }
+
     const node = el('div', `msg ${m.role === 'user' ? 'user' : 'assistant'}`);
     node.appendChild(el('div', 'msg-role', m.role === 'user' ? t('chat.you') : t('chat.assistant')));
     const txt = el('div', 'msg-text');
     if (m.role === 'user') txt.textContent = m.text;
     else txt.appendChild(renderMarkdown(m.text));
-    if (m.streaming) {
-      const caret = el('span', 'caret');
-      txt.appendChild(caret);
-    }
+    if (m.streaming) txt.appendChild(el('span', 'caret'));
     node.appendChild(txt);
 
-    // Copy on the bubble itself, so "copy this reply" needs no command and no selection.
+    // Copy on the bubble itself, so "copy this reply" needs no command or selection.
     if (m.role === 'assistant') {
       const copy = el('button', 'msg-copy', t('chat.copy'));
       copy.type = 'button';
@@ -281,15 +279,13 @@ function renderMessages() {
     }
     body.appendChild(node);
 
-
-  }
-
-    // A live reply owns the tool calls that arrived under it. They were collected but never
-    // drawn — that row type was only rendered when reloading a saved session. The body is
-    // rebuilt from scratch on each render, so appending is safe.
+    // A LIVE reply owns the tool calls that arrived under it. They were collected but
+    // never drawn — that row type was only rendered when reloading a saved session.
     if (m.tools && m.tools.length) {
       for (const tool of m.tools) body.appendChild(renderTool(tool));
     }
+  }
+
   // Session-level actions belong after the last message, where the eye already is.
   sessionActions.paint();
 }
