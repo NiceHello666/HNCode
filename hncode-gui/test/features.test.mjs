@@ -17,6 +17,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const pre = read('hncode-gui/src/preload.cjs');
 const md = read('hncode-gui/src/markdown.js');
 const cfg = read('hncode-gui/src/config-read.cjs');
+const runner = read('hncode-gui/src/command-runner.js');
 const app = read('hncode-gui/src/app.js');
 const main = read('hncode-gui/src/main.cjs');
 const html = read('hncode-gui/src/index.html');
