@@ -53,7 +53,7 @@ app.whenReady().then(async () => {
       display: flex; align-items: center; justify-content: center;
       background: #1D2126; border-radius: 22%;
     }
-    #line { display: flex; align-items: baseline; }
+    #line { display: flex; align-items: center; }
     #chev, #h {
       font-family: JBM; font-weight: 700;
       font-size: ${Math.round(MASTER * 0.46)}px;
