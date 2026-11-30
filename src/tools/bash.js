@@ -143,7 +143,7 @@ export const spec = {
   get description() {
     const shell = getShell();
     const which = shell ? (shell.edition === 'posix' ? 'the POSIX shell' : shell.name) : 'the system shell';
-    return `Run a shell command via ${which}. Returns combined stdout+stderr. timeout default 60s (max 300s); run_in_background detaches and returns a task id.`;
+    return `Run a shell command via ${which}. Returns combined stdout+stderr. A foreground command still running after 5 minutes moves to the background automatically; run_in_background detaches immediately and returns a task id with no timeout.`;
   },
   parameters: {
     type: 'object',

@@ -22,7 +22,7 @@ test('a foreground command past the threshold is detached, not killed', async (t
   process.env.HNCODE_AUTO_BACKGROUND_S = '1';
   t.after(() => { delete process.env.HNCODE_AUTO_BACKGROUND_S; });
 
-  const ctx = { workspace: process.cwd(), tasks: [] };
+  const ctx = { workspace: process.cwd(), tasks: {} };
   const slow = process.platform === 'win32'
     ? 'ping -n 30 127.0.0.1 > NUL'
     : 'sleep 30';
@@ -31,7 +31,7 @@ test('a foreground command past the threshold is detached, not killed', async (t
   assert.match(result, /Moved to background as task #/,
     `the command was backgrounded, not killed: ${result}`);
 
-  const id = /task #(\S+)/.exec(result)[1];
+  const id = /task #([A-Za-z0-9-]+)/.exec(result)[1];
   const task = getTask(ctx, id);
   assert.ok(task, 'the task is registered');
   assert.equal(task.status, 'running', 'it is still running, not timed_out');
