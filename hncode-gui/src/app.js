@@ -257,6 +257,33 @@ async function openSession(id) {
   requestAnimationFrame(scrollToBottom);
 }
 
+/**
+ * Fetch the next older page of the transcript when the reader reaches the top.
+ *
+ * The main process already supports `before`, but the renderer never used it: opening a long
+ * session showed only the newest 150 rows and scrolling up hit a wall.
+ */
+async function loadEarlierMessages() {
+  if (!state.currentId || state.loadingHistory || state.historyStart <= 0) return;
+  state.loadingHistory = true;
+  const body = $('#chatBody');
+  const previousHeight = body.scrollHeight;
+  const previousTop = body.scrollTop;
+  try {
+    const page = await window.hncode.sessions.messages(state.currentId, 150, state.historyStart);
+    if (!page.rows || !page.rows.length) return;
+    state.historyStart = page.start;
+    const older = page.rows.map((m) => (m.role === 'tool'
+      ? { role: 'tool', tool: { name: m.name, args: m.args, output: m.text, status: m.failed ? 'err' : 'ok', open: false } }
+      : { role: m.role, text: m.text, tools: [], streaming: false }))
+      .filter((m) => m.role === 'tool' || m.text);
+    state.messages = [...older, ...state.messages];
+    renderMessages();
+    // Keep the reader looking at the same row: add the height the new rows introduced.
+    body.scrollTop = previousTop + (body.scrollHeight - previousHeight);
+  } finally { state.loadingHistory = false; }
+}
+
 function renderMessages() {
   const body = $('#chatBody');
   body.textContent = '';
@@ -1324,6 +1351,9 @@ document.addEventListener('click', (e) => {
 });
 
 // The rail pages as it is scrolled, rather than drawing thousands of rows at launch.
+ $('#chatBody').addEventListener('scroll', (e) => {
+  if (e.currentTarget.scrollTop < 80) loadEarlierMessages();
+});
 $('#sessionList').addEventListener('scroll', (e) => {
   const n = e.currentTarget;
   if (n.scrollTop + n.clientHeight >= n.scrollHeight - 120) loadMoreSessions();
