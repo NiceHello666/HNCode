@@ -77,6 +77,10 @@ const cases = [
   ['turn done carries both ids', main, 'finalId, code'],
   ['message bridge forwards paging', pre, 'messages: (id, limit, before)'],
   ['turn completion is guarded', app, 'turn-done failed'],
+  ['math uses hncode TeX', md, 'tex.svg'],
+  ['mermaid uses hncode layout', md, 'tex.diagram'],
+  ['math bridge exists', pre, "ipcRenderer.invoke('tex:svg'"],
+  ['mermaid bridge exists', pre, "ipcRenderer.invoke('mermaid:render'"],
 ];
 
 for (const [name, src, needle] of cases) {
