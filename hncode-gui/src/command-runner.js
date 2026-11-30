@@ -30,8 +30,13 @@ export function createCommandRunner({ $, state, openSettings, renderPermission,
         return true;
 
       case 'lang':
-      case 'theme':
+        // Open the appearance pane and put the language choice in front of the reader; sending
+        // '/lang' to the model can never change the interface.
         openSettings('appearance');
+        requestAnimationFrame(() => {
+          const first = document.querySelector('#langSegment button');
+          if (first) first.focus();
+        });
         return true;
 
       case 'permission':
