@@ -146,44 +146,49 @@ function maskKey(k) {
  * The file is edited in place by table: rewriting the whole document from a parsed object
  * would drop comments and key order, and this file is something people hand-edit.
  */
-function saveProvider({ name, baseUrl, apiKey, protocol }) {
+// PROVIDER WRITES GO THROUGH HNCODE ITSELF.
+//
+// This module used to rewrite [providers.<name>] by hand, which duplicated a function that
+// already exists and got its two hard parts wrong: the table key needs TOML quoting (a name
+// containing a quote wrote a config.toml that failed to parse), and a rename has to remove the
+// old block or the CLI keeps listing a provider whose key belongs to another name.
+//
+// `addProvider` and `removeProvider` in config.js already do all of that, including dropping the
+// [models."<name>/…"] entries that belonged to a removed provider. They are ESM and this file is
+// CommonJS, so they are loaded with a dynamic import the first time a write is requested.
+let hcodeConfig = null;
+/**
+ * Load the CLI's own config module. `root` is the hncode package directory, handed in by the
+ * main process, which is the only place that knows where the CLI was found.
+ */
+async function loadConfigModule(root) {
+  if (hcodeConfig) return hcodeConfig;
+  const url = require("node:url").pathToFileURL(path.join(root, "src", "config.js")).href;
+  hcodeConfig = await import(url);
+  return hcodeConfig;
+}
+
+async function saveProvider(root, { name, baseUrl, apiKey, protocol, renameFrom }) {
   if (!name) return false;
-  const file = configPath();
-  let text = '';
-  try { text = fs.readFileSync(file, 'utf8'); } catch { /* new file */ }
-  const lines = text.split(/\r?\n/);
-  const header = '[providers.' + name + ']';
-  let at = lines.findIndex((l) => l.trim() === header);
-  if (at < 0) {
-    lines.push('', header);
-    at = lines.length - 1;
-  }
-  // The table ends at the next header.
-  let end = at + 1;
-  while (end < lines.length && !/^\s*\[/.test(lines[end])) end++;
-
-  const setIn = (key, value) => {
-    if (value == null) return;
-    const re = new RegExp('^\\s*' + key + '\\s*=');
-    for (let i = at + 1; i < end; i++) {
-      if (re.test(lines[i])) { lines[i] = key + ' = ' + JSON.stringify(value); return; }
-    }
-    lines.splice(end, 0, key + ' = ' + JSON.stringify(value));
-    end++;
-  };
-  setIn('base_url', baseUrl || undefined);
-  setIn('api_key', apiKey || undefined);
-  setIn('protocol', protocol || undefined);
-
-  try { fs.writeFileSync(file, lines.join('\n')); return true; } catch { return false; }
+  try {
+    const cfg = await loadConfigModule(root);
+    // Remove first: on a rename the old table has to go, and on a plain edit addProvider
+    // replaces the block in place anyway.
+    if (renameFrom && renameFrom !== name) cfg.removeProvider(renameFrom);
+    cfg.addProvider(name, {
+      base_url: baseUrl || undefined,
+      api_key: apiKey || undefined,
+      protocol: protocol || undefined,
+    });
+    return true;
+  } catch { return false; }
 }
 
 
 /** The root-level settings the settings screen shows, grouped by what they change. */
 const SETTING_KEYS = [
   // behaviour
-  'permission_mode', 'plan_mode', 'swarm_mode', 'ptc_mode', 'focus_mode',
-  'auto_title', 'raw_mode', 'vim_mode',
+  'auto_title',
   // appearance
   'reduced_motion', 'title_display',
   // tools and limits

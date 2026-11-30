@@ -8,6 +8,63 @@ import * as sess from './session.js';
 import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, canSplitAfter } from './agent.js';
 import { llmTools } from './tools/index.js';
 import { localVersion } from './version.js';
+
+import readline from 'node:readline';
+
+// ---- the front-end protocol over stdio --------------------------------------
+//
+// A GUI has no terminal to draw a prompt on, so the three things that need an answer from a
+// person travel as JSON lines: a request on stdout carrying an id, and one line back on stdin
+// with the same id.
+//
+//   approval-request  {"id":"ap-…","name":"Bash","args":{…}}  ->  {"id":"ap-…","approved":true}
+//   question-request  {"id":"q-…","questions":[…]}            ->  {"id":"q-…","answers":{…}}
+//   steer             no request — {"type":"steer","text":"…"} injects a line mid-turn, so a
+//                     person can correct a run heading the wrong way without stopping it.
+//
+// Every waiter is keyed by id, so a reply always reaches the request that asked for it.
+const frontEndWaiters = new Map();
+let frontEndReader = null;
+
+/** Text injected by the front end, drained by the agent on its next model call. */
+export const steerInbox = [];
+
+function ensureFrontEndReader() {
+  if (frontEndReader) return frontEndReader;
+  frontEndReader = readline.createInterface({ input: process.stdin, terminal: false });
+  frontEndReader.on('line', (line) => {
+    let msg;
+    try { msg = JSON.parse(String(line).trim()); } catch { return; }
+
+    // A steer answers nothing, so it carries no id.
+    if (msg && msg.type === 'steer' && typeof msg.text === 'string' && msg.text.trim()) {
+      steerInbox.push(msg.text.trim());
+      return;
+    }
+
+    if (!msg || typeof msg.id !== 'string') return;
+    const wait = frontEndWaiters.get(msg.id);
+    if (!wait) return;
+    frontEndWaiters.delete(msg.id);
+    clearTimeout(wait.timer);
+    // The payload depends on what was asked: an approval is a boolean, a question a map.
+    wait.resolve(wait.kind === 'question' ? (msg.answers || {}) : msg.approved === true);
+  });
+  return frontEndReader;
+}
+
+function waitForFrontEnd(id, kind, timeoutMs) {
+  ensureFrontEndReader();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { frontEndWaiters.delete(id); resolve(null); }, timeoutMs);
+    if (timer.unref) timer.unref();
+    frontEndWaiters.set(id, { resolve, timer, kind });
+  });
+}
+
+const readApproval = (id, ms = 5 * 60_000) => waitForFrontEnd(id, "approval", ms);
+const readAnswers = (id, ms = 30 * 60_000) => waitForFrontEnd(id, "question", ms);
+
 import { EXIT, FORMATS, isValidFormat, buildResult, exitCodeFor, resultLine, createRunTracker, trackEvent, finalReply } from './ci.js';
 
 // The version shown by `hncode -V` and the help banner. Read from package.json
@@ -473,7 +530,7 @@ async function cmdControl(sub, arg) {
 }
 
 // ---- headless prompt mode ----
-async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSeconds, maxRetries }) {
+async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSeconds, maxRetries, frontEnd = false }) {
   cfg = resolveModelArg(cfg, modelArg);
   if (maxRetries !== undefined) cfg.maxRetries = maxRetries;
   if (!cfg.apiKey) {
@@ -520,9 +577,34 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   const tracker = createRunTracker();
   const startedAt = Date.now();
   let fatal = null;
+
+  // ASKUSERQUESTION OVER STDIO. The tool calls `cfg.askQuestion(questions, ctx)` and blocks
+  // until it resolves; without this callback it fails with a message telling the model to ask in
+  // plain text, which a GUI could not render as choices either. Same request/reply shape as an
+  // approval, carrying the questions rather than a tool name.
+  if (frontEnd) {
+    cfg.askQuestion = async (questions) => {
+      const id = `q-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      process.stdout.write(JSON.stringify({ type: 'question-request', id, questions }) + '\n');
+      const answers = await readAnswers(id);
+      // A dismissed question is an empty map, never a vote for the first option.
+      return answers || {};
+    };
+  }
+
   const agent = new Agent({
     cfg,
     messages,
+    // THE THREE THINGS THAT NEED A PERSON. Without a front end asking for them, headless runs
+    // keep their old behaviour: tools run approved, and AskUserQuestion fails with a message
+    // telling the model to ask in plain text instead of silently getting an empty answer.
+    onApproval: frontEnd ? async (toolName, args) => {
+      const id = `ap-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      process.stdout.write(JSON.stringify({ type: 'approval-request', id, name: toolName, args }) + '\n');
+      const verdict = await readApproval(id);
+      if (verdict === null) return false;
+      return verdict;
+    } : undefined,
     // Uncapped: run until the model finishes (see agent.js).
     onEvent: (e) => {
       trackEvent(tracker, e);
@@ -550,6 +632,17 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     },
   });
   saved.messages = messages;
+
+  // STEERING. A line typed while the turn runs lands here instead of stopping the run, and is
+  // handed to the agent before its next model call. The poll is what makes it work at all in a
+  // headless run: nothing else is reading stdin once a tool is executing.
+  const steerTimer = setInterval(() => {
+    while (steerInbox.length) {
+      const text = steerInbox.shift();
+      try { agent.steer(text); } catch { /* an agent that cannot steer simply ignores it */ }
+    }
+  }, 120);
+  if (steerTimer.unref) steerTimer.unref();
   // `--timeout <seconds>`: hard wall-clock cap on the whole run, so an unattended
   // scripted prompt cannot hang forever on a stuck model or a wedged tool. The
   // timer calls the SAME interrupt() the TUI's Esc uses — it aborts the in-flight
@@ -568,6 +661,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     await agent.run();
   } finally {
     if (timer) clearTimeout(timer);
+    clearInterval(steerTimer);
     // MCP stdio children were spawned for this run; most die on stdin EOF at
     // process exit, but one that ignores EOF would linger. Kill them outright —
     // best-effort, the result has already been produced.
@@ -756,7 +850,13 @@ export async function main(argv) {
       console.error(`hncode: --retries needs a non-negative integer, got "${args.retries}".`);
       return EXIT.CONFIG;
     }
-    return runPrompt({ cfg, prompt: args.prompt, format, session, modelArg: args.model, timeoutSeconds, maxRetries });
+    return runPrompt({
+      cfg, prompt: args.prompt, format, session, modelArg: args.model, timeoutSeconds, maxRetries,
+      // `--approval` is the switch a front end passes when it can answer: it turns on the
+      // approval dialog, the AskUserQuestion dialog and the steer channel together, because a
+      // program that can answer one of them can answer all three.
+      frontEnd: !!args.approval,
+    });
   }
 
   if (!process.stdout.isTTY) {

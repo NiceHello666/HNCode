@@ -216,7 +216,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   max-width: 82%;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 12px 12px 12px 4px;
+  /* Sharp corner at the TOP, on the side the speaker's name is, so the bubble appears to come
+     out of the label rather than float beside it. */
+  border-radius: 4px 12px 12px 12px;
   padding: 10px 14px;
 }
 
@@ -224,7 +226,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .msg.user .msg-text {
   max-width: 76%;
   background: var(--bubble);
-  border-radius: 12px 12px 4px 12px;
+  border-radius: 12px 4px 12px 12px;
   padding: 10px 14px;
 }
 
@@ -444,12 +446,18 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   font-size: 11px; color: var(--fg-faint);
 }
 
+/* The search box had the browser's default focus ring — a 2px BLACK outline — because nothing
+   overrode `outline` for a search input inside the popover. It now uses the same soft border the
+   rest of the interface does, thickening on focus instead of turning into a black frame. */
 .mm-search {
   display: block; width: calc(100% - 8px); margin: 0 4px 4px;
   padding: 6px 9px;
   border: 1px solid var(--line); border-radius: var(--r-sm);
-  background: var(--input); font-size: 12px;
+  background: var(--panel-2); font-size: 12px;
+  outline: none;
 }
+.mm-search::placeholder { color: var(--fg-faint); }
+.mm-search:focus { border-color: rgba(115, 115, 115, .45); background: var(--input); }
 .mm-search::placeholder { color: var(--fg-faint); }
 .mm-list { max-height: 260px; overflow-y: auto; }
 .mm-empty { padding: 14px 10px; font-size: 12px; color: var(--fg-faint); text-align: center; }
@@ -606,14 +614,29 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .nav-item:hover { background: var(--panel-2); }
 .nav-item.on { background: var(--panel-3); }
 
-.settings-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+/* `flex: 1` alone lets a child with a long unbreakable string force the whole card wider than
+   its declared width; `flex: 1 1 0` plus a zero basis is what makes the pane take exactly the
+   space that is left. */
+.settings-main {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex; flex-direction: column;
+}
 .settings-head {
   display: flex; align-items: center; justify-content: space-between;
   height: 48px; padding: 0 16px;
   border-bottom: 1px solid var(--line-soft);
   font-size: 14px; font-weight: 500;
 }
-.settings-body { flex: 1; min-width: 0; overflow-y: auto; padding: 16px 20px 16px 16px; }
+.settings-body {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-y: auto;
+  /* A provider key is one long unbroken string; without this it widens the pane instead of
+     wrapping inside it, and the list runs off the right edge of the dialog. */
+  overflow-x: hidden;
+  padding: 16px 18px;
+}
 .pane[hidden] { display: none; }
 .pane-lead { margin: 0 0 14px; }
 
@@ -651,22 +674,66 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .switch:checked { background: var(--solid); }
 .switch:checked::after { transform: translateX(16px); background: var(--solid-fg); }
 
-/* Provider rows: a name, a URL and a key, each editable in place. */
+/* ---- provider pane ---------------------------------------------------------
+ *
+ * The toolbar is pinned at the top of the pane, outside the scrolling list, so Add and Save are
+ * reachable without scrolling past ten providers to find them.
+ */
+.provider-tools {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 12px;
+}
+.provider-tools .btn { padding: 6px 12px; }
+.provider-tools-note { font-size: 11.5px; color: var(--fg-faint); }
+
 .provider-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .provider {
   border: 1px solid var(--line); border-radius: var(--r);
   padding: 10px 12px;
+  min-width: 0;
 }
-.provider-name { font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+.provider-head { display: flex; align-items: center; gap: 8px; }
+
+/* The name is a field that looks like a heading, and only while a provider is being added. */
+.provider-name-input {
+  flex: 1; min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid transparent; border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--fg); font-size: 13px; font-weight: 500;
+}
+.provider-name-input:disabled { color: var(--fg); -webkit-text-fill-color: var(--fg); opacity: 1; }
+.provider-name-input:not(:disabled):focus {
+  outline: none; border-color: var(--line); background: var(--input);
+}
+.provider-tag {
+  font-size: 10.5px; color: var(--accent);
+  padding: 1px 6px; border-radius: 8px; background: var(--accent-soft);
+}
+
 .provider-row { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
-.provider-row label { width: 56px; flex: 0 0 56px; font-size: 12px; color: var(--fg-dim); }
+.provider-row label { width: 52px; flex: 0 0 52px; font-size: 12px; color: var(--fg-dim); }
 .provider-row input {
   flex: 1; min-width: 0; height: 30px; padding: 0 8px;
   border: 1px solid var(--line); border-radius: var(--r-sm);
   background: var(--input); font-size: 12px;
   font-family: var(--mono);
 }
-.provider-row input:focus { outline: none; border-color: rgba(115, 115, 115, .4); }
+.provider-row input:focus { outline: none; border-color: rgba(115, 115, 115, .45); }
+
+/* The masked key reads as a field but is not one: same box, so the row does not jump when Edit
+   swaps it for an input. */
+.provider-key-hidden {
+  flex: 1; min-width: 0; height: 30px; padding: 0 8px;
+  display: flex; align-items: center;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--panel-2);
+  color: var(--fg-dim);
+  font-family: var(--mono); font-size: 12px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.provider-key-hidden.unset { color: var(--fg-faint); font-family: var(--font); font-style: italic; }
+.provider-row .link-btn { flex: 0 0 auto; padding: 0 4px; }
 
 .segment { display: flex; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
 .segment button { flex: 1; height: 30px; font-size: 13px; color: var(--fg-dim); background: var(--panel); }
@@ -944,3 +1011,117 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   border-top: 1px solid var(--line);
 }
 .update-bar[hidden] { display: none; }
+
+/* ---- form inputs ------------------------------------------------------------ */
+
+/* A plain field for the small dialogs. The provider list has its own monospace rows; this is for
+   a form where the value is short and not code. */
+.form-input {
+  display: block; width: 100%; height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--input);
+  color: var(--fg); font-size: 13px;
+  outline: none;
+  transition: border-color .12s ease-out, background .12s ease-out;
+}
+.form-input::placeholder { color: var(--fg-faint); }
+.form-input:focus { border-color: rgba(115, 115, 115, .45); }
+
+/* ---- Markdown ---------------------------------------------------------------
+ *
+ * The block spacing is tighter than a document's: a reply sits inside a bubble with its own
+ * padding, so paragraphs use the line height rather than an extra margin between them.
+ *
+ * The structures here mirror what the CLI's renderer recognises — fenced code, tables, headings,
+ * blockquotes, lists with task checkboxes, and inline spans — so a reply reads the same in both
+ * front ends.
+ */
+.md-p { margin: 0 0 10px; }
+.md-p:last-child { margin-bottom: 0; }
+.md-h { margin: 16px 0 8px; font-weight: 600; line-height: 1.35; }
+.md-h:first-child { margin-top: 0; }
+h1.md-h { font-size: 19px; }
+h2.md-h { font-size: 17px; }
+h3.md-h { font-size: 15px; }
+h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
+
+.md-list { margin: 0 0 10px; padding-left: 22px; }
+.md-list li { margin: 3px 0; }
+.md-list:last-child { margin-bottom: 0; }
+.md-quote {
+  margin: 0 0 10px; padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--line);
+  color: var(--fg-dim);
+}
+.md-hr { margin: 16px 0; border: 0; border-top: 1px solid var(--line); }
+.md-p a, .md-list a, .md-table a { color: var(--accent); text-decoration: none; }
+.md-p a:hover, .md-list a:hover, .md-table a:hover { text-decoration: underline; }
+
+.md-code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--panel-3);
+  font-family: var(--mono); font-size: 12.5px;
+}
+.md-math {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--panel-3);
+  font-family: var(--mono); font-size: 12.5px;
+  color: var(--fg-dim);
+}
+
+/* Task items: the checkbox is drawn, not an input, so it cannot be clicked by accident and
+   reads identically in both languages. */
+.md-tasks { list-style: none; padding-left: 4px; }
+.md-task { display: flex; align-items: flex-start; gap: 8px; }
+.md-task-box { flex: 0 0 auto; color: var(--fg-faint); font-size: 12px; line-height: 1.7; }
+.md-task-box.done { color: var(--ok); }
+
+/* A fenced block is a card: a labelled bar with a copy button, then the source. The bar is what
+   makes "which language is this" and "give me the text" reachable without selecting by hand. */
+.md-pre-wrap {
+  margin: 0 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow: hidden;
+  background: var(--bg);
+}
+.md-pre-wrap:last-child { margin-bottom: 0; }
+.md-pre-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 28px; padding: 0 6px 0 10px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line-soft);
+}
+.md-pre-lang { font-family: var(--mono); font-size: 11px; color: var(--fg-faint); }
+.md-copy {
+  height: 22px; padding: 0 8px;
+  border-radius: var(--r-sm);
+  color: var(--fg-dim); font-size: 11px;
+  transition: background .12s ease-out, color .12s ease-out;
+}
+.md-copy:hover { background: var(--panel-3); color: var(--fg); }
+.md-pre {
+  margin: 0; padding: 10px 12px;
+  overflow-x: auto;
+  font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
+  color: var(--fg);
+}
+
+/* Tables scroll rather than squashing: a wide table is still a table. */
+.md-table-wrap { margin: 0 0 10px; overflow-x: auto; }
+.md-table-wrap:last-child { margin-bottom: 0; }
+.md-table {
+  border-collapse: collapse;
+  font-size: 12.5px;
+  min-width: 100%;
+}
+.md-table th, .md-table td {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.md-table th { background: var(--panel-2); font-weight: 600; }

@@ -270,13 +270,6 @@
           <section class="pane" id="pane-behaviour" hidden>
             <div class="field row">
               <div>
-                <label data-i18n="settings.swarm">Swarm mode</label>
-                <p class="hint" data-i18n="settings.swarmHint">Split work across parallel subagents.</p>
-              </div>
-              <input type="checkbox" class="switch" data-key="swarm_mode">
-            </div>
-            <div class="field row">
-              <div>
                 <label data-i18n="settings.autoTitle">Auto title</label>
                 <p class="hint" data-i18n="settings.autoTitleHint">Name a session from its first message.</p>
               </div>
@@ -284,21 +277,14 @@
             </div>
             <div class="field row">
               <div>
-                <label data-i18n="settings.vim">Vim keys</label>
-                <p class="hint" data-i18n="settings.vimHint">Normal/insert modes in the composer.</p>
-              </div>
-              <input type="checkbox" class="switch" data-key="vim_mode">
-            </div>
-          </section>
-
-          <section class="pane" id="pane-limits" hidden>
-            <div class="field row">
-              <div>
                 <label data-i18n="settings.externalPaths">Allow external paths</label>
                 <p class="hint" data-i18n="settings.externalPathsHint">Let tools read and write outside the workspace.</p>
               </div>
               <input type="checkbox" class="switch" data-key="tool_allow_external_paths">
             </div>
+          </section>
+
+          <section class="pane" id="pane-limits" hidden>
             <div class="field row">
               <div>
                 <label data-i18n="settings.autoCompact">Auto compact</label>
@@ -360,12 +346,18 @@
               </div>
             </div>
 
-              </div>
-            </div>
           </section>
 
+          <!-- Providers: a toolbar that does not scroll away, then the list.
+               The Add and Save buttons used to sit at the bottom of the list, which on a machine
+               with ten providers meant scrolling past all of them to reach the only two controls
+               on the page. They are pinned above it instead. -->
           <section class="pane" id="pane-providers" hidden>
-            <p class="hint pane-lead" data-i18n="settings.providersHint">A provider is a base URL, a key and a protocol.</p>
+            <div class="provider-tools">
+              <button class="btn primary" id="providerAdd" type="button" data-i18n="settings.providerAdd">Add provider</button>
+              <button class="btn secondary" id="providerSave" type="button" data-i18n="settings.save">Save</button>
+              <span class="provider-tools-note" id="providerNote"></span>
+            </div>
             <div class="provider-list" id="providerList"></div>
           </section>
 
@@ -377,7 +369,45 @@
     </div>
   </div>
 
-  <!-- approval dialog -->
+  <!-- Adding a provider asks for all four fields in one dialog.
+       The list itself only shows what is already configured; a new provider is a small form, not
+       an empty row pushed into the list, because every one of base URL, protocol and key has to
+       be set before it works and a blank card gave no hint of that. -->
+  <div class="sheet" id="providerSheet" hidden>
+    <div class="sheet-card" role="dialog" aria-modal="true">
+      <header class="sheet-head">
+        <h2 data-i18n="settings.providerAdd">Add provider</h2>
+        <button class="icon-btn" id="providerCancel" type="button" aria-label="Close">×</button>
+      </header>
+      <div class="sheet-body">
+        <div class="field">
+          <label data-i18n="settings.providerName">Name</label>
+          <input class="form-input" id="npName" type="text" spellcheck="false" placeholder="my-provider">
+        </div>
+        <div class="field">
+          <label data-i18n="settings.baseUrl">Base URL</label>
+          <input class="form-input" id="npUrl" type="text" spellcheck="false" placeholder="https://api.example.com/v1">
+        </div>
+        <div class="field">
+          <label data-i18n="settings.protocol">Protocol</label>
+          <div class="segment" id="npProtocol">
+            <button type="button" data-value="openai" data-i18n="settings.protocolCompat">OpenAI compatible</button>
+            <button type="button" data-value="responses" data-i18n="settings.protocolResponses">OpenAI responses</button>
+            <button type="button" data-value="anthropic" data-i18n="settings.protocolAnthropic">Anthropic</button>
+          </div>
+        </div>
+        <div class="field">
+          <label data-i18n="settings.apiKey">API key</label>
+          <input class="form-input" id="npKey" type="text" spellcheck="false" placeholder="sk-…">
+        </div>
+      </div>
+      <footer class="sheet-foot">
+        <button class="btn secondary" id="providerCancel2" type="button" data-i18n="settings.cancel">Cancel</button>
+        <button class="btn primary" id="providerCreate" type="button" data-i18n="settings.create">Add</button>
+      </footer>
+    </div>
+  </div>
+
   <div class="sheet" id="approvalSheet" hidden>
     <div class="sheet-card approve-card" role="dialog" aria-modal="true">
       <header class="sheet-head">

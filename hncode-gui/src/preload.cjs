@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('hncode', {
   },
   ws: {
     recent: () => ipcRenderer.invoke('ws:recent'),
+    default: () => ipcRenderer.invoke('ws:default'),
     pick: () => ipcRenderer.invoke('ws:pick'),
     use: (dir) => ipcRenderer.invoke('ws:use', dir),
   },

@@ -246,6 +246,17 @@ const ZH = {
   'model.effortMax': '最高',
   'model.noMatch': '没有匹配的模型',
   'model.noEffort': '这个模型没有思考等级',
+  'settings.save': '保存',
+  'settings.edit': '编辑',
+  'settings.done': '完成',
+  'settings.providerAdd': '添加供应商',
+  'settings.providerNew': '待添加',
+  'settings.savedNote': '已保存',
+  'settings.saveFailed': '有供应商没有保存成功',
+  'settings.providerName': '名称',
+  'settings.protocol': '协议',
+  'settings.cancel': '取消',
+  'settings.create': '添加',
 };
 
 const EN = {
@@ -492,6 +503,17 @@ const EN = {
   'model.effortMax': 'Max',
   'model.noMatch': 'No matching models',
   'model.noEffort': 'This model has no thinking levels',
+  'settings.save': 'Save',
+  'settings.edit': 'Edit',
+  'settings.done': 'Done',
+  'settings.providerAdd': 'Add provider',
+  'settings.providerNew': 'new',
+  'settings.savedNote': 'Saved',
+  'settings.saveFailed': 'Some providers could not be saved',
+  'settings.providerName': 'Name',
+  'settings.protocol': 'Protocol',
+  'settings.cancel': 'Cancel',
+  'settings.create': 'Add',
 };
 
 let lang = 'en';

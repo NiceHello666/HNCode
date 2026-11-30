@@ -7,6 +7,8 @@
 // disagree about what was saved.
 
 import { t, setLang, getLang } from './i18n.js';
+import { renderMarkdown } from './markdown.js';
+import { createProviderPane } from './providers.js';
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, text) => {
@@ -198,15 +200,36 @@ async function openSession(id) {
   state.currentId = id;
   // An existing session has a transcript, so the new-session pane steps aside.
   showNewPane(false);
-  const s = state.sessions.find((x) => x.id === id);
-  $('#convoTitle').textContent = s ? s.title : '';
-  $('#convoMeta').textContent = s ? `${s.model || ''} · ${s.workspace || ''}` : '';
+
+  const s = state.sessions.find((x) => x.id === id) || {};
+  $('#convoTitle').textContent = s.title || '';
+  $('#convoMeta').textContent = [s.model, s.workspace].filter(Boolean).join(' · ');
+
+  // THE FOLDER COMES FROM THE SESSION, and it has to be written into state: the strip renders
+  // from `state.workspace`, which was only ever set by the new-session picker. Opening a session
+  // left the strip reading "choose a folder" on a session that had always had one.
+  state.workspace = s.workspace || state.workspace;
+  renderWorkspace();
+
+  // THE PERMISSION MODE IS PART OF THE SESSION.
+  //
+  // The TUI persists it, so a session reopened from the rail should show the mode it is in
+  // rather than the GUI default. Absent means "ask", which is what the CLI does.
+  state.permission = s.permission === 'yolo' || s.permission === 'auto' ? s.permission : 'ask';
+  renderPermission();
+
   const page = await window.hncode.sessions.messages(id);
   state.historyStart = page.start;
   state.historyTotal = page.total;
-  state.messages = page.rows.map((m) => (m.role === 'tool'
-    ? { role: 'tool', tool: { name: m.name, args: m.args, output: m.text, status: m.failed ? 'err' : 'ok', open: false } }
-    : { role: m.role, text: m.text, tools: [], streaming: false }));
+  state.messages = page.rows
+    .map((m) => (m.role === 'tool'
+      ? { role: 'tool', tool: { name: m.name, args: m.args, output: m.text, status: m.failed ? 'err' : 'ok', open: false } }
+      : { role: m.role, text: m.text, tools: [], streaming: false }))
+    // EMPTY ROWS ARE DROPPED AT THE SOURCE. A session file holds an assistant message for every
+    // model call, and the ones that only called tools have no prose; carrying them through the
+    // list meant every renderer downstream had to remember to skip them.
+    .filter((m) => m.role === 'tool' || m.text);
+
   renderMessages();
   // Redraw in place: resetting here would throw away how far the rail had been scrolled.
   renderSessions(false);
@@ -229,7 +252,8 @@ function renderMessages() {
     const node = el('div', `msg ${m.role === 'user' ? 'user' : 'assistant'}`);
     node.appendChild(el('div', 'msg-role', m.role === 'user' ? t('chat.you') : t('chat.assistant')));
     const txt = el('div', 'msg-text');
-    txt.textContent = m.text;
+    if (m.role === 'user') txt.textContent = m.text;
+    else txt.appendChild(renderMarkdown(m.text));
     if (m.streaming) {
       const caret = el('span', 'caret');
       txt.appendChild(caret);
@@ -973,6 +997,9 @@ $('#configProviders').addEventListener('click', () => {
   openSettings('providers');
 });
 
+// The provider pane owns its own editing state; see providers.js for why.
+const providerPane = createProviderPane({ bridge: window.hncode, t, state, $ });
+
 // ---- settings: categories, switches, providers -------------------------------
 
 async function openSettings(pane = 'appearance') {
@@ -993,9 +1020,13 @@ async function showPane(name) {
 async function loadSwitches() {
   await loadNumbers();
   const settings = await window.hncode.settings.read();
-  // ---- numeric and enumerated settings -----------------------------------------
+  document.querySelectorAll('.switch').forEach((el2) => {
+    const key = el2.dataset.key;
+    const v = settings[key];
+    el2.checked = v === true || v === 'true';
+  });
+}
 
-/** Fill the range sliders and enum segments from config, the same way switches are filled. */
 async function loadNumbers() {
   const settings = await window.hncode.settings.read();
   document.querySelectorAll('.range').forEach((r) => {
@@ -1010,6 +1041,7 @@ async function loadNumbers() {
     seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.value === v));
   });
 }
+
 
 document.querySelectorAll('.range').forEach((r) => {
   r.addEventListener('input', () => {
@@ -1031,51 +1063,27 @@ document.querySelectorAll('[data-enum]').forEach((seg) => {
   });
 });
 
-document.querySelectorAll('.switch').forEach((el2) => {
-    const key = el2.dataset.key;
-    const v = settings[key];
-    el2.checked = v === true || v === 'true';
-  });
-}
 
-async function renderProviders() {
-  const list = $('#providerList');
-  list.textContent = '';
-  const providers = await window.hncode.models.readProviders();
-  for (const p of providers) {
-    const card = el('div', 'provider');
-    card.appendChild(el('div', 'provider-name', p.name));
 
-    const urlRow = el('div', 'provider-row');
-    urlRow.appendChild(el('label', '', t('settings.baseUrl')));
-    const url = el('input');
-    url.value = p.baseUrl;
-    url.spellcheck = false;
-    url.addEventListener('change', () => {
-      window.hncode.models.saveProvider({ name: p.name, baseUrl: url.value.trim() });
-    });
-    urlRow.appendChild(url);
-    card.appendChild(urlRow);
+// The provider toolbar lives above the list so it never scrolls away.
+$('#providerAdd')?.addEventListener('click', () => providerPane.add());
+$('#providerSave')?.addEventListener('click', () => providerPane.save());
+$('#providerCancel')?.addEventListener('click', () => providerPane.closeAdd());
+$('#providerCancel2')?.addEventListener('click', () => providerPane.closeAdd());
+$('#providerCreate')?.addEventListener('click', () => providerPane.create());
+// Protocol is a two-way choice: painting the chosen one is the whole interaction.
+$('#npProtocol')?.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-value]');
+  if (!b) return;
+  $('#npProtocol').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+});
+// Escape closes the dialog, which is what a small form should do.
+$('#providerSheet')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') providerPane.closeAdd();
+});
 
-    const keyRow = el('div', 'provider-row');
-    keyRow.appendChild(el('label', '', t('settings.apiKey')));
-    const key = el('input');
-    key.value = '';
-    key.placeholder = p.hasKey ? p.keyHint : t('settings.notSet');
-    key.spellcheck = false;
-    // Written only when the user types something: an empty field must not erase the key.
-    key.addEventListener('change', () => {
-      if (!key.value.trim()) return;
-      window.hncode.models.saveProvider({ name: p.name, apiKey: key.value.trim() });
-      key.value = '';
-      key.placeholder = t('settings.saved');
-    });
-    keyRow.appendChild(key);
-    card.appendChild(keyRow);
-
-    list.appendChild(card);
-  }
-}
+/** The provider pane owns its own editing state; see providers.js for why. */
+async function renderProviders() { await providerPane.load(); }
 
 $('#openSettings').addEventListener('click', () => openSettings('appearance'));
 $('#closeSettings').addEventListener('click', () => { $('#settingsSheet').hidden = true; });

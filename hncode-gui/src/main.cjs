@@ -35,17 +35,33 @@ function sessionsDir() {
   return path.join(os.homedir(), '.hncode', 'sessions');
 }
 
-/** Read the lightweight meta of every session, newest first. */
-function listSessions() {
+/**
+ * The lightweight meta of the newest sessions.
+ *
+ * THIS PARSES AS FEW FILES AS IT CAN. Reading every session and then sorting was the wrong
+ * order: one machine here has 1566 session files, some of them megabytes of transcript, and
+ * parsing all of them to fill a list of fifty stalled the window at launch. `stat` is cheap, so
+ * every file is stat'ed, the newest `limit` are sorted by mtime, and only those are parsed.
+ *
+ * The order is by mtime rather than by a field inside the JSON, which is why the parse cannot
+ * change the ranking — a file's own `updatedAt` is written by the same process that touched it.
+ */
+function listSessions(limit = 60) {
   const dir = sessionsDir();
   let files;
   try { files = fs.readdirSync(dir); } catch { return []; }
-  const out = [];
+
+  const stamped = [];
   for (const f of files) {
     if (!f.endsWith('.json') || f === 'caps.json' || f.startsWith('tr-')) continue;
     const full = path.join(dir, f);
+    try { stamped.push({ f, full, mtime: fs.statSync(full).mtimeMs }); } catch { /* skip */ }
+  }
+  stamped.sort((a, b) => b.mtime - a.mtime);
+
+  const out = [];
+  for (const { f, full, mtime } of stamped.slice(0, limit)) {
     try {
-      const st = fs.statSync(full);
       const doc = JSON.parse(fs.readFileSync(full, 'utf8'));
       const messages = Array.isArray(doc.messages) ? doc.messages : [];
       // The last user message is a better label than the filename.
@@ -60,7 +76,7 @@ function listSessions() {
         preview,
         workspace: doc.workspace || '',
         model: doc.model || '',
-        updatedAt: doc.updatedAt || st.mtimeMs,
+        updatedAt: doc.updatedAt || mtime,
         createdAt: doc.createdAt || 0,
         messageCount: messages.length,
       });
@@ -412,27 +428,81 @@ ipcMain.handle('win:close', () => { mainWindow && mainWindow.close(); });
 
 // ---- workspace -----------------------------------------------------------------
 //
-// A session's workspace is its cwd, so it cannot be invented by the renderer. The native
-// picker is the reliable way to get an absolute path; the renderer's drag-and-drop supplies
-// one too, but Electron's file drop yields a path only for a real folder.
+// A session's workspace is its cwd, so it cannot be invented by the renderer.
+//
+// THE RECENT LIST IS DERIVED, NOT REMEMBERED. An own list of "folders the GUI has opened" starts
+// empty on a machine that has used hncode for months — every existing project was invisible
+// until it had been picked once. The authority already exists: every session records its
+// `workspace`, so the recent folders are the distinct workspaces of the newest sessions, most
+// recent first. The local file stays only for folders picked here that have no session yet.
 const RECENT_LIMIT = 8;
 
 function recentPath() {
   return path.join(app.getPath('userData'), 'recent-workspaces.json');
 }
 
-function readRecent() {
-  try { return JSON.parse(fs.readFileSync(recentPath(), 'utf8')) || []; } catch { return []; }
+function readPicked() {
+  try {
+    const v = JSON.parse(fs.readFileSync(recentPath(), 'utf8'));
+    return Array.isArray(v) ? v : [];
+  } catch { return []; }
 }
 
 function pushRecent(dir) {
-  const list = readRecent().filter((p) => p !== dir);
+  const list = readPicked().filter((p) => p !== dir);
   list.unshift(dir);
   try { fs.writeFileSync(recentPath(), JSON.stringify(list.slice(0, RECENT_LIMIT))); } catch { /* best effort */ }
-  return readRecent();
+  return dir;
+}
+
+/** Workspaces of the newest sessions, in the order they were last used. */
+function sessionWorkspaces() {
+  const out = [];
+  const seen = new Set();
+  for (const s of listSessions()) {
+    const w = s.workspace;
+    if (!w || seen.has(w)) continue;
+    seen.add(w);
+    out.push(w);
+    if (out.length >= RECENT_LIMIT) break;
+  }
+  return out;
+}
+
+/** What to offer in the picker: folders the GUI was told about, then the sessions' own. */
+function readRecent() {
+  const merged = [];
+  const seen = new Set();
+  for (const dir of [...readPicked(), ...sessionWorkspaces()]) {
+    if (!dir || seen.has(dir)) continue;
+    // A folder that has been deleted is not a choice anybody can make.
+    try { if (!fs.statSync(dir).isDirectory()) continue; } catch { continue; }
+    seen.add(dir);
+    merged.push(dir);
+    if (merged.length >= RECENT_LIMIT) break;
+  }
+  return merged;
+}
+
+/**
+ * The folder a new session should start in without being told.
+ *
+ * A launch that shows "choose a folder" on a machine where every session has a folder is asking
+ * a question it already knows the answer to. The newest session's workspace is the best guess —
+ * it is where the person was working — and the process's own cwd is the fallback.
+ */
+function defaultWorkspace() {
+  const recent = readRecent();
+  if (recent.length) return recent[0];
+  try {
+    const cwd = process.cwd();
+    if (fs.statSync(cwd).isDirectory()) return cwd;
+  } catch { /* ignore */ }
+  return os.homedir();
 }
 
 ipcMain.handle('ws:recent', () => readRecent());
+ipcMain.handle('ws:default', () => defaultWorkspace());
 ipcMain.handle('ws:pick', async () => {
   if (!mainWindow) return null;
   const res = await dialog.showOpenDialog(mainWindow, {
@@ -469,7 +539,7 @@ nativeTheme.on('updated', () => {
 
 // Provider settings are their own screen, reached from the model picker.
 ipcMain.handle('providers:read', () => readProviders());
-ipcMain.handle('providers:save', (_e, p) => saveProvider(p || {}));
+ipcMain.handle('providers:save', (_e, p) => saveProvider(hncodeRoot(), p || {}));
 
 // The settings screen: the same config.toml keys the CLI reads, in groups.
 ipcMain.handle('settings:read', () => readSettings());

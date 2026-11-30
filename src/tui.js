@@ -7047,7 +7047,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (key === 'calm_mode') cfg.calmMode = v;
       if (key === 'title_display') cfg.titleDisplay = v;
       if (key === 'auto_title') cfg.autoTitle = v;
-      if (key === 'swarm_mode') cfg.swarm = v;
+      // `swarm_mode` is deliberately absent: swarm is a per-session switch toggled with /swarm,
+      // not a saved preference. A stale value in an old config.toml is ignored rather than
+      // silently turning every future session into one that decomposes its work.
       if (key === 'tool_allow_external_paths') cfg.allowExternal = v;
       if (key === 'sampling' && !v) {
         // Off means NONE of them is sent — not their defaults, which is what a provider rejecting them
@@ -8099,21 +8101,18 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
     case 'swarm': {
       // Swarm mode: tell the model to decompose work across parallel subagents.
+      //
+      // A SESSION SETTING, NOT A SAVED PREFERENCE. It used to be written to config.toml, which
+      // made "turn swarm on for this one task" a permanent default — the next session, started
+      // for something else entirely, still ran in swarm mode. Plan and Focus have always been
+      // session-scoped; this belongs with them.
       const a = raw.toLowerCase();
       let want;
       if (a === 'on') want = true;
       else if (a === 'off') want = false;
       else want = !state.swarm;
       state.swarm = want;
-      // Plan / Focus / Swarm are one mutually exclusive group: turning one on
-      // turns the other two off.
       if (want) { state.plan = false; state.focus = false; }
-      // A write that fails SILENTLY still shows the success message below, so the user believes the setting
-      // stuck and it comes back wrong after a restart.
-      try { setConfigString('swarm_mode', want ? 'true' : 'false'); } catch (e) {
-        appErr(`Could not save this setting: ${e.message}. It applies to this session only.`);
-      }
-      cfg.raw.swarm_mode = want;
       app(want
         ? uiText('Swarm mode ON - the model will decompose work across parallel subagents (AgentSwarm)')
         : 'Swarm mode OFF');

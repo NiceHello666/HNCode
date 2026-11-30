@@ -167,8 +167,8 @@ export const SETTINGS_SCHEMA = [
   // ---- tools --------------------------------------------------------------
   { key: 'tool_allow_external_paths', ...bool(false),
     ui: { tab: 'tools', group: 'Files', label: 'Allow external paths', hint: 'Let file tools read and write outside the workspace' } },
-  { key: 'swarm_mode', ...bool(false),
-    ui: { tab: 'tools', group: 'Delegation', label: 'Swarm mode', hint: 'Expose AgentSwarm for fanning work across subagents' } },
+  // `swarm_mode` is NOT here. Swarm is a per-session switch (`/swarm`), like plan and focus;
+  // a saved value turned every later session into one that decomposes its work.
   { key: 'output_style', ...str(''),
     ui: { tab: 'tools', group: 'Output', label: 'Output style', hint: 'Named style overriding how replies are written' } },
   // THE WEB SEARCH KEYS. Keyless search is rate-limited per IP, so on a shared or busy address WebSearch
