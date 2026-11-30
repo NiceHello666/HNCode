@@ -81,3 +81,11 @@ question-request, result (including its error), and the full tool lifecycle.
 step_start and done carry no new information for a window; tool_stdin_waiting is deliberately
 not shown because TaskInput has no GUI control yet — displaying a prompt the user cannot
 answer would be worse than leaving it out.
+
+## Known behaviour differences (deliberate)
+
+- Yolo mode in the GUI still asks before every tool. The TUI auto-approves routine edits and
+  commands inside the workspace. Being stricter is safe; pretending to match without the TUI's
+  full rule engine would not be. Auto mode does match — nothing asks.
+- Steering takes effect on the next model request, as in the TUI. A reply that never calls a tool
+  has no such request, so a steer typed mid-answer will appear to do nothing until the turn ends.
