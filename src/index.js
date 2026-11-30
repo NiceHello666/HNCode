@@ -167,8 +167,15 @@ if (key === 'S' || key === 'm' || key === 'p') {
 }
 
 // ---- subcommands ----
-function cmdSessionList(args) {
+function cmdSessionList(_rest, args) {
   const items = sess.listSessions();
+  // A front end gets the whole list in one structured call, using the same cheap meta
+  // scan the text list already uses. Thirty printed rows forced a desktop to either
+  // truncate the rail or reimplement the scan over thousands of transcript files.
+  if (args && args.json) {
+    process.stdout.write(JSON.stringify(items) + '\n');
+    return 0;
+  }
   if (items.length === 0) { console.log('No sessions yet.'); return 0; }
   for (const s of items.slice(0, 30)) {
     const when = new Date(s.updatedAt || 0).toISOString().slice(0, 19).replace('T', ' ');

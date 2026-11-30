@@ -79,6 +79,13 @@ function listSessions(limit = 60) {
         updatedAt: doc.updatedAt || mtime,
         createdAt: doc.createdAt || 0,
         messageCount: messages.length,
+        // Persisted UI state, not preferences: a resumed session continues in the mode
+        // it was left in, exactly as it does in the TUI.
+        mode: doc.mode || '',
+        effort: doc.effort || '',
+        focus: !!doc.focus,
+        swarm: !!doc.swarm,
+        ptcMode: !!doc.ptcMode,
       });
     } catch { /* a damaged session is skipped, not shown as blank */ }
   }
