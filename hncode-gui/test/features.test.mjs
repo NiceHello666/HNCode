@@ -81,6 +81,9 @@ const cases = [
   ['mermaid uses hncode layout', read('hncode-gui/src/markdown.js'), 'tex.diagram'],
   ['math bridge exists', pre, "ipcRenderer.invoke('tex:svg'"],
   ['mermaid bridge exists', pre, "ipcRenderer.invoke('mermaid:render'"],
+  ['todo events handled', app, "case 'todos':"],
+  ['usage events handled', app, "case 'usage':"],
+  ['live token total shown', app, "t('stats.tokens')"],
 ];
 
 for (const [name, src, needle] of cases) {
