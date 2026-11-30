@@ -529,7 +529,7 @@ function onTurnEvent({ sessionId, event }) {
   requestAnimationFrame(scrollToBottom);
 }
 
-function onTurnDone({ sessionId, finalId }) {
+async function onTurnDone({ sessionId, finalId }) {
   // The renderer switched to the real id on `result`; the child exited under the transient one.
   if (finalId !== state.currentId && sessionId !== state.currentId) return;
   const m = state.messages[state.messages.length - 1];
@@ -537,8 +537,9 @@ function onTurnDone({ sessionId, finalId }) {
   state.activeTurn = false;
   updateComposer();
   renderMessages();
-  refreshSessions();
-  openSession(finalId || sessionId);   // re-read what was actually saved
+  // Await the refresh: openSession reads state.sessions for the title and mode.
+  await refreshSessions();
+  openSession(finalId || sessionId);
   setTimeout(drainQueue, 60);
 }
 
