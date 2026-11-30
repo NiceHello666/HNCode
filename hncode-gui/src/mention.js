@@ -35,6 +35,7 @@ export function createMention({ t, $, state, onSubmit }) {
   let timer = null;
 
   function close() {
+    clearTimeout(timer);
     $('#mentionPanel').hidden = true;
     token = null;
     files = [];
