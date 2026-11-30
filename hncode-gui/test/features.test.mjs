@@ -89,7 +89,7 @@ const cases = [
   ['trim event handled', app, "case 'results_trimmed':"],
   ['history retention settings shown', html, 'data-key="save_history"'],
   ['thinking retention settings shown', html, 'data-key="save_thinking"'],
-  ['retention keys readable', cfg, "'save_thinking'"],
+  ['retention keys readable', read('hncode-gui/src/config-read.cjs'), "'save_thinking'"],
 ];
 
 for (const [name, src, needle] of cases) {
