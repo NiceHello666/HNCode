@@ -5,6 +5,7 @@
   "main": "src/main.cjs",
   "scripts": {
     "start": "electron .",
+    "test": "node --test test/*.test.mjs",
     "sync-version": "node scripts/sync-version.mjs",
     "icons": "electron scripts/make-icons.cjs",
     "dist": "npm run sync-version && npm run icons && electron-builder --publish never",
