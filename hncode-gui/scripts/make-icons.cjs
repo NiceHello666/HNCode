@@ -1,22 +1,21 @@
-// Render the app icon from HTML, with the real typeface.
+// Render the app icon from HTML.
 //
-// The mark is the letter H set in JetBrains Mono with a cursor block beneath it. Drawing that
-// out of rectangles meant guessing at the stroke weight and the counter, and it read as an
-// approximation; letting Chromium typeset the actual font is both exact and less code.
+// THE METAPHOR: a prompt mark and a cursor block. An "H" is a letter — it says nothing about
+// what the program is, and a single narrow glyph centred in a square reads as an empty badge.
+// The prompt chevron is the one shape every terminal user already knows, it is wide enough to
+// fill the plate, and it survives 16px because it is two thick strokes rather than a letterform
+// whose counters close up.
 //
-// Chromium cannot be asked for a PNG at an arbitrary size in one shot, so the window is sized
-// to the largest icon and each smaller size is a downscale of that capture.
+// Chromium typesets the chevron from JetBrains Mono's own ">" glyph, so the weight matches the
+// interface; the cursor is a plain rounded rect the same width as the chevron's box.
 const { app, BrowserWindow, nativeImage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const zlib = require('node:zlib');
 
 const BUILD = path.join(__dirname, '..', 'build');
-const FONT = path.join(__dirname, '..', 'src', 'fonts', 'JetBrainsMono-Bold.woff2');
-const MASTER = 512;                     // capture size; everything else is scaled from it
+const MASTER = 512;
 const SIZES = [16, 24, 32, 48, 64, 128, 256];
 
-// ICO container: a directory of PNG entries, which Vista and later accept.
 function toIco(pngs) {
   const header = Buffer.alloc(6);
   header.writeUInt16LE(0, 0);
@@ -41,10 +40,11 @@ function toIco(pngs) {
 app.disableHardwareAcceleration();
 
 app.whenReady().then(async () => {
-  const font = fs.readFileSync(FONT).toString('base64');
+  const font = fs.readFileSync(path.join(__dirname, '..', 'src', 'fonts', 'JetBrainsMono-Bold.woff2'))
+    .toString('base64');
 
-  // The plate is 78% of the canvas, the letter 62% of the plate, and the cursor sits a fixed
-  // gap under the baseline — one vertical axis, the same width as the letter's bounding box.
+  // Proportions, as fractions of the plate: the chevron spans 44% of it and the cursor 34%,
+  // both on one horizontal baseline so the pair reads as a prompt line rather than two objects.
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     @font-face { font-family: JBM; src: url(data:font/woff2;base64,${font}) format('woff2'); font-weight: 700; }
     html, body { margin: 0; background: transparent; }
@@ -53,36 +53,33 @@ app.whenReady().then(async () => {
       display: flex; align-items: center; justify-content: center;
       background: #1D2126; border-radius: 22%;
     }
-    #stack { display: flex; flex-direction: column; align-items: center; }
-    #h {
+    #line { display: flex; align-items: center; }
+    #chev {
       font-family: JBM; font-weight: 700;
-      font-size: ${Math.round(MASTER * 0.50)}px;
-      line-height: 0.78;
+      font-size: ${Math.round(MASTER * 0.62)}px;
+      line-height: 0.72;
       color: #E8EBEF;
+      transform: translateY(${Math.round(-MASTER * 0.012)}px);
     }
     #cursor {
-      width: ${Math.round(MASTER * 0.335)}px;
-      height: ${Math.round(MASTER * 0.082)}px;
-      margin-top: ${Math.round(MASTER * 0.045)}px;
+      width: ${Math.round(MASTER * 0.115)}px;
+      height: ${Math.round(MASTER * 0.34)}px;
+      margin-left: ${Math.round(MASTER * 0.055)}px;
       background: #4C9AFF;
-      border-radius: ${Math.round(MASTER * 0.018)}px;
+      border-radius: ${Math.round(MASTER * 0.028)}px;
     }
   </style></head><body>
-    <div id="plate"><div id="stack"><div id="h">H</div><div id="cursor"></div></div></div>
+    <div id="plate"><div id="line"><div id="chev">&gt;</div><div id="cursor"></div></div></div>
   </body></html>`;
 
   const win = new BrowserWindow({
     width: MASTER, height: MASTER, show: false, frame: false,
     transparent: true, backgroundColor: '#00000000',
-    webPreferences: { offscreen: false },
   });
   await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
   await new Promise((r) => setTimeout(r, 1200));
 
-  const shot = await win.webContents.capturePage();
-  const master = shot.resize({ width: MASTER, height: MASTER, quality: 'best' });
-  fs.writeFileSync(path.join(BUILD, 'icon-master.png'), master.toPNG());
-
+  const master = await win.webContents.capturePage();
   const pngs = SIZES.map((size) => ({
     size,
     data: nativeImage.createFromBuffer(master.toPNG())
