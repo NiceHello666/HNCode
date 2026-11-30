@@ -76,3 +76,16 @@ no terminal equivalent possible.
 
 When in doubt, ask whether the same operation could be added to the TUI tomorrow. If yes, add it
 to hncode FIRST. This is the whole reason the GUI is a front end rather than a separate product.
+
+## Editing these files
+
+Most files in this repository are checked out with CRLF line endings. A Node script that does
+`text.replace('a\nb', ...)` against them silently does nothing, and if the script only prints
+"done" without re-reading the file, a broken or missing feature ships. After ANY scripted edit:
+
+1. Re-read the file and assert the change actually landed.
+2. Run `node --check` on every touched JS file.
+3. Run `node --test hncode-gui/test/features.test.mjs` — that suite names the features that were
+   lost to earlier stale edits and missing bridges.
+
+Prefer reading lines and splicing by a verified line number over whole-text replacement.
