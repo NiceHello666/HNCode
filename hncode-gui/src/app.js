@@ -436,47 +436,48 @@ function updateStreamingTail(m) {
 
 function onTurnEvent({ sessionId, event }) {
   if (sessionId !== state.currentId) return;
-  const m = currentAssistant();
+  // `currentAssistant()` is deliberately NOT called here: gauge and lifecycle events must
+  // not create a message row.
   switch (event.type) {
-    case 'data':
+    case 'data': {
+      const m = currentAssistant();
       m.text += String(event.text || '');
       // Update only the node for this reply. Rebuilding the whole list on every token made
       // earlier bubbles replay their entrance animation and re-parsed every message, so a
       // fast stream looked like one sudden block at the end.
       updateStreamingTail(m);
       break;
+    }
     case 'think':
       // Thinking is folded into the assistant's note rather than shown as a separate bubble.
       break;
-    case 'question-request':
-      // The model is blocked until this is answered; nothing else in the turn can proceed.
-      questionDialog.open({ sessionId, id: event.id, questions: event.questions });
-      return;
-    case 'context':
-      // The window gauge. It changes no message, so it returns early instead of re-rendering
-      // the list.
-      updateContextRing(event.tokens, event.max);
-      return;
-    case 'tool_start':
+    case 'tool_start': {
+      const m = currentAssistant();
       m.tools.push({ id: event.id, name: event.name, args: {}, output: '', status: 'running', open: false });
+      renderMessages();
       break;
+    }
     case 'tool_args': {
+      const m = currentAssistant();
       const tool = m.tools.find((x) => x.id === event.id);
       if (tool) tool.args = tool.args || {};
       break;
     }
     case 'tool_output': {
+      const m = currentAssistant();
       const tool = m.tools.find((x) => x.id === event.id);
       if (tool) tool.output += String(event.chunk || '');
       break;
     }
     case 'tool_use': {
+      const m = currentAssistant();
       let tool = m.tools.find((x) => x.id === event.id);
       if (!tool) { tool = { id: event.id, name: event.name, args: event.args, output: '', status: 'running', open: false }; m.tools.push(tool); }
       tool.args = event.args || tool.args;
       break;
     }
     case 'tool_result': {
+      const m = currentAssistant();
       const tool = (event.id && m.tools.find((x) => x.id === event.id)) || m.tools[m.tools.length - 1];
       if (tool) {
         if (event.content != null) tool.output += String(event.content);
@@ -487,12 +488,30 @@ function onTurnEvent({ sessionId, event }) {
       }
       break;
     }
+    case 'result':
+      // A fresh session gets its real id only when the run finishes; the events from this
+      // child were keyed on the transient id, so remap the running child before the next turn.
+      if (event.sessionId && String(state.currentId).startsWith('new-')) {
+        const transient = state.currentId;
+        state.currentId = event.sessionId;
+        window.hncode.turn.remap(transient, event.sessionId);
+      }
+      return;
+    case 'context':
+      // The window gauge. It changes no message, so it returns early instead of re-rendering.
+      updateContextRing(event.tokens, event.max);
+      return;
     case 'approval-request':
       showApproval(sessionId, event);
+      return;
+    case 'question-request':
+      questionDialog.open({ sessionId, id: event.id, questions: event.questions });
+      return;
+    case 'error': {
+      const m = currentAssistant();
+      m.text += '\n\n' + t('error.send', { msg: (event.error && event.error.message) || String(event.error) });
       break;
-    case 'error':
-      m.text += `\n\n${t('error.send', { msg: (event.error && event.error.message) || String(event.error) })}`;
-      break;
+    }
     default:
       return;
   }
@@ -500,15 +519,16 @@ function onTurnEvent({ sessionId, event }) {
   requestAnimationFrame(scrollToBottom);
 }
 
-function onTurnDone({ sessionId }) {
-  if (sessionId !== state.currentId) return;
+function onTurnDone({ sessionId, finalId }) {
+  // The renderer switched to the real id on `result`; the child exited under the transient one.
+  if (finalId !== state.currentId && sessionId !== state.currentId) return;
   const m = state.messages[state.messages.length - 1];
   if (m && m.streaming) m.streaming = false;
   state.activeTurn = false;
   updateComposer();
   renderMessages();
   refreshSessions();
-  openSession(sessionId);   // re-read what was actually saved
+  openSession(finalId || sessionId);   // re-read what was actually saved
   setTimeout(drainQueue, 60);
 }
 

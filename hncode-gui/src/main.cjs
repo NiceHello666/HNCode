@@ -258,7 +258,11 @@ function startTurn(sessionId, text, opts = {}) {
   });
   child.on('exit', (code) => {
     if (running.get(sessionId) === rec) running.delete(sessionId);
-    mainWindow?.webContents.send('turn-done', { sessionId, code });
+  // A first turn was remapped to its real session id when the result event arrived. The
+  // child exits under the ORIGINAL key, so tell the renderer both: it cannot match a single
+  // id to its current state. Losing this left the turn marked running forever.
+  const finalId = rec.finalSessionId || sessionId;
+  mainWindow?.webContents.send('turn-done', { sessionId, finalId, code });
   });
   child.on('error', (e) => {
     mainWindow?.webContents.send('turn-error', { sessionId, error: e.message });
@@ -466,7 +470,7 @@ ipcMain.handle('turn:remap', (_e, from, to) => {
   const rec = running.get(from);
   if (!rec || !to) return false;
   running.delete(from);
-  running.set(to, rec);
+  running.set(to, rec); rec.finalSessionId = to;
   return true;
 });
 ipcMain.handle('turn:approve', (_e, sessionId, id, approved) => answerApproval(sessionId, id, approved));
