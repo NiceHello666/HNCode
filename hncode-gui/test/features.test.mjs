@@ -14,6 +14,7 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
+const pre = read('hncode-gui/src/preload.cjs');
 const app = read('hncode-gui/src/app.js');
 const main = read('hncode-gui/src/main.cjs');
 const html = read('hncode-gui/src/index.html');
