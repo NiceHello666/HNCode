@@ -300,6 +300,7 @@ const ZH = {
   'stats.rounds': '轮次',
   'stats.steps': '步骤',
   'stats.context': '上下文',
+  'stats.todos': '待办',
 };
 
 const EN = {
@@ -600,6 +601,7 @@ const EN = {
   'stats.rounds': 'Rounds',
   'stats.steps': 'Steps',
   'stats.context': 'Context',
+  'stats.todos': 'Todos',
 };
 
 let lang = 'en';

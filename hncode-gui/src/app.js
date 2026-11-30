@@ -1676,6 +1676,7 @@ function paintSessionStats() {
     [t('stats.rounds'), String(s.rounds || 0)],
     [t('stats.steps'), String(s.steps || 0)],
     [t('stats.context'), s.ctxTokens ? `${s.ctxTokens} / ${s.ctxMax || '?'}` : ''],
+    [t('stats.todos'), Array.isArray(s.todos) ? s.todos.length : 0],
   ];
   for (const [k, v] of rows) {
     if (!v) continue;
