@@ -40,6 +40,7 @@ const cases = [
   ['shell escape is handled', app, "text.startsWith('!')"],
   ['busy input is queued', app, 'state.queued.push(text)'],
   ['queue drains after a turn', app, 'setTimeout(drainQueue, 60)'],
+  ['the queue is not cleared when reopening a session', app, 'Do NOT clear the queue here'],
   ['send is disabled until a folder exists', app, 'btn.disabled = !state.activeTurn && !canSend'],
   ['both context rings update', app, "{ ring: $('#newCtxRing'), fill: $('#newCtxFill') }"],
   ['stderr is surfaced', app, 'turn.onStderr'],

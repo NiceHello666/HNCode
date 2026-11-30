@@ -598,10 +598,10 @@ function showNewPane(on) {
   // The transcript keeps its space even when empty, which pushed the centred group downward by
   // half a screen. Hiding it is what lets the pane centre against the whole card.
   $('#chatBody').hidden = on;
-  // Switching to a new session drops the old session's queued lines. Carrying them over would
-  // send a message meant for one conversation into a completely different one, and they were
-  // showing as ghost rows under the new-session pane.
-  state.queued = [];
+  // Do NOT clear the queue here. showNewPane(false) runs when a turn finishes and the saved
+  // session is reopened — clearing here would discard every line the user typed while that
+  // turn was running, just before drainQueue could send them. Only the explicit New Session
+  // action clears the queue.
   renderQueue();
   if (on) {
     requestAnimationFrame(() => {
@@ -1258,6 +1258,9 @@ $('#prompt').addEventListener('input', (e) => {
 });
 
 $('#newSession').addEventListener('click', () => {
+  // A new session starts with an empty queue; lines meant for the old session are dropped.
+  state.queued = [];
+  renderQueue();
   state.currentId = null;
   state.messages = [];
   $('#convoTitle').textContent = '';
