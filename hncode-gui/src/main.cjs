@@ -466,7 +466,30 @@ app.on('window-all-closed', () => {
 
 // ---- IPC ---------------------------------------------------------------------
 
-ipcMain.handle('sessions:list', () => listSessions());
+ipcMain.handle('sessions:list', async () => {
+  try {
+    const sess = await loadHncodeSession();
+    const items = sess.listSessions();
+    // The rail wants a short preview; the CLI metadata has only a title. Keep the shape the
+    // renderer already understands.
+    return items.map((s) => ({
+      id: s.id,
+      title: s.title || '',
+      // The CLI metadata has no preview or message count; the title is the closest thing to
+      workspace: s.workspace || '',
+      model: s.model || '',
+      updatedAt: s.updatedAt || s.createdAt || 0,
+      createdAt: s.createdAt || 0,
+      messageCount: s.rounds || 0,
+      mode: s.mode || '',
+      effort: s.effort || '',
+      focus: !!s.focus,
+      swarm: !!s.swarm,
+      plan: !!s.plan,
+      ptcMode: !!s.ptcMode,
+    }));
+  } catch { return listSessions(); }
+});
 ipcMain.handle('sessions:messages', (_e, id, limit, before) => sessionMessages(id, limit, before));
 ipcMain.handle('sessions:delete', (_e, id) => deleteSession(id));
 ipcMain.handle('sessions:rename', (_e, id, title) => renameSession(id, title));
