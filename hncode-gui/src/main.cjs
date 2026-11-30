@@ -758,7 +758,19 @@ ipcMain.handle('providers:save', (_e, p) => saveProvider(hncodeRoot(), p || {}))
 
 // The settings screen: the same config.toml keys the CLI reads, in groups.
 ipcMain.handle('settings:read', () => readSettings());
-ipcMain.handle('settings:save', (_e, key, value) => saveSetting(key, value));
+// Settings must go through hncode's own coercion: an enum arrives as the string "60" from a
+// segmented control and would otherwise be written into config.toml as a quoted string where
+// the schema expects a number.
+ipcMain.handle('settings:save', async (_e, key, value) => {
+  try {
+    const root = hncodeRoot();
+    const url = require("node:url").pathToFileURL(path.join(root, "src", "settings-schema.js")).href;
+    const { coerceSetting } = await import(url);
+    const r = coerceSetting(key, value);
+    if (!r.ok) return false;
+    return saveSetting(key, r.value);
+  } catch { return saveSetting(key, value); }
+});
 
 // The slash-command list, filtered to what a window can actually run.
 let commandCache = null;
