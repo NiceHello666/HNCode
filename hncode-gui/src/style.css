@@ -282,7 +282,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .new-pane[hidden] { display: none; }
 .new-inner { width: 78%; max-width: 660px; }
 
-/* The greeting types itself in once, on the frame the pane appears. */
+/* The greeting types itself in once, on the frame the pane appears. It is centred to match the
+   card beneath it: left-aligned, the group read as lopsided against a full-width card. */
 .new-greeting {
   margin: 0 0 20px;
   font-size: 30px;
@@ -291,6 +292,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   line-height: 1.22;
   color: var(--fg);
   min-height: 1.22em;
+  text-align: center;
 }
 .new-greeting .caret {
   display: inline-block;
@@ -312,31 +314,35 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .new-card:focus-within { border-color: rgba(115, 115, 115, .45); }
 
 .new-strip {
-  display: flex; align-items: center; gap: 4px;
-  padding: 6px 8px;
+  display: flex; align-items: center; gap: 6px;
+  padding: 7px 9px;
   background: var(--panel-2);
   border-bottom: 1px solid var(--line-soft);
 }
 
-/* A strip control is quiet: no box of its own, just a hit area that tints under the pointer. */
+/* A strip control has to READ as a control. Left flat, it looked like a caption sitting in the
+   corner and nobody tried clicking it — so it carries its own background, one shade deeper than
+   the strip it sits on, and a border to separate the two. */
 .strip-btn {
   display: flex; align-items: center; gap: 6px;
-  height: 26px; padding: 0 9px;
+  height: 26px; padding: 0 10px;
   border-radius: var(--r-sm);
-  color: var(--fg-dim); font-size: 11.5px;
+  background: var(--panel-3);
+  color: var(--fg); font-size: 11.5px;
   max-width: 60%;
   transition: background .12s ease-out, color .12s ease-out;
 }
-.strip-btn:hover { background: var(--panel-3); color: var(--fg); }
-.strip-btn svg { width: 13px; height: 13px; flex: 0 0 13px; }
+.strip-btn:hover { background: rgba(115, 115, 115, .20); }
+.strip-btn:active { transform: translateY(1px); }
+.strip-btn svg { width: 13px; height: 13px; flex: 0 0 13px; color: var(--fg-dim); }
 .strip-btn span {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .strip-btn .chev { color: var(--fg-faint); font-size: 11px; }
 /* Auto never interrupts — the one level a person can leave on and forget — so it is the one
    that earns a warning colour. */
-.strip-btn.auto { color: var(--err); }
-.strip-btn.auto:hover { background: rgba(229, 72, 77, .12); }
+.strip-btn.auto { color: var(--err); background: rgba(229, 72, 77, .13); }
+.strip-btn.auto:hover { background: rgba(229, 72, 77, .19); }
 
 .new-composer {
   padding: 12px 12px 8px;
@@ -390,6 +396,64 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .perm-item .pi-name { font-size: 12.5px; color: var(--fg); }
 .perm-item .pi-desc { font-size: 11px; color: var(--fg-faint); line-height: 1.4; }
 
+/* ---- model menu: cascading panels -------------------------------------------
+ *
+ * The root panel holds two summary rows and the provider entry. Resting on a row opens its list
+ * in a SECOND panel to the right; the root stays put, so the other row is still one gesture
+ * away. Sizes taken from the harness this imitates: a 34px row, 13px text, the label left and
+ * its current value right-aligned in the secondary colour, chevron at the end.
+ */
+/* The menu box has to carry a width: its children are absolutely positioned, so without one the
+   box measures 0 and `left: 100%` on a submenu resolves to 0 as well. */
+.model-menu { position: fixed; z-index: 20; width: 268px; }
+.mm-root { position: relative; width: 268px; padding: 4px; }
+/* `.popover` is itself `position: fixed`; without this the submenu kept that and measured
+   against the viewport, so the offset from the root was meaningless. */
+.model-menu .mm-sub {
+  position: absolute;
+  left: calc(100% + 6px);
+  right: auto;
+  top: 0;
+  width: 300px;
+  padding: 4px;
+}
+.mm-sub[hidden], .mm-root[hidden] { display: none; }
+
+.mm-cell {
+  display: flex; align-items: center; gap: 6px;
+  width: 100%; height: 34px; padding: 0 8px;
+  border-radius: var(--r-sm);
+  color: var(--fg); font-size: 13px; line-height: 20px;
+  text-align: left;
+  transition: background .12s ease-out;
+}
+.mm-cell:hover { background: var(--panel-2); }
+.mm-cell[hidden] { display: none; }
+.mm-label { flex: 0 0 auto; white-space: nowrap; }
+.mm-value {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-align: right;
+  color: var(--fg-faint);
+  font-family: var(--mono); font-size: 11.5px;
+}
+.mm-chevron { flex: 0 0 auto; color: var(--fg-faint); font-size: 12px; }
+
+.mm-sub-head {
+  padding: 6px 8px 4px;
+  font-size: 11px; color: var(--fg-faint);
+}
+
+.mm-search {
+  display: block; width: calc(100% - 8px); margin: 0 4px 4px;
+  padding: 6px 9px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--input); font-size: 12px;
+}
+.mm-search::placeholder { color: var(--fg-faint); }
+.mm-list { max-height: 260px; overflow-y: auto; }
+.mm-empty { padding: 14px 10px; font-size: 12px; color: var(--fg-faint); text-align: center; }
+
 /* ---- composer: a card inside the card, model then send ---------------------- */
 
 .composer-wrap { padding: 8px 20px 16px; }
@@ -411,14 +475,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .working-dot {
   width: 6px; height: 6px; border-radius: 50%;
   background: var(--accent);
-  animation: breathe 1.4s ease-in-out infinite;
-}
-@keyframes breathe {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: .35; transform: scale(.85); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .working-dot { animation: none; }
 }
 .composer textarea {
   display: block; width: 100%;
@@ -746,6 +802,15 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .onboard-card { animation: fade-up .24s ease-out both; }
 .onboard-step { animation: fade-in .2s ease-out both; }
 
+/* Leaving. A popover that opens with a scale and closes with a snap reads as a glitch, so the
+   reverse animation runs first and `hidden` follows it — see hidePopover(). */
+@keyframes pop-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to   { opacity: 0; transform: translateY(4px) scale(.985); }
+}
+.popover.closing { animation: pop-out .12s ease-in both; }
+.command-panel.closing { animation: pop-out .12s ease-in both; }
+
 /* The rail: a row slides in from the left as it is added, and the selected row's tint fades in
    instead of switching. */
 .session { transition: background .12s ease-out, border-color .12s ease-out; }
@@ -771,15 +836,26 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 /* The context ring fills as the window does. */
 .ctx-fill { transition: stroke-dashoffset .35s ease-out, stroke .3s ease-out; }
 
+/* REDUCED MOTION KEEPS THE FADE AND DROPS THE MOVEMENT.
+ *
+ * Disabling all of it made the interface feel dead on any machine with the OS switch on, and on
+ * Windows that switch is commonly on. The accessibility requirement is that nothing MOVES or
+ * pulses unexpectedly; a 150ms opacity fade violates nothing. What goes is the translation, the
+ * scale and the looping, not the transitions themselves.
+ *
+ * Redefining the keyframes is what does it: every rule that names fade-up, sheet-in, pop-in and
+ * the two slides keeps its animation and loses only the geometry. */
 @media (prefers-reduced-motion: reduce) {
-  .titlebar, .rail, .convo, .msg, .tool, .tool-detail,
-  .new-greeting, .ws-chip, .new-composer,
-  .sheet, .sheet-card, .popover, .onboard-card, .onboard-step,
-  .session.active, .tool-status.running { animation: none; }
-  .tool-chevron, .ctx-fill, .session,
-  .rail-action, .gbtn, .nav-item, .model-chip, .perm-chip, .ws-chip,
-  .ws-item, .ws-browse, .model-item, .command-item, .perm-item, .link-btn, .icon-btn,
-  .send-round { transition: none; }
+  @keyframes fade-up { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slide-in-left { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slide-in-right { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes sheet-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+
+  .send-round:active, .strip-btn:active { transform: none; }
+  .tool-chevron { transition: none; }
 }
 
 /* ---- numeric settings ------------------------------------------------------- */

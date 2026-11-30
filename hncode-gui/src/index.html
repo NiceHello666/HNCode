@@ -178,18 +178,42 @@
   </div>
 
   <!-- model picker -->
-  <div class="popover" id="modelPopover" hidden>
-    <div class="popover-head" data-i18n="model.title">Choose model</div>
-    <input class="popover-search" id="modelSearch" type="search" autocomplete="off" data-i18n-ph="model.search">
-    <div class="model-list" id="modelList"></div>
-    <div class="effort-row" id="effortRow" hidden>
-      <span class="effort-label" data-i18n="model.thinking">Thinking</span>
-      <div class="segment" id="effortSegment"></div>
+  <!-- A CASCADING menu, not a drill-through.
+       The left panel is two summary rows — which model, how hard it thinks — and resting on a
+       row opens that row's list in a panel to its RIGHT, leaving the first panel in place so the
+       other row is still one gesture away. Clicking a row also opens it, but the pointer alone
+       is enough; a submenu that requires a decision before it will show you its contents is not
+       how menus work. -->
+  <div class="model-menu" id="modelPopover" hidden>
+    <div class="popover mm-root" id="mmRoot">
+      <button class="mm-cell" id="mmModelRow" type="button">
+        <span class="mm-label" data-i18n="model.title">Model</span>
+        <span class="mm-value" id="mmModelValue"></span>
+        <span class="mm-chevron">›</span>
+      </button>
+      <button class="mm-cell" id="mmEffortRow" type="button">
+        <span class="mm-label" data-i18n="model.thinking">Thinking</span>
+        <span class="mm-value" id="mmEffortValue"></span>
+        <span class="mm-chevron">›</span>
+      </button>
+      <button class="mm-cell" id="configProviders" type="button">
+        <span class="mm-label" data-i18n="model.providers">Configure providers</span>
+        <span class="mm-chevron">›</span>
+      </button>
     </div>
-    <button class="popover-foot" id="configProviders" type="button">
-      <span data-i18n="model.providers">Configure providers</span>
-      <span class="chev">›</span>
-    </button>
+
+    <!-- model list, to the right of the root -->
+    <div class="popover mm-sub" id="mmModel" hidden>
+      <div class="mm-sub-head" data-i18n="model.title">Model</div>
+      <input class="mm-search" id="modelSearch" type="search" autocomplete="off" data-i18n-ph="model.search">
+      <div class="mm-list" id="modelList"></div>
+    </div>
+
+    <!-- effort list, to the right of the root -->
+    <div class="popover mm-sub" id="mmEffort" hidden>
+      <div class="mm-sub-head" data-i18n="model.thinking">Thinking</div>
+      <div class="mm-list" id="effortList"></div>
+    </div>
   </div>
 
   <!-- settings: categories on the left, one pane at a time -->

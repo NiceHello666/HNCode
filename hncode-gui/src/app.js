@@ -34,6 +34,7 @@ const state = {
   workspace: '',       // the folder a NEW session will run in
   permission: 'ask',   // 'ask' | 'yolo' | 'auto' — how much runs without asking
   sessionShown: 0,     // how many rail rows have been drawn, for paging
+  modelSub: null,      // which submenu is open beside the model root: 'Model' | 'Effort' | null
 };
 
 /** How each permission level is described. The chip shows the name; the popover shows both. */
@@ -560,7 +561,7 @@ function renderPermission() {
       row.addEventListener('click', () => {
         state.permission = opt.id;
         renderPermission();
-        $('#permPopover').hidden = true;
+        hidePopover($('#permPopover'));
       });
       list.appendChild(row);
     }
@@ -586,7 +587,7 @@ async function openWorkspacePicker(anchor) {
     row.addEventListener('click', () => {
       state.workspace = dir;
       renderWorkspace();
-      $('#wsPopover').hidden = true;
+      hidePopover($('#wsPopover'));
     });
     box.appendChild(row);
   }
@@ -665,6 +666,73 @@ function renderModelChip() {
   }
 }
 
+/** The model menu, three panes, drilled rather than scrolled. */
+
+const EFFORT_LABEL = {
+  off: 'model.effortOff',
+  on: 'model.effortOn',
+  low: 'model.effortLow',
+  medium: 'model.effortMedium',
+  high: 'model.effortHigh',
+  max: 'model.effortMax',
+};
+
+function currentModelEntry() {
+  return state.models.models.find((x) => x.id === state.selectedModel) || null;
+}
+
+/** Which effort is in force for the current model. */
+function currentEffort() {
+  const m = currentModelEntry();
+  const levels = (m && m.effortLevels) || [];
+  if (!levels.length) return '';
+  if (state.selectedEffort && levels.includes(state.selectedEffort)) return state.selectedEffort;
+  if (levels.includes(state.models.effort)) return state.models.effort;
+  return levels[0];
+}
+
+/** Fill the two summary rows on the root pane. */
+function renderModelRoot() {
+  const m = currentModelEntry();
+  $('#mmModelValue').textContent = state.selectedModel || state.models.current || '';
+  const effort = currentEffort();
+  $('#mmEffortValue').textContent = effort ? t(EFFORT_LABEL[effort] || effort) : '';
+  // A model with no thinking control has nothing to drill into.
+  $('#mmEffortRow').hidden = !(m && (m.effortLevels || []).length);
+}
+
+/**
+ * Open one submenu beside the root, or none.
+ *
+ * The root never goes away: this is a cascading menu, so resting on "Thinking" shows the
+ * thinking levels while the model row stays visible and one gesture away. `null` closes both.
+ */
+function openSub(name) {
+  state.modelSub = name;
+  const model = $("#mmModel");
+  const effort = $("#mmEffort");
+  model.hidden = name !== "Model";
+  effort.hidden = name !== "Effort";
+  if (!name) return;
+
+  // THE SIDE IS DECIDED BY SPACE. The composer sits near the right edge of the window, and a
+  // submenu opened to the right there landed at x=1186 on a 1180-wide window: in the DOM, off
+  // the screen. When the right side does not fit, it flips to the left of the root.
+  const root = $("#mmRoot");
+  const sub = name === "Model" ? model : effort;
+  const r = root.getBoundingClientRect();
+  const w = sub.offsetWidth || 300;
+  const fitsRight = r.right + 6 + w <= window.innerWidth - 8;
+  // The submenus are SIBLINGS of the root inside `.model-menu`, which is the fixed containing
+  // block — so a `right: 100%` rule measured from the menu's own edge and pushed the panel
+  // off-screen. Both cases are a plain `left` offset from that box: right of the root is
+  // `100% + 6px`, left of it is minus the panel's own width.
+  sub.style.left = fitsRight ? 'calc(100% + 6px)' : `-${w + 6}px`;
+  sub.style.right = 'auto';
+
+  if (name === "Model") requestAnimationFrame(() => $("#modelSearch").focus());
+}
+
 function renderModelList(filter) {
   const list = $('#modelList');
   list.textContent = '';
@@ -679,50 +747,79 @@ function renderModelList(filter) {
       state.selectedEffort = '';
       window.hncode.models.save({ model: m.id });
       renderModelList(q);
-      renderEffort(m);
+      renderModelRoot();
       renderModelChip();
+      openSub(null);
     });
     list.appendChild(row);
   }
+  if (!shown.length) list.appendChild(el('div', 'mm-empty', t('model.noMatch')));
 }
 
-function renderEffort(m) {
-  const row = $('#effortRow');
-  const seg = $('#effortSegment');
-  seg.textContent = '';
+function renderEffortList() {
+  const list = $('#effortList');
+  list.textContent = '';
+  const m = currentModelEntry();
   const levels = (m && m.effortLevels) || [];
-  if (!levels.length) { row.hidden = true; return; }
-  row.hidden = false;
-  const chosen = state.selectedEffort || (levels.includes(state.models.effort) ? state.models.effort : levels[0]);
+  const chosen = currentEffort();
   for (const level of levels) {
-    const b = el('button', level === chosen ? 'on' : '', level);
-    b.type = 'button';
-    b.dataset.value = level;
-    b.addEventListener('click', () => {
+    const row = el('div', 'model-item' + (level === chosen ? ' on' : ''));
+    row.appendChild(el('span', 'mi-name', t(EFFORT_LABEL[level] || level)));
+    if (level === chosen) row.appendChild(el('span', 'mi-check', '✓'));
+    row.addEventListener('click', () => {
       state.selectedEffort = level;
       window.hncode.models.save({ model: state.selectedModel, effort: level });
-      renderEffort(m);
+      renderEffortList();
+      renderModelRoot();
       renderModelChip();
+      openSub(null);
     });
-    seg.appendChild(b);
+    list.appendChild(row);
   }
+  if (!levels.length) list.appendChild(el('div', 'mm-empty', t('model.noEffort')));
 }
 
 function openModelPopover(anchor) {
   const chip = anchor || $('#modelChip');
   const pop = $('#modelPopover');
   pop.hidden = false;
+  pop.classList.remove('closing');
   const r = chip.getBoundingClientRect();
-  const w = 320;
-  const left = Math.min(window.innerWidth - w - 12, Math.max(12, r.left));
+  // The root panel is 268 wide; the submenu opens to its right and is allowed to overflow the
+  // window edge only as far as the viewport lets it, so the root is placed with that in mind.
+  const ROOT_W = 268;
+  const left = Math.min(window.innerWidth - ROOT_W - 12, Math.max(12, r.left));
   pop.style.left = left + 'px';
   pop.style.bottom = (window.innerHeight - r.top + 8) + 'px';
-  const m = state.models.models.find((x) => x.id === state.selectedModel) || null;
+  renderModelRoot();
   renderModelList('');
-  renderEffort(m);
+  renderEffortList();
+  openSub(null);
 }
 
-function closeModelPopover() { $('#modelPopover').hidden = true; }
+/**
+ * Close a popover with an exit animation.
+ *
+ * `hidden` takes effect on the next frame, so setting it directly made every popover disappear
+ * instantly — it opened with a scale and fade and closed with a snap, which reads as a glitch.
+ * The element gets a `closing` class, and `hidden` follows when the animation ends.
+ */
+function hidePopover(pop) {
+  if (!pop || pop.hidden) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { pop.hidden = true; return; }
+  pop.classList.add('closing');
+  const done = () => {
+    pop.classList.remove('closing');
+    pop.hidden = true;
+    pop.removeEventListener('animationend', done);
+  };
+  pop.addEventListener('animationend', done);
+  // A belt: if the animation never fires, the popover must still close.
+  setTimeout(done, 200);
+}
+
+function closeModelPopover() { hidePopover($('#modelPopover')); }
+
 
 // ---- wiring ------------------------------------------------------------------
 
@@ -742,7 +839,7 @@ $('#prompt').addEventListener('keydown', (e) => {
     if (c) applyCommand(c.name);
     return;
   }
-  if (open && e.key === 'Escape') { e.preventDefault(); $('#commandPanel').hidden = true; return; }
+  if (open && e.key === 'Escape') { e.preventDefault(); hidePopover($('#commandPanel')); return; }
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
 });
 $('#prompt').addEventListener('input', (e) => {
@@ -774,14 +871,14 @@ for (const id of ['#wsChip', '#wsChip2']) {
   $(id)?.addEventListener('click', (e) => {
     e.stopPropagation();
     if ($('#wsPopover').hidden) openWorkspacePicker(e.currentTarget);
-    else $('#wsPopover').hidden = true;
+    else hidePopover($('#wsPopover'));
   });
 }
 
 $('#wsBrowse').addEventListener('click', async () => {
   const dir = await window.hncode.ws.pick();
   if (dir) { state.workspace = dir; renderWorkspace(); }
-  $('#wsPopover').hidden = true;
+  hidePopover($('#wsPopover'));
 });
 
 // Drag a folder onto the drop target. Electron reports the REAL path in `file.path`, which is
@@ -796,13 +893,13 @@ dropZone.addEventListener('drop', async (e) => {
   const dir = f && f.path;
   if (!dir) return;
   const ok = await window.hncode.ws.use(dir);
-  if (ok) { state.workspace = ok; renderWorkspace(); $('#wsPopover').hidden = true; }
+  if (ok) { state.workspace = ok; renderWorkspace(); hidePopover($('#wsPopover')); }
 });
 
 for (const id of ['#permChip', '#permChip2']) {
   $(id)?.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (!$('#permPopover').hidden) { $('#permPopover').hidden = true; return; }
+    if (!$('#permPopover').hidden) { hidePopover($('#permPopover')); return; }
     renderPermission();
     placePopover($('#permPopover'), e.currentTarget);
   });
@@ -850,6 +947,27 @@ for (const id of ['#modelChip', '#newModelChip']) {
 document.addEventListener('click', (e) => {
   if (!$('#modelPopover').hidden && !$('#modelPopover').contains(e.target)) closeModelPopover();
 });
+// Drilling: each summary row opens its own pane, and each pane has a back header.
+// Resting on a summary row opens it, so the menu can be read without clicking. The delay is
+// what stops a pointer merely passing over the rows from opening three panes on its way.
+let drillTimer = null;
+function hoverDrill(row, open) {
+  row.addEventListener("mouseenter", () => {
+    clearTimeout(drillTimer);
+    drillTimer = setTimeout(open, 220);
+  });
+  row.addEventListener("mouseleave", () => clearTimeout(drillTimer));
+}
+hoverDrill($("#mmModelRow"), () => { renderModelList($("#modelSearch").value); openSub("Model"); });
+hoverDrill($("#mmEffortRow"), () => { renderEffortList(); openSub("Effort"); });
+
+  $('#mmModelRow').addEventListener('click', () => { renderModelList($('#modelSearch').value); openSub('Model'); });
+  $('#mmEffortRow').addEventListener('click', () => { renderEffortList(); openSub('Effort'); });
+  $('#modelSearch').addEventListener('input', (e) => renderModelList(e.target.value));
+  $('#modelSearch').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); openSub(null); }
+  });
+
 $('#configProviders').addEventListener('click', () => {
   closeModelPopover();
   openSettings('providers');
@@ -1049,7 +1167,7 @@ function applyCommand(name) {
   const input = $('#prompt');
   input.value = '/' + name + ' ';
   input.focus();
-  $('#commandPanel').hidden = true;
+  hidePopover($('#commandPanel'));
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 

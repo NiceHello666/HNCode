@@ -238,6 +238,14 @@ const ZH = {
   'update.install': '立即重启',
   'settings.versionLabel': '版本',
   'settings.platform': '平台',
+  'model.effortOff': '关闭',
+  'model.effortOn': '开启',
+  'model.effortLow': '低',
+  'model.effortMedium': '中',
+  'model.effortHigh': '高',
+  'model.effortMax': '最高',
+  'model.noMatch': '没有匹配的模型',
+  'model.noEffort': '这个模型没有思考等级',
 };
 
 const EN = {
@@ -476,6 +484,14 @@ const EN = {
   'update.install': 'Restart now',
   'settings.versionLabel': 'Version',
   'settings.platform': 'Platform',
+  'model.effortOff': 'Off',
+  'model.effortOn': 'On',
+  'model.effortLow': 'Low',
+  'model.effortMedium': 'Medium',
+  'model.effortHigh': 'High',
+  'model.effortMax': 'Max',
+  'model.noMatch': 'No matching models',
+  'model.noEffort': 'This model has no thinking levels',
 };
 
 let lang = 'en';
