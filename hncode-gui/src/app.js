@@ -1558,9 +1558,6 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
   window.hncode.turn.stop(state.currentId);
 });
-$('#approvalSheet')?.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { e.preventDefault(); answerApproval(false); }
-});
 
 $('#openSettings').addEventListener('click', () => openSettings('appearance'));
 $('#closeSettings').addEventListener('click', () => { $('#settingsSheet').hidden = true; });
@@ -1589,8 +1586,8 @@ $('#langSegment').addEventListener('click', async (e) => {
 
 $('#approvalAllow').addEventListener('click', () => answerApproval(true));
 $('#approvalSheet').addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); answerApproval(false); }
-  });
+  if (e.key === 'Escape') { e.preventDefault(); answerApproval(false); }
+});
 $('#approvalDeny').addEventListener('click', () => answerApproval(false));
 $('#approvalDetailToggle').addEventListener('click', () => {
   const d = $('#approvalDetail');
