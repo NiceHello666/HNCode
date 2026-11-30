@@ -68,6 +68,8 @@ const cases = [
   ['transcript paging', app, 'loadEarlierMessages'],
   ['scroll loads older rows', app, "$('#chatBody').addEventListener('scroll'"],
   ['paging args reach the main process', pre, "messages: (id, limit, before)"],
+  ['session stats panel', html, 'id="statsPanel"'],
+  ['session stats rendered', app, 'paintSessionStats'],
 ];
 
 for (const [name, src, needle] of cases) {

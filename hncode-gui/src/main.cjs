@@ -473,6 +473,8 @@ ipcMain.handle('sessions:list', async () => {
     // The rail wants a short preview; the CLI metadata has only a title. Keep the shape the
     // renderer already understands.
     return items.map((s) => ({
+      // The CLI metadata has no preview; the title is the closest thing to one.
+      preview: s.title || '',
       id: s.id,
       title: s.title || '',
       // The CLI metadata has no preview or message count; the title is the closest thing to
@@ -487,6 +489,13 @@ ipcMain.handle('sessions:list', async () => {
       swarm: !!s.swarm,
       plan: !!s.plan,
       ptcMode: !!s.ptcMode,
+      // Session statistics the TUI shows through /status, /usage, /stats and /cost.
+      rounds: s.rounds || 0,
+      steps: s.steps || 0,
+      ctxTokens: s.ctxTokens || 0,
+      ctxMax: s.ctxMax || 0,
+      usage: s.usage || null,
+      todos: Array.isArray(s.todos) ? s.todos : [],
     }));
   } catch { return listSessions(); }
 });

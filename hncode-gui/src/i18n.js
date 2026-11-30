@@ -292,6 +292,14 @@ const ZH = {
   'settings.protocolResponses': 'OpenAI Responses',
   'settings.protocolAnthropic': 'Anthropic',
   'chat.commandRequest': '请执行这个命令：/{command} {arg}',
+  'stats.title': '会话',
+  'stats.workspace': '工作区',
+  'stats.model': '模型',
+  'stats.mode': '权限',
+  'stats.effort': '思考强度',
+  'stats.rounds': '轮次',
+  'stats.steps': '步骤',
+  'stats.context': '上下文',
 };
 
 const EN = {
@@ -584,6 +592,14 @@ const EN = {
   'settings.protocolResponses': 'OpenAI responses',
   'settings.protocolAnthropic': 'Anthropic',
   'chat.commandRequest': 'Please carry out this command: /{command} {arg}',
+  'stats.title': 'Session',
+  'stats.workspace': 'Workspace',
+  'stats.model': 'Model',
+  'stats.mode': 'Permission',
+  'stats.effort': 'Thinking',
+  'stats.rounds': 'Rounds',
+  'stats.steps': 'Steps',
+  'stats.context': 'Context',
 };
 
 let lang = 'en';

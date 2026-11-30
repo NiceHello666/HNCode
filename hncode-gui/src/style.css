@@ -1291,3 +1291,20 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
 .ctx-num { font-size: 11px; color: var(--fg-faint); font-variant-numeric: tabular-nums; }
 .ctx-bar { height: 4px; border-radius: 2px; background: var(--panel-3); overflow: hidden; }
 .ctx-fill-bar { height: 100%; border-radius: 2px; background: var(--accent); }
+
+/* ---- session stats ------------------------------------------------------------
+ *
+ * The header's metadata line is a quiet button; the panel keeps the same restrained typography
+ * as the context breakdown so the two read as part of one status surface.
+ */
+button.convo-meta { cursor: pointer; text-align: left; }
+button.convo-meta:hover { color: var(--fg); }
+.stats-panel { width: 320px; padding: 4px 10px 10px; }
+.stats-row {
+  display: flex; gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.stats-row:last-child { border-bottom: 0; }
+.stats-k { flex: 0 0 84px; color: var(--fg-faint); font-size: 11.5px; }
+.stats-v { flex: 1; min-width: 0; color: var(--fg); font-size: 12px; word-break: break-word; }

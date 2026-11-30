@@ -1662,6 +1662,37 @@ function updateCommandPanel() {
 /** Put "/name " into the composer and close the palette. */
 // Slash commands with a native control run that control instead of being sent as a prompt
 // the headless CLI does not dispatch.
+/** The header's metadata opens the numbers the TUI prints with /status and friends. */
+function paintSessionStats() {
+  const box = $('#statsBody');
+  box.textContent = '';
+  const s = state.sessions.find((x) => x.id === state.currentId) || {};
+  const rows = [
+    [t('stats.title'), s.title || ''],
+    [t('stats.workspace'), s.workspace || ''],
+    [t('stats.model'), s.model || ''],
+    [t('stats.mode'), s.mode || state.permission],
+    [t('stats.effort'), s.effort || ''],
+    [t('stats.rounds'), String(s.rounds || 0)],
+    [t('stats.steps'), String(s.steps || 0)],
+    [t('stats.context'), s.ctxTokens ? `${s.ctxTokens} / ${s.ctxMax || '?'}` : ''],
+  ];
+  for (const [k, v] of rows) {
+    if (!v) continue;
+    const row = el('div', 'stats-row');
+    row.appendChild(el('span', 'stats-k', k));
+    row.appendChild(el('span', 'stats-v', v));
+    box.appendChild(row);
+  }
+}
+
+$('#convoMeta')?.addEventListener('click', () => {
+  const panel = $('#statsPanel');
+  if (!panel.hidden) { hidePopover(panel); return; }
+  paintSessionStats();
+  placePopover(panel, $('#convoMeta'));
+});
+
 const runCommand = createCommandRunner({
   $, state, openSettings, renderPermission, closeModelPopover, openSub,
 });
