@@ -476,8 +476,9 @@ function updateStreamingTail(m) {
   if (!last || !last.classList.contains('assistant')) { renderMessages(); return; }
   const txt = last.querySelector('.msg-text');
   if (!txt) { renderMessages(); return; }
-  txt.textContent = '';
-  txt.appendChild(renderMarkdown(m.text));
+  // Plain text WHILE streaming: re-parsing a growing Markdown tree on every token rebuilds
+  // the whole subtree and makes long replies stutter. onTurnDone re-renders with Markdown.
+  txt.textContent = m.text;
   txt.appendChild(el('span', 'caret'));
   scrollToBottom();
 }
