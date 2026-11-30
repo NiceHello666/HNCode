@@ -590,6 +590,8 @@ async function onTurnDone({ sessionId, finalId }) {
     state.activeTurn = false;
     updateComposer();
     renderMessages();
+    // A failure here must not strand the lines typed during the turn.
+    setTimeout(drainQueue, 60);
   }
 }
 
