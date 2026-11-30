@@ -668,24 +668,27 @@ function pushRecent(dir) {
 }
 
 /** Workspaces of the newest sessions, in the order they were last used. */
-function sessionWorkspaces() {
+async function sessionWorkspaces() {
   const out = [];
   const seen = new Set();
-  for (const s of listSessions()) {
-    const w = s.workspace;
-    if (!w || seen.has(w)) continue;
-    seen.add(w);
-    out.push(w);
-    if (out.length >= RECENT_LIMIT) break;
-  }
+  try {
+    const sess = await loadHncodeSession();
+    for (const s of sess.listSessions()) {
+      const w = s.workspace;
+      if (!w || seen.has(w)) continue;
+      seen.add(w);
+      out.push(w);
+      if (out.length >= RECENT_LIMIT) break;
+    }
+  } catch { /* fall back to the folders the GUI was told about */ }
   return out;
 }
 
 /** What to offer in the picker: folders the GUI was told about, then the sessions' own. */
-function readRecent() {
+async function readRecent() {
   const merged = [];
   const seen = new Set();
-  for (const dir of [...readPicked(), ...sessionWorkspaces()]) {
+  for (const dir of [...readPicked(), ...(await sessionWorkspaces())]) {
     if (!dir || seen.has(dir)) continue;
     // A folder that has been deleted is not a choice anybody can make.
     try { if (!fs.statSync(dir).isDirectory()) continue; } catch { continue; }
@@ -703,8 +706,8 @@ function readRecent() {
  * a question it already knows the answer to. The newest session's workspace is the best guess —
  * it is where the person was working — and the process's own cwd is the fallback.
  */
-function defaultWorkspace() {
-  const recent = readRecent();
+async function defaultWorkspace() {
+  const recent = await readRecent();
   if (recent.length) return recent[0];
   try {
     const cwd = process.cwd();
@@ -713,8 +716,8 @@ function defaultWorkspace() {
   return os.homedir();
 }
 
-ipcMain.handle('ws:recent', () => readRecent());
-ipcMain.handle('ws:default', () => defaultWorkspace());
+ipcMain.handle('ws:recent', async () => readRecent());
+ipcMain.handle('ws:default', async () => defaultWorkspace());
 ipcMain.handle('ws:pick', async () => {
   if (!mainWindow) return null;
   const res = await dialog.showOpenDialog(mainWindow, {
