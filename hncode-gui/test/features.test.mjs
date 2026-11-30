@@ -128,6 +128,9 @@ const cases = [
   }
 }
 
+  ['todo panel exists', html, 'id="todoPanel"'],
+  ['todo panel rendered', app, 'function paintTodos'],
+
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
