@@ -35,6 +35,22 @@ function fenceLang(info) {
  * One pass with a single alternation, so a `**` inside backticks stays literal — the code branch
  * matches first and consumes it.
  */
+async function fillDiagram(node) {
+  try {
+    const r = await window.hncode.tex.diagram(node.dataset.diagram);
+    if (!r || !r.rows) return;              // source stays visible when drawing fails
+    node.textContent = '';
+    for (const row of r.rows) {
+      const line = el2('span', 'md-mermaid-line');
+      for (const seg of row) {
+        const part = el2('span', 'mm-' + (seg.role || 'none'), seg.text);
+        line.appendChild(part);
+      }
+      node.appendChild(line);
+    }
+  } catch { /* offline: the source remains */ }
+}
+
 async function fillMath(node) {
   try {
     const svg = await window.hncode.tex.svg(node.dataset.tex);
@@ -106,6 +122,13 @@ function codeBlock(source, lang) {
   bar.appendChild(copy);
   wrap.appendChild(bar);
 
+  if (lang === 'mermaid') {
+    const box = el2('div', 'md-mermaid', source);
+    box.dataset.diagram = source;
+    fillDiagram(box);
+    wrap.appendChild(box);
+    return wrap;
+  }
   if (['math', 'tex', 'latex'].includes(lang)) {
     const math = el2('div', 'md-math-block', source);
     math.dataset.tex = source;
