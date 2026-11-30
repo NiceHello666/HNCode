@@ -63,7 +63,7 @@ app.whenReady().then(async () => {
     #h { margin-left: ${Math.round(MASTER * 0.015)}px; }
     #cursor {
       width: ${Math.round(MASTER * 0.07)}px;
-      height: ${Math.round(MASTER * 0.24)}px;
+      height: ${Math.round(MASTER * 0.40)}px;
       margin-left: ${Math.round(MASTER * 0.03)}px;
       align-self: center;
       background: #4C9AFF;
