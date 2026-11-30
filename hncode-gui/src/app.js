@@ -7,7 +7,7 @@
 // disagree about what was saved.
 
 import { t, setLang, getLang } from './i18n.js';
-import { createCommandRunner } from './command-runner.js';
+import { createCommandRunner, NATIVE_COMMANDS } from './command-runner.js';
 import { createSessionActions } from './session-actions.js';
 import { createMention } from './mention.js';
 import { createQuestionDialog } from './questions.js';
@@ -1524,9 +1524,11 @@ function updateCommandPanel() {
   const panel = $('#commandPanel');
   if (!value.startsWith('/') || value.includes(' ')) { panel.hidden = true; return; }
   const q = value.slice(1).toLowerCase();
-  state.commandMatches = state.commands.filter((c) =>
-    c.name.toLowerCase().includes(q)
-    || (c.aliases || []).some((al) => al.toLowerCase().includes(q)));
+  // Only offer commands with a real control here; the rest would be sent as a prompt the
+  // headless CLI does not dispatch, which looks like a click that does nothing.
+  state.commandMatches = state.commands.filter((c) => NATIVE_COMMANDS.has(c.name)
+    && (c.name.toLowerCase().includes(q)
+      || (c.aliases || []).some((al) => al.toLowerCase().includes(q))));
   if (!state.commandMatches.length) { panel.hidden = true; return; }
 
   state.commandIndex = Math.min(state.commandIndex, state.commandMatches.length - 1);

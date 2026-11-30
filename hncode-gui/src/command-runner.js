@@ -7,6 +7,14 @@
 // Everything else stays typed: the model understands a request to compact or recap, and those
 // commands belong to the agent, not to a button in a window.
 
+// Commands the desktop can carry out itself. The palette shows only these: listing commands
+// that a prompt would silently turn into prose is worse than not listing them.
+export const NATIVE_COMMANDS = new Set([
+  'model', 'effort', 'provider', 'settings', 'lang',
+  'permission', 'yolo', 'auto', 'ask',
+  'context',
+]);
+
 export function createCommandRunner({ $, state, openSettings, renderPermission,
   closeModelPopover, openSub }) {
   // Synchronous on purpose: the caller uses the return value to decide whether the command was
@@ -57,11 +65,13 @@ export function createCommandRunner({ $, state, openSettings, renderPermission,
       }
 
       case 'context':
+        // Same panel the ring opens; the data arrived on the context event.
+        $('#ctxRing').click();
+        return true;
       case 'usage':
       case 'stats':
       case 'cost':
-        // Their data arrives on the context event and the ring opens the panel. A typed command
-        // still goes to the model, which can explain the numbers in prose.
+        // No separate panel yet; leave these as prompts where the model can report them.
         return false;
 
       default:
