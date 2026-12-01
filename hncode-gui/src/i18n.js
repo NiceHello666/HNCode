@@ -321,6 +321,7 @@ const ZH = {
   'settings.runDoctor': '运行诊断',
   'settings.doctorRunning': '正在检查…',
   'settings.doctorFailed': '诊断无法运行',
+  'tool.context': '上下文',
 };
 
 const EN = {
@@ -642,6 +643,7 @@ const EN = {
   'settings.runDoctor': 'Run diagnostics',
   'settings.doctorRunning': 'Checking…',
   'settings.doctorFailed': 'Diagnostics could not run',
+  'tool.context': 'Context',
 };
 
 let lang = 'en';

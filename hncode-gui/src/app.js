@@ -109,7 +109,7 @@ function toolLabel(name, args) {
     Edit: 'tool.edit', Write: 'tool.write', Read: 'tool.read',
     Bash: 'tool.bash', Shell: 'tool.bash', Grep: 'tool.grep', Glob: 'tool.grep',
   Agent: 'tool.agent', AgentSwarm: 'tool.swarm', AgentMessage: 'tool.agent',
-  TodoList: 'tool.todo', WebSearch: 'tool.search', FetchURL: 'tool.fetch',
+  TodoList: 'tool.todo', WebSearch: 'tool.search', FetchURL: 'tool.fetch', Context: 'tool.context',
   }[name] || 'tool.other';
   const verb = t(key);
   let target = '';
