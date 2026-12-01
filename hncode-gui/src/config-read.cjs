@@ -78,13 +78,33 @@ function setRootKey(text, key, value) {
   return lines.join('\n');
 }
 
+/**
+ * Write config.toml atomically.
+ *
+ * The CLI writes this file too, and a process that dies between open and close leaves a
+ * truncated file — which the next start reads as "no config" and silently loses every
+ * provider. A temp file plus a rename is the standard answer: rename is atomic on both
+ * platforms this ships on, so a reader sees either the old file or the new one.
+ */
+function writeConfigAtomic(file, text) {
+  const tmp = file + '.tmp' + process.pid;
+  try {
+    fs.writeFileSync(tmp, text);
+    fs.renameSync(tmp, file);
+    return true;
+  } catch {
+    try { fs.unlinkSync(tmp); } catch { /* never created */ }
+    return false;
+  }
+}
+
 function saveModelChoice({ model, effort }) {
   const file = configPath();
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { /* new file */ }
   if (model) text = setRootKey(text, 'model', model);
   if (effort) text = setRootKey(text, 'effort', effort);
-  try { fs.writeFileSync(file, text); return true; } catch { return false; }
+  return writeConfigAtomic(file, text);
 }
 
 function listProviders() {
@@ -110,7 +130,7 @@ function saveTheme(theme) {
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { /* new file */ }
   text = setRootKey(text, 'theme', v);
-  try { fs.writeFileSync(file, text); return true; } catch { return false; }
+  return writeConfigAtomic(file, text);
 }
 
 
@@ -221,7 +241,7 @@ function saveSetting(key, value) {
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { /* new file */ }
   text = setRootKey(text, key, value);
-  try { fs.writeFileSync(file, text); return true; } catch { return false; }
+  return writeConfigAtomic(file, text);
 }
 
 module.exports = { readModels, saveModelChoice, listProviders, readTheme, saveTheme, readProviders, saveProvider, readSettings, saveSetting, SETTING_KEYS };
