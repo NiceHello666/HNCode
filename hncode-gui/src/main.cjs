@@ -733,6 +733,41 @@ ipcMain.handle('media:save', async (_e, dataUrl, name, workspace) => {
  * receives only the chosen rows, and is sized to its own content before `capturePage`, so the
  * picture is the full scroll height and not just what fits on screen.
  */
+/**
+ * Export the conversation as Markdown, the terminal's /export-md.
+ *
+ * The shape matches `buildMarkdown` in the CLI: a title heading, then one block per message with
+ * the speaker bolded and the tool calls listed under the reply that made them. A picture is for
+ * sharing; a Markdown file is for feeding back into another session or grepping.
+ */
+ipcMain.handle('session:exportMd', async (_e, payload) => {
+  const rows = Array.isArray(payload && payload.rows) ? payload.rows : [];
+  const title = String((payload && payload.title) || 'hncode session');
+  if (!rows.length || !mainWindow) return false;
+  const res = await dialog.showSaveDialog(mainWindow, {
+    title: i18nValue('dialog.exportMd'),
+    defaultPath: 'hncode-conversation.md',
+    filters: [{ name: 'Markdown', extensions: ['md'] }],
+  });
+  if (res.canceled || !res.filePath) return false;
+  try {
+    const parts = [`# ${title}`, ''];
+    for (const m of rows) {
+      const who = m.role === 'user' ? '**User**' : m.role === 'assistant' ? '**Assistant**' : `**${m.role}**`;
+      parts.push(`${who}: ${String(m.text || '')}`);
+      for (const tc of (m.tools || [])) {
+        parts.push(`- tool: ${tc.name}(${JSON.stringify(tc.args || {})})`);
+        if (tc.output) parts.push(`  - result: ${String(tc.output).split('\n')[0].slice(0, 200)}`);
+      }
+    }
+    fs.writeFileSync(res.filePath, parts.join('\n'), 'utf8');
+    return true;
+  } catch (e) {
+    rendererLog('[export-md] ' + ((e && e.message) || e));
+    return false;
+  }
+});
+
 ipcMain.handle('session:capture', async (_e, payload) => {
   const rows = Array.isArray(payload && payload.rows) ? payload.rows : [];
   if (!rows.length || !mainWindow) return false;

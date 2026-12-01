@@ -11,7 +11,7 @@ const el = (tag, cls, text) => {
   if (text != null) n.textContent = text;
   return n;
 };
-export function createCapture({ t, $, state, saveImage }) {
+export function createCapture({ t, $, state, saveImage, exportMd }) {
   let picked = null;
 
   function open() {
@@ -73,14 +73,21 @@ export function createCapture({ t, $, state, saveImage }) {
       && (all || (picked && picked[i])));
     if (!chosen.length) return;
 
-    // The main process screenshots a hidden window that renders these rows through the SAME
-    // code the transcript uses, so the picture is the conversation as it looks — bubbles,
-    // markdown, tool cards — instead of a redrawing that only shares the text.
-    await saveImage(chosen.map((m) => ({
+    const rows = chosen.map((m) => ({
       role: m.role,
       text: m.text || '',
       tools: m.tools || [],
-    })));
+    }));
+    if ($('#captureMd').checked) {
+      // TEXT, not a picture: the same selection written as Markdown, for feeding into another
+      // session or for grepping. A picture is for sharing; a file is for reuse.
+      await exportMd(rows, ($('#convoTitle').textContent || '').trim());
+    } else {
+      // The main process screenshots a hidden window that renders these rows through the SAME
+      // code the transcript uses, so the picture is the conversation as it looks — bubbles,
+      // markdown, tool cards — instead of a redrawing that only shares the text.
+      await saveImage(rows);
+    }
     close();
   }
 

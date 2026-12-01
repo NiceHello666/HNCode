@@ -1394,7 +1394,11 @@ async function attachImage(file, input) {
 
 const mention = createMention({ t, $, state });
 // Session-end actions: copy the last reply, save the conversation as an image.
-const capture = createCapture({ t, $, state, saveImage: (rows) => window.hncode.session.capture(rows) });
+const capture = createCapture({
+  t, $, state,
+  saveImage: (rows) => window.hncode.session.capture(rows),
+  exportMd: (rows, title) => window.hncode.session.exportMd(rows, title),
+});
 const sessionActions = createSessionActions({ t, $, state, openCapture: () => capture.open() });
 
 // ---- wiring ------------------------------------------------------------------

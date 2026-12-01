@@ -411,6 +411,7 @@ const ZH = {
   'stats.cost': "费用",
   'win.maximize': "最大化",
   'win.restore': "还原",
+  'capture.asMarkdown': "导出为 Markdown",
 };
 
 const EN = {
@@ -822,6 +823,7 @@ const EN = {
   'stats.cost': "Cost",
   'win.maximize': "Maximize",
   'win.restore': "Restore",
+  'capture.asMarkdown': "Export as Markdown",
 };
 
 let lang = 'en';

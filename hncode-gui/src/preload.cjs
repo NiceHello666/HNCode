@@ -79,6 +79,7 @@ contextBridge.exposeInMainWorld('hncode', {
   session: {
     saveImage: (dataUrl) => ipcRenderer.invoke('session:saveImage', dataUrl),
     capture: (rows) => ipcRenderer.invoke('session:capture', { rows }),
+    exportMd: (rows, title) => ipcRenderer.invoke('session:exportMd', { rows, title }),
   },
   shell: {
     run: (command, cwd) => ipcRenderer.invoke('shell:run', command, cwd),

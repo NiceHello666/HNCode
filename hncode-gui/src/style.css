@@ -1728,3 +1728,11 @@ input[type=checkbox]:not(.switch):checked::after {
   pointer-events: none;
 }
 .win-btn { position: relative; }
+
+/* The format switch sits in the footer, beside the save button: it changes what SAVE does, so it
+   belongs next to the thing it changes rather than up in the message list. */
+.capture-format {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--fg-dim); cursor: pointer;
+}
+.capture-format input { accent-color: var(--accent); }
