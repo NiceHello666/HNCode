@@ -1278,6 +1278,25 @@ ipcMain.handle('personal:write', async (_e, scope, workspace, text) => {
   } catch { return false; }
 });
 
+// /memory in the terminal edits MEMORY.md — the notes that outlive a session. Two scopes, the
+// same pair as the personal files, and the same writers, so a note added in the window is the
+// note the CLI reads back on the next start.
+ipcMain.handle('memory:read', async (_e, scope, workspace) => {
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
+    const { readMemoryRaw } = await import(url);
+    return readMemoryRaw(scope, workspace || process.cwd());
+  } catch { return ''; }
+});
+ipcMain.handle('memory:write', async (_e, scope, workspace, text) => {
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
+    const { writeMemoryRaw } = await import(url);
+    writeMemoryRaw(scope, workspace || process.cwd(), text);
+    return true;
+  } catch { return false; }
+});
+
 ipcMain.handle('settings:save', async (_e, key, value) => {
   try {
     const root = hncodeRoot();

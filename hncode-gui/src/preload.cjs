@@ -58,6 +58,10 @@ contextBridge.exposeInMainWorld('hncode', {
     read: (scope, workspace) => ipcRenderer.invoke('personal:read', scope, workspace),
     write: (scope, workspace, text) => ipcRenderer.invoke('personal:write', scope, workspace, text),
   },
+  memory: {
+    read: (scope, workspace) => ipcRenderer.invoke('memory:read', scope, workspace),
+    write: (scope, workspace, text) => ipcRenderer.invoke('memory:write', scope, workspace, text),
+  },
   settings: {
     read: () => ipcRenderer.invoke('settings:read'),
     save: (key, value) => ipcRenderer.invoke('settings:save', key, value),

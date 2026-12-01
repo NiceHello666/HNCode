@@ -429,6 +429,9 @@ const ZH = {
   'settings.theme.solar': "Solarized",
   'settings.theme.rose': "Rose Pine",
   'chat.stdinPlaceholder': "正在等待命令输入，此消息将发给进程…",
+  'prompt.memoryGlobal': "记忆，全局",
+  'prompt.memoryProject': "记忆，本项目",
+  'prompt.memoryHint': "跨会话保留的笔记。agent 通过 Memory 工具自己写入，这里可以手动订正。",
 };
 
 const EN = {
@@ -858,6 +861,9 @@ const EN = {
   'settings.theme.solar': "Solarized",
   'settings.theme.rose': "Rose Pine",
   'chat.stdinPlaceholder': "The command is waiting for input — this goes to the process…",
+  'prompt.memoryGlobal': "Memory, global",
+  'prompt.memoryProject': "Memory, this project",
+  'prompt.memoryHint': "Notes that outlive a session. The agent writes them itself through its Memory tool; you can correct them here.",
 };
 
 let lang = 'en';

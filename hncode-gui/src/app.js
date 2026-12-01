@@ -1623,10 +1623,15 @@ $('#savePrompts')?.addEventListener('click', async () => {
   const okG = await window.hncode.personal.write('global', ws, $('#personalGlobal').value);
   const okP = await window.hncode.personal.write('project', ws, $('#personalProject').value);
   if (!okG || !okP) failed++;
+  // Memory is saved from the same button: it is the same kind of file (plain text, injected into
+  // the prompt) read by the same module, and a second button would only ask the reader to
+  // remember which one covers which.
+  const okMG = await window.hncode.memory.write('global', ws, $('#memoryGlobal').value);
+  const okMP = await window.hncode.memory.write('project', ws, $('#memoryProject').value);
+  if (!okMG || !okMP) failed++;
   b.textContent = t(failed ? 'settings.saveFailed' : 'settings.configSaved');
   setTimeout(() => { b.textContent = t('settings.savePrompts'); }, 1400);
 });
-
 $('#saveModelSettings')?.addEventListener('click', async () => {
   const b = $('#saveModelSettings');
   b.textContent = await saveSettingsFor('.pane-model input[data-key]');
@@ -2331,6 +2336,10 @@ async function showPane(name) {
       if (window.hncode.personal) {
         $('#personalGlobal').value = await window.hncode.personal.read('global', ws);
         $('#personalProject').value = await window.hncode.personal.read('project', ws);
+      }
+      if (window.hncode.memory) {
+        $('#memoryGlobal').value = await window.hncode.memory.read('global', ws);
+        $('#memoryProject').value = await window.hncode.memory.read('project', ws);
       }
     } catch { /* the editors stay empty; the rest of the pane still works */ }
   }
