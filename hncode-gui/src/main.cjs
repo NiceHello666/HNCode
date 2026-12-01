@@ -838,6 +838,10 @@ ipcMain.handle('prompts:list', async () => {
       for (const task of TASKS) {
         out.push({
           id: fam.id + ':' + task.id,
+          family: fam.id,
+          familyLabel: fam.label,
+          task: task.id,
+          taskLabel: task.label,
           label: presetLabel(fam.id, task.id),
           text: buildPreset(fam.id, task.id),
         });

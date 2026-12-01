@@ -415,8 +415,12 @@
             <div class="field">
               <label data-i18n="prompt.system">System prompt</label>
               <p class="hint" data-i18n="prompt.systemHint">Instructions applied to every turn.</p>
-              <select class="form-input" id="presetSelect"><option value="">— preset —</option></select>
-              <textarea class="prompt-editor" data-key="system_prompt" spellcheck="false" rows="7"></textarea>
+              <div class="preset-bar">
+                <select class="form-input" id="presetFamily"></select>
+                <select class="form-input" id="presetTask"></select>
+                <button class="btn" id="presetLoad" type="button" data-i18n="prompt.loadPreset">Load</button>
+              </div>
+              <textarea class="prompt-editor" data-key="system_prompt" spellcheck="false" rows="10"></textarea>
             </div>
             <div class="field">
               <label data-i18n="prompt.append">Append to system prompt</label>

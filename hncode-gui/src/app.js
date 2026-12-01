@@ -1282,23 +1282,51 @@ $('#saveModelSettings')?.addEventListener('click', async () => {
   setTimeout(() => { b.textContent = t('settings.saveModelSettings'); }, 1400);
 });
 
+// The presets are hncode's two axes: a model FAMILY crossed with a TASK. Two selects mirror
+// the TUI's picker (family list + task footer) without flattening 30 combinations into a list
+// nobody can scan.
+let promptPresets = [];
 window.hncode.prompts.list().then((list) => {
-  const sel = $('#presetSelect');
-  if (!sel || !list) return;
-  for (const p of list) {
-    const option = el('option', '', p.label);
-    option.value = p.id;
-    sel.appendChild(option);
+  promptPresets = list || [];
+  const fam = $('#presetFamily');
+  const task = $('#presetTask');
+  if (!fam || !task) return;
+  const families = new Map();
+  for (const p of promptPresets) {
+    if (p.family && !families.has(p.family)) families.set(p.family, p.familyLabel || p.family);
+    else if (!p.family && !families.has('builtin')) families.set('builtin', p.label);
   }
+  for (const [id, label] of families) {
+    const option = el('option', '', label);
+    option.value = id;
+    fam.appendChild(option);
+  }
+  const fillTasks = () => {
+    task.textContent = '';
+    const seen = new Set();
+    for (const p of promptPresets) {
+      if ((p.family || 'builtin') !== fam.value || !p.task || seen.has(p.task)) continue;
+      seen.add(p.task);
+      const option = el('option', '', p.taskLabel || p.task);
+      option.value = p.task;
+      task.appendChild(option);
+    }
+    task.disabled = !seen.size;
+  };
+  fam.addEventListener('change', fillTasks);
+  fillTasks();
 });
-$('#presetSelect')?.addEventListener('change', async (e) => {
-  if (!e.target.value) return;
-  const list = await window.hncode.prompts.list();
-  const preset = (list || []).find((p) => p.id === e.target.value);
-  const text = preset && preset.text;
+$('#presetLoad')?.addEventListener('click', async () => {
+  const fam = $('#presetFamily');
+  const task = $('#presetTask');
+  if (!fam) return;
+  const id = fam.value === 'builtin' ? 'builtin' : fam.value + ':' + (task && task.value);
+  const preset = promptPresets.find((p) => p.id === id);
   const box = document.querySelector('.pane-prompt .prompt-editor[data-key="system_prompt"]');
-  if (box) box.value = text;
-  e.target.value = '';
+  if (!preset || !box) return;
+  // Loaded into the editor, never written to config: no preset fits every workflow, and the
+  // person should be able to adjust it before it takes effect. Save is a separate click.
+  box.value = preset.text;
 });
 
 $('#saveBehaviour')?.addEventListener('click', async () => {

@@ -118,6 +118,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   border: 1px solid var(--line);
   border-radius: 16px;
   overflow: hidden;
+  /* A column that CONSUMES the grid cell. Without this the card shrink-wrapped its content,
+     so the transcript was one narrow strip at the top and the composer floated below it with
+     empty space either side the card never claimed. */
+  display: flex; flex-direction: column;
+  min-width: 0; min-height: 0;
 }
 
 /* ---- sessions rail ---------------------------------------------------------- */
@@ -1401,4 +1406,44 @@ button.convo-meta:hover { color: var(--fg); }
   background: var(--input); color: var(--fg);
   font-family: var(--mono); font-size: 12px; line-height: 1.5;
   resize: vertical;
+}
+
+/* ---- native controls brought into the interface language -------------------------- */
+/* A bare <select> draws the OS widget: its own arrow, its own light background, a blue
+   focus ring that belongs to no other control here. Redrawing it costs one arrow glyph. */
+select.form-input {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 26px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--fg-dim) 50%),
+                    linear-gradient(135deg, var(--fg-dim) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 14px, calc(100% - 9px) 14px;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+select.form-input:disabled { opacity: .45; cursor: default; }
+select.form-input option { background: var(--panel); color: var(--fg); }
+
+/* The two preset axes sit on one line, the Load button hugging the right edge. */
+.preset-bar { display: flex; gap: 8px; align-items: center; margin: 6px 0 8px; }
+.preset-bar select { flex: 1 1 0; min-width: 0; }
+.preset-bar .btn { flex: 0 0 auto; }
+
+/* ---- bare checkboxes ---------------------------------------------------------------- */
+/* The capture dialog's select-all box was the only place still drawing the OS widget, which
+   is a different size and colour in each theme. */
+input[type=checkbox]:not(.switch) {
+  appearance: none; -webkit-appearance: none;
+  width: 14px; height: 14px; flex: 0 0 14px;
+  border: 1px solid var(--line); border-radius: 3px;
+  background: var(--input); cursor: pointer;
+  position: relative;
+}
+input[type=checkbox]:not(.switch):checked {
+  background: var(--solid); border-color: var(--solid);
+}
+input[type=checkbox]:not(.switch):checked::after {
+  content: '✓'; position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--solid-fg); font-size: 10px; line-height: 1;
 }

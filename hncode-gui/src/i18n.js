@@ -369,6 +369,7 @@ const ZH = {
   'settings.webSearchHint': '每行一个密钥，按顺序尝试。',
   'settings.saveBehaviour': '保存行为设置',
   'capture.truncated': '… 图片过长，已省略其余消息',
+  'prompt.loadPreset': "载入",
 };
 
 const EN = {
@@ -738,6 +739,7 @@ const EN = {
   'settings.webSearchHint': 'One key per line, tried in order.',
   'settings.saveBehaviour': 'Save behaviour',
   'capture.truncated': '… image too long, remaining messages omitted',
+  'prompt.loadPreset': "Load",
 };
 
 let lang = 'en';
