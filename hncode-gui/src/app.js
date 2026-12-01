@@ -2504,6 +2504,20 @@ document.addEventListener('keydown', (e) => {
 });
 
 $('#openSettings').addEventListener('click', () => openSettings('appearance'));
+
+// /hooks, through the CLI's own describer. READ-ONLY: a hook list is an array in config.toml
+// and the CLI has no array writer, so the button shows what is configured and points the edit
+// at the file rather than pretending a textarea could safely rewrite it.
+$('#hooksLoad')?.addEventListener('click', async () => {
+  const view = $('#hooksView');
+  if (!view) return;
+  view.hidden = false;
+  view.textContent = t('settings.hooksLoading');
+  try {
+    const text = await window.hncode.hooks.read();
+    view.textContent = text || t('settings.hooksNone');
+  } catch { view.textContent = t('settings.hooksNone'); }
+});
 $('#closeSettings').addEventListener('click', () => { $('#settingsSheet').hidden = true; });
 $('#settingsSheet').addEventListener('click', (e) => { if (e.target.id === 'settingsSheet') e.currentTarget.hidden = true; });
 

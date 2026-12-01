@@ -415,6 +415,15 @@
               </div>
               <input type="checkbox" class="switch" data-key="telemetry">
             </div>
+            <!-- HOOKS, the terminal's /hooks, read through the CLI's own describer. Read-only:
+                 a hook list is an array in config.toml and the CLI has no array writer, so an edit
+                 belongs in the file, where the terminal puts it too. -->
+            <div class="field">
+              <label data-i18n="settings.hooks">Hooks</label>
+              <p class="hint" data-i18n="settings.hooksHint">Shell commands the CLI runs around events. Read here; edit config.toml to change them.</p>
+              <pre class="hooks-view" id="hooksView" hidden></pre>
+              <button class="btn" id="hooksLoad" type="button" data-i18n="settings.hooksLoad">Show hooks</button>
+            </div>
             <div class="field">
               <label data-i18n="nav.advanced">Advanced</label>
               <p class="hint" data-i18n="advanced.hint">Further settings are in config.toml, editable from the CLI.</p>

@@ -1297,6 +1297,30 @@ ipcMain.handle('memory:write', async (_e, scope, workspace, text) => {
   } catch { return false; }
 });
 
+/**
+ * Hooks, as the terminal's /hooks shows them.
+ *
+ * A hook is a shell command the CLI runs around an event (before a tool, after a prompt, …),
+ * stored in config.toml's `[hooks]` table as one list per event. The editor is one textarea per
+ * event, one command per line — the same flat shape the file holds, so nothing is invented.
+ */
+/**
+ * /hooks, as the terminal prints it — via the CLI's own describer.
+ *
+ * READ-ONLY on purpose. A hook list lives in config.toml as an array per event, and the CLI
+ * has no array writer (only string and boolean setters). Emitting that TOML by hand here would
+ * produce blocks the terminal misreads, so editing stays where the terminal puts it: the file.
+ */
+ipcMain.handle('hooks:read', async () => {
+  try {
+    const hooksUrl = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "hooks.js")).href;
+    const cfgUrl = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "config.js")).href;
+    const [mod, cfgMod] = await Promise.all([import(hooksUrl), import(cfgUrl)]);
+    const cfg = cfgMod.resolveConfig();
+    return mod.describeHooks(cfg, cfg.workspace || process.cwd());
+  } catch { return ""; }
+});
+
 ipcMain.handle('settings:save', async (_e, key, value) => {
   try {
     const root = hncodeRoot();

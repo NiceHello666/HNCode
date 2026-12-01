@@ -432,6 +432,11 @@ const ZH = {
   'prompt.memoryGlobal': "记忆，全局",
   'prompt.memoryProject': "记忆，本项目",
   'prompt.memoryHint': "跨会话保留的笔记。agent 通过 Memory 工具自己写入，这里可以手动订正。",
+  'settings.hooks': "钩子",
+  'settings.hooksHint': "CLI 在事件前后运行的 shell 命令。此处只读；修改请编辑 config.toml。",
+  'settings.hooksLoad': "查看钩子",
+  'settings.hooksLoading': "正在读取…",
+  'settings.hooksNone': "没有配置钩子。",
 };
 
 const EN = {
@@ -864,6 +869,11 @@ const EN = {
   'prompt.memoryGlobal': "Memory, global",
   'prompt.memoryProject': "Memory, this project",
   'prompt.memoryHint': "Notes that outlive a session. The agent writes them itself through its Memory tool; you can correct them here.",
+  'settings.hooks': "Hooks",
+  'settings.hooksHint': "Shell commands the CLI runs around events. Read here; edit config.toml to change them.",
+  'settings.hooksLoad': "Show hooks",
+  'settings.hooksLoading': "Reading…",
+  'settings.hooksNone': "No hooks configured.",
 };
 
 let lang = 'en';
