@@ -320,7 +320,10 @@ function renderMessages() {
       continue;
     }
     const node = el('div', `msg ${m.role === 'user' ? 'user' : 'assistant'}`);
-    node.appendChild(el('div', 'msg-role', m.role === 'user' ? t('chat.you') : t('chat.assistant')));
+    // Only the user's messages are labelled. An assistant reply is left-aligned with no bubble
+    // and the user's is right-aligned with one, so the shape already says who spoke; a repeated
+    // "HNCode" above every reply was noise that pushed the text down.
+    if (m.role === 'user') node.appendChild(el('div', 'msg-role', t('chat.you')));
     const txt = el('div', 'msg-text');
     if (m.role === 'user') txt.textContent = m.text;
     else txt.appendChild(renderMarkdown(m.text));
