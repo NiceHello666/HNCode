@@ -446,6 +446,9 @@ const ZH = {
   'error.unreadableSession': "这个会话的记录读不出来，文件可能已损坏。原始文件没有被改动。",
   'stats.noSession': "这个会话还没开始，暂时没有数字。",
   'notice.compactInTerminal': "压缩在终端里执行；这里的自动压缩会自己守住上下文，开关在「设置 → 上下文」。",
+  'chat.nothingWaiting': "现在没有正在运行的前台命令可以接收输入。",
+  'chat.stdinOn': "输入将发给正在运行的命令，再按一次 Ctrl+G 交还给模型。",
+  'chat.stdinOff': "输入回到模型。",
 };
 
 const EN = {
@@ -892,6 +895,9 @@ const EN = {
   'error.unreadableSession': "This session's history could not be read — the file may be damaged. It has not been modified.",
   'stats.noSession': "This session has not started yet, so there are no numbers.",
   'notice.compactInTerminal': "Compacting runs in the terminal; here, auto-compact guards the context on its own. The toggle is Settings → context.",
+  'chat.nothingWaiting': "No foreground command is running to take input.",
+  'chat.stdinOn': "Input goes to the running command — Ctrl+G gives it back to the model.",
+  'chat.stdinOff': "Input goes back to the model.",
 };
 
 let lang = 'en';

@@ -2530,6 +2530,25 @@ document.addEventListener('keydown', (e) => {
     $('#newSession').click();
     return;
   }
+  // Ctrl+G points the composer at a RUNNING command, the terminal's own binding. It is a
+  // toggle because the composer has to go back to the model when the answer is done. The
+  // guard is a running Bash tool: without one there is no foreground process to write to,
+  // and the CLI would drop the line silently.
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
+    const runningBash = state.messages
+      .flatMap((m) => m.tools || [])
+      .some((tool) => tool.status === 'running' && /^(Bash|Shell)$/.test(tool.name || ''));
+    if (!runningBash) {
+      notice(t('chat.nothingWaiting'), 'info');
+      return;
+    }
+    e.preventDefault();
+    state.stdinMode = !state.stdinMode;
+    updateComposer();
+    notice(state.stdinMode ? t('chat.stdinOn') : t('chat.stdinOff'), 'info');
+    return;
+  }
+
   // Ctrl+B moves a running foreground command to the background, the terminal's own detach.
   // Only meaningful while a turn runs AND a command is in the foreground; at any other moment
   // the browser's bold shortcut belongs to nothing here, so it is left alone.

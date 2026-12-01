@@ -49,16 +49,14 @@ function ensureFrontEndReader() {
       steerInbox.push(msg.text.trim());
       return;
     }
-    // STDIN TO A FOREGROUND COMMAND. The terminal routes a typed line into the running process
-    // when its stdin mode is on; a window answers the `tool_stdin_waiting` event with this. The
-    // process lives on the agent's ctx, placed there by the Bash tool.
+    // STDIN TO A FOREGROUND COMMAND. The terminal points its composer at the running process with Ctrl+G; the window sends
+    // this message for the same toggle. The process lives on the agent's ctx, placed there by
+    // the Bash tool.
     if (msg && msg.type === 'stdin' && typeof msg.text === 'string') {
       const fg = activeAgent && activeAgent.ctx && activeAgent.ctx._foreground;
-      try {
-        if (fg && fg.child && fg.child.stdin && fg.child.stdin.writable) {
-          fg.child.stdin.write(msg.text.endsWith('\n') ? msg.text : msg.text + '\n');
-        }
-      } catch { /* the process is gone; the UI will have noticed the exit */ }
+      // The Bash tool's own writer: it checks the child is still writable and swallows a
+      // write to a dead pipe, which a direct stdin write would throw on.
+      try { if (fg && typeof fg.write === 'function') fg.write(msg.text + '\n'); } catch { /* gone */ }
       return;
     }
     // BACKGROUND A FOREGROUND COMMAND — the terminal's Ctrl+B. The Bash tool hangs a `detach`
@@ -122,7 +120,6 @@ Options:
   --timeout <seconds>           Prompt mode: abort the run after this many seconds (default: no limit).
   --retries <n>                 Prompt mode: HTTP retries per request before failing (default: 3).
   --control <path>              Same, at an explicit socket path.
-  --plan                        Start in plan mode (research only, no writes).
   --plan                        Start in plan mode (research only, no writes).
   --add-dir <dir>               Add an additional workspace directory. Repeatable.
   -h, --help                    Show help.
