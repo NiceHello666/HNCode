@@ -2456,6 +2456,15 @@ function paintSessionStats() {
     row.appendChild(el('span', 'stats-v', compactTokens(n)));
     box.appendChild(row);
   }
+  // How many requests produced the totals. One enormous call and twenty small ones sum the same
+  // tokens; the request count is what tells them apart, and it is counted per completion in the
+  // CLI, not derived here.
+  if (Number(u.calls) > 0) {
+    const row = el('div', 'stats-row stats-sub');
+    row.appendChild(el('span', 'stats-k', t('stats.calls')));
+    row.appendChild(el('span', 'stats-v', String(u.calls)));
+    box.appendChild(row);
+  }
   // COST, priced by the CLI. `/cost` in the terminal prints this from the same session usage and
   // the same catalog prices; a window that showed tokens and stopped left the number people ask
   // for out. It arrives asynchronously, so the row is added empty and filled when it lands.

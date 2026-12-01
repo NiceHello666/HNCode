@@ -417,6 +417,7 @@ const ZH = {
   'stats.cached': "缓存读",
   'stats.cacheWrite': "缓存写",
   'stats.reasoning': "思考",
+  'stats.calls': "请求次数",
 };
 
 const EN = {
@@ -834,6 +835,7 @@ const EN = {
   'stats.cached': "Cached read",
   'stats.cacheWrite': "Cache write",
   'stats.reasoning': "Reasoning",
+  'stats.calls': "Requests",
 };
 
 let lang = 'en';
