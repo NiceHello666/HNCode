@@ -245,7 +245,8 @@ function startTurn(sessionId, text, opts = {}) {
   const isNew = !sessionId || String(sessionId).startsWith('new-');
   if (!isNew) args.push('-S', sessionId);
   args.push('-p', String(text), '--output-format', 'stream-json', '--approval');
-  if (opts.workspace) args.push('--workspace', opts.workspace);
+  // The workspace is the child's cwd. --workspace is a restore-only flag in the CLI and
+  // would be ignored here, so it is deliberately not passed.
   // How much runs without asking. `ask` is the default the CLI already uses; the other two are
   // the CLI's own flags, so the GUI never invents a policy of its own.
   if (opts.permission === 'yolo') args.push('-y');
