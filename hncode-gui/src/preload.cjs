@@ -54,6 +54,10 @@ contextBridge.exposeInMainWorld('hncode', {
   shell: {
     run: (command, cwd) => ipcRenderer.invoke('shell:run', command, cwd),
   },
+  app: {
+    reload: () => ipcRenderer.invoke('app:reload'),
+    onReloaded: (fn) => ipcRenderer.on('app:reloaded', () => fn()),
+  },
   lang: {
     get: () => ipcRenderer.invoke('lang:get'),
     set: (lang) => ipcRenderer.invoke('lang:set', lang),
