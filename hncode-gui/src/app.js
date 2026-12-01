@@ -619,8 +619,10 @@ function onTurnEvent({ sessionId, event }) {
       const m = currentAssistant();
       const tool = (event.id && m.tools.find((x) => x.id === event.id)) || m.tools[m.tools.length - 1];
       if (tool) {
-        if (event.content != null) tool.output += String(event.content);
-        else if (event.text != null) tool.output += String(event.text);
+        // tool_output streams raw chunks while a command runs; tool_result carries the
+        // COMPLETE text. Appending both would show every line twice.
+        if (event.content != null) tool.output = String(event.content);
+        else if (event.text != null) tool.output = String(event.text);
         if (event.editDiff) tool.diff = event.editDiff;
         if (event.media) { tool.media = event.media; tool.open = true; }
         if (event.failed === true) tool.status = 'err';
