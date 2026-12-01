@@ -298,61 +298,106 @@ async function loadEarlierMessages() {
   } finally { state.loadingHistory = false; }
 }
 
-function renderMessages() {
-  const body = $('#chatBody');
-  body.textContent = '';
-  // No empty-state text: the new-session pane already says everything an empty transcript
-  // would, and a second contradictory headline behind it was worse than nothing.
-  if (!state.messages.length) return;
-  // One reflow for 300 rows instead of 300: build off-DOM, then append once.
-  const frag = document.createDocumentFragment();
-
-  for (const m of state.messages) {
-    // A tool call from a SAVED session is its own row.
-    if (m.role === 'tool') {
-      if (m.tool) frag.appendChild(renderTool(m.tool));
-      continue;
-    }
-
-    // A tool-only turn owns tool cards but has no prose; no bubble for it.
-    if (m.role === 'assistant' && !m.text && !m.streaming) {
-      if (m.tools && m.tools.length) for (const tool of m.tools) frag.appendChild(renderTool(tool));
-      continue;
-    }
-    const node = el('div', `msg ${m.role === 'user' ? 'user' : 'assistant'}`);
-    // Only the user's messages are labelled. An assistant reply is left-aligned with no bubble
-    // and the user's is right-aligned with one, so the shape already says who spoke; a repeated
-    // "HNCode" above every reply was noise that pushed the text down.
-    if (m.role === 'user') node.appendChild(el('div', 'msg-role', t('chat.you')));
-    const txt = el('div', 'msg-text');
-    if (m.role === 'user') txt.textContent = m.text;
-    else txt.appendChild(renderMarkdown(m.text));
-    if (m.streaming) txt.appendChild(el('span', 'caret'));
-    node.appendChild(txt);
-
-    // Copy on the bubble itself, so "copy this reply" needs no command or selection.
-    if (m.role === 'assistant') {
-      const copy = el('button', 'msg-copy', t('chat.copy'));
-      copy.type = 'button';
-      copy.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(m.text);
-          copy.textContent = t('chat.copied');
-          setTimeout(() => { copy.textContent = t('chat.copy'); }, 1400);
-        } catch { copy.textContent = t('chat.copyFailed'); }
-      });
-      node.appendChild(copy);
-    }
-    frag.appendChild(node);
-
-    // A LIVE reply owns the tool calls that arrived under it. They were collected but
-    // never drawn — that row type was only rendered when reloading a saved session.
-    if (m.tools && m.tools.length) {
-      for (const tool of m.tools) frag.appendChild(renderTool(tool));
-    }
+/** Build the DOM for one message, appended into `frag`. */
+function renderMessageInto(frag, m) {
+  // A tool call from a SAVED session is its own row.
+  if (m.role === 'tool') {
+    if (m.tool) frag.appendChild(renderTool(m.tool));
+    return;
   }
 
+  // A tool-only turn owns tool cards but has no prose; no bubble for it.
+  if (m.role === 'assistant' && !m.text && !m.streaming) {
+    if (m.tools && m.tools.length) for (const tool of m.tools) frag.appendChild(renderTool(tool));
+    return;
+  }
+  const node = el('div', `msg ${m.role === 'user' ? 'user' : 'assistant'}`);
+  // Only the user's messages are labelled. An assistant reply is left-aligned with no bubble
+  // and the user's is right-aligned with one, so the shape already says who spoke; a repeated
+  // "HNCode" above every reply was noise that pushed the text down.
+  if (m.role === 'user') node.appendChild(el('div', 'msg-role', t('chat.you')));
+  const txt = el('div', 'msg-text');
+  if (m.role === 'user') txt.textContent = m.text;
+  else txt.appendChild(renderMarkdown(m.text));
+  if (m.streaming) txt.appendChild(el('span', 'caret'));
+  node.appendChild(txt);
+
+  // Copy on the bubble itself, so "copy this reply" needs no command or selection.
+  if (m.role === 'assistant') {
+    const copy = el('button', 'msg-copy', t('chat.copy'));
+    copy.type = 'button';
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(m.text);
+        copy.textContent = t('chat.copied');
+        setTimeout(() => { copy.textContent = t('chat.copy'); }, 1400);
+      } catch { copy.textContent = t('chat.copyFailed'); }
+    });
+    node.appendChild(copy);
+  }
+  frag.appendChild(node);
+
+  // A LIVE reply owns the tool calls that arrived under it. They were collected but
+  // never drawn — that row type was only rendered when reloading a saved session.
+  if (m.tools && m.tools.length) {
+    for (const tool of m.tools) frag.appendChild(renderTool(tool));
+  }
+}
+
+/**
+ * Draw the whole transcript.
+ *
+ * `updateStreamingTail` handles the text of a reply as it arrives; this is for the moments the
+ * ROWS change. That made the plan-card and tool-card paths pay a full rebuild of 300 messages
+ * every time a step started, which is why a turn with several tools stuttered. It now recognises
+ * the common case — the same rows as last time plus some at the end — and appends only those.
+ * Any other change (a reload, a deletion, a switched session) still redraws everything.
+ */
+function renderMessages() {
+  const body = $('#chatBody');
+  // No empty-state text: the new-session pane already says everything an empty transcript
+  // would, and a second contradictory headline behind it was worse than nothing.
+  if (!state.messages.length) {
+    body.textContent = '';
+    state._paintedCount = 0;
+    state._paintedTools = 0;
+    return;
+  }
+  const painted = state._paintedCount || 0;
+  const tail = state.messages[state.messages.length - 1] || {};
+  const toolCount = Array.isArray(tail.tools) ? tail.tools.length : 0;
+  const toolSame = toolCount === (state._paintedTools || 0);
+  const sameSession = state._paintedSession === state.currentId;
+
+  // Nothing structural changed: the caller re-rendered for text that `updateStreamingTail`
+  // already owns, so touching the DOM here would only cost a reflow.
+  if (sameSession && painted === state.messages.length && toolSame) return;
+
+  // Pure append: the common case during a turn (a new user message, a new assistant row).
+  // Everything before `painted` is untouched, so only the tail needs building.
+  if (sameSession && painted > 0 && state.messages.length > painted && body.childElementCount > 0) {
+    const frag = document.createDocumentFragment();
+    for (let i = painted; i < state.messages.length; i++) renderMessageInto(frag, state.messages[i]);
+    // A tool added to the PREVIOUS row cannot be appended to; rebuild only that last painted row.
+    if (!toolSame && painted === state.messages.length - 1) {
+      const existing = body.lastElementChild;
+      if (existing) existing.remove();
+    }
+    body.appendChild(frag);
+    state._paintedCount = state.messages.length;
+    state._paintedTools = toolCount;
+    sessionActions.paint();
+    return;
+  }
+
+  body.textContent = '';
+  // One reflow for 300 rows instead of 300: build off-DOM, then append once.
+  const frag = document.createDocumentFragment();
+  for (const m of state.messages) renderMessageInto(frag, m);
   body.appendChild(frag);
+  state._paintedCount = state.messages.length;
+  state._paintedTools = toolCount;
+  state._paintedSession = state.currentId;
   // Session-level actions belong after the last message, where the eye already is.
   sessionActions.paint();
 }
