@@ -281,8 +281,17 @@ function startTurn(sessionId, text, opts = {}) {
   const isCmd = process.platform === 'win32' && /\.cmd$/i.test(bin);
   const spawnCmd = isCmd ? process.env.ComSpec || 'cmd.exe' : bin;
   const spawnArgs = isCmd ? ['/c', bin, ...args.slice(1)] : args.slice(1);
+  // A SESSION'S FOLDER CAN BE GONE — deleted, renamed, on a drive that is not mounted. Spawning
+  // with a missing cwd fails with a bare ENOENT that reads as "hncode is broken"; this names the
+  // folder instead and leaves the window usable.
+  let cwd = opts.workspace || os.homedir();
+  try { if (!fs.statSync(cwd).isDirectory()) throw new Error('not a directory'); }
+  catch {
+    mainWindow?.webContents.send('turn-error', { sessionId, error: i18nValue('error.noWorkspace') || 'The session folder no longer exists' });
+    return { ok: false, error: 'workspace missing' };
+  }
   const child = spawn(spawnCmd, spawnArgs, {
-    cwd: opts.workspace || os.homedir(),
+    cwd,
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
     env: { ...process.env, NODE_NO_WARNINGS: '1' },
