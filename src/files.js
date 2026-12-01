@@ -9,7 +9,7 @@ import path from 'node:path';
 
 export function collectWorkspaceFiles(root, { limit = 4000, maxDepth = 8 } = {}) {
   const out = [];
-  const skip = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'target', '__pycache__']);
+  const skip = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'target', '__pycache__', '.hncode-media']);
   const walk = (dir, rel, depth) => {
     if (out.length >= limit || depth > maxDepth) return;
     let entries;

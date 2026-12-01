@@ -814,6 +814,12 @@ ipcMain.handle('media:save', async (_e, dataUrl, name, workspace) => {
     const base = workspace && fs.existsSync(workspace) ? workspace : os.homedir();
     const dir = path.join(base, '.hncode-media');
     fs.mkdirSync(dir, { recursive: true });
+    // THE FOLDER IGNORES ITSELF. Pasted images land in the user's workspace because that is the
+    // only place ReadMediaFile will read; without this their `git status` filled up with them.
+    try {
+      const ignore = path.join(dir, '.gitignore');
+      if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, '*\n');
+    } catch { /* a read-only checkout; the image still saves */ }
     const file = path.join(dir, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`);
     fs.writeFileSync(file, Buffer.from(m[2], 'base64'));
     return file;
