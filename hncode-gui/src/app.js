@@ -159,7 +159,8 @@ function filteredSessions() {
   const q = ($('#searchInput').value || '').trim().toLowerCase();
   if (!q) return state.sessions;
   return state.sessions.filter((s) => String(s.title).toLowerCase().includes(q)
-    || String(s.preview).toLowerCase().includes(q));
+    || String(s.preview).toLowerCase().includes(q)
+    || String(s.workspace).toLowerCase().includes(q));
 }
 
 function renderSessions(reset = true) {
