@@ -534,6 +534,14 @@ ipcMain.handle('sessions:setMode', async (_e, id, mode) => {
   doc.mode = mode;
   try { const sess = await loadHncodeSession(); sess.saveSession(doc); return true; } catch { return false; }
 });
+
+ipcMain.handle('sessions:setWorkspace', async (_e, id, dir) => {
+  if (!id || !dir) return false;
+  const doc = readSession(id);
+  if (!doc) return false;
+  doc.workspace = dir;
+  try { const sess = await loadHncodeSession(); sess.saveSession(doc); return true; } catch { return false; }
+});
 ipcMain.handle('turn:start', (_e, sessionId, text, opts) => startTurn(sessionId, text, opts || {}));
 ipcMain.handle('turn:stop', (_e, sessionId) => stopTurn(sessionId));
 // A first turn was started under a transient `new-…` key, because the CLI only knows its
