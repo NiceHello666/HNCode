@@ -699,7 +699,11 @@ function onTurnEvent({ sessionId, event }) {
       updateContextRing(event.tokens, event.max, event.breakdown);
       return;
     case 'approval-request':
-      showApproval(sessionId, event);
+      // Reuse a grant already given this session instead of asking again.
+      window.hncode.approvals.check(sessionId, event.name, event.args).then((already) => {
+        if (already) window.hncode.turn.approve(sessionId, event.id, true);
+        else showApproval(sessionId, event);
+      });
       return;
     case 'question-request':
       questionDialog.open({ sessionId, id: event.id, questions: event.questions });
@@ -780,6 +784,8 @@ function answerApproval(approved) {
   const a = state.approval;
   if (!a) return;
   window.hncode.turn.approve(a.sessionId, a.id, approved);
+  // Reuse this decision for the rest of the session, like the TUI does.
+  if (approved && a.name && a.args) window.hncode.approvals.remember(a.sessionId, a.name, a.args);
   state.approval = null;
   $('#approvalSheet').hidden = true;
 }

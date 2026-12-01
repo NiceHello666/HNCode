@@ -38,6 +38,10 @@ contextBridge.exposeInMainWorld('hncode', {
   prompts: {
     list: () => ipcRenderer.invoke('prompts:list'),
   },
+  approvals: {
+    check: (sessionId, name, args) => ipcRenderer.invoke('approvals:check', sessionId, name, args),
+    remember: (sessionId, name, args) => ipcRenderer.invoke('approvals:remember', sessionId, name, args),
+  },
   permissions: {
     read: () => ipcRenderer.invoke('permissions:read'),
     write: (rules) => ipcRenderer.invoke('permissions:write', rules),
