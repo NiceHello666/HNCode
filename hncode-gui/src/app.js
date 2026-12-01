@@ -609,7 +609,7 @@ function onTurnEvent({ sessionId, event }) {
         if (event.content != null) tool.output += String(event.content);
         else if (event.text != null) tool.output += String(event.text);
         if (event.editDiff) tool.diff = event.editDiff;
-        if (event.media) tool.media = event.media;
+        if (event.media) { tool.media = event.media; tool.open = true; }
         if (event.failed === true) tool.status = 'err';
         else if (!tool.status || tool.status === 'running') tool.status = 'ok';
       }
