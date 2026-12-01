@@ -650,6 +650,15 @@ ipcMain.handle('win:maximize', () => {
 });
 ipcMain.handle('win:close', () => { mainWindow && mainWindow.close(); });
 
+// The TUI reloads config in place with /reload-config. A desktop requiring a full
+// restart to pick up a language or model change would be worse than the terminal.
+ipcMain.handle('app:reload', () => {
+  commandCache = null;
+  loadLang();
+  mainWindow?.webContents.send('app:reloaded');
+  return true;
+});
+
 // ---- workspace -----------------------------------------------------------------
 //
 // A session's workspace is its cwd, so it cannot be invented by the renderer.
