@@ -2601,7 +2601,7 @@ function openStatsPanel() {
 }
 
 const runCommand = createCommandRunner({
-  $, state, openSettings, renderPermission, closeModelPopover, openSub, openModelPopover,
+  $, el, t, state, openSettings, renderPermission, closeModelPopover, openSub, openModelPopover,
   openStatsPanel,
 });
 

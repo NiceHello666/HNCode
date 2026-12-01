@@ -419,6 +419,7 @@ const ZH = {
   'stats.reasoning': "思考",
   'stats.calls': "请求次数",
   'sessions.fork': "分叉会话",
+  'commands.modelHandled': "输入后由模型处理",
 };
 
 const EN = {
@@ -838,6 +839,7 @@ const EN = {
   'stats.reasoning': "Reasoning",
   'stats.calls': "Requests",
   'sessions.fork': "Fork session",
+  'commands.modelHandled': "Typed through to the model",
 };
 
 let lang = 'en';

@@ -21,10 +21,12 @@ export const NATIVE_COMMANDS = new Set([
   // Session-level actions that already have a control; the command is a second way in, not a
   // second implementation.
   'new', 'rename', 'title', 'copy',
+  // A lookup, not a turn: the list is already here.
+  'help',
 ]);
 
 
-export function createCommandRunner({ $, state, openSettings, renderPermission,
+export function createCommandRunner({ $, el, t, state, openSettings, renderPermission,
   closeModelPopover, openSub, openModelPopover, openStatsPanel }) {
   // Synchronous on purpose: the caller uses the return value to decide whether the command was
   // consumed here or should be left as a prompt for the model. An async function would always
@@ -110,6 +112,43 @@ export function createCommandRunner({ $, state, openSettings, renderPermission,
         // description of figures it cannot see.
         if (openStatsPanel) { openStatsPanel(); return true; }
         return false;
+
+      case 'help': {
+        // A LOOKUP, not a turn. The full command list is already in the renderer (the CLI sends
+        // it for the composer palette), so showing it costs nothing and answers "what can I
+        // type" without asking the model to invent a list. Anything not native is marked as one
+        // the model handles, because that is what typing it does here.
+        const panel = $('#commandPanel');
+        const list = $('#commandList');
+        if (!panel || !list) return true;
+        list.textContent = '';
+        const native = panel.querySelector('.command-head');
+        if (native) native.textContent = t('commands.title');
+        const all = (state.commands || []);
+        for (const c of all) {
+          const row = el('div', 'command-item');
+          row.appendChild(el('span', 'ci-name', '/' + c.name));
+          if (c.hint) row.appendChild(el('span', 'ci-hint', c.hint));
+          const label = NATIVE_COMMANDS.has(c.name)
+            ? (c.desc || '')
+            : t('commands.modelHandled');
+          row.appendChild(el('span', 'ci-desc', label));
+          row.addEventListener('mousedown', () => {
+            const input = $('#prompt');
+            if (input) {
+              input.value = '/' + c.name + ' ';
+              input.focus();
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          });
+          list.appendChild(row);
+        }
+        panel.hidden = false;
+        const box = $('#composer').getBoundingClientRect();
+        panel.style.left = Math.round(box.left) + 'px';
+        panel.style.bottom = (window.innerHeight - box.top + 8) + 'px';
+        return true;
+      }
 
       default:
         return false;             // leave it as a prompt for the agent
