@@ -249,6 +249,7 @@
       <nav class="settings-nav">
         <h2 data-i18n="settings">Settings</h2>
         <button class="nav-item on" type="button" data-pane="appearance" data-i18n="settings.appearance">Appearance</button>
+      <button class="nav-item" data-pane="permissions" data-i18n="nav.permissions">Permissions</button>
         <button class="nav-item" type="button" data-pane="behaviour" data-i18n="settings.behaviour">Behaviour</button>
         <button class="nav-item" type="button" data-pane="limits" data-i18n="settings.limits">Tools &amp; limits</button>
         <button class="nav-item" type="button" data-pane="providers" data-i18n="settings.providers">Providers</button>
@@ -400,6 +401,15 @@
               <span class="provider-tools-note" id="providerNote"></span>
             </div>
             <div class="provider-list" id="providerList"></div>
+          </section>
+
+          <section class="pane" id="pane-permissions" hidden>
+            <div class="field">
+              <label data-i18n="settings.permissions">Permission rules</label>
+              <p class="hint" data-i18n="settings.permissionsHint">The same config.toml the terminal edits with /permissions edit.</p>
+              <textarea class="config-editor" id="configEditor" spellcheck="false"></textarea>
+              <button class="btn primary" id="saveConfig" type="button" data-i18n="settings.saveConfig">Save config</button>
+            </div>
           </section>
 
           <section class="pane" id="pane-about" hidden>

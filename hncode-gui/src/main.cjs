@@ -813,6 +813,15 @@ ipcMain.handle('settings:read', () => readSettings());
 // Settings must go through hncode's own coercion: an enum arrives as the string "60" from a
 // segmented control and would otherwise be written into config.toml as a quoted string where
 // the schema expects a number.
+
+// /permissions edit in the TUI opens config.toml as text; the desktop does the same.
+ipcMain.handle('config:read', () => {
+  try { return fs.readFileSync(configPath(), 'utf8'); } catch { return ''; }
+});
+ipcMain.handle('config:write', (_e, text) => {
+  try { fs.writeFileSync(configPath(), String(text || '')); return true; } catch { return false; }
+});
+
 ipcMain.handle('settings:save', async (_e, key, value) => {
   try {
     const root = hncodeRoot();

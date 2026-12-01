@@ -1209,6 +1209,13 @@ window.hncode.app.onReloaded(async () => {
   applyLang(await window.hncode.lang.get());
 });
 
+$('#saveConfig')?.addEventListener('click', async () => {
+  const ok = await window.hncode.config.write($('#configEditor').value);
+  const btn = $('#saveConfig');
+  btn.textContent = t(ok ? 'settings.configSaved' : 'settings.configFailed');
+  setTimeout(() => { btn.textContent = t('settings.saveConfig'); }, 1400);
+});
+
 $('#runDoctor')?.addEventListener('click', async () => {
   const out = $('#doctorOutput');
   out.hidden = false;
@@ -1688,6 +1695,9 @@ async function showPane(name) {
   document.querySelectorAll('.pane').forEach((p) => { p.hidden = p.id !== 'pane-' + name; });
   $('#settingsTitle').textContent = t('settings.' + name);
   if (name === 'providers') await renderProviders();
+  if (name === 'permissions' && $('#configEditor')) {
+    $('#configEditor').value = await window.hncode.config.read();
+  }
   if (name === 'about') await updateAbout();
   if (name !== 'providers') await loadSwitches();
 }

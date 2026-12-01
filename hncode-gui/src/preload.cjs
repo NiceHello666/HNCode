@@ -35,6 +35,10 @@ contextBridge.exposeInMainWorld('hncode', {
     readProviders: () => ipcRenderer.invoke('providers:read'),
     saveProvider: (p) => ipcRenderer.invoke('providers:save', p),
   },
+  config: {
+    read: () => ipcRenderer.invoke('config:read'),
+    write: (text) => ipcRenderer.invoke('config:write', text),
+  },
   settings: {
     read: () => ipcRenderer.invoke('settings:read'),
     save: (key, value) => ipcRenderer.invoke('settings:save', key, value),
