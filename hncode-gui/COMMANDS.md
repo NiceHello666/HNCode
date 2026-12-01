@@ -97,3 +97,11 @@ answer would be worse than leaving it out.
 - reload-config works in place instead of requiring a full restart.
 - the model list is grouped by provider.
 - approval prompts name the action, not just the tool.
+
+## Media attachments
+
+ReadMediaFile returns `{ text, media: [{ type, mimeType, data }] }`. The agent emits the media
+array on `tool_result`; -p forwards it; the desktop renders image/audio/video in the tool card.
+Pasted or dropped images are saved with `media:save` and their path inserted into the composer,
+the same path the TUI would use. History files keep only the receipt text, so attachments show in
+the turn that produced them, in both front ends.
