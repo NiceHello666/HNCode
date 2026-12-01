@@ -301,17 +301,19 @@ function renderMessages() {
   // No empty-state text: the new-session pane already says everything an empty transcript
   // would, and a second contradictory headline behind it was worse than nothing.
   if (!state.messages.length) return;
+  // One reflow for 300 rows instead of 300: build off-DOM, then append once.
+  const frag = document.createDocumentFragment();
 
   for (const m of state.messages) {
     // A tool call from a SAVED session is its own row.
     if (m.role === 'tool') {
-      if (m.tool) body.appendChild(renderTool(m.tool));
+      if (m.tool) frag.appendChild(renderTool(m.tool));
       continue;
     }
 
     // A tool-only turn owns tool cards but has no prose; no bubble for it.
     if (m.role === 'assistant' && !m.text && !m.streaming) {
-      if (m.tools && m.tools.length) for (const tool of m.tools) body.appendChild(renderTool(tool));
+      if (m.tools && m.tools.length) for (const tool of m.tools) frag.appendChild(renderTool(tool));
       continue;
     }
     const node = el('div', `msg ${m.role === 'user' ? 'user' : 'assistant'}`);
@@ -335,15 +337,16 @@ function renderMessages() {
       });
       node.appendChild(copy);
     }
-    body.appendChild(node);
+    frag.appendChild(node);
 
     // A LIVE reply owns the tool calls that arrived under it. They were collected but
     // never drawn — that row type was only rendered when reloading a saved session.
     if (m.tools && m.tools.length) {
-      for (const tool of m.tools) body.appendChild(renderTool(tool));
+      for (const tool of m.tools) frag.appendChild(renderTool(tool));
     }
   }
 
+  body.appendChild(frag);
   // Session-level actions belong after the last message, where the eye already is.
   sessionActions.paint();
 }
