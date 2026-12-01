@@ -451,6 +451,12 @@ const ZH = {
   'chat.stdinOff': "输入回到模型。",
   'queue.steered': "已插入当前回合：{text}",
   'notice.turnStopped': "这一轮已停止。",
+  'settings.mcpName': "名称",
+  'settings.mcpCommand': "命令或 URL",
+  'settings.mcpAdd': "添加",
+  'settings.mcpProject': "本项目",
+  'settings.mcpConfirmRemove': "删除 MCP 服务器 {name}？",
+  'settings.mcpRestart': "MCP 配置已保存。重开会话后才会连上新的服务器。",
 };
 
 const EN = {
@@ -902,6 +908,12 @@ const EN = {
   'chat.stdinOff': "Input goes back to the model.",
   'queue.steered': "Injected into the running turn: {text}",
   'notice.turnStopped': "The turn was stopped.",
+  'settings.mcpName': "Name",
+  'settings.mcpCommand': "Command or URL",
+  'settings.mcpAdd': "Add",
+  'settings.mcpProject': "this project",
+  'settings.mcpConfirmRemove': "Remove MCP server {name}?",
+  'settings.mcpRestart': "MCP configuration saved. Reopen the session to connect the new server.",
 };
 
 let lang = 'en';

@@ -2019,3 +2019,23 @@ html.reduced-motion *::after {
   transition-duration: 0.001ms !important;
   scroll-behavior: auto !important;
 }
+
+/* ---- MCP server list ------------------------------------------------------------------ */
+/* One row per server: name, then what it runs. The remove action stays a quiet text button so a
+   settings page does not look like a control panel of red buttons. */
+.mcp-list { margin-bottom: 8px; }
+.mcp-row {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 6px 0; border-bottom: 1px solid var(--line-soft);
+  font-size: 12px;
+}
+.mcp-row:last-child { border-bottom: 0; }
+.mcp-name { flex: 0 0 auto; color: var(--fg); font-family: var(--mono); }
+.mcp-where {
+  flex: 1 1 auto; min-width: 0; color: var(--fg-dim);
+  font-family: var(--mono); font-size: 11px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mcp-add { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.mcp-add .form-input { flex: 1 1 0; min-width: 0; }
+.mcp-add .btn { flex: 0 0 auto; }

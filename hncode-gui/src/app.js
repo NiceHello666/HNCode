@@ -2390,6 +2390,7 @@ async function showPane(name) {
       }
     } catch { /* the editors stay empty; the rest of the pane still works */ }
   }
+  if (name === 'advanced') await loadMcpServers();
   if (name === 'about') await updateAbout();
   if (name !== 'providers') await loadSwitches();
 }
@@ -2614,6 +2615,46 @@ $('#scheduleLoad')?.addEventListener('click', async () => {
   } catch { view.textContent = t('settings.hooksNone'); }
 });
 // /mcp, read-only, for the same reason /hooks and /schedule are.
+//
+// The MCP server list, read from the same `~/.hncode/mcp.json` the terminal edits. Adding a
+// server writes that file atomically; only a command or a URL is required, because that is
+// what decides the transport.
+//
+let mcpDoc = null;
+async function loadMcpServers() {
+  mcpDoc = await window.hncode.mcp.servers(state.workspace).catch(() => null);
+  paintMcpServers();
+}
+function paintMcpServers() {
+  const list = $('#mcpList');
+  if (!list) return;
+  list.textContent = '';
+  if (!mcpDoc || (!mcpDoc.global && !mcpDoc.project)) {
+    list.appendChild(el('div', 'catalog-empty', t('settings.hooksNone')));
+    return;
+  }
+  for (const scope of ["project", "global"]) {
+    const box = mcpDoc[scope];
+    if (!box) continue;
+    for (const [name, def] of Object.entries(box.servers || {})) {
+      const row = el('div', 'mcp-row');
+      row.appendChild(el('span', 'mcp-name', name));
+      const where = def.url ? def.url : [def.command, ...(def.args || [])].filter(Boolean).join(' ');
+      row.appendChild(el('span', 'mcp-where', where + (scope === 'project' ? ' · ' + t('settings.mcpProject') : '')));
+      const del = el('button', 'link-btn danger', t('settings.remove'));
+      del.type = 'button';
+      del.addEventListener('click', async () => {
+        const ok = await askConfirm(t('settings.mcpConfirmRemove', { name }), t('settings.remove'), t('settings.cancel'));
+        if (!ok) return;
+        await window.hncode.mcp.saveServer(scope, state.workspace, name, null);
+        await loadMcpServers();
+      });
+      row.appendChild(del);
+      list.appendChild(row);
+    }
+  }
+}
+
 $('#mcpLoad')?.addEventListener('click', async () => {
   const view = $('#mcpView');
   if (!view) return;
@@ -2623,6 +2664,22 @@ $('#mcpLoad')?.addEventListener('click', async () => {
     const text = await window.hncode.mcp.read();
     view.textContent = text || t('settings.hooksNone');
   } catch { view.textContent = t('settings.hooksNone'); }
+});
+$('#mcpAdd')?.addEventListener('click', async () => {
+  const name = ($('#mcpName').value || '').trim();
+  const target = ($('#mcpCommand').value || '').trim();
+  if (!name || !target) return;
+  // A URL is http, anything else is a command. The same rule the file already implies.
+  const def = /^https?:\/\//i.test(target)
+    ? { url: target }
+    : { command: target.split(/\s+/)[0], args: target.split(/\s+/).slice(1) };
+  await window.hncode.mcp.saveServer('global', state.workspace, name, def);
+  $('#mcpName').value = '';
+  $('#mcpCommand').value = '';
+  // Restart the session for the connection to be opened: the child process reads mcp.json at
+  // start, and a running turn cannot gain a tool it never advertised.
+  showContextNotice(t('settings.mcpRestart'));
+  await loadMcpServers();
 });
 $('#closeSettings').addEventListener('click', () => { $('#settingsSheet').hidden = true; });
 $('#settingsSheet').addEventListener('click', (e) => { if (e.target.id === 'settingsSheet') e.currentTarget.hidden = true; });

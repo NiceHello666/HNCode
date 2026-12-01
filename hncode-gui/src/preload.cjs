@@ -70,6 +70,8 @@ contextBridge.exposeInMainWorld('hncode', {
   },
   mcp: {
     read: () => ipcRenderer.invoke('mcp:read'),
+    servers: (workspace) => ipcRenderer.invoke('mcp:servers', workspace),
+    saveServer: (scope, workspace, name, def) => ipcRenderer.invoke('mcp:saveServer', scope, workspace, name, def),
   },
   hooks: {
     read: () => ipcRenderer.invoke('hooks:read'),

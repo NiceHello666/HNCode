@@ -1453,16 +1453,54 @@ ipcMain.handle('schedule:read', async () => {
  * running the turn, and the window has no business reaching into them. The describer formats
  * each server's transport, command/URL and connection state.
  */
-ipcMain.handle('mcp:read', async () => {
+/**
+ * The MCP servers, editable.
+ *
+ * `/mcp-config` in the terminal reads and writes `~/.hncode/mcp.json`, whose shape is
+ * `{ mcpServers: { name: { command, args } | { url, type } } }`. The window reads THAT FILE and
+ * writes it back, so the two front ends cannot disagree — and the transport rule (`url` means
+ * http, everything else stdio) is not re-derived here, it is whatever the file already says.
+ */
+ipcMain.handle('mcp:servers', async (_e, workspace) => {
   try {
-    const mcpUrl = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'mcp.js')).href;
-    const cfgUrl = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
-    const [mod, cfgMod] = await Promise.all([import(mcpUrl), import(cfgUrl)]);
-    const cfg = cfgMod.resolveConfig();
-    const mcpCfg = cfg.raw && cfg.raw.mcp ? cfg.raw.mcp : cfg.mcpConfig || {};
-    return mod.describeServers(mcpCfg, mod.getLiveConnections ? mod.getLiveConnections() : null).join('\n');
-  } catch { return ''; }
+    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "mcp.js")).href;
+    const mod = await import(url);
+    const load = (file) => {
+      try { return JSON.parse(fs.readFileSync(file, "utf8")).mcpServers || {}; } catch { return {}; }
+    };
+    return {
+      global: { file: mod.globalMcpFile(), servers: load(mod.globalMcpFile()) },
+      project: workspace
+        ? { file: mod.projectMcpFile(workspace), servers: load(mod.projectMcpFile(workspace)) }
+        : null,
+    };
+  } catch { return { global: null, project: null }; }
 });
+ipcMain.handle('mcp:saveServer', async (_e, scope, workspace, name, def) => {
+  if (!name || typeof name !== 'string') return false;
+  try {
+    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "mcp.js")).href;
+    const mod = await import(url);
+    const file = scope === "project" && workspace ? mod.projectMcpFile(workspace) : mod.globalMcpFile();
+    let doc = { mcpServers: {} };
+    try { doc = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* new file */ }
+    doc.mcpServers = doc.mcpServers || {};
+    // An empty definition REMOVES the server, which is how the terminal's `remove` works.
+    if (!def || (!def.command && !def.url)) delete doc.mcpServers[name];
+    else doc.mcpServers[name] = def;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    // Atomic: this file is a user's whole MCP setup, and a half-written one loses it.
+    const tmp = file + ".tmp" + process.pid;
+    fs.writeFileSync(tmp, JSON.stringify(doc, null, 2) + "\n");
+    fs.renameSync(tmp, file);
+    return true;
+  } catch (e) {
+    rendererLog("[mcp:save] " + ((e && e.message) || e));
+    return false;
+  }
+});
+
+// The read-only description /mcp prints: transport, command or URL, connection state.
 
 // The CLI updates itself with npm; a packaged GUI has no npm in front of it. The feed is
 // the same release the installer came from, and the switch is the SAME `auto_update` key the
