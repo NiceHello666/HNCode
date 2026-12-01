@@ -746,6 +746,17 @@ function typeGreeting() {
   setTimeout(tick, 160);
 }
 
+/** Changing the folder chip writes it to the session, not just to local UI state. */
+function setWorkspace(dir) {
+  state.workspace = dir;
+  if (state.currentId && !String(state.currentId).startsWith('new-')) {
+    window.hncode.sessions.setWorkspace(state.currentId, dir);
+    const s = state.sessions.find((x) => x.id === state.currentId);
+    if (s) s.workspace = dir;
+  }
+  renderWorkspace();
+}
+
 function renderWorkspace() {
   const name = state.workspace || t('ws.none');
   // Two places show the folder: the new-session strip and the running session's strip.
@@ -807,8 +818,7 @@ async function openWorkspacePicker(anchor) {
     const row = el('div', 'ws-item');
     row.appendChild(el('span', 'ws-path', dir));
     row.addEventListener('click', () => {
-      state.workspace = dir;
-      renderWorkspace();
+      setWorkspace(dir);
       hidePopover($('#wsPopover'));
     });
     box.appendChild(row);
@@ -1436,7 +1446,7 @@ for (const id of ['#wsChip', '#wsChip2']) {
 
 $('#wsBrowse').addEventListener('click', async () => {
   const dir = await window.hncode.ws.pick();
-  if (dir) { state.workspace = dir; renderWorkspace(); }
+    if (dir) setWorkspace(dir);
   hidePopover($('#wsPopover'));
 });
 
@@ -1452,7 +1462,7 @@ dropZone.addEventListener('drop', async (e) => {
   const dir = f && f.path;
   if (!dir) return;
   const ok = await window.hncode.ws.use(dir);
-  if (ok) { state.workspace = ok; renderWorkspace(); hidePopover($('#wsPopover')); }
+    if (ok) { setWorkspace(ok); hidePopover($('#wsPopover')); }
 });
 
 for (const id of ['#permChip', '#permChip2']) {

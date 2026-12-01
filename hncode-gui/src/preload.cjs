@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('hncode', {
     remove: (id) => ipcRenderer.invoke('sessions:delete', id),
     rename: (id, title) => ipcRenderer.invoke('sessions:rename', id, title),
     setMode: (id, mode) => ipcRenderer.invoke('sessions:setMode', id, mode),
+    setWorkspace: (id, dir) => ipcRenderer.invoke('sessions:setWorkspace', id, dir),
   },
   turn: {
     start: (id, text, opts) => ipcRenderer.invoke('turn:start', id, text, opts),
