@@ -121,7 +121,7 @@ function readSession(id) {
  * A tool call carries its name and arguments so the renderer can draw a one-line card
  * ("Edited a.js +12 −3") instead of dumping its output into the transcript.
  */
-function sessionMessages(id, limit = 150, before = null) {
+function sessionMessages(id, limit = 300, before = null) {
   const doc = readSession(id);
   if (!doc) return { rows: [], total: 0 };
   const all = (doc.messages || []).filter((x) => x && x.role && x.role !== 'system');

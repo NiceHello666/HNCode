@@ -281,7 +281,7 @@ async function loadEarlierMessages() {
   const previousHeight = body.scrollHeight;
   const previousTop = body.scrollTop;
   try {
-    const page = await window.hncode.sessions.messages(state.currentId, 150, state.historyStart);
+    const page = await window.hncode.sessions.messages(state.currentId, 300, state.historyStart);
     if (!page.rows || !page.rows.length) return;
     state.historyStart = page.start;
     const older = page.rows.map((m) => (m.role === 'tool'
