@@ -174,6 +174,7 @@ cases.push(['tool cards have ids', app, 'card.dataset.toolId']);
 cases.push(['tool chunk forwarded', read('src/index.js'), "'chunk',"]);
 cases.push(['tool result replaces stream', app, 'tool.output = String(event.content)']);
 cases.push(['no empty assistant bubble', app, 'A tool-only turn owns tool cards']);
+cases.push(['tool args forwarded', read('src/index.js'), 'line.args = e.args']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
