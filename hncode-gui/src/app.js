@@ -265,6 +265,8 @@ async function openSession(id) {
     // model call, and the ones that only called tools have no prose; carrying them through the
     // list meant every renderer downstream had to remember to skip them.
     .filter((m) => m.role === 'tool' || m.text);
+  // A load replaces the whole list, so the painted offset no longer means anything.
+  state._paintedCount = 0;
 
   renderMessages();
   // Redraw in place: resetting here would throw away how far the rail had been scrolled.
@@ -293,6 +295,10 @@ async function loadEarlierMessages() {
       : { role: m.role, text: m.text, tools: [], streaming: false }))
       .filter((m) => m.role === 'tool' || m.text);
     state.messages = [...older, ...state.messages];
+    // The rows at the FRONT changed, so the painted offset no longer describes this list. Left
+    // stale, `renderMessages` saw "more rows than last time" and appended the tail a second time
+    // on top of a transcript that had just shifted underneath it.
+    state._paintedCount = 0;
     renderMessages();
     // Keep the reader looking at the same row: add the height the new rows introduced.
     body.scrollTop = previousTop + (body.scrollHeight - previousHeight);
