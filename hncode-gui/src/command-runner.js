@@ -16,7 +16,7 @@
 export const NATIVE_COMMANDS = new Set([
   'model', 'effort', 'provider', 'settings', 'lang',
   'permission', 'yolo', 'auto', 'ask',
-  'context', 'reload-config',
+  'context', 'reload', 'reload-config',
   'status', 'usage', 'stats', 'cost',
   // Session-level actions that already have a control; the command is a second way in, not a
   // second implementation.
