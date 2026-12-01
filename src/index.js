@@ -638,6 +638,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
           if (e.type === 'context') { line.tokens = e.tokens; line.max = e.max; line.breakdown = e.breakdown; }
           if (e.text) line.text = e.text;
           if (e.name) line.name = e.name;
+          if (e.args) line.args = e.args;
           if (e.id) line.id = e.id;
           if (e.content != null) line.content = e.content;
           // The edit diff is what a window renders; without it the tool card shows only a summary.
