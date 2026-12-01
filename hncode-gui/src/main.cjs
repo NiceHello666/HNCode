@@ -822,27 +822,28 @@ ipcMain.handle('settings:read', () => readSettings());
 // /permissions edit in the TUI opens config.toml as text; the desktop does the same.
 
 ipcMain.handle('prompts:list', async () => {
-  // Presets follow the four pillars of a coding-agent prompt: identity/method, tool protocol,
-  // constraints and state. The default is read from the CLI so both front ends agree.
+  // The presets ARE hncode's own (/set-system-prompt in the TUI): five model families crossed
+  // with six tasks, built by the CLI's builder so the desktop cannot invent wording the
+  // terminal would never use. The default prompt is listed first.
   const out = [];
   try {
-    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "agent.js")).href;
-    const { SYSTEM_PROMPT } = await import(url);
+    const base = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'agent.js')).href;
+    const { SYSTEM_PROMPT } = await import(base);
     out.push({ id: 'builtin', label: 'hncode default', text: String(SYSTEM_PROMPT || '') });
   } catch { /* CLI unavailable */ }
-  out.push({ id: 'minimal', label: 'Minimal', text: [
-    'You are a coding agent in the user workspace.',
-    'Read a file before editing it. Prefer Edit over Write on existing files.',
-    'Do only what was asked. Verify changes with the narrowest check that exercises them.',
-    'End every turn with a short answer in the user language.',
-  ].join('\n') });
-  out.push({ id: 'strict', label: 'Strict', text: [
-    'You are a systems engineer in a restricted workspace. Match the surrounding code.',
-    'TOOLS: read before edit; Edit over Write; never parallelize dependent calls.',
-    'CONSTRAINTS: do only what was asked; never revert work you did not make.',
-    'VERIFY: run the narrowest check first, then widen; report what you could not verify.',
-    'STATE: keep progress visible and end with a concise answer in the user language.',
-  ].join('\n') });
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'prompt-presets.js')).href;
+    const { FAMILIES, TASKS, buildPreset, presetLabel } = await import(url);
+    for (const fam of FAMILIES) {
+      for (const task of TASKS) {
+        out.push({
+          id: fam.id + ':' + task.id,
+          label: presetLabel(fam.id, task.id),
+          text: buildPreset(fam.id, task.id),
+        });
+      }
+    }
+  } catch { /* CLI unavailable */ }
   return out;
 });
 
@@ -901,6 +902,24 @@ ipcMain.handle('permissions:write', async (_e, rules) => {
       'deny = ' + JSON.stringify(rules.deny || []),
     ].join('\n');
     fs.writeFileSync(configPath(), clean + '\n\n' + block + '\n');
+    return true;
+  } catch { return false; }
+});
+
+// The TUI's /personal edits these two files (global and per-project). Same writer, so a note
+// typed here is exactly the note the terminal injects.
+ipcMain.handle('personal:read', async (_e, scope, workspace) => {
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
+    const { readPersonalPromptRaw } = await import(url);
+    return readPersonalPromptRaw(scope, workspace || process.cwd());
+  } catch { return ''; }
+});
+ipcMain.handle('personal:write', async (_e, scope, workspace, text) => {
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
+    const { writePersonalPrompt } = await import(url);
+    writePersonalPrompt(scope, workspace || process.cwd(), text);
     return true;
   } catch { return false; }
 });
