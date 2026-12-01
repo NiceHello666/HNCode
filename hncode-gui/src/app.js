@@ -1002,6 +1002,22 @@ function onTurnEvent({ sessionId, event }) {
     case 'truncation_recovery':
       showContextNotice(t('notice.recovery', { n: event.attempt || 1 }));
       return;
+    case 'steer':
+      // A line the CLI injected into the RUNNING turn. It becomes a user row because that is
+      // exactly what the model received — the transcript has to match the request, or a later
+      // reader cannot tell why the model answered a thing that is not in the history.
+      if (String(event.text || '').trim()) {
+        state.messages.push({ role: 'user', text: String(event.text), tools: [], streaming: false });
+        renderMessages();
+        if (state.pinnedToBottom !== false) scrollToBottom();
+      }
+      return;
+    case 'aborted':
+    case 'stopped':
+      // The turn ended early by request. turn-done finalises the UI; this says WHY, which the
+      // bare completion does not.
+      showContextNotice(t('notice.turnStopped'));
+      return;
     case 'todos':
       // The agent maintains a todo list through its own tool; keep the latest state so the
       // session-status panel can show it without asking the model again.
@@ -1518,9 +1534,6 @@ function renderQueue() {
       const [line] = state.queued.splice(i, 1);
       renderQueue();
       if (line) window.hncode.turn.steer(state.currentId, line);
-      // The terminal records a steered line as its own row, so what was injected stays part of
-      // the record. Without it the line vanished from the queue with no trace.
-      if (line) showContextNotice(t('queue.steered', { text: line.length > 80 ? line.slice(0, 80) + '…' : line }));
     });
     row.appendChild(steer);
     box.appendChild(row);

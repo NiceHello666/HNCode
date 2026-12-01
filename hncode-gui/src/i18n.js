@@ -450,6 +450,7 @@ const ZH = {
   'chat.stdinOn': "输入将发给正在运行的命令，再按一次 Ctrl+G 交还给模型。",
   'chat.stdinOff': "输入回到模型。",
   'queue.steered': "已插入当前回合：{text}",
+  'notice.turnStopped': "这一轮已停止。",
 };
 
 const EN = {
@@ -900,6 +901,7 @@ const EN = {
   'chat.stdinOn': "Input goes to the running command — Ctrl+G gives it back to the model.",
   'chat.stdinOff': "Input goes back to the model.",
   'queue.steered': "Injected into the running turn: {text}",
+  'notice.turnStopped': "The turn was stopped.",
 };
 
 let lang = 'en';
