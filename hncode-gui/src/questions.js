@@ -132,5 +132,17 @@ export function createQuestionDialog({ t, $ }) {
   /** Wire the delivery: the dialog produces answers, this hands them back to the caller. */
   function setDelivery(fn) { onDone = fn; }
 
-  return { open, setDelivery, close: finish };
+  /**
+   * DISMISS WITHOUT ANSWERING. close (finish) submits whatever answers were picked, which is
+   * right for the Next button and wrong for a session switch — half an answer is still an
+   * answer the model never asked for. This drops the state and tells the CLI nothing.
+   */
+  function cancel() {
+    const box = document.querySelector('#questionSheet');
+    if (box) box.hidden = true;
+    session = null;
+    onDone = null;
+  }
+
+  return { open, setDelivery, close: finish, cancel };
 }

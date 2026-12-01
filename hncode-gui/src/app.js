@@ -279,7 +279,7 @@ function stopTurnAndCloseDialogs() {
   state.stdinMode = false;
   state.stdinToolId = null;
   state.approval = null;
-  questionDialog.close();
+  questionDialog.cancel();
 }
 
 async function openSession(id) {
@@ -289,7 +289,7 @@ async function openSession(id) {
   // user had already left. Closing through the module resets it; a switch while a turn is
   // running has already done this via stopTurnAndCloseDialogs. The approval sheet is the same
   // bargain: an allow/deny is a decision about ONE tool call in ONE session.
-  if (!state.activeTurn && !$('#questionSheet').hidden) questionDialog.close();
+  if (!state.activeTurn && !$('#questionSheet').hidden) questionDialog.cancel();
   if (!state.activeTurn && !$('#approvalSheet').hidden) state.approval = null;
   $('#questionSheet').hidden = true;
   $('#approvalSheet').hidden = true;
