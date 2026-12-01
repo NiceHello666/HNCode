@@ -417,7 +417,6 @@ function renderTool(tool) {
 function countsOfDiff(diff) {
   diff = normalizeDiff(diff);
   if (!diff) return { add: 0, del: 0 };
-  diff = normalizeDiff(diff);
   if (!diff) return { add: 0, del: 0 };
   let add = 0;
   let del = 0;
