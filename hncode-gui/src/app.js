@@ -559,6 +559,17 @@ function showContextNotice(text) {
   renderMessages();
 }
 
+/** Refresh one open tool card in place while output streams, not the whole transcript. */
+function updateToolOutput(tool) {
+  if (!tool.open) return;
+  const card = [...document.querySelectorAll('.tool')].find((n) => n.dataset.toolId === tool.id);
+  if (!card) return;
+  const detail = card.querySelector('.tool-detail');
+  if (!detail) return;
+  detail.textContent = '';
+  detail.appendChild(renderPlain(tool.output, tool.args));
+}
+
 function onTurnEvent({ sessionId, event }) {
   if (sessionId !== state.currentId) return;
   // `currentAssistant()` is deliberately NOT called here: gauge and lifecycle events must
@@ -591,7 +602,10 @@ function onTurnEvent({ sessionId, event }) {
     case 'tool_output': {
       const m = currentAssistant();
       const tool = m.tools.find((x) => x.id === event.id);
-      if (tool) tool.output += String(event.chunk || '');
+      if (tool) {
+        tool.output += String(event.chunk || '');
+        updateToolOutput(tool);
+      }
       break;
     }
     case 'tool_use': {
