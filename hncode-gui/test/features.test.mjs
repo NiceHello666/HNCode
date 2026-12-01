@@ -52,7 +52,7 @@ const cases = [
   ['both context rings update', app, "{ ring: $('#newCtxRing'), fill: $('#newCtxFill') }"],
   ['stderr is surfaced', app, 'turn.onStderr'],
   ['command palette is filtered', app, 'NATIVE_COMMANDS.has(c.name)'],
-  ['turn-done carries the real id', app, 'openSession(finalId || sessionId)'],
+  ['turn-done carries the real id', app, 'openSession(finalId || sessionId, { keepQueue: true })'],
   ['turn-error carries the real id', app, 'function onTurnError({ sessionId, finalId, error })'],
   ['approvals answer from the keyboard', app, "approvalAllow').focus"],
   ['the mention panel exists', html, 'id="mentionPanel"'],
