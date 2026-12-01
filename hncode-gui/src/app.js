@@ -936,6 +936,12 @@ function onTurnEvent({ sessionId, event }) {
     case 'compacting':
       showContextNotice(t('notice.compacting'));
       return;
+    case 'step_start':
+      // WHICH ROUND IS RUNNING. The terminal counts steps live in its status line; the window
+      // stored the number only in the session record, so during a long turn the stats panel
+      // showed zero until the turn finished. One counter, updated per round.
+      state.liveSteps = Number(event.round) || (state.liveSteps || 0) + 1;
+      return;
     case 'compacted':
       showContextNotice(t('notice.compacted', { before: compactTokens(event.before), after: compactTokens(event.after) }));
       return;
@@ -1365,6 +1371,7 @@ async function send() {
   input.value = '';
   input.style.height = '';
   state.activeTurn = true;
+  state.liveSteps = 0;   // a fresh turn counts its own rounds, not the last one's
   updateComposer();
   renderMessages();
   // The chip can change the folder for an existing session; prefer that live value over the
@@ -2582,10 +2589,12 @@ function paintSessionStats() {
     [t('stats.mode'), s.mode || state.permission],
     [t('stats.effort'), s.effort || ''],
     [t('stats.rounds'), String(s.rounds || 0)],
-    [t('stats.steps'), String(s.steps || 0)],
+    // The live counter wins while a turn runs: the session record only gains the number when the
+    // turn is over, and a panel that said 0 mid-turn was a panel that was not looked at.
+    [t('stats.steps'), String(state.liveSteps || s.steps || 0)],
     [t('stats.context'), s.ctxTokens ? `${s.ctxTokens} / ${s.ctxMax || '?'}` : ''],
     [t('stats.todos'), (state.liveTodos || s.todos || []).length],
-  [t('stats.tokens'), state.liveUsage
+    [t('stats.tokens'), state.liveUsage
     ? compactTokens((state.liveUsage.input || 0) + (state.liveUsage.output || 0))
     : ''],
   ];
