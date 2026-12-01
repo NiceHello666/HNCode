@@ -303,7 +303,11 @@ function stopTurn(sessionId, graceful = true) {
     try { rec.child.kill(); } catch { /* already gone */ }
     if (running.get(sessionId) === rec) running.delete(sessionId);
   };
-  if (graceful) setTimeout(finish, 250).unref(); else finish();
+  if (graceful) {
+    // Give the CLI a second to save its session, but never wait on a wedged child.
+    rec.child.once('exit', () => { if (running.get(sessionId) === rec) running.delete(sessionId); });
+    setTimeout(finish, 1000).unref();
+  } else finish();
   return true;
 }
 
