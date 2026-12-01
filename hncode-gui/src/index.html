@@ -299,6 +299,11 @@
           </section>
 
           <section class="pane" id="pane-behaviour" hidden>
+            <div class="field">
+              <label data-i18n="settings.webSearchKeys">WebSearch API keys</label>
+              <p class="hint" data-i18n="settings.webSearchHint">One key per line, tried in order.</p>
+              <textarea class="settings-text" data-key="web_search_api_key" spellcheck="false" rows="3"></textarea>
+            </div>
             <div class="field row">
               <div>
                 <label data-i18n="settings.autoTitle">Auto title</label>
@@ -327,7 +332,9 @@
               </div>
               <input type="checkbox" class="switch" data-key="save_thinking">
             </div>
+            <button class="btn primary" id="saveBehaviour" type="button" data-i18n="settings.saveBehaviour">Save behaviour</button>
           </section>
+
 
           <section class="pane" id="pane-advanced" hidden>
             <div class="field row">

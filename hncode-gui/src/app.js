@@ -1291,6 +1291,12 @@ $('#presetSelect')?.addEventListener('change', async (e) => {
   e.target.value = '';
 });
 
+$('#saveBehaviour')?.addEventListener('click', async () => {
+  const b = $('#saveBehaviour');
+  b.textContent = await saveSettingsFor('.pane-behaviour .settings-text[data-key]');
+  setTimeout(() => { b.textContent = t('settings.saveBehaviour'); }, 1400);
+});
+
 $('#saveRules')?.addEventListener('click', async () => {
   const ok = await window.hncode.permissions.write(readRules());
   const btn = $('#saveRules');
@@ -1798,6 +1804,7 @@ async function loadSwitches() {
   const settings = await window.hncode.settings.read();
   document.querySelectorAll('.prompt-editor[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
   document.querySelectorAll('.pane-model input[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
+  document.querySelectorAll('.settings-text[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
   document.querySelectorAll('.switch').forEach((el2) => {
     const key = el2.dataset.key;
     const v = settings[key];

@@ -365,6 +365,9 @@ const ZH = {
   'advanced.hint': "更多设置在 config.toml 里，可从 CLI 编辑。",
   'settings.context': '上下文',
   'settings.advanced': '高级',
+  'settings.webSearchKeys': 'WebSearch API 密钥',
+  'settings.webSearchHint': '每行一个密钥，按顺序尝试。',
+  'settings.saveBehaviour': '保存行为设置',
 };
 
 const EN = {
@@ -730,6 +733,9 @@ const EN = {
   'advanced.hint': "Further settings are in config.toml, editable from the CLI.",
   'settings.context': 'Context',
   'settings.advanced': 'Advanced',
+  'settings.webSearchKeys': 'WebSearch API keys',
+  'settings.webSearchHint': 'One key per line, tried in order.',
+  'settings.saveBehaviour': 'Save behaviour',
 };
 
 let lang = 'en';
