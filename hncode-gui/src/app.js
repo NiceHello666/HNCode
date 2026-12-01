@@ -1776,7 +1776,9 @@ function paintSessionStats() {
     [t('stats.steps'), String(s.steps || 0)],
     [t('stats.context'), s.ctxTokens ? `${s.ctxTokens} / ${s.ctxMax || '?'}` : ''],
     [t('stats.todos'), (state.liveTodos || s.todos || []).length],
-    [t('stats.tokens'), state.liveUsage ? String(state.liveUsage.totalTokens || state.liveUsage.inputTokens || '') : ''],
+  [t('stats.tokens'), state.liveUsage
+    ? compactTokens(state.liveUsage.totalTokens || state.liveUsage.inputTokens || 0)
+    : ''],
   ];
   for (const [k, v] of rows) {
     if (!v) continue;
