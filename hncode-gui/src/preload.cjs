@@ -36,7 +36,7 @@ contextBridge.exposeInMainWorld('hncode', {
     saveProvider: (p) => ipcRenderer.invoke('providers:save', p),
   },
   prompts: {
-    builtin: () => ipcRenderer.invoke('prompts:builtin'),
+    list: () => ipcRenderer.invoke('prompts:list'),
   },
   permissions: {
     read: () => ipcRenderer.invoke('permissions:read'),

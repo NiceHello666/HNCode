@@ -1262,16 +1262,20 @@ $('#saveModelSettings')?.addEventListener('click', async () => {
   setTimeout(() => { b.textContent = t('settings.saveModelSettings'); }, 1400);
 });
 
-window.hncode.prompts.builtin().then((text) => {
+window.hncode.prompts.list().then((list) => {
   const sel = $('#presetSelect');
-  if (!sel || !text) return;
-  const option = el('option', '', t('prompt.builtin'));
-  option.value = 'builtin';
-  sel.appendChild(option);
+  if (!sel || !list) return;
+  for (const p of list) {
+    const option = el('option', '', p.label);
+    option.value = p.id;
+    sel.appendChild(option);
+  }
 });
 $('#presetSelect')?.addEventListener('change', async (e) => {
-  if (e.target.value !== 'builtin') return;
-  const text = await window.hncode.prompts.builtin();
+  if (!e.target.value) return;
+  const list = await window.hncode.prompts.list();
+  const preset = (list || []).find((p) => p.id === e.target.value);
+  const text = preset && preset.text;
   const box = document.querySelector('.pane-prompt .prompt-editor[data-key="system_prompt"]');
   if (box) box.value = text;
   e.target.value = '';
