@@ -203,8 +203,17 @@ async function refreshSessions() {
 
 // ---- conversation ------------------------------------------------------------
 
+/** Stopping a turn must also close the dialogs that only that turn could answer. */
+function stopTurnAndCloseDialogs() {
+  stopTurnAndCloseDialogs();
+  for (const id of ['#approvalSheet', '#questionSheet']) {
+    const sheet = $(id);
+    if (sheet) sheet.hidden = true;
+  }
+}
+
 async function openSession(id) {
-  if (state.activeTurn) window.hncode.turn.stop(state.currentId);
+  if (state.activeTurn) stopTurnAndCloseDialogs();
   state.liveTodos = [];
   // Any status popover belongs to the previous session; leave it closed until asked again.
   for (const id of ['#statsPanel', '#todoPanel']) {
@@ -1395,7 +1404,7 @@ for (const id of ['#sendBtn', '#newSendBtn']) {
     if (!state.activeTurn) return;      // idle: let the form submit and send normally
     e.preventDefault();
     e.stopPropagation();
-    window.hncode.turn.stop(state.currentId);
+    stopTurnAndCloseDialogs();
   });
 }
 
@@ -1718,7 +1727,7 @@ document.addEventListener('keydown', (e) => {
   // is the user's, not the turn's.
   if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.value.trim()) return;
   e.preventDefault();
-  window.hncode.turn.stop(state.currentId);
+  stopTurnAndCloseDialogs();
 });
 
 $('#openSettings').addEventListener('click', () => openSettings('appearance'));
