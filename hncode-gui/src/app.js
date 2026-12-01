@@ -394,6 +394,7 @@ function renderTool(tool) {
       } else continue;
       if (!item.data) continue;
       media.src = `data:${mime};base64,${item.data}`;
+      if (media.tagName === 'IMG') media.alt = tool.name || 'attachment';
       detail.appendChild(media);
         const img = el('img', 'tool-image');
         img.src = `data:${item.mimeType || 'image/png'};base64,${item.data}`;
