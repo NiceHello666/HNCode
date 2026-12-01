@@ -140,6 +140,8 @@ cases.push(['doctor called from renderer', app, 'app.doctor()']);
 cases.push(['reload subscribed', app, 'app.onReloaded']);
 cases.push(['workspace persistence handler', main, 'sessions:setWorkspace']);
 cases.push(['workspace persistence helper', app, 'function setWorkspace(']);
+cases.push(['editDiff forwarded', read('src/index.js'), 'line.editDiff = e.editDiff']);
+cases.push(['diff normalized', app, 'function normalizeDiff']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
