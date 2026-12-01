@@ -142,6 +142,7 @@ cases.push(['workspace persistence handler', main, 'sessions:setWorkspace']);
 cases.push(['workspace persistence helper', app, 'function setWorkspace(']);
 cases.push(['editDiff forwarded', read('src/index.js'), 'line.editDiff = e.editDiff']);
 cases.push(['diff normalized', app, 'function normalizeDiff']);
+cases.push(['status event fields forwarded', read('src/index.js'), 'elidedBytes']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
