@@ -489,7 +489,22 @@ function createWindow() {
   // THE RENDERER'S VOICE. With no visible screen, a JavaScript error in the page is
   // otherwise invisible, so console output and crashes go to one appendable file.
   const logPath = path.join(os.tmpdir(), 'hncode-gui-renderer.log');
-  const logLine = (s) => { try { fs.appendFileSync(logPath, s + '\n'); } catch { /* best effort */ } };
+  // ROTATED at 2 MB, keeping the newest half. `[turn] event data` logs one line per token, so
+  // a single long session can write megabytes; without a cut this file grew without bound and
+  // the diagnostics it exists for became unreadable.
+  const LOG_MAX = 2 * 1024 * 1024;
+  const logLine = (s) => {
+    try {
+      try {
+        const st = fs.statSync(logPath);
+        if (st.size > LOG_MAX) {
+          const text = fs.readFileSync(logPath, "utf8");
+          fs.writeFileSync(logPath, text.slice(text.length - (LOG_MAX >> 1)));
+        }
+      } catch { /* no file yet */ }
+      fs.appendFileSync(logPath, s + '\n');
+    } catch { /* best effort */ }
+  };
   rendererLog = logLine;
   mainWindow.webContents.on('console-message', (_e, level, message, line, source) => {
     logLine(`[console:${level}] ${source}:${line} ${message}`);
