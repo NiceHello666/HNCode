@@ -177,6 +177,9 @@ cases.push(['no empty assistant bubble', app, 'A tool-only turn owns tool cards'
 cases.push(['tool args forwarded', read('src/index.js'), 'line.args = e.args']);
 cases.push(['writeToChild handles remap', main, 'r.finalSessionId === sessionId']);
 cases.push(['approval uses child writer', main, 'return writeToChild(sessionId, { id, approved']);
+cases.push(['shared file collector exists', read('src/files.js'), 'export function collectWorkspaceFiles']);
+cases.push(['tui uses shared collector', read('src/tui.js'), "from './files.js'"]);
+cases.push(['desktop uses shared collector', main, 'collectWorkspaceFiles(root)']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
