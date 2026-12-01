@@ -318,6 +318,11 @@ function renderMessages() {
       continue;
     }
 
+    // A tool-only turn owns tool cards but has no prose; no bubble for it.
+    if (m.role === 'assistant' && !m.text && !m.streaming) {
+      if (m.tools && m.tools.length) for (const tool of m.tools) body.appendChild(renderTool(tool));
+      continue;
+    }
     const node = el('div', `msg ${m.role === 'user' ? 'user' : 'assistant'}`);
     node.appendChild(el('div', 'msg-role', m.role === 'user' ? t('chat.you') : t('chat.assistant')));
     const txt = el('div', 'msg-text');
