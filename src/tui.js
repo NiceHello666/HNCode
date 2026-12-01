@@ -2299,7 +2299,6 @@ export function renderChatLines(state, w, viewport) {
   }
   const total = cursor;
   state._chatTotal = total;
-  state._chatTotal = total;
   // Memo for the count-only caller (scrollChat). These metrics do NOT depend on
   // `scroll`, only on the transcript and the layout, so they stay valid until one
   // of those changes. scrollChat used to call the FULL renderer — with no viewport
@@ -3490,7 +3489,6 @@ export function resolveHoverHit(state, hitboxes) {
 export function refreshGitInfo(state, opts = {}) {
   const cwd = state.cwd || state.workspace || '';
   if (!cwd) return;
-  if (!cwd) return;
   const now = Date.now();
   const force = opts.force === true;
   // Mid-turn the agent is about to write more files, so a POLL would only produce a value that is
@@ -4304,7 +4302,6 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       // THE BAR IS ADDRESSED BY SCREEN ROW, not by transcript row.
       //
       // It used to pass the transcript index here while the loop still walked the whole transcript, so the
-      // rail was drawn from the geometry of the FIRST `bodyH` rows of the conversation and every row actually
       // rail was drawn from the geometry of the FIRST `bodyH` rows of the conversation and every row actually
       // on screen fell outside that range — the bar came out blank as soon as the transcript was scrolled off
       // the top, i.e. in the normal case, and only appeared when the window happened to start at row 0.
@@ -6244,7 +6241,6 @@ export function makeState({ cfg, session, opts }) {
     // so the module-level renderers can reach the conversation: `composeFrame` receives
     // only `(state, cols, rows)` and has no closure over startTUI's locals.
     session: session || null,
-    provider: cfg.provider || '',
     provider: cfg.provider || '',
     model: cfg.model || '',
     // REDUCED MOTION and the sweep-edge shape are copied onto the STATE, not read
