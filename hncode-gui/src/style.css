@@ -1326,3 +1326,11 @@ button.convo-meta:hover { color: var(--fg); }
 .todo-mark.done { color: var(--ok); }
 .todo-title { flex: 1; min-width: 0; font-size: 12px; line-height: 1.45; }
 .todo-title.done { color: var(--fg-faint); text-decoration: line-through; }
+
+
+/* Provider heading inside the model list. */
+.model-group {
+  padding: 6px 10px 3px;
+  color: var(--fg-faint); font-size: 10.5px;
+  text-transform: uppercase; letter-spacing: .04em;
+}

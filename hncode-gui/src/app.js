@@ -1211,21 +1211,37 @@ function renderModelList(filter) {
   const list = $('#modelList');
   list.textContent = '';
   const q = String(filter || '').trim().toLowerCase();
-  const shown = state.models.models.filter((m) => !q || m.id.toLowerCase().includes(q));
-  for (const m of shown.slice(0, 200)) {
-    const row = el('div', 'model-item' + (m.id === state.selectedModel ? ' on' : ''));
-    row.appendChild(el('span', 'mi-name', m.label));
-    if (m.id === state.selectedModel) row.appendChild(el('span', 'mi-check', '✓'));
-    row.addEventListener('click', () => {
-      state.selectedModel = m.id;
-      state.selectedEffort = '';
-      window.hncode.models.save({ model: m.id });
-      renderModelList(q);
-      renderModelRoot();
-      renderModelChip();
-      openSub(null);
-    });
-    list.appendChild(row);
+  const shown = state.models.models.filter((m) => !q || m.id.toLowerCase().includes(q)).slice(0, 200);
+
+  // Group by provider, in the order they first appear. A flat list of hundreds of model ids
+  // with the same suffix is unreadable; the provider prefix is the first thing a person uses
+  // to decide.
+  const groups = new Map();
+  for (const m of shown) {
+    const provider = m.provider || (m.id || '').split('/')[0] || '';
+    if (!groups.has(provider)) groups.set(provider, []);
+    groups.get(provider).push(m);
+  }
+
+  for (const [provider, models] of groups) {
+    if (groups.size > 1) {
+      list.appendChild(el('div', 'model-group', provider));
+    }
+    for (const m of models) {
+      const row = el('div', 'model-item' + (m.id === state.selectedModel ? ' on' : ''));
+      row.appendChild(el('span', 'mi-name', m.label));
+      if (m.id === state.selectedModel) row.appendChild(el('span', 'mi-check', '✓'));
+      row.addEventListener('click', () => {
+        state.selectedModel = m.id;
+        state.selectedEffort = '';
+        window.hncode.models.save({ model: m.id });
+        renderModelList(q);
+        renderModelRoot();
+        renderModelChip();
+        openSub(null);
+      });
+      list.appendChild(row);
+    }
   }
   if (!shown.length) list.appendChild(el('div', 'mm-empty', t('model.noMatch')));
 }
