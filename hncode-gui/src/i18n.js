@@ -313,6 +313,11 @@ const ZH = {
   'todo.title': '工作计划',
   'todo.empty': '当前没有待办',
   'stats.id': '会话 ID',
+  'tool.agent': '委派',
+  'tool.swarm': '并行',
+  'tool.todo': '待办',
+  'tool.search': '搜索',
+  'tool.fetch': '抓取',
 };
 
 const EN = {
@@ -626,6 +631,11 @@ const EN = {
   'todo.title': 'Working plan',
   'todo.empty': 'No todos yet',
   'stats.id': 'Session ID',
+  'tool.agent': 'Delegated',
+  'tool.swarm': 'Fanned out',
+  'tool.todo': 'Todos',
+  'tool.search': 'Searched',
+  'tool.fetch': 'Fetched',
 };
 
 let lang = 'en';
