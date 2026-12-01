@@ -232,7 +232,7 @@ const running = new Map();   // sessionId -> { child, rl }
  * answers through `answerApproval` below.
  */
 function startTurn(sessionId, text, opts = {}) {
-  stopTurn(sessionId);
+  stopTurn(sessionId, false);
   const bin = hncodePath();
   if (!bin) {
     mainWindow?.webContents.send('turn-error', { sessionId, error: i18nValue('error.noHncode') || 'hncode is not installed' });
@@ -291,11 +291,19 @@ function startTurn(sessionId, text, opts = {}) {
   return { ok: true };
 }
 
-function stopTurn(sessionId) {
+function stopTurn(sessionId, graceful = true) {
   const rec = running.get(sessionId);
   if (!rec) return false;
-  try { rec.child.kill(); } catch { /* already gone */ }
-  running.delete(sessionId);
+  // Ask the CLI to interrupt its own agent first: that saves a partial session the way the
+  // terminal's Esc does. Killing immediately loses the tail of the transcript.
+  if (graceful) {
+    try { rec.child.stdin.write(JSON.stringify({ type: 'interrupt' }) + '\n'); } catch { /* gone */ }
+  }
+  const finish = () => {
+    try { rec.child.kill(); } catch { /* already gone */ }
+    if (running.get(sessionId) === rec) running.delete(sessionId);
+  };
+  if (graceful) setTimeout(finish, 250).unref(); else finish();
   return true;
 }
 
@@ -474,7 +482,7 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-  for (const id of [...running.keys()]) stopTurn(id);
+  for (const id of [...running.keys()]) stopTurn(id, false);
   if (process.platform !== 'darwin') app.quit();
 });
 
