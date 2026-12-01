@@ -176,6 +176,7 @@ cases.push(['tool result replaces stream', app, 'tool.output = String(event.cont
 cases.push(['no empty assistant bubble', app, 'A tool-only turn owns tool cards']);
 cases.push(['tool args forwarded', read('src/index.js'), 'line.args = e.args']);
 cases.push(['writeToChild handles remap', main, 'r.finalSessionId === sessionId']);
+cases.push(['approval uses child writer', main, 'return writeToChild(sessionId, { id, approved']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
