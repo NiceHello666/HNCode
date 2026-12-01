@@ -123,7 +123,14 @@ function readSession(id) {
  */
 function sessionMessages(id, limit = 300, before = null) {
   const doc = readSession(id);
-  if (!doc) return { rows: [], total: 0 };
+  // AN UNREADABLE SESSION SAYS SO. The terminal marks the session and starts a fresh one
+  // rather than showing a blank conversation; a window that returned zero rows left the reader
+  // looking at nothing with no hint that the file was damaged.
+  if (!doc) {
+    let exists = false;
+    try { exists = fs.existsSync(path.join(sessionsDir(), id + '.json')); } catch { /* gone */ }
+    return { rows: [], total: 0, broken: exists };
+  }
   const all = (doc.messages || []).filter((x) => x && x.role && x.role !== 'system');
   const end = before == null ? all.length : Math.max(0, Math.min(all.length, before));
   const start = Math.max(0, end - Math.max(1, limit));

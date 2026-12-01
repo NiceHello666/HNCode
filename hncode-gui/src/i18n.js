@@ -443,6 +443,7 @@ const ZH = {
   'settings.mcp': "MCP 服务器",
   'settings.mcpHint': "外部工具服务器。此处只读；修改请编辑配置文件。",
   'settings.mcpLoad': "查看服务器",
+  'error.unreadableSession': "这个会话的记录读不出来，文件可能已损坏。原始文件没有被改动。",
 };
 
 const EN = {
@@ -886,6 +887,7 @@ const EN = {
   'settings.mcp': "MCP servers",
   'settings.mcpHint': "External tool servers. Read here; edit the config file to change them.",
   'settings.mcpLoad': "Show servers",
+  'error.unreadableSession': "This session's history could not be read — the file may be damaged. It has not been modified.",
 };
 
 let lang = 'en';

@@ -350,6 +350,12 @@ async function openSession(id) {
     // model call, and the ones that only called tools have no prose; carrying them through the
     // list meant every renderer downstream had to remember to skip them.
     .filter((m) => m.role === 'tool' || m.text);
+  // The file exists but could not be parsed. A blank transcript would read as an empty
+  // conversation; this says what happened and leaves the file untouched.
+  if (page.broken) {
+    state.messages.push({ role: 'tool', text: '', streaming: false,
+      tool: { name: 'stderr', args: {}, output: t('error.unreadableSession'), status: 'err', open: true, failed: true } });
+  }
   // A load replaces the whole list, so the painted offset no longer means anything.
   state._paintedCount = 0;
 
