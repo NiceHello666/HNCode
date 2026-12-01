@@ -1744,8 +1744,14 @@ document.querySelectorAll('[data-enum]').forEach((seg) => {
   seg.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-value]');
     if (!b) return;
+    const previous = seg.querySelector('button.on');
     seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-    window.hncode.settings.save(seg.dataset.enum, b.dataset.value);
+    window.hncode.settings.save(seg.dataset.enum, b.dataset.value).then((ok) => {
+      if (ok === false && previous) {
+        seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === previous));
+        b.title = t('settings.saveFailed');
+      }
+    });
   });
 });
 
