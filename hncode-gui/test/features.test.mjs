@@ -187,6 +187,7 @@ cases.push(['config editor wired', app, 'window.hncode.config.write']);
 cases.push(['switch save rollback', app, 'el2.checked = was']);
 cases.push(['enum save rollback', app, 'x === previous']);
 cases.push(['range save rollback', app, 'r.dataset.saved = r.value']);
+cases.push(['config path honours HNCODE_HOME', cfg, 'process.env.HNCODE_HOME || path.join(os.homedir()']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }

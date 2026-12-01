@@ -52,7 +52,10 @@ function readModels() {
 }
 
 function configPath() {
-  return process.env.HNCODE_CONFIG || path.join(os.homedir(), '.hncode', 'config.toml');
+  // Match the CLI: HNCODE_CONFIG wins, then HNCODE_HOME, then the default home.
+  if (process.env.HNCODE_CONFIG) return process.env.HNCODE_CONFIG;
+  const home = process.env.HNCODE_HOME || path.join(os.homedir(), '.hncode');
+  return path.join(home, 'config.toml');
 }
 
 /**
