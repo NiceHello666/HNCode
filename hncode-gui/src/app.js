@@ -298,6 +298,35 @@ async function loadEarlierMessages() {
   } finally { state.loadingHistory = false; }
 }
 
+/**
+ * Parsed replies, keyed by their own text.
+ *
+ * Switching between sessions redraws both transcripts from scratch, and re-parsing 300 Markdown
+ * replies to show a conversation the reader was already looking at is pure cost. The stored
+ * fragment is cloned, never reused directly: a node can only be in one place at a time.
+ * Bounded, because a long session would otherwise keep every version of every reply alive.
+ */
+const markdownCache = new Map();
+const MARKDOWN_CACHE_MAX = 200;
+
+function cachedMarkdown(text) {
+  const key = String(text == null ? '' : text);
+  if (!key) return document.createDocumentFragment();
+  const hit = markdownCache.get(key);
+  if (hit) {
+    // Refresh its position so the eviction below takes the least recently used entry.
+    markdownCache.delete(key);
+    markdownCache.set(key, hit);
+    return hit.cloneNode(true);
+  }
+  const built = renderMarkdown(key);
+  markdownCache.set(key, built);
+  if (markdownCache.size > MARKDOWN_CACHE_MAX) {
+    markdownCache.delete(markdownCache.keys().next().value);
+  }
+  return built.cloneNode(true);
+}
+
 /** Build the DOM for one message, appended into `frag`. */
 function renderMessageInto(frag, m) {
   // A tool call from a SAVED session is its own row.
@@ -318,7 +347,7 @@ function renderMessageInto(frag, m) {
   if (m.role === 'user') node.appendChild(el('div', 'msg-role', t('chat.you')));
   const txt = el('div', 'msg-text');
   if (m.role === 'user') txt.textContent = m.text;
-  else txt.appendChild(renderMarkdown(m.text));
+  else txt.appendChild(cachedMarkdown(m.text));
   if (m.streaming) txt.appendChild(el('span', 'caret'));
   node.appendChild(txt);
 
