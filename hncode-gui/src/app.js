@@ -1738,6 +1738,25 @@ function renderModelList(filter) {
       list.appendChild(row);
     }
   }
+  // A MODEL ID THAT IS NOT IN THE LIST IS STILL VALID. A gateway can serve models its /v1/models
+  // does not advertise, and a config written elsewhere can name one this machine never fetched.
+  // The terminal accepts a typed id; without this the window simply had no way to use it.
+  if (q && !state.models.models.some((m) => m.id.toLowerCase() === q)) {
+    const row = el('div', 'model-item model-manual');
+    row.appendChild(el('span', 'mi-name', t('model.useTyped', { id: String(filter).trim() })));
+    row.addEventListener('click', () => {
+      const id = String(filter).trim();
+      if (!id) return;
+      state.selectedModel = id;
+      state.selectedEffort = '';
+      window.hncode.models.save({ model: id });
+      renderModelList('');
+      renderModelRoot();
+      renderModelChip();
+      openSub(null);
+    });
+    list.appendChild(row);
+  }
   if (!shown.length) list.appendChild(el('div', 'mm-empty', t('model.noMatch')));
 }
 
