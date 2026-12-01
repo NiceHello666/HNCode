@@ -63,6 +63,16 @@ export function createCapture({ t, $, state, saveImage }) {
     $('#captureSheet').hidden = false;
   }
 
+  function setAll(checked) {
+    picked = null;
+    document.querySelectorAll('#captureList input').forEach((box) => { box.checked = checked; });
+    if (checked) return;
+    picked = {};
+    state.messages.forEach((m, i) => {
+      if (m.text && (m.role === 'user' || m.role === 'assistant')) picked[i] = false;
+    });
+  }
+
   function close() { $('#captureSheet').hidden = true; }
 
   async function save() {
@@ -103,5 +113,5 @@ export function createCapture({ t, $, state, saveImage }) {
     close();
   }
 
-  return { open, close, save };
+  return { open, close, save, setAll };
 }

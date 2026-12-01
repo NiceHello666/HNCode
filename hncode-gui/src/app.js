@@ -1239,7 +1239,7 @@ $('#captureClose')?.addEventListener('click', () => capture.close());
 $('#captureCancel')?.addEventListener('click', () => capture.close());
 $('#captureSave')?.addEventListener('click', () => capture.save());
 $('#captureAll')?.addEventListener('change', (e) => {
-  document.querySelectorAll('#captureList input').forEach((box) => { box.checked = e.target.checked; });
+  capture.setAll(e.target.checked);
 });
 
 async function saveSettingsFor(selector) {
