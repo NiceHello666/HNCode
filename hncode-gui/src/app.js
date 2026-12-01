@@ -1077,6 +1077,7 @@ window.hncode.app.onReloaded(async () => {
   state.selectedEffort = state.models.effort || '';
   renderModelChip();
   renderPermission();
+  applyTheme((await window.hncode.theme.get()).configured);
   applyLang(await window.hncode.lang.get());
 });
 
