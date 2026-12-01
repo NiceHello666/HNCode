@@ -602,6 +602,9 @@ function onTurnEvent({ sessionId, event }) {
     case 'results_trimmed':
       showContextNotice(t('notice.trimmed', { n: event.elided || 0 }));
       return;
+    case 'incomplete':
+      showContextNotice(t('notice.incomplete', { reason: event.reason || '' }));
+      return;
     case 'compaction_cancelled':
       showContextNotice(t('notice.compactCancelled', { reason: event.reason || '' }));
       return;

@@ -323,6 +323,7 @@ const ZH = {
   'settings.doctorFailed': '诊断无法运行',
   'tool.context': '上下文',
   'notice.compactCancelled': '上下文压缩已取消 {reason}',
+  'notice.incomplete': '回复不完整 {reason}',
 };
 
 const EN = {
@@ -646,6 +647,7 @@ const EN = {
   'settings.doctorFailed': 'Diagnostics could not run',
   'tool.context': 'Context',
   'notice.compactCancelled': 'Context compaction cancelled {reason}',
+  'notice.incomplete': 'Reply incomplete {reason}',
 };
 
 let lang = 'en';
