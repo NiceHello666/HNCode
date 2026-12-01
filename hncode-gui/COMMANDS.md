@@ -78,9 +78,9 @@ information that belongs in the transcript, where a separate panel would duplica
 The CLI emits more than text. The GUI consumes: context (ring + breakdown), todos, usage,
 compacting, compacted, results_trimmed, truncation_recovery, approval-request,
 question-request, result (including its error), and the full tool lifecycle.
-step_start and done carry no new information for a window; tool_stdin_waiting is deliberately
-not shown because TaskInput has no GUI control yet — displaying a prompt the user cannot
-answer would be worse than leaving it out.
+step_start and done carry no new information for a window. tool_stdin_waiting is deliberately
+not shown: TaskInput is called BY THE MODEL, which writes to the task stdin itself. It is not
+a question addressed to the person, so a GUI input box would be answered by the wrong party.
 
 ## Known behaviour differences (deliberate)
 
