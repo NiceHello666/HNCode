@@ -1458,16 +1458,83 @@ ipcMain.handle('commands:list', async () => {
  * READ-ONLY like /hooks: a schedule fires prompts on a cron and running one is the agent's job,
  * not the window's. The describer formats id, cron, prompt, enabled and the last-run history.
  */
-ipcMain.handle('schedule:read', async () => {
+/**
+ * Scheduled prompts, as STRUCTURED entries the window can edit.
+ *
+ * A schedule lives in config.toml as `[schedule.<id>]` with `cron`, `prompt` and an optional
+ * `enabled`. The terminal lists them with /schedule and adds them by editing the file; this
+ * reads the same table and writes it back through ONE function, so the two front ends cannot
+ * disagree about the shape.
+ */
+ipcMain.handle('schedule:entries', async () => {
   try {
-    const schUrl = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'schedule.js')).href;
-    const cfgUrl = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
-    const [mod, cfgMod] = await Promise.all([import(schUrl), import(cfgUrl)]);
-    const cfg = cfgMod.resolveConfig();
-    const schedule = (cfg.raw && cfg.raw.schedule) || {};
-    const history = mod.readHistory ? mod.readHistory() : {};
-    return mod.describeSchedules(schedule, history).join('\n');
-  } catch { return ''; }
+    const cfgUrl = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "config.js")).href;
+    const schUrl = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "schedule.js")).href;
+    const [cfgMod, sch] = await Promise.all([import(cfgUrl), import(schUrl)]);
+    const raw = (cfgMod.resolveConfig().raw || {}).schedule || {};
+    return sch.listSchedules(raw).map((e) => ({
+      id: e.id,
+      cron: e.cron,
+      prompt: e.prompt,
+      enabled: e.enabled,
+      // The CLI's own phrasing ("weekdays at 09:00"), so the window does not invent a second
+      // way to describe the same cron.
+      when: (() => { try { return sch.describeCron(e.cron); } catch { return ""; } })(),
+    }));
+  } catch { return []; }
+});
+
+/**
+ * Replace the config.toml schedule table.
+ *
+ * A WHOLE-REGION REWRITE, not per-key edits: removing a schedule means removing its section,
+ * and a per-key editor has nothing to delete a section with. Everything outside `[schedule.*]`
+ * is copied byte for byte — this file holds the user's providers, models and permissions.
+ */
+ipcMain.handle('schedule:save', async (_e, entries) => {
+  try {
+    const schUrl = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "schedule.js")).href;
+    const sch = await import(schUrl);
+    const list = Array.isArray(entries) ? entries : [];
+    // Validate with the CLI's own rule before anything is written: a cron the scheduler would
+    // reject must not reach the file, where it would fail silently on every tick.
+    for (const e of list) {
+      const check = sch.validateEntry({ cron: e.cron, prompt: e.prompt });
+      if (!check.ok) return { ok: false, error: check.error, id: e.id };
+    }
+    const file = configPath();
+    let text = "";
+    try { text = fs.readFileSync(file, "utf8"); } catch { /* new file */ }
+    const lines = text.split(/\r?\n/);
+    const kept = [];
+    let skipping = false;
+    for (const line of lines) {
+      const header = /^\s*\[([^\]]+)\]\s*$/.exec(line);
+      if (header) skipping = /^\s*schedule(\.|$)/.test(header[1]);
+      if (!skipping) kept.push(line);
+    }
+    while (kept.length && kept[kept.length - 1].trim() === "") kept.pop();
+    const out = [kept.join("\n")];
+    for (const e of list) {
+      const id = String(e.id || "").trim();
+      if (!id) continue;
+      // Quoted header: an id with a dot or a space would otherwise open a nested table.
+      out.push("");
+      out.push(`[schedule.${JSON.stringify(id)}]`);
+      out.push(`cron = ${JSON.stringify(String(e.cron || ""))}`);
+      out.push(`prompt = ${JSON.stringify(String(e.prompt || ""))}`);
+      out.push(`enabled = ${e.enabled === false ? "false" : "true"}`);
+    }
+    const body = out.join("\n").replace(/\n{3,}/g, "\n\n") + "\n";
+    const tmp = file + ".tmp" + process.pid;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(tmp, body);
+    fs.renameSync(tmp, file);
+    return { ok: true };
+  } catch (e) {
+    rendererLog("[schedule:save] " + ((e && e.message) || e));
+    return { ok: false, error: (e && e.message) || String(e) };
+  }
 });
 
 /**

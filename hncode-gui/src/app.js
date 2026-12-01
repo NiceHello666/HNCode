@@ -2404,7 +2404,8 @@ async function showPane(name) {
       }
     } catch { /* the editors stay empty; the rest of the pane still works */ }
   }
-  if (name === 'advanced') await loadMcpServers();
+  if (name === 'mcp') await loadMcpServers();
+  if (name === 'schedule') await loadSchedules();
   if (name === 'about') await updateAbout();
   if (name !== 'providers') await loadSwitches();
 }
@@ -2602,6 +2603,10 @@ document.addEventListener('keydown', (e) => {
 });
 
 $('#openSettings').addEventListener('click', () => openSettings('appearance'));
+// The rail's own entries. Each opens the one page it names, so the composer's neighbour is
+// never a two-step trip through a menu.
+$('#openMcp')?.addEventListener('click', () => openSettings('mcp'));
+$('#openSchedule')?.addEventListener('click', () => openSettings('schedule'));
 
 // /hooks, through the CLI's own describer. READ-ONLY: a hook list is an array in config.toml
 // and the CLI has no array writer, so the button shows what is configured and points the edit
@@ -2635,6 +2640,60 @@ $('#scheduleLoad')?.addEventListener('click', async () => {
 // what decides the transport.
 //
 let mcpDoc = null;
+//
+// Scheduled prompts, edited as entries rather than as TOML text. The write replaces the whole
+// `[schedule.*]` region of config.toml (see the main process): removing an entry means
+// removing its section, and a per-key editor cannot do that.
+//
+let schedules = [];
+async function loadSchedules() {
+  schedules = await window.hncode.schedule.entries().catch(() => []);
+  paintSchedules();
+}
+function paintSchedules() {
+  const list = $('#schedList');
+  if (!list) return;
+  list.textContent = '';
+  if (!schedules.length) {
+    list.appendChild(el('div', 'catalog-empty', t('settings.schedNone')));
+    return;
+  }
+  for (const entry of schedules) {
+    const row = el('div', 'sched-row' + (entry.enabled === false ? ' off' : ''));
+    row.appendChild(el('span', 'sched-id', entry.id));
+    row.appendChild(el('span', 'sched-when', entry.when || entry.cron));
+    row.appendChild(el('span', 'sched-prompt', entry.prompt));
+    const off = el('button', 'link-btn', entry.enabled === false ? t('settings.schedEnable') : t('settings.schedDisable'));
+    off.type = 'button';
+    off.addEventListener('click', async () => {
+      entry.enabled = entry.enabled === false;
+      await saveSchedules();
+    });
+    row.appendChild(off);
+    const del = el('button', 'link-btn danger', t('settings.remove'));
+    del.type = 'button';
+    del.addEventListener('click', async () => {
+      const ok = await askConfirm(t('settings.schedConfirmRemove', { id: entry.id }), t('settings.remove'), t('settings.cancel'));
+      if (!ok) return;
+      schedules = schedules.filter((x) => x !== entry);
+      await saveSchedules();
+    });
+    row.appendChild(del);
+    list.appendChild(row);
+  }
+}
+/** Write the list back; on refusal the CLI's own reason is shown, not a generic failure. */
+async function saveSchedules() {
+  const r = await window.hncode.schedule.save(schedules).catch((e) => ({ ok: false, error: String(e) }));
+  if (r && r.ok) {
+    await loadSchedules();
+    showContextNotice(t('settings.schedSaved'));
+    return true;
+  }
+  showContextNotice(t('settings.schedInvalid', { error: (r && r.error) || '' }));
+  return false;
+}
+
 async function loadMcpServers() {
   mcpDoc = await window.hncode.mcp.servers(state.workspace).catch(() => null);
   paintMcpServers();
@@ -2663,6 +2722,17 @@ function paintMcpServers() {
         await window.hncode.mcp.saveServer(scope, state.workspace, name, null);
         await loadMcpServers();
       });
+      // Editing loads the row back into the form: the save is keyed by name, so pressing Add
+      // again replaces the definition rather than adding a second one.
+      const edit = el('button', 'link-btn', t('settings.mcpEdit'));
+      edit.type = 'button';
+      edit.addEventListener('click', () => {
+        $('#mcpName').value = name;
+        $('#mcpCommand').value = where;
+        $('#mcpAdd').textContent = t('settings.mcpSave');
+        $('#mcpName').focus();
+      });
+      row.appendChild(edit);
       row.appendChild(del);
       list.appendChild(row);
     }
@@ -2679,6 +2749,26 @@ $('#mcpLoad')?.addEventListener('click', async () => {
     view.textContent = text || t('settings.hooksNone');
   } catch { view.textContent = t('settings.hooksNone'); }
 });
+$('#schedAdd')?.addEventListener('click', async () => {
+  const id = ($('#schedId').value || '').trim();
+  const cron = ($('#schedCron').value || '').trim();
+  const prompt = ($('#schedPrompt').value || '').trim();
+  if (!id || !cron || !prompt) return;
+  // A duplicate id would silently replace the existing entry; say so instead.
+  if (schedules.some((x) => x.id === id)) {
+    showContextNotice(t('settings.schedDuplicate', { id }));
+    return;
+  }
+  schedules = [...schedules, { id, cron, prompt, enabled: true }];
+  if (await saveSchedules()) {
+    $('#schedId').value = '';
+    $('#schedCron').value = '';
+    $('#schedPrompt').value = '';
+  } else {
+    // The write was refused: drop the entry so the page matches the file again.
+    schedules = schedules.filter((x) => x.id !== id);
+  }
+});
 $('#mcpAdd')?.addEventListener('click', async () => {
   const name = ($('#mcpName').value || '').trim();
   const target = ($('#mcpCommand').value || '').trim();
@@ -2690,6 +2780,8 @@ $('#mcpAdd')?.addEventListener('click', async () => {
   await window.hncode.mcp.saveServer('global', state.workspace, name, def);
   $('#mcpName').value = '';
   $('#mcpCommand').value = '';
+  // The button said Save while editing; back to Add once the form is empty again.
+  $('#mcpAdd').textContent = t('settings.mcpAdd');
   // Restart the session for the connection to be opened: the child process reads mcp.json at
   // start, and a running turn cannot gain a tool it never advertised.
   showContextNotice(t('settings.mcpRestart'));

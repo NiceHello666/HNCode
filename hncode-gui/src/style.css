@@ -2039,3 +2039,26 @@ html.reduced-motion *::after {
 .mcp-add { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
 .mcp-add .form-input { flex: 1 1 0; min-width: 0; }
 .mcp-add .btn { flex: 0 0 auto; }
+
+/* ---- scheduled prompts ---------------------------------------------------------------- */
+/* One row: name, when it runs, what it asks, then two quiet text actions. The cron is shown as
+   the CLI describes it ("weekdays at 09:00"), because "0 9 * * 1-5" is not what a reader wants
+   to decode while scanning a list. */
+.sched-list { margin-bottom: 4px; }
+.sched-row {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 7px 0; border-bottom: 1px solid var(--line-soft);
+  font-size: 12px;
+}
+.sched-row:last-child { border-bottom: 0; }
+.sched-row.off { opacity: .5; }
+.sched-id { flex: 0 0 auto; color: var(--fg); font-family: var(--mono); }
+.sched-when { flex: 0 0 auto; color: var(--fg-dim); font-size: 11px; }
+.sched-prompt {
+  flex: 1 1 auto; min-width: 0; color: var(--fg-dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sched-form { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.sched-form .form-input { flex: 1 1 0; min-width: 0; }
+#schedPrompt { margin-bottom: 4px; }
+#schedAdd { margin-top: 6px; }

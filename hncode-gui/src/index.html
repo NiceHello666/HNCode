@@ -35,6 +35,8 @@
     <aside class="rail">
       <nav class="rail-actions">
         <button class="rail-action primary" id="newSession" type="button" data-i18n="sessions.new">New session</button>
+        <button class="rail-action" id="openMcp" type="button" data-i18n="nav.mcp">MCP</button>
+        <button class="rail-action" id="openSchedule" type="button" data-i18n="nav.schedule">Schedules</button>
         <button class="rail-action" id="openSettings" type="button" data-i18n="settings">Settings</button>
       </nav>
       <input class="rail-search-input" id="searchInput" type="search" autocomplete="off" data-i18n-ph="sessions.searchPh">
@@ -288,6 +290,8 @@
       <button class="nav-item" type="button" data-pane="model" data-i18n="nav.model">Model</button>
         <button class="nav-item" type="button" data-pane="behaviour" data-i18n="settings.behaviour">Behaviour</button>
       <button class="nav-item" type="button" data-pane="context" data-i18n="nav.context">Context</button>
+      <button class="nav-item" type="button" data-pane="mcp" data-i18n="nav.mcp">MCP</button>
+      <button class="nav-item" type="button" data-pane="schedule" data-i18n="nav.schedule">Schedules</button>
       <button class="nav-item" type="button" data-pane="advanced" data-i18n="nav.advanced">Advanced</button>
         <button class="nav-item" type="button" data-pane="providers" data-i18n="settings.providers">Providers</button>
         <button class="nav-item" type="button" data-pane="about" data-i18n="settings.about">About</button>
@@ -400,6 +404,46 @@
           </section>
 
 
+          <section class="pane" id="pane-mcp" hidden>
+            <div class="field">
+              <label data-i18n="settings.mcp">MCP servers</label>
+              <p class="hint" data-i18n="settings.mcpHint">External tool servers. A command runs over stdio; a URL is reached over HTTP. Reopen the session after a change.</p>
+              <div class="mcp-list" id="mcpList"></div>
+            </div>
+            <div class="field">
+              <label data-i18n="settings.mcpAddTitle">Add a server</label>
+              <div class="mcp-add">
+                <input class="form-input" id="mcpName" type="text" spellcheck="false" placeholder="name" data-i18n-ph="settings.mcpName">
+                <input class="form-input" id="mcpCommand" type="text" spellcheck="false" placeholder="command or url" data-i18n-ph="settings.mcpCommand">
+                <button class="btn primary" id="mcpAdd" type="button" data-i18n="settings.mcpAdd">Add</button>
+              </div>
+            </div>
+            <div class="field">
+              <label data-i18n="settings.mcpStatus">Connection status</label>
+              <p class="hint" data-i18n="settings.mcpStatusHint">What the last session reported for each server.</p>
+              <pre class="hooks-view" id="mcpView" hidden></pre>
+              <button class="btn" id="mcpLoad" type="button" data-i18n="settings.mcpLoad">Show status</button>
+            </div>
+          </section>
+
+          <section class="pane" id="pane-schedule" hidden>
+            <div class="field">
+              <label data-i18n="settings.schedule">Scheduled prompts</label>
+              <p class="hint" data-i18n="settings.scheduleHint">Cron-driven prompts. Each runs on its own schedule while a session is open.</p>
+              <div class="sched-list" id="schedList"></div>
+            </div>
+            <div class="field">
+              <label data-i18n="settings.schedAddTitle">Add a schedule</label>
+              <div class="sched-form">
+                <input class="form-input" id="schedId" type="text" spellcheck="false" placeholder="name" data-i18n-ph="settings.schedId">
+                <input class="form-input" id="schedCron" type="text" spellcheck="false" placeholder="0 9 * * 1-5" data-i18n-ph="settings.schedCron">
+              </div>
+              <input class="form-input" id="schedPrompt" type="text" spellcheck="false" placeholder="what to ask" data-i18n-ph="settings.schedPrompt">
+              <p class="hint" data-i18n="settings.schedCronHint">Five fields: minute hour day-of-month month day-of-week.</p>
+              <button class="btn primary" id="schedAdd" type="button" data-i18n="settings.schedAdd">Add</button>
+            </div>
+          </section>
+
           <section class="pane" id="pane-advanced" hidden>
             <div class="field row">
               <div>
@@ -431,20 +475,6 @@
               <p class="hint" data-i18n="settings.scheduleHint">Cron-driven prompts from config.toml. Read here; edit the file to change them.</p>
               <pre class="hooks-view" id="scheduleView" hidden></pre>
               <button class="btn" id="scheduleLoad" type="button" data-i18n="settings.scheduleLoad">Show schedules</button>
-            </div>
-            <!-- /mcp, read through the CLI's describer. Read-only: the connections live in
-                 the CLI process running the turn, and the window has no business in them. -->
-            <div class="field">
-              <label data-i18n="settings.mcp">MCP servers</label>
-              <p class="hint" data-i18n="settings.mcpHint">External tool servers. Read here; edit the config file to change them.</p>
-              <div class="mcp-list" id="mcpList"></div>
-              <div class="mcp-add">
-                <input class="form-input" id="mcpName" type="text" spellcheck="false" placeholder="name" data-i18n-ph="settings.mcpName">
-                <input class="form-input" id="mcpCommand" type="text" spellcheck="false" placeholder="command or url" data-i18n-ph="settings.mcpCommand">
-                <button class="btn secondary" id="mcpAdd" type="button" data-i18n="settings.mcpAdd">Add</button>
-              </div>
-              <pre class="hooks-view" id="mcpView" hidden></pre>
-              <button class="btn" id="mcpLoad" type="button" data-i18n="settings.mcpLoad">Show status</button>
             </div>
 <div class="field">
               <label data-i18n="nav.advanced">Advanced</label>
