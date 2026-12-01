@@ -380,6 +380,8 @@ function renderTool(tool) {
 function countsOfDiff(diff) {
   diff = normalizeDiff(diff);
   if (!diff) return { add: 0, del: 0 };
+  diff = normalizeDiff(diff);
+  if (!diff) return { add: 0, del: 0 };
   let add = 0;
   let del = 0;
   for (const row of diff.rows || []) {
@@ -390,7 +392,25 @@ function countsOfDiff(diff) {
 }
 
 /** A unified diff with line numbers, from the rows the tool produced. */
+/** The CLI sends { old, new, startLine, context }; the renderer draws flat rows. */
+function normalizeDiff(diff) {
+  if (!diff || Array.isArray(diff.rows)) return diff;
+  if (typeof diff.old !== 'string' || typeof diff.new !== 'string') return null;
+  const split = (s) => String(s).replace(/\r\n/g, '\n').split('\n');
+  const before = (diff.context && diff.context.before) || [];
+  const after = (diff.context && diff.context.after) || [];
+  const start = Number(diff.startLine) > 0 ? Number(diff.startLine) : 1;
+  const rows = [];
+  for (const c of before) rows.push({ type: 'ctx', no: c.n, text: c.text });
+  split(diff.old).forEach((text, i) => rows.push({ type: 'del', no: start + i, text }));
+  split(diff.new).forEach((text, i) => rows.push({ type: 'add', no: start + i, text }));
+  for (const c of after) rows.push({ type: 'ctx', no: c.n, text: c.text });
+  return { rows, path: diff.path || '' };
+}
+
 function renderDiff(diff) {
+  diff = normalizeDiff(diff);
+  if (!diff) return el('div', 'diff');
   diff = normalizeDiff(diff);
   if (!diff) return el('div', 'diff');
   const box = el('div', 'diff');

@@ -634,6 +634,9 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
           if (e.name) line.name = e.name;
           if (e.id) line.id = e.id;
           if (e.content != null) line.content = e.content;
+          // The edit diff is what a window renders; without it the tool card shows only a summary.
+          if (e.editDiff) line.editDiff = e.editDiff;
+          if (e.spilled) line.spilled = e.spilled;
           process.stdout.write(JSON.stringify(line) + '\n');
         }
       } else if (e.type === 'data') {
