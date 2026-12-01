@@ -1253,9 +1253,19 @@ async function saveSettingsFor(selector) {
 
 $('#savePrompts')?.addEventListener('click', async () => {
   const b = $('#savePrompts');
-  b.textContent = await saveSettingsFor('.pane-prompt .prompt-editor');
+  let failed = 0;
+  for (const box of document.querySelectorAll('.pane-prompt .prompt-editor[data-key]')) {
+    const ok = await window.hncode.settings.save(box.dataset.key, box.value);
+    if (ok === false) failed++;
+  }
+  const ws = state.workspace;
+  const okG = await window.hncode.personal.write('global', ws, $('#personalGlobal').value);
+  const okP = await window.hncode.personal.write('project', ws, $('#personalProject').value);
+  if (!okG || !okP) failed++;
+  b.textContent = t(failed ? 'settings.saveFailed' : 'settings.configSaved');
   setTimeout(() => { b.textContent = t('settings.savePrompts'); }, 1400);
 });
+
 $('#saveModelSettings')?.addEventListener('click', async () => {
   const b = $('#saveModelSettings');
   b.textContent = await saveSettingsFor('.pane-model input[data-key]');
@@ -1773,6 +1783,11 @@ async function showPane(name) {
     $('#rulesAsk').value = (rules.ask || []).join('\n');
     $('#rulesDeny').value = (rules.deny || []).join('\n');
   }
+  if (name === 'prompt') {
+    const ws = state.workspace;
+    $('#personalGlobal').value = await window.hncode.personal.read('global', ws);
+    $('#personalProject').value = await window.hncode.personal.read('project', ws);
+  }
   if (name === 'about') await updateAbout();
   if (name !== 'providers') await loadSwitches();
 }
@@ -1781,7 +1796,7 @@ async function showPane(name) {
 async function loadSwitches() {
   await loadNumbers();
   const settings = await window.hncode.settings.read();
-  document.querySelectorAll('.prompt-editor').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
+  document.querySelectorAll('.prompt-editor[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
   document.querySelectorAll('.pane-model input[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
   document.querySelectorAll('.switch').forEach((el2) => {
     const key = el2.dataset.key;

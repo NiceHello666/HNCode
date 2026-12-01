@@ -357,6 +357,9 @@ const ZH = {
   'settings.saveModelSettings': "保存模型设置",
   'prompt.builtin': '内置 CLI 提示词',
   'provider.preset': '已知供应商',
+  'prompt.personalGlobal': "个人偏好，全局",
+  'prompt.personalProject': "个人偏好，当前项目",
+  'prompt.personalHint': "你自己的笔记，会加入每次会话。Agent 不会编辑这个文件。",
 };
 
 const EN = {
@@ -714,6 +717,9 @@ const EN = {
   'settings.saveModelSettings': "Save model settings",
   'prompt.builtin': 'Built-in CLI prompt',
   'provider.preset': 'Known provider',
+  'prompt.personalGlobal': "Personal preferences, global",
+  'prompt.personalProject': "Personal preferences, this project",
+  'prompt.personalHint': "Your own notes, added to every session. The agent never edits this file.",
 };
 
 let lang = 'en';
