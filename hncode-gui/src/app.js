@@ -274,6 +274,12 @@ function stopTurnAndCloseDialogs() {
     const sheet = $(id);
     if (sheet) sheet.hidden = true;
   }
+  // Stopping a turn releases everything the turn owned: stdin mode was feeding a process that
+  // no longer exists, and the pending decision died with it.
+  state.stdinMode = false;
+  state.stdinToolId = null;
+  state.approval = null;
+  questionDialog.close();
 }
 
 async function openSession(id) {
