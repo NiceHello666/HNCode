@@ -140,5 +140,23 @@ counted differently in the window than in the terminal.
 | Personal preference files | src/config.js | personal:read, personal:write |
 | Workspace file list for @ mentions | src/files.js | iles:mention |
 | Settings schema and coercion | src/settings-schema.js | settings:read, settings:save |
+| Provider catalog and wire-format detection | src/config.js (fetchCatalog) | providers:catalog |
+| Model discovery from /v1/models | src/config.js (fetchModels) | providers:discover |
+| Session fork (lineage, per-message copies) | src/fork.js | sessions:fork |
+| Cost arithmetic (cache rates) | src/config.js (usageCost, modelCost) | usage:cost |
 
 A language profile cannot cross IPC: pass a PATH or a fence label, never a resolved object.
+
+## The edit-loop lesson
+
+Editing a large file with the Edit tool repeatedly can DUPLICATE the neighbouring line: each
+edit re-reads stale line numbers, and the repair restates a line that is already there. The
+damage compounds silently. Three guards exist:
+
+  * test/host-surface.test.mjs proves the dispatch host answers every name dispatch asks for;
+  * test/style-integrity.test.mjs proves the stylesheet still parses (variables, braces,
+    animation names);
+  * a line-level dedupe pass over any file the edit loop touched, before committing.
+
+And the working rule: Read the region immediately before every Edit, and after a failed
+match prefer a small script over a third guess.
