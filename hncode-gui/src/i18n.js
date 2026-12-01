@@ -376,6 +376,10 @@ const ZH = {
   'confirm.no': "取消",
   'confirm.delete': "删除",
   'tool.stderr': "错误",
+  'settings.calmMode': "克制模式",
+  'settings.calmModeHint': "去掉鼓励性的套话，先用一句话复述需求再动手。",
+  'settings.toolDetails': "展开工具详情",
+  'settings.toolDetailsHint': "工具卡片默认展开，而不是收起。",
 };
 
 const EN = {
@@ -752,6 +756,10 @@ const EN = {
   'confirm.no': "Cancel",
   'confirm.delete': "Delete",
   'tool.stderr': "Error",
+  'settings.calmMode': "Calm mode",
+  'settings.calmModeHint': "Drop the encouragement and restate each request in one line before working on it.",
+  'settings.toolDetails': "Open tool details",
+  'settings.toolDetailsHint': "Start every tool card expanded instead of collapsed.",
 };
 
 let lang = 'en';

@@ -259,7 +259,7 @@ async function openSession(id) {
   state.historyTotal = page.total;
   state.messages = page.rows
     .map((m) => (m.role === 'tool'
-      ? { role: 'tool', tool: { name: m.name, args: m.args, output: m.text, status: m.failed ? 'err' : 'ok', open: false } }
+      ? { role: 'tool', tool: { name: m.name, args: m.args, output: m.text, status: m.failed ? 'err' : 'ok', open: toolStartsOpen() } }
       : { role: m.role, text: m.text, tools: [], streaming: false }))
     // EMPTY ROWS ARE DROPPED AT THE SOURCE. A session file holds an assistant message for every
     // model call, and the ones that only called tools have no prose; carrying them through the
@@ -289,7 +289,7 @@ async function loadEarlierMessages() {
     if (!page.rows || !page.rows.length) return;
     state.historyStart = page.start;
     const older = page.rows.map((m) => (m.role === 'tool'
-      ? { role: 'tool', tool: { name: m.name, args: m.args, output: m.text, status: m.failed ? 'err' : 'ok', open: false } }
+      ? { role: 'tool', tool: { name: m.name, args: m.args, output: m.text, status: m.failed ? 'err' : 'ok', open: toolStartsOpen() } }
       : { role: m.role, text: m.text, tools: [], streaming: false }))
       .filter((m) => m.role === 'tool' || m.text);
     state.messages = [...older, ...state.messages];
@@ -430,6 +430,17 @@ function renderMessages() {
   state._paintedSession = state.currentId;
   // Session-level actions belong after the last message, where the eye already is.
   sessionActions.paint();
+}
+
+/**
+ * Whether a tool card starts expanded.
+ *
+ * `show_tool_details` is a real setting both front ends read; the window ignored it and always
+ * started collapsed, so a person who had turned it on sat there opening every card by hand. The
+ * whole config is read once at start and after every save, in `state.cfg`.
+ */
+function toolStartsOpen() {
+  return !!(state.cfg && state.cfg.show_tool_details === true);
 }
 
 function renderTool(tool) {
@@ -683,7 +694,7 @@ function updateStreamingTail(m) {
 /** A context-management event is shown as a quiet tool-style card, not mixed into the reply. */
 function showContextNotice(text) {
   state.messages.push({ role: 'tool', text: '', streaming: false,
-    tool: { name: 'Context', args: {}, output: text, status: 'ok', open: false } });
+    tool: { name: 'Context', args: {}, output: text, status: 'ok', open: toolStartsOpen() } });
   renderMessages();
 }
 
@@ -740,7 +751,7 @@ function onTurnEvent({ sessionId, event }) {
       break;
     case 'tool_start': {
       const m = currentAssistant();
-      m.tools.push({ id: event.id, name: event.name, args: {}, output: '', status: 'running', open: false });
+      m.tools.push({ id: event.id, name: event.name, args: {}, output: '', status: 'running', open: toolStartsOpen() });
       renderMessages();
       break;
     }
@@ -762,7 +773,7 @@ function onTurnEvent({ sessionId, event }) {
     case 'tool_use': {
       const m = currentAssistant();
       let tool = m.tools.find((x) => x.id === event.id);
-      if (!tool) { tool = { id: event.id, name: event.name, args: event.args, output: '', status: 'running', open: false }; m.tools.push(tool); }
+      if (!tool) { tool = { id: event.id, name: event.name, args: event.args, output: '', status: 'running', open: toolStartsOpen() }; m.tools.push(tool); }
       tool.args = event.args || tool.args;
       break;
     }
@@ -2020,6 +2031,10 @@ async function showPane(name) {
 async function loadSwitches() {
   await loadNumbers();
   const settings = await window.hncode.settings.read();
+  // Kept, not just poured into the form: a few behaviours (whether a tool card starts open)
+  // read the config outside the settings sheet, and a second IPC call to answer that would be
+  // a round trip per tool.
+  state.cfg = settings || {};
   document.querySelectorAll('.prompt-editor[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
   document.querySelectorAll('.pane-model input[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
   document.querySelectorAll('.settings-text[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
@@ -2173,7 +2188,11 @@ document.querySelectorAll('.switch').forEach((el2) => {
       if (ok === false) {
         el2.checked = was;
         el2.title = t('settings.saveFailed');
+        return;
       }
+      // The cached config drives behaviour outside this sheet (a tool card's initial state), so
+      // it has to follow the write rather than wait for the next start.
+      if (state.cfg) state.cfg[el2.dataset.key] = el2.checked;
     });
   });
 });

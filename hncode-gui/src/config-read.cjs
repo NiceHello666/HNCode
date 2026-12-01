@@ -196,7 +196,7 @@ const SETTING_KEYS = [
   'system_prompt', 'append_system_prompt', 'plan_instructions', 'focus_instructions',
   'swarm_instructions', 'subagent_model', 'secondary_model', 'web_search_api_key',
   // appearance
-  'reduced_motion', 'title_display',
+  'reduced_motion', 'title_display', 'calm_mode', 'show_tool_details',
   // tools and limits
   'tool_allow_external_paths', 'auto_compact', 'auto_trim', 'compact_threshold',
   'compact_keep_ratio', 'auto_update', 'render_fps', 'cost_currency',
