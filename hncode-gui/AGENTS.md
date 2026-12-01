@@ -89,3 +89,11 @@ Most files in this repository are checked out with CRLF line endings. A Node scr
    lost to earlier stale edits and missing bridges.
 
 Prefer reading lines and splicing by a verified line number over whole-text replacement.
+
+## Menu depth
+
+The user once asked for a provider submenu on hover inside the model list. The desktop's answer
+is a GROUPED list with a quiet provider heading above each set of models, not a third popover:
+all choices stay visible, a pointer does not have to thread through nested panels, and the same
+information is available in one glance. DSH groups its model list by provider for the same reason.
+Do not reintroduce deep hover-only menus here.
