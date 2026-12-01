@@ -1674,6 +1674,18 @@ $('#composer').addEventListener('submit', (e) => { e.preventDefault(); send(); }
 
   $('#prompt')?.addEventListener('drop', (e) => handleDrop(e)
   );
+  // A drop zone with no visible target is a drop zone nobody uses: dragging a file over the
+  // composer lights the card, so the person knows the drop will land somewhere.
+  {
+    const card = document.querySelector('.composer-wrap');
+    const setOver = (on) => card && card.classList.toggle('drop-over', on);
+    for (const box of [$('#prompt'), $('#newPrompt')]) {
+      if (!box) continue;
+      box.addEventListener('dragover', (e) => { e.preventDefault(); setOver(true); });
+      box.addEventListener('dragleave', () => setOver(false));
+      box.addEventListener('drop', () => setOver(false));
+    }
+  }
 
 $('#prompt').addEventListener('keydown', (e) => {
   if (mention.keydown(e, e.target)) return;

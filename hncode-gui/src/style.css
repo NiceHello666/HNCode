@@ -355,6 +355,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   border-radius: var(--r-lg);
   overflow: hidden;                       /* the strip's corners follow the card's */
   background: var(--input);
+  position: relative;                     /* anchors the drop overlay */
   box-shadow: 0 2px 8px rgba(24, 24, 24, .06);
 }
 .new-card:focus-within { border-color: rgba(115, 115, 115, .45); }
@@ -1631,3 +1632,20 @@ input[type=checkbox]:not(.switch):checked::after {
 }
 .provider-row .provider-protocol:focus { border-color: var(--solid); }
 .provider-row .provider-protocol option { background: var(--panel); color: var(--fg); }
+
+/* ---- drop target ------------------------------------------------------------------- */
+/* Dragging a file over the composer used to be invisible until the drop happened, so nobody
+   knew the window accepted one. The whole card is the target, not just the textarea: a file
+   dropped on the workspace chip lands in the same conversation. */
+.composer-wrap.drop-over .new-card {
+  border-color: var(--fg-dim);
+  background: var(--panel-2);
+}
+.composer-wrap.drop-over .new-card::after {
+  content: '';
+  position: absolute; inset: 6px;
+  border: 1px dashed var(--fg-faint);
+  border-radius: var(--r);
+  pointer-events: none;
+}
+.composer-wrap { position: relative; }
