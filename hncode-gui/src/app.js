@@ -943,14 +943,6 @@ function onTurnEvent({ sessionId, event }) {
       tool.args = event.args || tool.args;
       break;
     }
-    case 'tool_stdin_waiting':
-      // A FOREGROUND COMMAND WANTS INPUT. The terminal turns the composer into the process's
-      // stdin while this flag is up; the window does the same — the next line typed goes to the
-      // process, not to the model, until the process exits.
-      state.stdinMode = !!event.waiting;
-      state.stdinToolId = state.stdinMode ? event.id : null;
-      updateComposer();
-      break;
     case 'tool_result': {
       const m = currentAssistant();
       const tool = (event.id && m.tools.find((x) => x.id === event.id)) || m.tools[m.tools.length - 1];
