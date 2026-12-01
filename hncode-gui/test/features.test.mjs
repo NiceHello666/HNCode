@@ -138,6 +138,8 @@ cases.push(['doctor handler in main', main, "ipcMain.handle('app:doctor'"]);
 cases.push(['doctor button in about', html, 'id="runDoctor"']);
 cases.push(['doctor called from renderer', app, 'app.doctor()']);
 cases.push(['reload subscribed', app, 'app.onReloaded']);
+cases.push(['workspace persistence handler', main, 'sessions:setWorkspace']);
+cases.push(['workspace persistence helper', app, 'function setWorkspace(']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
