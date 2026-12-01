@@ -2823,7 +2823,7 @@ function openStatsPanel() {
 }
 
 const runCommand = createCommandRunner({
-  $, el, t, state, notice, openSettings, renderPermission, closeModelPopover, openSub, openModelPopover,
+  $, el, t, state, notice: showContextNotice, openSettings, renderPermission, closeModelPopover, openSub, openModelPopover,
   openStatsPanel,
 });
 
