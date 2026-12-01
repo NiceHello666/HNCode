@@ -2530,6 +2530,17 @@ $('#scheduleLoad')?.addEventListener('click', async () => {
     view.textContent = text || t('settings.hooksNone');
   } catch { view.textContent = t('settings.hooksNone'); }
 });
+// /mcp, read-only, for the same reason /hooks and /schedule are.
+$('#mcpLoad')?.addEventListener('click', async () => {
+  const view = $('#mcpView');
+  if (!view) return;
+  view.hidden = false;
+  view.textContent = t('settings.hooksLoading');
+  try {
+    const text = await window.hncode.mcp.read();
+    view.textContent = text || t('settings.hooksNone');
+  } catch { view.textContent = t('settings.hooksNone'); }
+});
 $('#closeSettings').addEventListener('click', () => { $('#settingsSheet').hidden = true; });
 $('#settingsSheet').addEventListener('click', (e) => { if (e.target.id === 'settingsSheet') e.currentTarget.hidden = true; });
 

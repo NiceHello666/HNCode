@@ -1365,8 +1365,24 @@ ipcMain.handle('schedule:read', async () => {
   } catch { return ''; }
 });
 
-// ---- auto update -------------------------------------------------------------
-//
+/**
+ * /mcp, through the CLI's own describer.
+ *
+ * READ-ONLY like /hooks and /schedule: the connections live inside the CLI process that is
+ * running the turn, and the window has no business reaching into them. The describer formats
+ * each server's transport, command/URL and connection state.
+ */
+ipcMain.handle('mcp:read', async () => {
+  try {
+    const mcpUrl = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'mcp.js')).href;
+    const cfgUrl = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
+    const [mod, cfgMod] = await Promise.all([import(mcpUrl), import(cfgUrl)]);
+    const cfg = cfgMod.resolveConfig();
+    const mcpCfg = cfg.raw && cfg.raw.mcp ? cfg.raw.mcp : cfg.mcpConfig || {};
+    return mod.describeServers(mcpCfg, mod.getLiveConnections ? mod.getLiveConnections() : null).join('\n');
+  } catch { return ''; }
+});
+
 // The CLI updates itself with npm; a packaged GUI has no npm in front of it. The feed is
 // the same release the installer came from, and the switch is the SAME `auto_update` key the
 // CLI reads — a user who turned updates off there has turned them off here.

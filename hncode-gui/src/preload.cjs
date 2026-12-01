@@ -69,6 +69,9 @@ contextBridge.exposeInMainWorld('hncode', {
   schedule: {
     read: () => ipcRenderer.invoke('schedule:read'),
   },
+  mcp: {
+    read: () => ipcRenderer.invoke('mcp:read'),
+  },
   hooks: {
     read: () => ipcRenderer.invoke('hooks:read'),
   },

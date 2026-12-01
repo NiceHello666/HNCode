@@ -440,6 +440,9 @@ const ZH = {
   'settings.schedule': "定时任务",
   'settings.scheduleHint': "config.toml 里的 cron 驱动提示。此处只读；修改请编辑文件。",
   'settings.scheduleLoad': "查看定时任务",
+  'settings.mcp': "MCP 服务器",
+  'settings.mcpHint': "外部工具服务器。此处只读；修改请编辑配置文件。",
+  'settings.mcpLoad': "查看服务器",
 };
 
 const EN = {
@@ -880,6 +883,9 @@ const EN = {
   'settings.schedule': "Scheduled prompts",
   'settings.scheduleHint': "Cron-driven prompts from config.toml. Read here; edit the file to change them.",
   'settings.scheduleLoad': "Show schedules",
+  'settings.mcp': "MCP servers",
+  'settings.mcpHint': "External tool servers. Read here; edit the config file to change them.",
+  'settings.mcpLoad': "Show servers",
 };
 
 let lang = 'en';
