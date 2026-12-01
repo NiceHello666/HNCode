@@ -1446,10 +1446,26 @@ button.convo-meta:hover { color: var(--fg); }
 .sa-btn[data-tip]:hover::after { opacity: 1; }
 
 /* ---- conversation capture --------------------------------------------------------- */
-.capture-card { max-width: 620px; }
-.capture-list { max-height: 360px; overflow-y: auto; margin-top: 8px; }
-.capture-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 12px; }
-.capture-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ---- conversation capture --------------------------------------------------------- */
+/* A picker, not a form: each row is the message it will include, so the choice is made by
+   recognising the text rather than by counting positions. */
+.capture-card { max-width: 640px; }
+.capture-list {
+  max-height: 380px; overflow-y: auto;
+  margin: 10px 0 0; border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--input);
+}
+.capture-row {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 8px 10px; cursor: pointer;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12px; line-height: 1.5;
+}
+.capture-row:last-child { border-bottom: 0; }
+.capture-row:hover { background: var(--panel-3); }
+.capture-row.master { font-weight: 600; border-bottom: 1px solid var(--line); }
+.capture-who { flex: 0 0 auto; color: var(--fg-dim); font-family: var(--mono); font-size: 11px; }
+.capture-what { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- settings textareas ---------------------------------------------------------- */
 .prompt-editor, .settings-text {
@@ -1527,3 +1543,23 @@ input[type=checkbox]:not(.switch):checked::after {
 .q-option.on { border-color: var(--solid); background: var(--solid); color: var(--solid-fg); }
 .q-other { margin-top: 8px; }
 .ask-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+/* The protocol picker in a provider card. It is a bare <select>, so without this it draws the
+   OS widget inside a row that is otherwise styled by .provider-row — an orange focus ring and a
+   white popup that belong to no other control in the window. */
+.provider-row .provider-protocol {
+  appearance: none; -webkit-appearance: none;
+  flex: 0 0 auto; min-width: 128px; height: 30px;
+  padding: 0 26px 0 8px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background-color: var(--input);
+  background-image: linear-gradient(45deg, transparent 50%, var(--fg-dim) 50%),
+                    linear-gradient(135deg, var(--fg-dim) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 13px, calc(100% - 9px) 13px;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  color: var(--fg); font-size: 12px; font-family: var(--mono);
+  cursor: pointer; outline: none;
+}
+.provider-row .provider-protocol:focus { border-color: var(--solid); }
+.provider-row .provider-protocol option { background: var(--panel); color: var(--fg); }

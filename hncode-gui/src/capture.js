@@ -11,30 +11,6 @@ const el = (tag, cls, text) => {
   if (text != null) n.textContent = text;
   return n;
 };
-
-const WIDTH = 760;
-const PAD = 22;
-const LINE = 22;
-const FONT = '13px system-ui, -apple-system, "Segoe UI", sans-serif';
-const BOLD = '600 13px system-ui, -apple-system, "Segoe UI", sans-serif';
-
-function wrap(ctx, text, maxWidth) {
-  const out = [];
-  for (const paragraph of String(text || '').split(/\r?\n/)) {
-    if (!paragraph) { out.push(''); continue; }
-    let line = '';
-    for (const word of paragraph.split(/\s+/)) {
-      const candidate = line ? line + ' ' + word : word;
-      if (ctx.measureText(candidate).width > maxWidth && line) {
-        out.push(line);
-        line = word;
-      } else line = candidate;
-    }
-    out.push(line);
-  }
-  return out;
-}
-
 export function createCapture({ t, $, state, saveImage }) {
   let picked = null;
 
@@ -44,7 +20,10 @@ export function createCapture({ t, $, state, saveImage }) {
     $('#captureAll').checked = true;
     picked = null;
     state.messages.forEach((m, i) => {
-      if (!m.text || (m.role !== 'user' && m.role !== 'assistant')) return;
+      const hasText = !!String(m.text || '').trim();
+      const hasTools = !!(m.tools && m.tools.length);
+      if (!hasText && !hasTools) return;
+      if (m.role !== 'user' && m.role !== 'assistant') return;
       const label = el('label', 'capture-row');
       const box = el('input');
       box.type = 'checkbox';
@@ -54,14 +33,18 @@ export function createCapture({ t, $, state, saveImage }) {
       });
       label.appendChild(box);
       const role = m.role === 'user' ? t('chat.you') : t('chat.assistant');
-      const preview = String(m.text).replace(/\s+/g, ' ').slice(0, 80);
-      label.appendChild(el('span', '', role + ': ' + preview));
+      label.appendChild(el('span', 'capture-who', role));
+      const preview = hasText
+        ? String(m.text).replace(/\s+/g, ' ').slice(0, 90)
+        : (m.tools || []).map((x) => x.name).filter(Boolean).join(', ');
+      label.appendChild(el('span', 'capture-what', preview));
       if (!picked) picked = {};
       picked[i] = true;
       list.appendChild(label);
     });
     $('#captureSheet').hidden = false;
   }
+
 
   function setAll(checked) {
     picked = null;
@@ -78,43 +61,19 @@ export function createCapture({ t, $, state, saveImage }) {
   async function save() {
     const all = $('#captureAll').checked;
     const chosen = state.messages.filter((m, i) =>
-      m.text && (m.role === 'user' || m.role === 'assistant')
+      (m.text || (m.tools && m.tools.length))
+      && (m.role === 'user' || m.role === 'assistant')
       && (all || (picked && picked[i])));
     if (!chosen.length) return;
 
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    // measureText in wrap() must use the same font the final drawing uses.
-    ctx.font = FONT;
-    const lines = [];
-    for (const m of chosen) {
-      const role = m.role === 'user' ? t('chat.you') : t('chat.assistant');
-      lines.push({ role, bold: true });
-      for (const line of wrap(ctx, m.text, WIDTH - PAD * 2)) lines.push({ text: line });
-      lines.push({ gap: true });
-    }
-    // Chromium caps canvas height (~16384px). At dpr 2 that is about 4000 lines.
-    const MAX_LINES = 360;
-    const truncated = lines.length > MAX_LINES;
-    if (truncated) lines.length = MAX_LINES;
-    if (truncated) lines.push({ text: t('capture.truncated'), bold: true });
-    const height = Math.max(120, PAD * 2 + lines.reduce((h, l) => h + (l.gap ? LINE / 2 : LINE), 0));
-    const dpr = 2;
-    canvas.width = WIDTH * dpr;
-    canvas.height = height * dpr;
-    ctx.scale(dpr, dpr);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, WIDTH, height);
-    ctx.textBaseline = 'top';
-    let y = PAD;
-    for (const l of lines) {
-      if (l.gap) { y += LINE / 2; continue; }
-      ctx.font = l.bold ? BOLD : FONT;
-      ctx.fillStyle = l.bold ? '#1d4ed8' : '#1f2937';
-      ctx.fillText(l.bold ? l.role : l.text, PAD, y);
-      y += LINE;
-    }
-    await saveImage(canvas.toDataURL('image/png'));
+    // The main process screenshots a hidden window that renders these rows through the SAME
+    // code the transcript uses, so the picture is the conversation as it looks — bubbles,
+    // markdown, tool cards — instead of a redrawing that only shares the text.
+    await saveImage(chosen.map((m) => ({
+      role: m.role,
+      text: m.text || '',
+      tools: m.tools || [],
+    })));
     close();
   }
 

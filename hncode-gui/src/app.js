@@ -1216,7 +1216,7 @@ async function attachImage(file, input) {
 
 const mention = createMention({ t, $, state });
 // Session-end actions: copy the last reply, save the conversation as an image.
-const capture = createCapture({ t, $, state, saveImage: (url) => window.hncode.session.saveImage(url) });
+const capture = createCapture({ t, $, state, saveImage: (rows) => window.hncode.session.capture(rows) });
 const sessionActions = createSessionActions({ t, $, state, openCapture: () => capture.open() });
 
 // ---- wiring ------------------------------------------------------------------
@@ -2277,7 +2277,34 @@ async function startApp() {
   showNewPane(true);
 }
 
+// ---- long-capture mode -------------------------------------------------------
+//
+// The hidden window the main process opens for "save as image" loads this same page, so it
+// runs this same script. When that happens the page has no session to start: it is handed the
+// chosen rows and asked to draw them. Doing it here, with the real `renderTool` and
+// `renderMarkdown`, is what makes the picture the transcript rather than a redrawing of it.
+window.__captureInto = async (rows) => {
+  try {
+    document.body.classList.add('capture-mode');
+    const list = $('#chatBody');
+    if (!list) return 0;
+    state.messages = (rows || []).map((r) => ({
+      role: r.role,
+      text: r.text || '',
+      tools: r.tools || [],
+      streaming: false,
+    }));
+    renderMessages();
+    // Let layout settle so scrollHeight is the real content height.
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return Math.max(document.body.scrollHeight, list.scrollHeight);
+  } catch { return 0; }
+};
+
 (async () => {
+  // The capture window draws only what it is given; starting a session there would open the
+  // onboarding screen or a transcript of its own on top of the rows.
+  if (new URLSearchParams(location.search).get('capture') === '1') return;
   // THE SYSTEM THEME FIRST, before anything is drawn. The window is created with the right
   // background already, so the resolved value matches what the user's desktop looks like.
   const th = await window.hncode.theme.get();

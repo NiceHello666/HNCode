@@ -640,6 +640,54 @@ ipcMain.handle('media:save', async (_e, dataUrl, name, workspace) => {
   } catch { return null; }
 });
 
+/**
+ * Long-capture the conversation as an image.
+ *
+ * The desktop can do something the terminal cannot: screenshot the transcript AS RENDERED —
+ * the same bubbles, the same markdown, the same tool cards — rather than redrawing a simplified
+ * version, which is what the old canvas path produced. A hidden window loads the real page,
+ * receives only the chosen rows, and is sized to its own content before `capturePage`, so the
+ * picture is the full scroll height and not just what fits on screen.
+ */
+ipcMain.handle('session:capture', async (_e, payload) => {
+  const rows = Array.isArray(payload && payload.rows) ? payload.rows : [];
+  if (!rows.length || !mainWindow) return false;
+  const res = await dialog.showSaveDialog(mainWindow, {
+    title: i18nValue('dialog.saveImage'),
+    defaultPath: 'hncode-conversation.png',
+    filters: [{ name: 'PNG', extensions: ['png'] }],
+  });
+  if (res.canceled || !res.filePath) return false;
+
+  const shot = new BrowserWindow({
+    show: false,
+    width: 900,
+    height: 1200,
+    backgroundColor: '#ffffff',
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: false },
+  });
+  try {
+    await shot.loadFile(path.join(__dirname, 'index.html'), { query: { capture: '1' } });
+    // Wait for fonts and the first paint, then hand it the rows and let it size itself.
+    await new Promise((r) => setTimeout(r, 400));
+    const height = await shot.webContents.executeJavaScript(
+      'window.__captureInto(' + JSON.stringify(rows).replace(/</g, '\\u003c') + ')',
+      true,
+    );
+    if (!height) return false;
+    shot.setContentSize(900, Math.min(Math.ceil(height), 16000));
+    await new Promise((r) => setTimeout(r, 250));
+    const img = await shot.webContents.capturePage();
+    fs.writeFileSync(res.filePath, img.toPNG());
+    return true;
+  } catch (e) {
+    rendererLog('[capture] ' + ((e && e.message) || e));
+    return false;
+  } finally {
+    try { shot.destroy(); } catch { /* already gone */ }
+  }
+});
+
 ipcMain.handle('session:saveImage', async (_e, dataUrl) => {
   if (!dataUrl || !String(dataUrl).startsWith('data:image/png;base64,')) return false;
   const res = await dialog.showSaveDialog(mainWindow, {
