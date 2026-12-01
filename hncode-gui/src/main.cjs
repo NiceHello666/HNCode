@@ -313,12 +313,8 @@ function stopTurn(sessionId, graceful = true) {
 
 /** Answer an approval-request by writing one JSON line to the child's stdin. */
 function answerApproval(sessionId, id, approved) {
-  const rec = running.get(sessionId);
-  if (!rec) return false;
-  try {
-    rec.child.stdin.write(JSON.stringify({ id, approved: !!approved }) + '\n');
-    return true;
-  } catch { return false; }
+  // Go through writeToChild so a reply held under a remapped id still reaches the child.
+  return writeToChild(sessionId, { id, approved: !!approved });
 }
 
 /**
