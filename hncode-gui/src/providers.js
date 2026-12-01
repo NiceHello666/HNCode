@@ -123,6 +123,35 @@ export function createProviderPane({ bridge, t, state, $, askConfirm }) {
       keyRow.appendChild(editKey);
       card.appendChild(keyRow);
 
+      // RE-FETCH THE MODELS. The terminal has Ctrl+R for this on the provider list; its use is
+      // the same one: a key that just changed, or an endpoint that was unreachable when the
+      // provider was added, and the picker is still empty. Saved first, because discovery reads
+      // what is on disk.
+      const actionRow = el('div', 'provider-row');
+      const refresh = el('button', 'link-btn', t('provider.refreshModels'));
+      refresh.type = 'button';
+      refresh.addEventListener('click', async () => {
+        refresh.disabled = true;
+        refresh.textContent = t('provider.discovering');
+        await bridge.models.saveProvider({
+          name: p.name,
+          renameFrom: p.originalName && p.originalName !== p.name ? p.originalName : undefined,
+          baseUrl: p.baseUrl,
+          protocol: p.protocol,
+          apiKey: p.key || undefined,
+        });
+        const found = await bridge.models.discover(p.name, p.baseUrl, p.key || '', p.protocol)
+          .catch(() => ({ ok: false, count: 0 }));
+        refresh.disabled = false;
+        refresh.textContent = found && found.ok
+          ? t('provider.discovered', { n: found.count })
+          : t('provider.discoverFailed');
+        setTimeout(() => { refresh.textContent = t('provider.refreshModels'); }, 4000);
+        await load();
+      });
+      actionRow.appendChild(refresh);
+      card.appendChild(actionRow);
+
       list.appendChild(card);
     }
   }
