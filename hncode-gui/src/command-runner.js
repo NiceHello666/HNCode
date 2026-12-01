@@ -12,7 +12,7 @@
 export const NATIVE_COMMANDS = new Set([
   'model', 'effort', 'provider', 'settings', 'lang',
   'permission', 'yolo', 'auto', 'ask',
-  'context',
+  'context', 'reload-config',
 ]);
 
 export function createCommandRunner({ $, state, openSettings, renderPermission,
