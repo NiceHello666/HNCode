@@ -17,6 +17,8 @@ npm start
 npm test
 ```
 
+From the repository root, the CLI suite is `node --test test/*.test.mjs`.
+
 ## Rules
 
 - Do NOT publish or push. Work stays local until the user says otherwise.
