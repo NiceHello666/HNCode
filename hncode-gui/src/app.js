@@ -680,7 +680,12 @@ function compactTokens(n) {
 /** Replace the text of the last message in place, keeping its node (and its place) stable. */
 function updateStreamingTail(m) {
   const body = $('#chatBody');
-  const last = body.lastElementChild;
+  // THE LAST ELEMENT IS NOT ALWAYS THE REPLY: the session-actions bar is appended after the
+  // transcript once a reply has any text, so `lastElementChild` was that bar while streaming.
+  // The lookup then failed and every token took the full-rebuild path — the exact cost this
+  // function exists to avoid.
+  let last = body.lastElementChild;
+  while (last && !last.classList.contains('msg')) last = last.previousElementSibling;
   if (!last || !last.classList.contains('assistant')) { renderMessages(); return; }
   const txt = last.querySelector('.msg-text');
   if (!txt) { renderMessages(); return; }
