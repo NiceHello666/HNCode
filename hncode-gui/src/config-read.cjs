@@ -201,6 +201,7 @@ const SETTING_KEYS = [
   // tools and limits
   'tool_allow_external_paths', 'auto_compact', 'auto_trim', 'compact_threshold',
   'compact_keep_ratio', 'auto_update', 'render_fps', 'cost_currency',
+  'trim_threshold', 'trim_keep_ratio',
   'save_history', 'save_thinking', 'cny_per_usd',
   'telemetry',
 ];

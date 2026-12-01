@@ -419,6 +419,25 @@
                 <output class="range-out" data-out="compact_threshold">0.8</output>
               </div>
             </div>
+            <div class="field">
+              <label data-i18n="settings.trimThreshold">Trim at %</label>
+              <p class="hint" data-i18n="settings.trimThresholdHint">Share of the window that triggers dropping old tool output.</p>
+              <div class="range-row">
+                <input type="range" class="range" data-key="trim_threshold"
+                       min="1" max="99" step="1" data-type="number">
+                <output class="range-out" data-out="trim_threshold">50</output>
+              </div>
+            </div>
+            <div class="field">
+              <label data-i18n="settings.trimKeep">Keep % of tool output</label>
+              <p class="hint" data-i18n="settings.trimKeepHint">How much of an old tool result survives a trim. A different scale from the trigger above.</p>
+              <div class="range-row">
+                <input type="range" class="range" data-key="trim_keep_ratio"
+                       min="1" max="99" step="1" data-type="number">
+                <output class="range-out" data-out="trim_keep_ratio">30</output>
+              </div>
+            </div>
+
 
             <div class="field">
               <label data-i18n="settings.compactKeep">Keep after compact</label>

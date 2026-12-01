@@ -386,6 +386,10 @@ const ZH = {
   'settings.reasoningHint': "供应商提供思考通道时，让模型先想再答。",
   'settings.telemetry': "匿名统计",
   'settings.telemetryHint': "发送匿名的使用计数。默认关闭，只有在这里打开才会发送。",
+  'settings.trimThreshold': "裁剪触发 %",
+  'settings.trimThresholdHint': "上下文占窗口到这个比例时，开始丢弃旧的工具输出。",
+  'settings.trimKeep': "保留工具输出 %",
+  'settings.trimKeepHint': "一次裁剪后，旧的工具结果还留下多少。和上面的触发比例不是同一把尺子。",
 };
 
 const EN = {
@@ -772,6 +776,10 @@ const EN = {
   'settings.reasoningHint': "Ask the model to think before answering when the provider has a reasoning channel.",
   'settings.telemetry': "Telemetry",
   'settings.telemetryHint': "Send anonymous usage counters. Off unless turned on here.",
+  'settings.trimThreshold': "Trim at %",
+  'settings.trimThresholdHint': "Share of the window that triggers dropping old tool output.",
+  'settings.trimKeep': "Keep % of tool output",
+  'settings.trimKeepHint': "How much of an old tool result survives a trim. A different scale from the trigger above.",
 };
 
 let lang = 'en';
