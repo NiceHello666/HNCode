@@ -846,6 +846,27 @@ ipcMain.handle('prompts:list', async () => {
   return out;
 });
 
+
+// Session approval memory, using hncode's own predicate so both front ends grant the same calls.
+const sessionApprovals = new Map();
+ipcMain.handle('approvals:check', async (_e, sessionId, name, args) => {
+  try {
+    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "session-approvals.js")).href;
+    const { isApprovedForSession } = await import(url);
+    const list = sessionApprovals.get(sessionId) || [];
+    const destructive = name === 'Bash' && /\b(rm\s+-r|del\s+\/f|format\s|mkfs|shutdown)\b/i.test(String((args && args.command) || ''));
+    return isApprovedForSession(list, name, args, destructive);
+  } catch { return false; }
+});
+ipcMain.handle('approvals:remember', async (_e, sessionId, name, args) => {
+  try {
+    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "session-approvals.js")).href;
+    const { rememberApproval } = await import(url);
+    sessionApprovals.set(sessionId, rememberApproval(sessionApprovals.get(sessionId) || [], name, args));
+    return true;
+  } catch { return false; }
+});
+
 ipcMain.handle('permissions:read', () => {
   try {
     const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "toml.js")).href;
