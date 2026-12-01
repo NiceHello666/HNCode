@@ -387,7 +387,8 @@ function systemLanguage() {
 
 function configPath() {
   if (process.env.HNCODE_CONFIG) return process.env.HNCODE_CONFIG;
-  return path.join(os.homedir(), '.hncode', 'config.toml');
+  const home = process.env.HNCODE_HOME || path.join(os.homedir(), '.hncode');
+  return path.join(home, 'config.toml');
 }
 
 function loadLang() {

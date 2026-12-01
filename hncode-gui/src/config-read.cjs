@@ -7,7 +7,7 @@ const TOML = require('./toml.cjs');
 // has Node, so it can parse hncode's config.toml directly; a second, GUI-invented model list
 // is how the two ends up disagreeing about what can actually be run.
 function readModels() {
-  const cfgPath = process.env.HNCODE_CONFIG || path.join(os.homedir(), '.hncode', 'config.toml');
+  const cfgPath = process.env.HNCODE_CONFIG || path.join(process.env.HNCODE_HOME || path.join(os.homedir(), '.hncode'), 'config.toml');
   let doc = {};
   try { doc = TOML.parse(fs.readFileSync(cfgPath, 'utf8')) || {}; } catch { /* no config yet */ }
 
