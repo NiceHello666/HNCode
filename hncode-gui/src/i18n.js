@@ -457,6 +457,7 @@ const ZH = {
   'settings.mcpProject': "本项目",
   'settings.mcpConfirmRemove': "删除 MCP 服务器 {name}？",
   'settings.mcpRestart': "MCP 配置已保存。重开会话后才会连上新的服务器。",
+  'sessions.turns': "{n} 轮",
 };
 
 const EN = {
@@ -914,6 +915,7 @@ const EN = {
   'settings.mcpProject': "this project",
   'settings.mcpConfirmRemove': "Remove MCP server {name}?",
   'settings.mcpRestart': "MCP configuration saved. Reopen the session to connect the new server.",
+  'sessions.turns': "{n} turn(s)",
 };
 
 let lang = 'en';

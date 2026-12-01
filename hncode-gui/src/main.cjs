@@ -621,7 +621,7 @@ ipcMain.handle('sessions:list', async () => {
       model: s.model || '',
       updatedAt: s.updatedAt || s.createdAt || 0,
       createdAt: s.createdAt || 0,
-      messageCount: s.rounds || 0,
+      turns: s.rounds || 0,
       mode: s.mode || '',
       effort: s.effort || '',
       focus: !!s.focus,

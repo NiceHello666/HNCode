@@ -152,7 +152,7 @@ function sessionRow(s) {
   row.setAttribute('role', 'option');
   row.appendChild(el('div', 'session-title', s.title));
   row.appendChild(el('div', 'session-preview', s.preview || s.workspace));
-  row.appendChild(el('div', 'session-meta', `${relativeTime(s.updatedAt)} · ${s.messageCount}`));
+  row.appendChild(el('div', 'session-meta', `${relativeTime(s.updatedAt)}${s.turns ? ' · ' + t('sessions.turns', { n: s.turns }) : ''}`));
   row.addEventListener('click', () => openSession(s.id));
   // RIGHT-CLICK OPENS A MENU, it does not delete. A context menu whose only action was an
   // immediate confirm dialog made deletion the cheapest thing to trigger, and gave fork — the
@@ -257,7 +257,7 @@ async function refreshSessions() {
     if (row) {
       const s = next.find((x) => x.id === state.currentId);
       const meta = row.querySelector('.session-meta');
-      if (s && meta) meta.textContent = `${relativeTime(s.updatedAt)} · ${s.messageCount}`;
+      if (s && meta) meta.textContent = `${relativeTime(s.updatedAt)}${s.turns ? ' · ' + t('sessions.turns', { n: s.turns }) : ''}`;
     }
     return;
   }
