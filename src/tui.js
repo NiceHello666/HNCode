@@ -16328,7 +16328,7 @@ export async function startTUI(opts) {
   function dispatchFromStatusBar(cmd) {
     const savedInput = state.input || '';
     const savedCaret = state.caret || 0;
-    Promise.resolve(dispatch(cmd, '', state, cfg, session, host, submit, stdout))
+    Promise.resolve(dispatch(cmd, '', state, cfg, session, sessHost, submit, stdout))
       .catch(() => {})
       .then(() => {
         // Only restore when the picker is the thing now open and it did not itself
@@ -16373,7 +16373,7 @@ export async function startTUI(opts) {
           }
           state.menuOpen = false; state.menuList = []; state.menuSel = 0; state.menuOffset = 0;
           state.input = ''; state.caret = 0;
-          dispatch(cmd.name, '', state, cfg, session, host, submit, stdout);
+          dispatch(cmd.name, '', state, cfg, session, sessHost, submit, stdout);
           if (state._quit) { quit(); return true; }
           renderFrame();
         }
