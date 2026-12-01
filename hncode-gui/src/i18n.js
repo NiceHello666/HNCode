@@ -368,6 +368,7 @@ const ZH = {
   'settings.webSearchKeys': 'WebSearch API 密钥',
   'settings.webSearchHint': '每行一个密钥，按顺序尝试。',
   'settings.saveBehaviour': '保存行为设置',
+  'capture.truncated': '… 图片过长，已省略其余消息',
 };
 
 const EN = {
@@ -736,6 +737,7 @@ const EN = {
   'settings.webSearchKeys': 'WebSearch API keys',
   'settings.webSearchHint': 'One key per line, tried in order.',
   'settings.saveBehaviour': 'Save behaviour',
+  'capture.truncated': '… image too long, remaining messages omitted',
 };
 
 let lang = 'en';
