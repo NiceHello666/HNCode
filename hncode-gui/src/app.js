@@ -657,15 +657,38 @@ function showContextNotice(text) {
   renderMessages();
 }
 
-/** Refresh one open tool card in place while output streams, not the whole transcript. */
+/**
+ * Append streamed output to an open tool card.
+ *
+ * Two costs were paid on EVERY chunk: a scan of every `.tool` element in the transcript to find
+ * this one, and a full rebuild of the `<pre>` — which also started a fresh highlighting round
+ * trip. A command that prints a thousand lines did that a thousand times. The card is now looked
+ * up once and cached, the redraw is coalesced to one per frame, and the existing `<pre>` is
+ * rewritten in place so the reader's scroll position inside a long output survives.
+ */
+const toolCardCache = new WeakMap();
+const toolPaintQueued = new WeakSet();
+
 function updateToolOutput(tool) {
   if (!tool.open) return;
-  const card = [...document.querySelectorAll('.tool')].find((n) => n.dataset.toolId === tool.id);
-  if (!card) return;
+  let card = toolCardCache.get(tool);
+  if (!card || !card.isConnected) {
+    card = [...document.querySelectorAll('.tool')].find((n) => n.dataset.toolId === tool.id);
+    if (!card) return;
+    toolCardCache.set(tool, card);
+  }
   const detail = card.querySelector('.tool-detail');
   if (!detail) return;
-  detail.textContent = '';
-  detail.appendChild(renderPlain(tool.output, tool.args));
+  if (toolPaintQueued.has(detail)) return;
+  toolPaintQueued.add(detail);
+  requestAnimationFrame(() => {
+    toolPaintQueued.delete(detail);
+    if (!detail.isConnected) return;
+    const pre = detail.querySelector('pre');
+    if (pre) { pre.textContent = String(tool.output || ''); return; }
+    detail.textContent = '';
+    detail.appendChild(renderPlain(tool.output, tool.args));
+  });
 }
 
 function onTurnEvent({ sessionId, event }) {
