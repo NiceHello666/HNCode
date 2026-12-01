@@ -1125,7 +1125,7 @@ async function attachImage(file, input) {
     r.onload = () => resolve(r.result);
     r.readAsDataURL(file);
   });
-  const saved = await window.hncode.media.save(dataUrl, file.name);
+  const saved = await window.hncode.media.save(dataUrl, file.name, state.workspace);
   if (!saved) return false;
   const pos = input.selectionStart ?? input.value.length;
   const next = input.value.slice(0, pos) + saved + ' ' + input.value.slice(pos);

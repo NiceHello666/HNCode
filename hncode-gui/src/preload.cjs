@@ -47,7 +47,7 @@ contextBridge.exposeInMainWorld('hncode', {
     diagram: (src) => ipcRenderer.invoke('mermaid:render', src),
   },
   media: {
-    save: (dataUrl, name) => ipcRenderer.invoke('media:save', dataUrl, name),
+    save: (dataUrl, name, workspace) => ipcRenderer.invoke('media:save', dataUrl, name, workspace),
   },
   session: {
     saveImage: () => ipcRenderer.invoke('session:saveImage'),

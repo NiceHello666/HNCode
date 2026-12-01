@@ -148,6 +148,8 @@ cases.push(['media forwarded', read('src/index.js'), 'line.media = e.media']);
 cases.push(['media rendered', app, 'tool-image']);
 cases.push(['stdin interrupt in CLI', read('src/index.js'), "msg.type === 'interrupt'"]);
 cases.push(['graceful stop in desktop', main, "type: 'interrupt'"]);
+cases.push(['media saved in workspace', main, '.hncode-media']);
+cases.push(['media bridge passes workspace', pre, 'dataUrl, name, workspace']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
