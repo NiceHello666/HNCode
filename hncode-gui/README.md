@@ -8,8 +8,11 @@ the rules that keep the two front ends in sync.
 ## Run
 
 ```bash
+npm install
 npm start
 ```
+
+The desktop bundles the CLI as a dependency; without `npm install` it has no engine to drive.
 
 ## Test
 
