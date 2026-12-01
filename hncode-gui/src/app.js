@@ -1788,7 +1788,12 @@ function openModelPopover(anchor) {
   // and cannot know where the anchor sits; this one can. It goes on the FIXED box because the
   // box is what is anchored — putting it on the inner root left the outer box as tall as its
   // content, so the panel still walked off the top edge.
-  pop.style.maxHeight = Math.max(180, r.top - 12) + 'px';
+  //
+  // NO FLOOR. A `Math.max(180, …)` here kept the panel 180px tall even with 100px of room, so
+  // it grew UP through the top edge and the first rows were unreachable — the exact failure this
+  // cap exists to prevent. The chip is near the bottom of the window, so there is normally
+  // plenty of room; when there is not, a short scrolling panel is correct.
+  pop.style.maxHeight = Math.max(80, r.top - 12) + 'px';
   pop.style.overflowY = 'visible';
   // Fill the panel only after it has a height, so the lists inside get a real measure.
   renderModelRoot();
