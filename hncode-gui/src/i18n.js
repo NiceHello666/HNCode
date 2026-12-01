@@ -445,6 +445,7 @@ const ZH = {
   'settings.mcpLoad': "查看服务器",
   'error.unreadableSession': "这个会话的记录读不出来，文件可能已损坏。原始文件没有被改动。",
   'stats.noSession': "这个会话还没开始，暂时没有数字。",
+  'notice.compactInTerminal': "压缩在终端里执行；这里的自动压缩会自己守住上下文，开关在「设置 → 上下文」。",
 };
 
 const EN = {
@@ -890,6 +891,7 @@ const EN = {
   'settings.mcpLoad': "Show servers",
   'error.unreadableSession': "This session's history could not be read — the file may be damaged. It has not been modified.",
   'stats.noSession': "This session has not started yet, so there are no numbers.",
+  'notice.compactInTerminal': "Compacting runs in the terminal; here, auto-compact guards the context on its own. The toggle is Settings → context.",
 };
 
 let lang = 'en';

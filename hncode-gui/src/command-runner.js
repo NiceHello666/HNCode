@@ -21,7 +21,7 @@ export const NATIVE_COMMANDS = new Set([
   // Session-level actions that already have a control; the command is a second way in, not a
   // second implementation.
   'new', 'rename', 'title', 'copy',
-  'theme', 'trim', 'auto-trim', 'auto-compact', 'feedback',
+  'theme', 'trim', 'auto-trim', 'auto-compact', 'feedback', 'compact',
   // A lookup, not a turn: the list is already here.
   'help',
 ]);
@@ -117,6 +117,13 @@ export function createCommandRunner({ $, el, t, state, notice, openSettings, ren
         openSettings('context');
         return true;
 
+      case 'compact':
+        // The TERMINAL compacts inline: the summarising round lives in its dispatch closure,
+        // and the headless CLI this window drives has no channel to ask for it. Saying so beats
+        // sending "compact" to the model, which would answer with prose about a thing it cannot
+        // do either. Auto-compact still guards the context on its own.
+        notice(t('notice.compactInTerminal'), 'info');
+        return true;
       case 'status':
       case 'usage':
       case 'stats':
