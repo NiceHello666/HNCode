@@ -24,6 +24,7 @@ import { copyText, readText, warmClipboard, readClipboardContentAsync, readClipb
 import { Dictation } from './voice.js';
 import { visualWidth, estimateTokens, estimateTokensFloat, estimateMessagesTokens, estimateMessageTokens, messageTokens, expandTabs } from './term.js';
 import { contextBreakdown } from './context.js';
+import { collectWorkspaceFiles } from './files.js';
 // The extracted modules are pulled in as NAMESPACES and unpacked into local bindings. That way adding a helper to
 // one of them is a one-line change there, rather than an edit to a long named-import list that silently leaves a
 // name out and fails at runtime with "X is not defined".
@@ -14697,39 +14698,6 @@ export async function startTUI(opts) {
 
   // ---- @ file completion ----------------------------------------------------
 
-  // ---- @ file completion ----------------------------------------------------
-  // Typing `@` shows an INLINE candidate list above the composer — the same widget
-  // `/` uses (state.mention*) — rather than taking over the screen. It used to be a
-  // silent rewrite of the input to the FIRST match of a single-directory listing:
-  // you could not see the candidates, could not descend into a subdirectory
-  // (`@src/` matched nothing), and hidden files were dropped.
-  //
-  // `walk` is bounded (depth + entry count) because it runs on a keystroke.
-  function collectWorkspaceFiles(root, { limit = 4000, maxDepth = 8 } = {}) {
-    const out = [];
-    const skip = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'target', '__pycache__']);
-    const walk = (dir, rel, depth) => {
-      if (out.length >= limit || depth > maxDepth) return;
-      let entries;
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-      // Deterministic order: directories first, then files, each alphabetical, so
-      // the list does not jump around between keystrokes.
-      entries.sort((a, b) => (b.isDirectory() - a.isDirectory()) || a.name.localeCompare(b.name));
-      for (const e of entries) {
-        if (out.length >= limit) return;
-        if (skip.has(e.name)) continue;
-        const relPath = rel ? rel + '/' + e.name : e.name;
-        if (e.isDirectory()) {
-          out.push({ label: relPath + '/', isDir: true, rel: relPath + '/' });
-          walk(path.join(dir, e.name), relPath, depth + 1);
-        } else {
-          out.push({ label: relPath, isDir: false, rel: relPath });
-        }
-      }
-    };
-    walk(root, '', 0);
-    return out;
-  }
 
   // Everything after the last `@` that has no whitespace in it is the query.
   function atQueryAt(input) {

@@ -625,35 +625,18 @@ ipcMain.handle('session:saveImage', async () => {
  * generated ones are skipped; the result is relative to the workspace, which is the form the
  * CLI expects in an @ token.
  */
-ipcMain.handle('files:mention', (_e, root, query) => {
+ipcMain.handle('files:mention', async (_e, root, query) => {
   if (!root) return [];
-  const LIMIT = 200;
-  const out = [];
   const q = String(query || '').toLowerCase();
-  const skip = new Set(['node_modules', '.git', 'dist', 'build', 'target', '__pycache__', '.next', 'coverage']);
-
-  const walk = (dir, prefix, depth) => {
-    if (out.length >= LIMIT || depth > 8) return;
-    let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    entries.sort((a, b) => (a.isDirectory() === b.isDirectory())
-      ? a.name.localeCompare(b.name) : (a.isDirectory() ? -1 : 1));
-
-    for (const e of entries) {
-      if (out.length >= LIMIT) return;
-      if (e.name.startsWith('.') || skip.has(e.name)) continue;
-      const rel = prefix ? prefix + '/' + e.name : e.name;
-      if (q && !rel.toLowerCase().includes(q)) {
-        // Still descend: a match deeper under a non-matching directory is common.
-        if (e.isDirectory()) walk(path.join(dir, e.name), rel, depth + 1);
-        continue;
-      }
-      out.push({ rel, dir: e.isDirectory() });
-      if (e.isDirectory()) walk(path.join(dir, e.name), rel, depth + 1);
-    }
-  };
-  try { if (fs.statSync(root).isDirectory()) walk(root, '', 0); } catch { /* gone */ }
-  return out;
+  try {
+    // The TUI's own collector, so the two front ends offer the same paths for the same query.
+    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "files.js")).href;
+    const { collectWorkspaceFiles } = await import(url);
+    return collectWorkspaceFiles(root)
+      .filter((f) => !q || f.rel.toLowerCase().includes(q))
+      .slice(0, 200)
+      .map((f) => ({ rel: f.rel, dir: f.isDir }));
+  } catch { return []; }
 });
 
 ipcMain.handle('lang:get', () => uiLang);
