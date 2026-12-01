@@ -904,9 +904,13 @@ async function onTurnDone({ sessionId, finalId }) {
 
 function onTurnError({ sessionId, finalId, error }) {
   if (finalId !== state.currentId && sessionId !== state.currentId) return;
+  // The error is the CLI's, not the model's. Appending it to the assistant bubble put a
+  // transport failure inside the reply and styled it as prose; when the turn had produced no
+  // text yet, that bubble contained nothing but the error, which read as the model saying it.
   const m = currentAssistant();
-  m.text += `\n\n${t('error.send', { msg: error })}`;
   m.streaming = false;
+  state.messages.push({ role: 'tool', text: '', streaming: false,
+    tool: { name: 'stderr', args: {}, output: t('error.send', { msg: error }), status: 'err', open: true, failed: true } });
   state.activeTurn = false;
   updateComposer();
   renderMessages();
