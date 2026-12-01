@@ -172,6 +172,7 @@ cases.push(['diff counts only for edits', app, 'const editsFiles =']);
 cases.push(['tool output streams', app, 'function updateToolOutput']);
 cases.push(['tool cards have ids', app, 'card.dataset.toolId']);
 cases.push(['tool chunk forwarded', read('src/index.js'), "'chunk',"]);
+cases.push(['tool result replaces stream', app, 'tool.output = String(event.content)']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
