@@ -190,6 +190,20 @@ cases.push(['range save rollback', app, 'r.dataset.saved = r.value']);
 cases.push(['config path honours HNCODE_HOME', cfg, 'process.env.HNCODE_HOME || path.join(os.homedir()']);
 cases.push(['theme flip avoids config write', app, 'writing config here would be']);
 cases.push(['transcript page 300', main, 'function sessionMessages(id, limit = 300']);
+
+// A missing closing div in a settings pane silently breaks every pane after it.
+{
+  test('settings HTML balanced', () => {
+    let depth = 0;
+    for (const line of html.split('\n')) {
+      depth += (line.match(/<div\b/g) || []).length;
+      depth -= (line.match(/<\/div>/g) || []).length;
+      if (depth < 0) throw new Error('div closed before it opened');
+    }
+    if (depth !== 0) throw new Error('unbalanced divs: ' + depth);
+  });
+}
+
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
