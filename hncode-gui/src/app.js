@@ -237,7 +237,8 @@ async function openSession(id) {
   // THE FOLDER COMES FROM THE SESSION, and it has to be written into state: the strip renders
   // from `state.workspace`, which was only ever set by the new-session picker. Opening a session
   // left the strip reading "choose a folder" on a session that had always had one.
-  state.workspace = s.workspace || state.workspace;
+  // Do not carry the previous session's folder into one that has none recorded.
+  state.workspace = s.workspace || '';
   renderWorkspace();
 
   // THE PERMISSION MODE IS PART OF THE SESSION.
