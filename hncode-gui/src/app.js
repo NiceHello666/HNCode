@@ -1347,10 +1347,14 @@ function renderQueue() {
 /** Send the next queued line once a turn has finished. */
 function drainQueue() {
   if (!state.queued.length || state.activeTurn) return;
-  const next = state.queued.shift();
-  renderQueue();
   const isNew = !state.currentId;
   const input = isNew ? $('#newPrompt') : $('#prompt');
+  // A draft typed since the line was queued belongs to the person, not to the queue. Sending
+  // the queued line by overwriting the box threw that draft away; here the queue waits until
+  // the composer is free again, which is the same bargain the terminal's queue keeps.
+  if (input && input.value.trim()) return;
+  const next = state.queued.shift();
+  renderQueue();
   input.value = next;
   send();
 }
@@ -1883,6 +1887,9 @@ $('#prompt').addEventListener('input', (e) => {
   updateCommandPanel();
   updateComposer();
   mention.changed(e.target);
+  // The queue held back while this box had a draft. Clearing it is the signal that the draft is
+  // gone, so this is the moment to try again — once, and only if a turn is not running.
+  if (!n.value.trim() && state.queued.length && !state.activeTurn) setTimeout(drainQueue, 0);
 });
 
 $('#newSession').addEventListener('click', () => {
@@ -2470,6 +2477,18 @@ $('#updateInstall').addEventListener('click', () => window.hncode.update.install
 $('#winMin').addEventListener('click', () => window.hncode.win.minimize());
 $('#winMax').addEventListener('click', () => window.hncode.win.maximize());
 $('#winClose').addEventListener('click', () => window.hncode.win.close());
+
+// A toggle, and the state comes back from the window rather than being assumed here: showing
+// the button as "pinned" on a window that refused the flag would be a lie the user cannot see
+// through until they switch away and find the window gone.
+$('#winPin').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  const want = btn.getAttribute('aria-pressed') !== 'true';
+  const on = await window.hncode.win.pin(want);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.classList.toggle('on', on);
+  btn.title = on ? t('win.unpin') : t('win.pin');
+});
 
 // ---- first run ---------------------------------------------------------------
 

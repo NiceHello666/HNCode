@@ -1678,3 +1678,10 @@ input[type=checkbox]:not(.switch):checked::after {
 }
 .confirm-text { margin: 0 0 14px; font-size: 13px; line-height: 1.6; }
 .confirm-foot { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ---- window pin ---------------------------------------------------------------------- */
+/* The pin is a TOGGLE, so its resting state has to look like one and its on state has to be
+   unmistakable: a title-bar button that only differs by a tooltip is a state nobody can read. */
+.win-btn.pin svg { width: 12px; height: 12px; }
+.win-btn.pin.on { color: var(--accent); background: var(--panel-3); }
+.win-btn.pin.on svg { stroke-width: 1.9; }

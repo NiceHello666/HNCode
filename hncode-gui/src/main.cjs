@@ -811,6 +811,18 @@ ipcMain.handle('files:mention', async (_e, root, query) => {
 ipcMain.handle('lang:get', () => uiLang);
 ipcMain.handle('lang:set', (_e, lang) => { setLang(lang); return uiLang; });
 ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, bin: hncodePath() }));
+// alwaysOnTop is a window property, not a page one, so it has to be toggled here. The renderer
+// gets the resulting state back rather than assuming the call worked — Windows occasionally
+// refuses the flag for a window that is already full-screen.
+ipcMain.handle('win:pin', (_e, on) => {
+  if (!mainWindow) return false;
+  try {
+    // 'floating' keeps it above ordinary windows without fighting the taskbar's own ordering,
+    // which is what "stay on top" means for a work window.
+    mainWindow.setAlwaysOnTop(!!on, 'floating');
+    return mainWindow.isAlwaysOnTop();
+  } catch { return false; }
+});
 ipcMain.handle('dialog:error', (_e, message) => dialog.showErrorBox('HNCode', String(message || '')));
 
 // Model and provider configuration. The renderer sees only these three calls — it never

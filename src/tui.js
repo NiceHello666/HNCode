@@ -171,7 +171,7 @@ import { LLM } from './llm.js';
 import * as sess from './session.js';
 import { convRowFor } from './session.js';
 import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, effortOptions, effortWire, effortsFromReasoning, rememberModel, hncodeConfigFile, resolveConfig, setConfigString, setConfigBool, readPersonalPrompt, readPersonalPromptRaw, writePersonalPrompt, personalPromptFile, readAgentsMd, agentsFilesFor, readMemory, readMemoryRaw, writeMemoryRaw, memoryFile, ensureWebToken, effectiveSnapshot, costFromCatalog, modelCost, usageCost } from './config.js';
-import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui } from './plugin.js';
+import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui, unloadPlugins, loadPlugins, takePluginNotices } from './plugin.js';
 import { OTHER_LABEL, SUPPLEMENT_LABEL } from './tools/ask-user-question.js';
 import { render as renderTodos } from './tools/todo.js';
 // `latex.js` is NOT imported here. `renderLatex` had no call site in this file — the same dead import mermaid had, and
@@ -15167,6 +15167,10 @@ export async function startTUI(opts) {
   // command looked like it did nothing. One object that carries both halves is what the
   // dispatch signature has always expected.
   const cmdHost = Object.assign(Object.create(sessHost), {
+    // The dispatch surface. Every name here is one `dispatch` destructures or reads off `h`;
+    // a name missing from this list is an undefined call the moment that command runs, which is
+    // how `/goal status` died with "addChat is not a function".
+    addChat,
     notice,
     renderFrame,
     openPanel,
@@ -15178,6 +15182,31 @@ export async function startTUI(opts) {
     spawnTeammates,
     editComposerExternal,
     openRegistryBrowser,
+    quit,
+    // `saveSession` and `sendPrompt` are names dispatch uses that startTUI never defined: the
+    // persistence lives on the session module, and starting a turn is `submit`. Aliased here so
+    // a command that saves or sends gets the real thing instead of undefined.
+    saveSession: (s) => sess.saveSession(s || session),
+    sendPrompt: (text) => submit(typeof text === 'string' ? text : undefined),
+    // The three reload paths. Each is guarded by `if (h.xxx)` in dispatch, so a missing one made
+    // `/reload` and `/move` report "not available in this host" — true, but only because nothing
+    // had wired them. They call the same functions the CLI itself uses at startup.
+    reloadConfig: () => resolveConfig(),
+    reloadPlugins: async () => {
+      try {
+        await unloadPlugins();
+        await loadPlugins();
+        return takePluginNotices();
+      } catch (e) { return [{ level: 'error', text: (e && e.message) || String(e) }]; }
+    },
+    replaceSession: (next) => {
+      // `/move` hands back a NEW session object. Rebinding here is what makes every later save
+      // write that one instead of the session it was moved away from.
+      session = next;
+      state.session = next;
+      sessHost.session = next;
+      try { sessHost.persistState(); } catch { /* the move itself already succeeded */ }
+    },
     persistState: () => sessHost.persistState(),
   });
   // The session-naming implementation, reached by `runTurn` THROUGH the host.

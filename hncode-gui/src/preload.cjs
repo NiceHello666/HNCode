@@ -91,6 +91,7 @@ contextBridge.exposeInMainWorld('hncode', {
     minimize: () => ipcRenderer.invoke('win:minimize'),
     maximize: () => ipcRenderer.invoke('win:maximize'),
     close: () => ipcRenderer.invoke('win:close'),
+    pin: (on) => ipcRenderer.invoke('win:pin', on),
   },
   ws: {
     recent: () => ipcRenderer.invoke('ws:recent'),

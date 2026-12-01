@@ -377,6 +377,42 @@ gaps in what you checked — an empty review is a valid result.
 `,
   },
   {
+    id: 'security',
+    label: 'Security',
+    full: 'Security review',
+    sub: 'hunt for exploitable paths, not for style',
+    // The failure mode of a security pass is a list of vague warnings. What makes it useful is
+    // the same thing that makes a code review useful: a filter for what counts, and a demand
+    // that every claim name the input that reaches the dangerous line.
+    append: `## This task: security
+Do not edit files unless explicitly asked. This is an investigation.
+Every finding needs an ATTACK PATH: the input, where it enters, and the line it reaches.
+A category of bug is not a finding — "this could be vulnerable to X" without the path that
+proves it is noise, and it teaches the reader to ignore the rest of the report.
+
+Where to look, in this order:
+- Trust boundaries: anything the user, the network, a file, or a model wrote, and the first
+  place it is used without being checked.
+- Command and path construction: shell strings, path joins, anything that concatenates a
+  variable a caller controls. Name whether it can escape the workspace.
+- Secrets: a token or key in a log line, an error message, a URL, a session file, a diff shown
+  to the user or sent to a model.
+- Deserialization and parsing: JSON, TOML, YAML, archives, and what happens on a malformed or
+  hostile document.
+- Permission checks: whether the same guard is applied on every path that reaches the action,
+  including the second entry point that was added later.
+- Dependency and supply chain: an unpinned version, a postinstall script, a URL that is fetched
+  and executed.
+
+For each finding: severity (critical / high / medium / low), the attack path in one paragraph,
+the impact if it succeeds, and the smallest change that closes it. Rank by what an attacker
+gains, not by how interesting the bug is.
+
+Say plainly when a suspected issue is NOT exploitable and why — a ruled-out path saves the next
+person the same work. If you found nothing, say so and name what you did not examine.
+`,
+  },
+  {
     id: 'test',
     label: 'Tests',
     full: 'Tests',
