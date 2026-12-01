@@ -35,7 +35,6 @@ contextBridge.exposeInMainWorld('hncode', {
     read: () => ipcRenderer.invoke('models:read'),
     save: (choice) => ipcRenderer.invoke('models:save', choice),
     cost: (modelId, usage) => ipcRenderer.invoke('usage:cost', modelId, usage),
-    providers: () => ipcRenderer.invoke('providers:list'),
     readProviders: () => ipcRenderer.invoke('providers:read'),
     saveProvider: (p) => ipcRenderer.invoke('providers:save', p),
     catalog: () => ipcRenderer.invoke('providers:catalog'),
@@ -83,13 +82,11 @@ contextBridge.exposeInMainWorld('hncode', {
   },
   highlight: {
     lines: (lines, lang) => ipcRenderer.invoke('highlight:lines', lines, lang),
-    lang: (filePath) => ipcRenderer.invoke('highlight:lang', filePath),
   },
   diff: {
     rows: (diff) => ipcRenderer.invoke('diff:rows', diff),
   },
   session: {
-    saveImage: (dataUrl) => ipcRenderer.invoke('session:saveImage', dataUrl),
     capture: (rows) => ipcRenderer.invoke('session:capture', { rows }),
     exportMd: (rows, title) => ipcRenderer.invoke('session:exportMd', { rows, title }),
   },

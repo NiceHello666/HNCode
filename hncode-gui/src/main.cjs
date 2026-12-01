@@ -802,13 +802,6 @@ ipcMain.handle('diff:rows', async (_e, diff) => {
   } catch { return []; }
 });
 
-ipcMain.handle('highlight:lang', async (_e, filePath) => {
-  try {
-    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'highlight.js')).href;
-    const { langForPath } = await import(url);
-    return langForPath(filePath) || null;
-  } catch { return null; }
-});
 
 ipcMain.handle('media:save', async (_e, dataUrl, name, workspace) => {
   try {
@@ -910,19 +903,6 @@ ipcMain.handle('session:capture', async (_e, payload) => {
   }
 });
 
-ipcMain.handle('session:saveImage', async (_e, dataUrl) => {
-  if (!dataUrl || !String(dataUrl).startsWith('data:image/png;base64,')) return false;
-  const res = await dialog.showSaveDialog(mainWindow, {
-    title: i18nValue('dialog.saveImage'),
-    defaultPath: 'hncode-conversation.png',
-    filters: [{ name: 'PNG', extensions: ['png'] }],
-  });
-  if (res.canceled || !res.filePath) return false;
-  try {
-    fs.writeFileSync(res.filePath, Buffer.from(String(dataUrl).split(',')[1], 'base64'));
-    return true;
-  } catch { return false; }
-});
 
 /**
  * Files under `root` for the composer's @ mention.
@@ -990,7 +970,6 @@ ipcMain.handle('dialog:error', (_e, message) => dialog.showErrorBox('HNCode', St
 // reads config.toml itself.
 ipcMain.handle('models:read', () => readModels());
 ipcMain.handle('models:save', (_e, choice) => saveModelChoice(choice || {}));
-ipcMain.handle('providers:list', () => listProviders());
 
 // Window controls. The frame is ours, so minimise/maximise/close have to be wired up.
 ipcMain.handle('win:minimize', () => { mainWindow && mainWindow.minimize(); });

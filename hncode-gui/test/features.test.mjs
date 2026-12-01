@@ -66,7 +66,7 @@ const cases = [
   ['session mode handler exists', main, 'ipcMain.handle(\'sessions:setMode\''],
   ['shell escape handler exists', main, 'shell:run'],
   ['image paste handler exists', main, 'media:save'],
-  ['save-as-image handler exists', main, 'session:saveImage'],
+  ['long-capture handler exists', main, 'session:capture'],
   ['rail paging', app, 'SESSIONS_PER_PAGE'],
   ['transcript paging', app, 'loadEarlierMessages'],
   ['scroll loads older rows', app, "$('#chatBody').addEventListener('scroll'"],
