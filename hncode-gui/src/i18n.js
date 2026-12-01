@@ -325,6 +325,12 @@ const ZH = {
   'notice.compactCancelled': '上下文压缩已取消 {reason}',
   'notice.incomplete': '回复不完整 {reason}',
   'error.timeout': '运行超时',
+  'nav.permissions': '权限规则',
+  'settings.permissions': '权限规则',
+  'settings.permissionsHint': '与终端用 /permissions edit 编辑的是同一个 config.toml。',
+  'settings.saveConfig': '保存配置',
+  'settings.configSaved': '已保存',
+  'settings.configFailed': '保存失败',
 };
 
 const EN = {
@@ -650,6 +656,12 @@ const EN = {
   'notice.compactCancelled': 'Context compaction cancelled {reason}',
   'notice.incomplete': 'Reply incomplete {reason}',
   'error.timeout': 'The run timed out',
+  'nav.permissions': 'Permissions',
+  'settings.permissions': 'Permission rules',
+  'settings.permissionsHint': 'The same config.toml the terminal edits with /permissions edit.',
+  'settings.saveConfig': 'Save config',
+  'settings.configSaved': 'Saved',
+  'settings.configFailed': 'Save failed',
 };
 
 let lang = 'en';
