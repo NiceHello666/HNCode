@@ -274,7 +274,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
  * unrelated box, then more answer. Left-aligning it to the same edge as the assistant bubble
  * makes the card read as part of that turn. */
 .tool {
-  max-width: 82%; margin: 0 0 12px;
+  /* The 82% cap is gone: the row's width is decided by the transcript column now, and two caps
+     meant a card narrower than the reply it belongs to on a wide window. */
+  margin: 0 0 12px;
   border: 1px solid var(--line); border-radius: var(--r);
   background: var(--panel);
   overflow: hidden;
