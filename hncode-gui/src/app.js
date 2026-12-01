@@ -649,7 +649,10 @@ function onTurnError({ sessionId, finalId, error }) {
 
 function showApproval(sessionId, event) {
   state.approval = { sessionId, id: event.id, name: event.name, args: event.args };
-  $('#approvalAsk').textContent = t('approval.ask', { name: event.name });
+  // The question names the action, not just the tool: "Bash: rm -rf build" is answerable,
+  // "Allow Bash?" is not.
+  const label = toolLabel(event.name, event.args);
+  $('#approvalAsk').textContent = [label.verb, label.target].filter(Boolean).join(': ');
   const detail = $('#approvalDetail');
   detail.textContent = JSON.stringify(event.args || {}, null, 2);
   detail.hidden = true;
