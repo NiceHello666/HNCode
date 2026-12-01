@@ -169,6 +169,9 @@ cases.push(['language persisted', main, "saveSetting('lang', uiLang)"]);
 cases.push(['lang setting key', cfg, "'auto_title', 'lang'"]);
 cases.push(['plain output not diff-coloured', app, 'isDiff && /^\\+']);
 cases.push(['diff counts only for edits', app, 'const editsFiles =']);
+cases.push(['tool output streams', app, 'function updateToolOutput']);
+cases.push(['tool cards have ids', app, 'card.dataset.toolId']);
+cases.push(['tool chunk forwarded', read('src/index.js'), "'chunk',"]);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
