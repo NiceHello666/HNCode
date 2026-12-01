@@ -390,6 +390,8 @@ const ZH = {
   'settings.trimThresholdHint': "上下文占窗口到这个比例时，开始丢弃旧的工具输出。",
   'settings.trimKeep': "保留工具输出 %",
   'settings.trimKeepHint': "一次裁剪后，旧的工具结果还留下多少。和上面的触发比例不是同一把尺子。",
+  'settings.costCurrency': "费用单位",
+  'settings.costCurrencyHint': "费用数字用哪种货币表示。",
 };
 
 const EN = {
@@ -780,6 +782,8 @@ const EN = {
   'settings.trimThresholdHint': "Share of the window that triggers dropping old tool output.",
   'settings.trimKeep': "Keep % of tool output",
   'settings.trimKeepHint': "How much of an old tool result survives a trim. A different scale from the trigger above.",
+  'settings.costCurrency': "Cost currency",
+  'settings.costCurrencyHint': "Which unit the cost figures are reported in.",
 };
 
 let lang = 'en';
