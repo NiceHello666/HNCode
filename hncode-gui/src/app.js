@@ -1499,7 +1499,10 @@ function renderQueue() {
 
 /** Send the next queued line once a turn has finished. */
 function drainQueue() {
-  if (!state.queued.length || state.activeTurn) return;
+  // STDIN MODE HOLDS THE QUEUE. A queued line is a message FOR THE MODEL; draining it while a
+  // foreground command owns the composer would feed that message into the process instead —
+  // e.g. answering a prompt with what was meant as a follow-up question.
+  if (!state.queued.length || state.activeTurn || state.stdinMode) return;
   const isNew = !state.currentId;
   const input = isNew ? $('#newPrompt') : $('#prompt');
   // A draft typed since the line was queued belongs to the person, not to the queue. Sending
