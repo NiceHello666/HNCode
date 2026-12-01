@@ -53,7 +53,7 @@ export function createSessionActions({ t, $, state, openCapture }) {
     bar.appendChild(copy);
 
     // The image action needs the main process: only it can rasterise a window.
-        const image = el('button', 'sa-btn', '▣', t('action.saveImage'));
+    const image = el('button', 'sa-btn', '▣', t('action.saveImage'));
     image.type = 'button';
     image.addEventListener('click', () => openCapture && openCapture());
     bar.appendChild(image);
