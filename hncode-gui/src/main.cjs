@@ -643,6 +643,30 @@ ipcMain.handle('sessions:delete', (_e, id) => deleteSession(id));
 ipcMain.handle('sessions:rename', (_e, id, title) => renameSession(id, title));
 
 /**
+ * /memory-profile for ONE session: bytes by what they are.
+ *
+ * `profileMemory` buckets assistant text, tool results and tool arguments, and
+ * `renderMemoryProfile` formats the percentages — the same two functions the terminal uses, so
+ * the window cannot disagree with it about where the context went. Read-only: this is a
+ * measurement, not a control.
+ */
+ipcMain.handle('sessions:memoryProfile', async (_e, id) => {
+  if (!id) return null;
+  try {
+    const profUrl = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "memory-profile.js")).href;
+    const sessUrl = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "session.js")).href;
+    const [prof, sess] = await Promise.all([import(profUrl), import(sessUrl)]);
+    const doc = sess.loadSession(id);
+    if (!doc) return null;
+    const p = prof.profileMemory({ session: doc });
+    return prof.renderMemoryProfile(p).join("\n");
+  } catch (e) {
+    rendererLog("[memory-profile] " + ((e && e.message) || e));
+    return null;
+  }
+});
+
+/**
  * Fork a session: a full copy with its own id, so the two can diverge.
  *
  * `forkOf` is the CLI's own module and owns the guarantees — a copy per message, the lineage

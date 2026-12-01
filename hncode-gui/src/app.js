@@ -2876,6 +2876,21 @@ function paintSessionStats() {
     box.appendChild(row);
   }
 
+  // /memory-profile: where the bytes actually went, through the CLI's own bucketing. A row
+  // that shows the breakdown on click — filled async like the cost row.
+  if (state.currentId) {
+    const prow = el('div', 'stats-row stats-link');
+    prow.appendChild(el('span', 'stats-k', t('stats.profile')));
+    const pval = el('span', 'stats-v', '…');
+    prow.appendChild(pval);
+    prow.addEventListener('click', async () => {
+      const text = await window.hncode.sessions.memoryProfile(state.currentId).catch(() => null);
+      if (!text) { pval.textContent = t('settings.doctorFailed'); return; }
+      showContextNotice(text);
+    });
+    box.appendChild(prow);
+  }
+
   // THE BREAKDOWN, not just the total. `/usage` in the terminal separates input from output,
   // cached from cache-write and reasoning, because "12k tokens" cannot tell you whether the
   // session is re-reading its whole history every call or actually generating. Same numbers, so
