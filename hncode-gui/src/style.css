@@ -1986,3 +1986,12 @@ input[type=checkbox]:not(.switch):checked::after {
   max-height: 300px; overflow-y: auto;
 }
 .think-body[hidden] { display: none; }
+
+/* ---- stdin mode ---------------------------------------------------------------------- */
+/* While a foreground command owns the composer, the card says so: an orange outline (the same
+   accent the terminal gives its stdin mode) and the placeholder naming what typing does. The
+   outline is the load-bearing half — a placeholder only shows on an empty box. */
+.composer-wrap.stdin .new-card {
+  border-color: var(--warn);
+  box-shadow: 0 2px 8px rgba(217, 164, 65, .14);
+}

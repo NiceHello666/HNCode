@@ -1299,10 +1299,12 @@ function updateComposer() {
   const bar = $('#workingBar');
   if (bar) bar.hidden = !state.activeTurn;
   // STDIN MODE ANNOUNCEMENT. Without it the composer looked normal while every keystroke was
-  // being routed into a process — a surprise the first time it happens. The textarea's own
-  // placeholder states it where the typing goes.
+  // being routed into a process — a surprise the first time it happens. The placeholder states
+  // it where the typing goes, and the card's outline marks the area the keystrokes land in.
   const box = $('#prompt');
   if (box) box.placeholder = state.stdinMode ? t('chat.stdinPlaceholder') : t('chat.placeholder');
+  const card = document.querySelector('.composer-wrap');
+  if (card) card.classList.toggle('stdin', !!state.stdinMode);
 }
 
 /**
