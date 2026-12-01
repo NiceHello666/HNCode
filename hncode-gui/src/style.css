@@ -1345,3 +1345,12 @@ button.convo-meta:hover { color: var(--fg); }
   white-space: pre-wrap;
   max-height: 300px; overflow: auto;
 }
+
+/* ---- media attachments ------------------------------------------------------------ */
+.tool-image {
+  display: block;
+  max-width: 100%; max-height: 320px;
+  margin: 8px 0 0;
+  border-radius: var(--r-sm);
+  object-fit: contain;
+}
