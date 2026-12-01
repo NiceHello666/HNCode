@@ -150,6 +150,7 @@ cases.push(['stdin interrupt in CLI', read('src/index.js'), "msg.type === 'inter
 cases.push(['graceful stop in desktop', main, "type: 'interrupt'"]);
 cases.push(['media saved in workspace', main, '.hncode-media']);
 cases.push(['media bridge passes workspace', pre, 'dataUrl, name, workspace']);
+cases.push(['file drop handled', app, 'async function handleDrop(']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
