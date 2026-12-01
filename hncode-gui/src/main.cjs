@@ -105,6 +105,8 @@ function readSession(id) {
     if (hit && hit.mtime === mtime) return hit.doc;
     const doc = JSON.parse(fs.readFileSync(full, 'utf8'));
     sessionCache.set(full, { mtime, doc });
+    // A long GUI session can open dozens of conversations; keep only a few parsed bodies.
+    if (sessionCache.size > 8) sessionCache.delete(sessionCache.keys().next().value);
     return doc;
   } catch { return null; }
 }
