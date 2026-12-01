@@ -87,6 +87,10 @@ answer would be worse than leaving it out.
 - Yolo mode in the GUI still asks before every tool. The TUI auto-approves routine edits and
   commands inside the workspace. Being stricter is safe; pretending to match without the TUI's
   full rule engine would not be. Auto mode does match — nothing asks.
+- Session approvals are NOT remembered in the GUI: an approved tool is asked about again on
+  its next call. The TUI skips repeat approvals via isApprovedForSession. Adding this to the
+  desktop requires sharing the TUI rule engine, not a local cache — a naive cache would
+  wrongly reuse an approval for a destructive command.
 - Steering takes effect on the next model request, as in the TUI. A reply that never calls a tool
   has no such request, so a steer typed mid-answer will appear to do nothing until the turn ends.
 
