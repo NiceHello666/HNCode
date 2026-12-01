@@ -143,6 +143,9 @@ cases.push(['workspace persistence helper', app, 'function setWorkspace(']);
 cases.push(['editDiff forwarded', read('src/index.js'), 'line.editDiff = e.editDiff']);
 cases.push(['diff normalized', app, 'function normalizeDiff']);
 cases.push(['status event fields forwarded', read('src/index.js'), 'elidedBytes']);
+cases.push(['media emitted by agent', read('src/agent.js'), 'media: out.result']);
+cases.push(['media forwarded', read('src/index.js'), 'line.media = e.media']);
+cases.push(['media rendered', app, 'tool-image']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
