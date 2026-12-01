@@ -1812,6 +1812,14 @@ function paintSessionStats() {
     row.appendChild(el('span', 'stats-v', v));
     box.appendChild(row);
   }
+  // The session id is the one field a person actually copies, to report a problem.
+  const idRow = [...box.children].find((n) => n.textContent.includes(t('stats.id')));
+  if (idRow && s.id) {
+    idRow.classList.add('stats-link');
+    idRow.title = t('chat.copy');
+    idRow.addEventListener('click', () => navigator.clipboard.writeText(s.id));
+  }
+
   if ((state.liveTodos || []).length) {
     const last = box.lastElementChild;
     if (last) {
