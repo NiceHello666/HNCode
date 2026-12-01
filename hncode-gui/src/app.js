@@ -835,7 +835,9 @@ function onTurnEvent({ sessionId, event }) {
       if (event.error || event.timedOut) {
         const msg = event.timedOut ? t('error.timeout')
           : ((event.error && event.error.message) || String(event.error));
-        state.messages.push({ role: 'assistant', text: t('error.send', { msg }), tools: [], streaming: false });
+        // An error row, not an assistant message: a failed run did not say anything.
+        state.messages.push({ role: 'tool', text: '', streaming: false,
+          tool: { name: 'stderr', args: {}, output: t('error.send', { msg }), status: 'err', open: true, failed: true } });
         renderMessages();
       }
       return;
