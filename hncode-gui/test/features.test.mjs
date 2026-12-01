@@ -146,6 +146,8 @@ cases.push(['status event fields forwarded', read('src/index.js'), 'elidedBytes'
 cases.push(['media emitted by agent', read('src/agent.js'), 'media: out.result']);
 cases.push(['media forwarded', read('src/index.js'), 'line.media = e.media']);
 cases.push(['media rendered', app, 'tool-image']);
+cases.push(['stdin interrupt in CLI', read('src/index.js'), "msg.type === 'interrupt'"]);
+cases.push(['graceful stop in desktop', main, "type: 'interrupt'"]);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
