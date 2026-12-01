@@ -89,3 +89,11 @@ answer would be worse than leaving it out.
   full rule engine would not be. Auto mode does match — nothing asks.
 - Steering takes effect on the next model request, as in the TUI. A reply that never calls a tool
   has no such request, so a steer typed mid-answer will appear to do nothing until the turn ends.
+
+## Native controls added after the first audit
+
+- TodoList events now drive a plan panel off the session status line.
+- status/usage numbers are shown in the same panel, including the session id and token totals.
+- reload-config works in place instead of requiring a full restart.
+- the model list is grouped by provider.
+- approval prompts name the action, not just the tool.
