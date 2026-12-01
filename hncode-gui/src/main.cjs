@@ -511,12 +511,20 @@ function createWindow() {
       } catch (e) { logLine('[shot-error] ' + e.message); }
     }, 1500);
   });
+  // LINKS GO TO THE REAL BROWSER. `target=_blank` from a rendered reply otherwise opens a second
+  // Electron window, which has no address bar and no session. Only http(s) is allowed through —
+  // the same rule the markdown renderer applies — so `file://` and custom schemes stay blocked.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) { shell.openExternal(url); }
+    return { action: 'deny' };
+  });
   mainWindow.webContents.on('did-fail-load', (_e, code, desc, url) => {
     logLine(`[did-fail-load] ${code} ${desc} ${url}`);
   });
-  
+
   mainWindow.on('closed', () => { mainWindow = null; });
 }
+
 
 app.whenReady().then(() => {
   loadLang();
