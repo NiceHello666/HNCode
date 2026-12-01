@@ -1902,7 +1902,7 @@ function paintSessionStats() {
     [t('stats.context'), s.ctxTokens ? `${s.ctxTokens} / ${s.ctxMax || '?'}` : ''],
     [t('stats.todos'), (state.liveTodos || s.todos || []).length],
   [t('stats.tokens'), state.liveUsage
-    ? compactTokens(state.liveUsage.totalTokens || state.liveUsage.inputTokens || 0)
+    ? compactTokens((state.liveUsage.input || 0) + (state.liveUsage.output || 0))
     : ''],
   ];
   for (const [k, v] of rows) {
