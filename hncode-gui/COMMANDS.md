@@ -60,6 +60,11 @@ information that belongs in the transcript, where a separate panel would duplica
 | `copy` | Copy on each bubble and a session-end action. | Built. |
 | `steer`, `queue` | Queue on Enter during a turn; a button on the queued line steers it now. | Built. |
 | `AskUserQuestion` | A structured dialog. | Built; protocol verified at CLI level. |
+| `settings`, `set`, `set-system-prompt`, `personal` | Nine grouped setting classes, prompt presets, personal files. | Built. |
+| `provider`, `doctor` | Provider editor with presets and protocol; environment diagnostics. | Built. |
+| `permissions` | Structured allow/ask/deny rule editor. | Built. |
+| `websearch-api` | Multi-line WebSearch keys. | Built. |
+| session export | Select messages, render to canvas, save PNG. | Built, desktop-only. |
 
 ## Audited and deliberately NOT built
 
