@@ -104,43 +104,93 @@ export function createProviderPane({ bridge, t, state, $ }) {
   }
 
   /**
-   * Adding is a dialog, not a blank card.
+   * Adding a provider, with the SAME TWO PATHS the terminal offers.
    *
-   * A provider only works once BASE URL, protocol and key are all set, and an empty row in the
-   * list gave no sign of that — it looked like an editable record that was mostly optional. The
-   * dialog asks for the four fields at once and writes only when Add is pressed.
+   *   catalog — pick an entry from models.dev. Its base URL arrives with the entry and its wire
+   *             format is detected from the SDK the catalog records, so the only thing to type
+   *             is the key. The desktop had only the custom path, so adding DeepSeek meant
+   *             knowing its base URL by heart.
+   *   custom  — name, base URL, protocol and key, all entered by hand.
+   *
+   * Nothing is written until Add is pressed, in either path.
    */
+  let catalogEntries = null;
+  let addSource = 'catalog';
+  let chosenEntry = null;
+
+  function setSource(which) {
+    addSource = which;
+    $('#npSource').querySelectorAll('button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.value === which);
+    });
+    // The catalog supplies the URL and the wire format, so those fields are hidden while it is
+    // in use — showing them filled and greyed would suggest they could be overridden.
+    $('#npCatalogField').hidden = which !== 'catalog';
+    $('#npUrlField').hidden = which === 'catalog';
+    $('#npProtocolField').hidden = which === 'catalog';
+  }
+
+  async function ensureCatalog() {
+    if (catalogEntries) return catalogEntries;
+    const list = $('#npCatalogList');
+    if (list) list.textContent = t('provider.loading');
+    try { catalogEntries = await bridge.models.catalog(); } catch { catalogEntries = []; }
+    if (!catalogEntries || !catalogEntries.length) {
+      catalogEntries = [];
+      if (list) list.textContent = t('provider.catalogEmpty');
+    }
+    return catalogEntries;
+  }
+
+  function paintCatalog(filter) {
+    const list = $('#npCatalogList');
+    if (!list) return;
+    list.textContent = '';
+    const q = String(filter || '').trim().toLowerCase();
+    const shown = (catalogEntries || []).filter((e) => !q
+      || e.id.toLowerCase().includes(q) || String(e.name).toLowerCase().includes(q));
+    for (const e of shown.slice(0, 200)) {
+      const row = el('button', 'catalog-row');
+      row.type = 'button';
+      row.appendChild(el('span', 'catalog-name', e.name));
+      row.appendChild(el('span', 'catalog-sub', e.id + (e.modelCount ? ' · ' + e.modelCount : '')));
+      if (chosenEntry && chosenEntry.id === e.id) row.classList.add('on');
+      row.addEventListener('click', () => {
+        chosenEntry = e;
+        // The name is PRE-FILLED with the catalog display name but stays editable: two
+        // accounts on one provider need two names.
+        $('#npName').value = e.name || e.id;
+        $('#npUrl').value = e.baseUrl || '';
+        $('#npProtocol').querySelectorAll('button').forEach((b) => {
+          b.classList.toggle('on', b.dataset.value === e.protocol);
+        });
+        paintCatalog($('#npCatalogSearch').value);
+      });
+      list.appendChild(row);
+    }
+    if (!shown.length) list.appendChild(el('div', 'catalog-empty', t('provider.catalogEmpty')));
+  }
+
   function add() {
     $('#npName').value = '';
     $('#npUrl').value = '';
     $('#npKey').value = '';
+    $('#npCatalogSearch').value = '';
+    chosenEntry = null;
     $('#npProtocol').querySelectorAll('button').forEach((b) => {
       b.classList.toggle('on', b.dataset.value === 'openai');
     });
+    setSource('catalog');
     $('#providerSheet').hidden = false;
-    requestAnimationFrame(() => $('#npName').focus());
+    ensureCatalog().then(() => paintCatalog(''));
+    requestAnimationFrame(() => $('#npCatalogSearch').focus());
   }
 
-  // Known providers only prefill the fields; nothing is written until Add is pressed.
-  const PRESETS = {
-    deepseek: { name: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', protocol: 'openai' },
-    openai: { name: 'openai', baseUrl: 'https://api.openai.com/v1', protocol: 'openai' },
-    anthropic: { name: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', protocol: 'anthropic' },
-    moonshot: { name: 'moonshot', baseUrl: 'https://api.moonshot.cn/v1', protocol: 'openai' },
-    zhipu: { name: 'zhipu', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', protocol: 'openai' },
-    dashscope: { name: 'dashscope', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', protocol: 'openai' },
-    ollama: { name: 'ollama', baseUrl: 'http://localhost:11434/v1', protocol: 'openai' },
-    commandcode: { name: 'CommandCode', baseUrl: 'https://api.commandcode.ai/provider/v1', protocol: 'openai' },
-  };
-  $('#npPreset')?.addEventListener('change', (e) => {
-    const p = PRESETS[e.target.value];
-    if (!p) return;
-    $('#npName').value = p.name;
-    $('#npUrl').value = p.baseUrl;
-    $('#npProtocol').querySelectorAll('button').forEach((b) => {
-      b.classList.toggle('on', b.dataset.value === p.protocol);
-    });
+  $('#npSource')?.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-value]');
+    if (b) setSource(b.dataset.value);
   });
+  $('#npCatalogSearch')?.addEventListener('input', (e) => paintCatalog(e.target.value));
 
   function closeAdd() { $('#providerSheet').hidden = true; }
 
@@ -149,7 +199,11 @@ export function createProviderPane({ bridge, t, state, $ }) {
     const baseUrl = $('#npUrl').value.trim();
     const apiKey = $('#npKey').value.trim();
     const protocol = ($('#npProtocol').querySelector('button.on') || {}).dataset?.value || 'openai';
+    // The catalog path has already filled the URL and the protocol by the time Add is pressed, so
+    // the only thing that can be missing is the selection itself.
+    if (addSource === 'catalog' && !chosenEntry) { $('#npCatalogSearch').focus(); return; }
     if (!name) { $('#npName').focus(); return; }
+    if (!baseUrl) { $('#npUrl').focus(); return; }
 
     await bridge.models.saveProvider({ name, baseUrl, apiKey, protocol });
     closeAdd();

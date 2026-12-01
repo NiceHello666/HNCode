@@ -997,6 +997,37 @@ ipcMain.handle('settings:read', () => readSettings());
 // segmented control and would otherwise be written into config.toml as a quoted string where
 // the schema expects a number.
 
+/**
+ * The models.dev catalog, as the terminal's /provider uses it.
+ *
+ * `/provider` offers two paths: a KNOWN provider picked from this catalog (URL and wire format
+ * supplied by the entry, only the key typed), or a CUSTOM one where all four fields are entered.
+ * The desktop only had the custom path, so adding DeepSeek meant knowing its base URL by heart.
+ *
+ * The protocol is DETECTED, not asked: models.dev records the SDK in `npm`, and anything that is
+ * not the Anthropic SDK speaks the OpenAI wire format. That heuristic is the CLI's, kept in one
+ * place by passing the entry through rather than re-deriving it.
+ */
+ipcMain.handle('providers:catalog', async () => {
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
+    const { fetchCatalog } = await import(url);
+    const catalog = await fetchCatalog();
+    if (!catalog) return [];
+    return Object.values(catalog)
+      .filter((p) => p && p.id)
+      .map((p) => ({
+        id: p.id,
+        name: p.name || p.id,
+        baseUrl: p.api || '',
+        // Not exposed as a choice: this is the CLI's own detection, so the window cannot disagree
+        // with the terminal about what a provider speaks.
+        protocol: /anthropic/i.test(p.npm || '') ? 'anthropic' : 'openai',
+        modelCount: Object.keys(p.models || {}).length,
+      }))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  } catch { return []; }
+});
 // /permissions edit in the TUI opens config.toml as text; the desktop does the same.
 
 ipcMain.handle('prompts:list', async () => {

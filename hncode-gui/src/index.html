@@ -605,29 +605,31 @@
         <button class="icon-btn" id="providerCancel" type="button" aria-label="Close">×</button>
       </header>
       <div class="sheet-body">
+        <!-- TWO PATHS, the same two the terminal offers. A KNOWN provider comes from the
+             models.dev catalog: its base URL and wire format arrive with the entry, so the only
+             thing to type is the key. A CUSTOM provider needs all four fields. The catalog used
+             to be eight hardcoded names, which meant anything else required knowing its URL. -->
         <div class="field">
-        <div class="field">
-          <label data-i18n="provider.preset">Known provider</label>
-          <select class="form-input" id="npPreset">
-            <option value="">— custom —</option>
-            <option value="deepseek">DeepSeek</option>
-            <option value="openai">OpenAI</option>
-            <option value="anthropic">Anthropic</option>
-            <option value="moonshot">Moonshot</option>
-            <option value="zhipu">Zhipu</option>
-            <option value="dashscope">DashScope</option>
-            <option value="ollama">Ollama</option>
-            <option value="commandcode">CommandCode</option>
-          </select>
+          <label data-i18n="provider.source">Where from</label>
+          <div class="segment" id="npSource">
+            <button type="button" data-value="catalog" data-i18n="provider.fromCatalog">From the catalog</button>
+            <button type="button" data-value="custom" data-i18n="provider.custom">Custom</button>
+          </div>
         </div>
+        <div class="field" id="npCatalogField">
+          <label data-i18n="provider.catalogLabel">Provider</label>
+          <input class="form-input" id="npCatalogSearch" type="text" spellcheck="false" data-i18n-ph="provider.searchCatalog" placeholder="Search providers…">
+          <div class="catalog-list" id="npCatalogList"></div>
+        </div>
+        <div class="field">
           <label data-i18n="settings.providerName">Name</label>
           <input class="form-input" id="npName" type="text" spellcheck="false" placeholder="my-provider">
         </div>
-        <div class="field">
+        <div class="field" id="npUrlField">
           <label data-i18n="settings.baseUrl">Base URL</label>
           <input class="form-input" id="npUrl" type="text" spellcheck="false" placeholder="https://api.example.com/v1">
         </div>
-        <div class="field">
+        <div class="field" id="npProtocolField">
           <label data-i18n="settings.protocol">Protocol</label>
           <div class="segment" id="npProtocol">
             <button type="button" data-value="openai">OpenAI</button>

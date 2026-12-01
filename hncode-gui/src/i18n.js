@@ -394,6 +394,13 @@ const ZH = {
   'settings.costCurrencyHint': "费用数字用哪种货币表示。",
   'win.pin': "窗口置顶",
   'win.unpin': "取消置顶",
+  'provider.source': "来源",
+  'provider.fromCatalog': "从目录选",
+  'provider.custom': "自定义",
+  'provider.catalogLabel': "供应商",
+  'provider.searchCatalog': "搜索供应商…",
+  'provider.loading': "正在加载目录…",
+  'provider.catalogEmpty': "目录里没有匹配的供应商。改用手写，或检查网络。",
 };
 
 const EN = {
@@ -788,6 +795,13 @@ const EN = {
   'settings.costCurrencyHint': "Which unit the cost figures are reported in.",
   'win.pin': "Keep on top",
   'win.unpin': "Stop keeping on top",
+  'provider.source': "Where from",
+  'provider.fromCatalog': "From the catalog",
+  'provider.custom': "Custom",
+  'provider.catalogLabel': "Provider",
+  'provider.searchCatalog': "Search providers…",
+  'provider.loading': "Loading the catalog…",
+  'provider.catalogEmpty': "Nothing in the catalog matches. Enter it by hand, or check the network.",
 };
 
 let lang = 'en';

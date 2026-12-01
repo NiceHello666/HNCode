@@ -1685,3 +1685,25 @@ input[type=checkbox]:not(.switch):checked::after {
 .win-btn.pin svg { width: 12px; height: 12px; }
 .win-btn.pin.on { color: var(--accent); background: var(--panel-3); }
 .win-btn.pin.on svg { stroke-width: 1.9; }
+
+/* ---- provider catalog list ------------------------------------------------------------ */
+/* A scrolling picker, because models.dev holds hundreds of entries and a <select> with that many
+   options is unusable without type-ahead. The search field above it filters as you type. */
+.catalog-list {
+  max-height: 190px; overflow-y: auto;
+  margin-top: 8px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--input);
+}
+.catalog-row {
+  display: flex; align-items: baseline; gap: 10px; width: 100%;
+  padding: 7px 10px; text-align: left;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12px; cursor: pointer;
+}
+.catalog-row:last-child { border-bottom: 0; }
+.catalog-row:hover { background: var(--panel-3); }
+.catalog-row.on { background: var(--accent-soft); }
+.catalog-name { flex: 0 0 auto; color: var(--fg); }
+.catalog-sub { flex: 1 1 auto; min-width: 0; color: var(--fg-faint); font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.catalog-empty { padding: 10px; color: var(--fg-faint); font-size: 12px; }
