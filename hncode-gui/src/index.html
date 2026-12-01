@@ -253,7 +253,8 @@
       <button class="nav-item" type="button" data-pane="prompt" data-i18n="nav.prompt">Prompt</button>
       <button class="nav-item" type="button" data-pane="model" data-i18n="nav.model">Model</button>
         <button class="nav-item" type="button" data-pane="behaviour" data-i18n="settings.behaviour">Behaviour</button>
-        <button class="nav-item" type="button" data-pane="limits" data-i18n="settings.limits">Tools &amp; limits</button>
+      <button class="nav-item" type="button" data-pane="context" data-i18n="nav.context">Context</button>
+      <button class="nav-item" type="button" data-pane="advanced" data-i18n="nav.advanced">Advanced</button>
         <button class="nav-item" type="button" data-pane="providers" data-i18n="settings.providers">Providers</button>
         <button class="nav-item" type="button" data-pane="about" data-i18n="settings.about">About</button>
       </nav>
@@ -328,7 +329,21 @@
             </div>
           </section>
 
-          <section class="pane" id="pane-limits" hidden>
+          <section class="pane" id="pane-advanced" hidden>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.autoUpdate">Auto update</label>
+                <p class="hint" data-i18n="settings.autoUpdateHint">Install new versions in the background.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="auto_update">
+            </div>
+            <div class="field">
+              <label data-i18n="nav.advanced">Advanced</label>
+              <p class="hint" data-i18n="advanced.hint">Further settings are in config.toml, editable from the CLI.</p>
+            </div>
+          </section>
+
+          <section class="pane" id="pane-context" hidden>
             <div class="field row">
               <div>
                 <label data-i18n="settings.autoCompact">Auto compact</label>
@@ -343,11 +358,6 @@
               </div>
               <input type="checkbox" class="switch" data-key="auto_trim">
             </div>
-            <div class="field row">
-              <div>
-                <label data-i18n="settings.autoUpdate">Auto update</label>
-                <p class="hint" data-i18n="settings.autoUpdateHint">Install new versions in the background.</p>
-              </div>
               <input type="checkbox" class="switch" data-key="auto_update">
             </div>
 

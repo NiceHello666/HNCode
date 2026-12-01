@@ -360,6 +360,11 @@ const ZH = {
   'prompt.personalGlobal': "个人偏好，全局",
   'prompt.personalProject': "个人偏好，当前项目",
   'prompt.personalHint': "你自己的笔记，会加入每次会话。Agent 不会编辑这个文件。",
+  'nav.context': "上下文",
+  'nav.advanced': "高级",
+  'advanced.hint': "更多设置在 config.toml 里，可从 CLI 编辑。",
+  'settings.context': '上下文',
+  'settings.advanced': '高级',
 };
 
 const EN = {
@@ -720,6 +725,11 @@ const EN = {
   'prompt.personalGlobal': "Personal preferences, global",
   'prompt.personalProject': "Personal preferences, this project",
   'prompt.personalHint': "Your own notes, added to every session. The agent never edits this file.",
+  'nav.context': "Context",
+  'nav.advanced': "Advanced",
+  'advanced.hint': "Further settings are in config.toml, editable from the CLI.",
+  'settings.context': 'Context',
+  'settings.advanced': 'Advanced',
 };
 
 let lang = 'en';
