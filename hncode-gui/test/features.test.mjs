@@ -152,6 +152,18 @@ cases.push(['media saved in workspace', main, '.hncode-media']);
 cases.push(['media bridge passes workspace', pre, 'dataUrl, name, workspace']);
 cases.push(['file drop handled', app, 'async function handleDrop(']);
 cases.push(['all mode labels translated', read('hncode-gui/src/i18n.js'), "'mode.ptc'"]);
+
+// The stop helper must call the bridge, not itself — a recursive stop overflows on the first
+// click of the stop button.
+{
+  const m = app.match(/function stopTurnAndCloseDialogs\(\) \{([\s\S]{0,160})/);
+  test('stop helper is not recursive', () => {
+    assert.ok(m, 'helper exists');
+    assert.ok(m[1].includes('window.hncode.turn.stop('), 'calls the bridge');
+    assert.ok(!/\n\s*stopTurnAndCloseDialogs\(\)/.test(m[1]), 'does not call itself');
+  });
+}
+
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
