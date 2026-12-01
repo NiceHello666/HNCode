@@ -2446,6 +2446,17 @@ document.addEventListener('keydown', (e) => {
     $('#newSession').click();
     return;
   }
+  // Ctrl+B moves a running foreground command to the background, the terminal's own detach.
+  // Only meaningful while a turn runs AND a command is in the foreground; at any other moment
+  // the browser's bold shortcut belongs to nothing here, so it is left alone.
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && state.activeTurn && state.stdinMode) {
+    e.preventDefault();
+    window.hncode.turn.background(state.currentId);
+    state.stdinMode = false;
+    state.stdinToolId = null;
+    updateComposer();
+    return;
+  }
   if (e.key !== 'Escape' || !state.activeTurn) return;
   const dialogs = ['#approvalSheet', '#questionSheet', '#providerSheet', '#modelPopover', '#commandPanel'];
   if (dialogs.some((id) => $(id) && !$(id).hidden)) return;

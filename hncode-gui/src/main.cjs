@@ -639,6 +639,8 @@ ipcMain.handle('turn:steer', (_e, sessionId, text) => writeToChild(sessionId, { 
 // Stdin to a foreground command. The CLI looks the process up on its agent's ctx and writes it,
 // so the window does not need to know which child is running — only that a line was typed.
 ipcMain.handle('turn:stdin', (_e, sessionId, text) => writeToChild(sessionId, { type: 'stdin', text: String(text || '') }));
+// Move a foreground command to the background — the terminal's Ctrl+B.
+ipcMain.handle('turn:background', (_e, sessionId) => writeToChild(sessionId, { type: 'background' }));
 // The composer's `!` escape runs through the same shell a terminal would use.
 ipcMain.handle('shell:run', (_e, command, cwd) => runShell(command, cwd));
 

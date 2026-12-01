@@ -61,6 +61,15 @@ function ensureFrontEndReader() {
       } catch { /* the process is gone; the UI will have noticed the exit */ }
       return;
     }
+    // BACKGROUND A FOREGROUND COMMAND — the terminal's Ctrl+B. The Bash tool hangs a `detach`
+    // hook on the foreground holder when a detach is possible; invoking it moves the child to
+    // the task list and the turn continues without it.
+    if (msg && msg.type === 'background') {
+      const fg = activeAgent && activeAgent.ctx && activeAgent.ctx._foreground;
+      try { if (fg && typeof fg.detach === 'function') fg.detach(); } catch { /* already gone */ }
+      return;
+    }
+
 
     if (!msg || typeof msg.id !== 'string') return;
     const wait = frontEndWaiters.get(msg.id);
