@@ -145,11 +145,11 @@ function sessionRow(s) {
   row.appendChild(el('div', 'session-preview', s.preview || s.workspace));
   row.appendChild(el('div', 'session-meta', `${relativeTime(s.updatedAt)} · ${s.messageCount}`));
   row.addEventListener('click', () => openSession(s.id));
-  row.addEventListener('contextmenu', (e) => {
+  row.addEventListener('contextmenu', async (e) => {
     e.preventDefault();
-    if (confirm(t('sessions.confirmDelete'))) {
-      window.hncode.sessions.remove(s.id).then(refreshSessions);
-    }
+    if (!await askConfirm(t('sessions.confirmDelete'), t('confirm.delete'), t('settings.cancel'))) return;
+    await window.hncode.sessions.remove(s.id);
+    refreshSessions();
   });
   return row;
 }
@@ -2195,6 +2195,42 @@ function updateCommandPanel() {
   const box = $('#composer').getBoundingClientRect();
   panel.style.left = Math.round(box.left) + 'px';
   panel.style.bottom = (window.innerHeight - box.top + 8) + 'px';
+}
+
+/**
+ * Ask a yes/no question in the window's own language.
+ *
+ * `window.confirm` draws the OS dialog: untameable, blocking, and with a button order that
+ * differs per platform. This resolves the same way a promise does, so a caller reads the same.
+ */
+function askConfirm(text, yes, no) {
+  return new Promise((resolve) => {
+    const sheet = $('#confirmSheet');
+    $('#confirmText').textContent = text;
+    $('#confirmYes').textContent = yes || t('confirm.yes');
+    $('#confirmNo').textContent = no || t('confirm.no');
+    sheet.hidden = false;
+    const done = (answer) => {
+      sheet.hidden = true;
+      $('#confirmYes').removeEventListener('click', onYes);
+      $('#confirmNo').removeEventListener('click', onNo);
+      sheet.removeEventListener('click', onBackdrop);
+      document.removeEventListener('keydown', onKey);
+      resolve(answer);
+    };
+    const onYes = () => done(true);
+    const onNo = () => done(false);
+    const onBackdrop = (e) => { if (e.target === sheet) done(false); };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); done(false); }
+      if (e.key === 'Enter') { e.preventDefault(); done(true); }
+    };
+    $('#confirmYes').addEventListener('click', onYes);
+    $('#confirmNo').addEventListener('click', onNo);
+    sheet.addEventListener('click', onBackdrop);
+    document.addEventListener('keydown', onKey);
+    requestAnimationFrame(() => $('#confirmYes').focus());
+  });
 }
 
 /** Put "/name " into the composer and close the palette. */

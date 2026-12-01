@@ -582,7 +582,17 @@
     </div>
   </div>
 
-  <div class="sheet" id="approvalSheet" hidden>
+  <div class="confirm-backdrop" id="confirmSheet" hidden>
+    <div class="confirm-card" role="alertdialog" aria-labelledby="confirmText">
+      <p class="confirm-text" id="confirmText"></p>
+      <div class="confirm-foot">
+        <button class="btn secondary" id="confirmNo" type="button"></button>
+        <button class="btn primary" id="confirmYes" type="button"></button>
+      </div>
+    </div>
+  </div>
+
+<div class="sheet" id="approvalSheet" hidden>
     <div class="sheet-card approve-card" role="dialog" aria-modal="true">
       <header class="sheet-head">
         <h2 data-i18n="approval.title">Allow this action?</h2>

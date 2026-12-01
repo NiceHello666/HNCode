@@ -1654,3 +1654,24 @@ input[type=checkbox]:not(.switch):checked::after {
   pointer-events: none;
 }
 .composer-wrap { position: relative; }
+
+/* ---- inline confirm ------------------------------------------------------------------ */
+/* Replaces window.confirm(), which draws the OS dialog: it cannot be themed, it blocks the whole
+   renderer, and its button order differs per platform. This is the same question in the window's
+   own language. */
+.confirm-backdrop {
+  position: fixed; inset: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, .28);
+  animation: fade-in var(--dur-fast) var(--ease-standard) both;
+}
+.confirm-backdrop[hidden] { display: none; }
+.confirm-card {
+  width: 340px; max-width: calc(100vw - 48px);
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+  padding: 18px;
+  animation: pop-in var(--dur-base) var(--ease-enter) both;
+}
+.confirm-text { margin: 0 0 14px; font-size: 13px; line-height: 1.6; }
+.confirm-foot { display: flex; justify-content: flex-end; gap: 8px; }

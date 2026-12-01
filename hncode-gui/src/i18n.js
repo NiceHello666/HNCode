@@ -372,6 +372,9 @@ const ZH = {
   'prompt.loadPreset': "载入",
   'settings.model': "模型",
   'settings.prompt': "提示词",
+  'confirm.yes': "确定",
+  'confirm.no': "取消",
+  'confirm.delete': "删除",
 };
 
 const EN = {
@@ -744,6 +747,9 @@ const EN = {
   'prompt.loadPreset': "Load",
   'settings.model': "Model",
   'settings.prompt': "Prompt",
+  'confirm.yes': "OK",
+  'confirm.no': "Cancel",
+  'confirm.delete': "Delete",
 };
 
 let lang = 'en';
