@@ -624,7 +624,7 @@ async function onTurnDone({ sessionId, finalId }) {
     renderMessages();
     // Await the refresh: openSession reads state.sessions for the title and mode.
     await refreshSessions();
-    openSession(finalId || sessionId);
+    await openSession(finalId || sessionId);
     setTimeout(drainQueue, 60);
   } catch (err) {
     const msg = String(err && err.message ? err.message : err);
