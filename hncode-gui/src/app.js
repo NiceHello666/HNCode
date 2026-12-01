@@ -827,13 +827,16 @@ function setWorkspace(dir) {
 }
 
 function renderWorkspace() {
-  const name = state.workspace || t('ws.none');
+  // The full path lives in the tooltip; the chip carries only the last two segments so a
+  // deep directory does not widen the strip.
+  const dir = state.workspace || '';
+  const name = dir ? dir.split(/[\\/]/).filter(Boolean).slice(-2).join('/') : t('ws.none');
   // Two places show the folder: the new-session strip and the running session's strip.
   for (const id of ['#wsName', '#wsName2']) {
     const n = $(id);
     if (!n) continue;
     n.textContent = name;
-    n.title = state.workspace || '';
+    n.title = dir || t('ws.none');
   }
   updateComposer();
 }
