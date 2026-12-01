@@ -282,8 +282,15 @@ function stopTurnAndCloseDialogs() {
   questionDialog.cancel();
 }
 
-async function openSession(id) {
+async function openSession(id, opts = {}) {
   if (state.activeTurn) stopTurnAndCloseDialogs();
+  // A QUEUE BELONGS TO THE SESSION THAT WAS RUNNING. Every line in it was typed against that
+  // conversation; draining it here would send those lines into whichever session is opened
+  // next. turn-done re-opens the SAME session and passes keepQueue, so its drain still works.
+  if (!opts.keepQueue && state.queued.length) {
+    state.queued = [];
+    renderQueue();
+  }
   // A PENDING QUESTION BELONGS TO THE SESSION THAT ASKED IT. The dialog module holds its own
   // state, so hiding the sheet left that state armed — the next answer went to the session the
   // user had already left. Closing through the module resets it; a switch while a turn is
@@ -1088,7 +1095,7 @@ async function onTurnDone({ sessionId, finalId, code }) {
     renderMessages();
     // Await the refresh: openSession reads state.sessions for the title and mode.
     await refreshSessions();
-    await openSession(finalId || sessionId);
+    await openSession(finalId || sessionId, { keepQueue: true });
     setTimeout(drainQueue, 60);
   } catch (err) {
     const msg = String(err && err.message ? err.message : err);
