@@ -686,7 +686,9 @@ ipcMain.handle('app:reload', () => {
 // The CLI already has `hncode doctor`. Running it from the desktop is the same capability
 // with a native button — no second diagnosis implementation.
 ipcMain.handle('app:doctor', () => new Promise((resolve) => {
-  const child = spawn(process.execPath, [hncodePath(), 'doctor'], {
+  const bin = hncodePath();
+  if (!bin) return Promise.resolve('no CLI binary: doctor unavailable');
+  const child = spawn(process.execPath, [bin, 'doctor'], {
     cwd: process.cwd(), windowsHide: true,
     env: { ...process.env, NODE_NO_WARNINGS: '1' },
   });
