@@ -229,11 +229,11 @@ async function openSession(id) {
   const mode = s.mode && s.mode !== 'ask' ? t('mode.' + s.mode) : '';
   const badges = [s.plan && 'plan', s.focus && 'focus', s.swarm && 'swarm', s.ptcMode && 'ptc']
     .filter(Boolean).map((k) => t('mode.' + k));
-  // The MODEL and the PERMISSION are chips above the composer, one click from changing them.
-  // Repeating them here made the header a second status line and pushed the title out of the
-  // space it owns; what stays is what the composer does not say: where this session lives and
-  // which non-default modes are on.
-  $('#convoMeta').textContent = [mode, ...badges, s.workspace].filter(Boolean).join(' · ');
+  // ONLY what the composer does not already say. The model, effort, permission and the folder
+  // are all chips directly above the input, one click from changing them; repeating any of them
+  // here turned the header into a second status line and left no room for the title. What stays
+  // is the one thing with no other home: which non-default modes this session is in.
+  $('#convoMeta').textContent = [mode, ...badges].filter(Boolean).join(' · ');
 
   // The session persists its mode and effort; a resumed one continues where it was left.
   if (s.mode === 'ask' || s.mode === 'yolo' || s.mode === 'auto') {
@@ -1574,11 +1574,27 @@ function openModelPopover(anchor) {
   const ROOT_W = 268;
   const left = Math.min(window.innerWidth - ROOT_W - 12, Math.max(12, r.left));
   pop.style.left = left + 'px';
+  // ALWAYS UP, and never taller than the room above the chip.
+  //
+  // The chip sits at the bottom of the window, so the panel has one direction to grow:
+  // upward. The stock code pinned the panel's bottom to the chip and let it be as tall as its
+  // content, so on a short window the top (the search box and the first rows) went off-screen
+  // and the rest was clipped. Capping the height to the space above the chip keeps every row
+  // reachable; the list scrolls when it has to.
   pop.style.bottom = (window.innerHeight - r.top + 8) + 'px';
+  pop.style.top = 'auto';
+  // Fill the panel FIRST: the height cap below measures what was actually rendered.
   renderModelRoot();
   renderModelList('');
   renderEffortList();
   openSub(null);
+  // The HEIGHT cap goes on the inner root, not on this fixed box: a scroll container here
+  // would also clip the submenu that opens to the right of it.
+  const cap = Math.max(180, r.top - 8);
+  pop.style.maxHeight = '';
+  pop.style.overflowY = 'visible';
+  const root = pop.querySelector('.mm-root');
+  if (root) { root.style.maxHeight = cap + 'px'; root.style.overflowY = 'auto'; }
 }
 
 /**
