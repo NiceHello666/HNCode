@@ -588,7 +588,7 @@ ipcMain.handle('media:save', async (_e, dataUrl, name, workspace) => {
     const m = /^data:([^;,]+);base64,(.*)$/s.exec(String(dataUrl || ''));
     if (!m) return null;
     const ext = ({
-      'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp',
+      'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp', 'image/svg+xml': 'svg', 'image/avif': 'avif', 'image/x-icon': 'ico',
     })[m[1]] || 'png';
     // Keep the file INSIDE the workspace: ReadMediaFile refuses outside paths by default.
     const base = workspace && fs.existsSync(workspace) ? workspace : os.homedir();
