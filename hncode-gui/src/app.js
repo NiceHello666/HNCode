@@ -216,6 +216,7 @@ function stopTurnAndCloseDialogs() {
 async function openSession(id) {
   if (state.activeTurn) stopTurnAndCloseDialogs();
   state.liveTodos = [];
+  state.contextBreakdown = null;
   // Any status popover belongs to the previous session; leave it closed until asked again.
   for (const id of ['#statsPanel', '#todoPanel']) {
     const p = $(id);
@@ -1504,6 +1505,7 @@ $('#newSession').addEventListener('click', () => {
   state.queued = [];
   // Live status from the previous session must not follow into a new one.
   state.liveTodos = [];
+  state.contextBreakdown = null;
   state.liveUsage = null;
   renderQueue();
   state.currentId = null;
