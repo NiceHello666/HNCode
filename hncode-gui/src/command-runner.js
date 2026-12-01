@@ -21,6 +21,7 @@ export const NATIVE_COMMANDS = new Set([
   // Session-level actions that already have a control; the command is a second way in, not a
   // second implementation.
   'new', 'rename', 'title', 'copy',
+  'theme', 'trim', 'auto-trim', 'auto-compact',
   // A lookup, not a turn: the list is already here.
   'help',
 ]);
@@ -103,6 +104,19 @@ export function createCommandRunner({ $, el, t, state, openSettings, renderPermi
         // Same panel the ring opens; the data arrived on the context event.
         $('#ctxRing').click();
         return true;
+      case 'theme':
+        // The appearance page owns the eleven palettes; a typed /theme is a second way in.
+        closeModelPopover();
+        openSettings('appearance');
+        return true;
+      case 'trim':
+      case 'auto-trim':
+      case 'auto-compact':
+        // The context page owns these switches and thresholds.
+        closeModelPopover();
+        openSettings('context');
+        return true;
+
       case 'status':
       case 'usage':
       case 'stats':
