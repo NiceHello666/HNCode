@@ -1510,6 +1510,7 @@ $('#newSession').addEventListener('click', () => {
   renderQueue();
   state.currentId = null;
   state.messages = [];
+  state.approval = null;
   $('#convoTitle').textContent = '';
   $('#convoMeta').textContent = '';
   renderMessages();
