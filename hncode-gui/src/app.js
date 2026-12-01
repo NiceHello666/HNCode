@@ -2440,6 +2440,22 @@ function paintSessionStats() {
     box.appendChild(row);
   }
 
+  // THE BREAKDOWN, not just the total. `/usage` in the terminal separates input from output,
+  // cached from cache-write and reasoning, because "12k tokens" cannot tell you whether the
+  // session is re-reading its whole history every call or actually generating. Same numbers, so
+  // no new source — the same liveUsage the total already reads.
+  const u = state.liveUsage || {};
+  const parts = [
+    ['stats.in', u.input], ['stats.out', u.output], ['stats.cached', u.cached],
+    ['stats.cacheWrite', u.cacheWrite], ['stats.reasoning', u.reasoning],
+  ];
+  for (const [key, n] of parts) {
+    if (!Number.isFinite(Number(n)) || !n) continue;
+    const row = el('div', 'stats-row stats-sub');
+    row.appendChild(el('span', 'stats-k', t(key)));
+    row.appendChild(el('span', 'stats-v', compactTokens(n)));
+    box.appendChild(row);
+  }
   // COST, priced by the CLI. `/cost` in the terminal prints this from the same session usage and
   // the same catalog prices; a window that showed tokens and stopped left the number people ask
   // for out. It arrives asynchronously, so the row is added empty and filled when it lands.

@@ -412,6 +412,11 @@ const ZH = {
   'win.maximize': "最大化",
   'win.restore': "还原",
   'capture.asMarkdown': "导出为 Markdown",
+  'stats.in': "输入",
+  'stats.out': "输出",
+  'stats.cached': "缓存读",
+  'stats.cacheWrite': "缓存写",
+  'stats.reasoning': "思考",
 };
 
 const EN = {
@@ -824,6 +829,11 @@ const EN = {
   'win.maximize': "Maximize",
   'win.restore': "Restore",
   'capture.asMarkdown': "Export as Markdown",
+  'stats.in': "Input",
+  'stats.out': "Output",
+  'stats.cached': "Cached read",
+  'stats.cacheWrite': "Cache write",
+  'stats.reasoning': "Reasoning",
 };
 
 let lang = 'en';

@@ -1736,3 +1736,8 @@ input[type=checkbox]:not(.switch):checked::after {
   font-size: 12px; color: var(--fg-dim); cursor: pointer;
 }
 .capture-format input { accent-color: var(--accent); }
+
+/* A breakdown row sits under its total: indented and quieter, so the eye reads the tree rather
+   than five equal numbers. */
+.stats-sub { padding-left: 14px; opacity: .8; }
+.stats-sub .stats-k { font-size: 11px; }
