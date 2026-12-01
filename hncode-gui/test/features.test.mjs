@@ -206,6 +206,20 @@ cases.push(['transcript page 300', main, 'function sessionMessages(id, limit = 3
 
 cases.push(['prompt keys writable', cfg, "'system_prompt'"]);
 cases.push(['web search key writable', cfg, "'web_search_api_key'"]);
+
+// Every setting the GUI exposes must be in the CLI's writable key list, and every bridge the
+// renderer calls must exist in preload. A missing key makes Save silently do nothing.
+{
+  test('all settings keys writable', () => {
+    const keys = [...new Set([...html.matchAll(/data-key="([^"]+)"/g)].map((m) => m[1]))];
+    for (const k of keys) assert.ok(cfg.includes("'" + k + "'"), 'not writable: ' + k);
+  });
+  test('all renderer bridges exist', () => {
+    const used = [...new Set([...app.matchAll(/window\.hncode\.\w+\.(\w+)\(/g)].map((m) => m[1]))];
+    for (const b of used) assert.ok(pre.includes(b + ':') || pre.includes(b + ' ('), 'no bridge: ' + b);
+  });
+}
+
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
