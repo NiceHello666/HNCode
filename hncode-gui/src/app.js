@@ -2383,6 +2383,10 @@ async function showPane(name) {
 function applyDisplaySettings() {
   const title = $('#convoTitle');
   if (title) title.hidden = !!(state.cfg && state.cfg.title_display === false);
+  // REDUCED MOTION FROM THE CONFIG, not only from the OS. The terminal reads the same key; a
+  // person who turned it on there expects the window to stop animating too, and the media query
+  // alone only covers the system preference.
+  document.documentElement.classList.toggle('reduced-motion', !!(state.cfg && state.cfg.reduced_motion === true));
 }
 
 async function loadSwitches() {

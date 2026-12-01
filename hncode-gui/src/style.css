@@ -2007,3 +2007,15 @@ input[type=checkbox]:not(.switch):checked::after {
   white-space: pre-wrap; word-break: break-word; color: var(--fg);
 }
 .hooks-view[hidden] { display: none; }
+
+/* ---- reduced motion, from the config --------------------------------------------------- */
+/* The media query covers the OS preference; this class covers hncode's own `reduced_motion`
+   key, which the terminal already honours. One rule, applied to every animated surface. */
+html.reduced-motion *,
+html.reduced-motion *::before,
+html.reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
