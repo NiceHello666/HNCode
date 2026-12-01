@@ -733,9 +733,14 @@ function showApproval(sessionId, event) {
   $('#approvalSheet').hidden = false;
   // The terminal answers an approval with one key; a window should not require a mouse.
   requestAnimationFrame(() => $('#approvalAllow').focus());
+  // The CLI waits five minutes for an answer, then treats it as a denial. Do not leave a
+  // dialog on screen that can no longer be answered.
+  clearTimeout(state.approvalTimer);
+  state.approvalTimer = setTimeout(() => { $('#approvalSheet').hidden = true; }, 5 * 60_000);
 }
 
 function answerApproval(approved) {
+  clearTimeout(state.approvalTimer);
   const a = state.approval;
   if (!a) return;
   window.hncode.turn.approve(a.sessionId, a.id, approved);
