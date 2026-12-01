@@ -378,6 +378,8 @@ function renderTool(tool) {
  * each row is { type: 'ctx'|'add'|'del', text, no }. There are no hunks to walk.
  */
 function countsOfDiff(diff) {
+  diff = normalizeDiff(diff);
+  if (!diff) return { add: 0, del: 0 };
   let add = 0;
   let del = 0;
   for (const row of diff.rows || []) {
@@ -389,6 +391,8 @@ function countsOfDiff(diff) {
 
 /** A unified diff with line numbers, from the rows the tool produced. */
 function renderDiff(diff) {
+  diff = normalizeDiff(diff);
+  if (!diff) return el('div', 'diff');
   const box = el('div', 'diff');
   for (const row of diff.rows || []) {
     const kind = row.type === 'add' ? 'add' : row.type === 'del' ? 'del' : 'ctx';
