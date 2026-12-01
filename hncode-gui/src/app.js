@@ -1067,7 +1067,7 @@ function onTurnEvent({ sessionId, event }) {
   requestAnimationFrame(scrollToBottom);
 }
 
-async function onTurnDone({ sessionId, finalId }) {
+async function onTurnDone({ sessionId, finalId, code }) {
   // An exception in an IPC callback would vanish as an unhandled rejection and leave the
   // turn marked running forever. Show it in the transcript and release the composer.
   try {
@@ -1075,6 +1075,13 @@ async function onTurnDone({ sessionId, finalId }) {
     if (finalId !== state.currentId && sessionId !== state.currentId) return;
     const m = state.messages[state.messages.length - 1];
     if (m && m.streaming) m.streaming = false;
+    // A NON-ZERO EXIT WITHOUT A RESULT MEANS THE PROCESS DIED. `turn-error` covers a failed
+    // spawn and `result.error` a failed run; a crash or a kill had neither, so the window
+    // showed a clean ending for a turn that produced nothing.
+    if (Number(code) > 0) {
+      state.messages.push({ role: 'tool', text: '', streaming: false,
+        tool: { name: 'stderr', args: {}, output: t('error.cliExited', { code }), status: 'err', open: true, failed: true } });
+    }
     state.stdinMode = false;
     state.stdinToolId = null;
     updateComposer();

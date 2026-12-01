@@ -458,6 +458,7 @@ const ZH = {
   'settings.mcpConfirmRemove': "删除 MCP 服务器 {name}？",
   'settings.mcpRestart': "MCP 配置已保存。重开会话后才会连上新的服务器。",
   'sessions.turns': "{n} 轮",
+  'error.cliExited': "hncode 进程以退出码 {code} 结束，这一轮可能没有完成。",
 };
 
 const EN = {
@@ -916,6 +917,7 @@ const EN = {
   'settings.mcpConfirmRemove': "Remove MCP server {name}?",
   'settings.mcpRestart': "MCP configuration saved. Reopen the session to connect the new server.",
   'sessions.turns': "{n} turn(s)",
+  'error.cliExited': "The hncode process exited with code {code}; this turn may not have finished.",
 };
 
 let lang = 'en';
