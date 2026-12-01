@@ -461,12 +461,12 @@ function renderDiff(diff) {
 }
 
 /** The fallback: the raw output, still coloured when it happens to look like a diff. */
-function renderPlain(output, args) {
+function renderPlain(output, args, isDiff = false) {
   const pre = el('pre');
   const text = output || (args ? JSON.stringify(args, null, 2) : '');
   if (!text) return pre;
   for (const line of String(text).split('\n')) {
-    const span = el('span', /^\+[^+]/.test(line) ? 'diff-add' : /^-[^-]/.test(line) ? 'diff-del' : '');
+    const span = el('span', isDiff && /^\+[^+]/.test(line) ? 'diff-add' : isDiff && /^-[^-]/.test(line) ? 'diff-del' : '');
     span.textContent = line + '\n';
     pre.appendChild(span);
   }
