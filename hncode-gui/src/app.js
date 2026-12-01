@@ -2125,6 +2125,23 @@ $('#convoRename')?.addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', (e) => {
+  // Ctrl+K focuses the composer from anywhere. Reaching for the mouse to click into a text box
+  // is the slowest part of typing a follow-up, and every editor this borrows the convention from
+  // does the same.
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    // The visible composer, not "which one exists": a new session keeps a placeholder id, so
+    // testing `currentId` sent the caret to the transcript's box instead.
+    const box = $('#newPane').hidden ? $('#prompt') : $('#newPrompt');
+    if (box) { box.focus(); box.select(); }
+    return;
+  }
+  // Ctrl+N starts a new session, matching /new.
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
+    e.preventDefault();
+    $('#newSession').click();
+    return;
+  }
   if (e.key !== 'Escape' || !state.activeTurn) return;
   const dialogs = ['#approvalSheet', '#questionSheet', '#providerSheet', '#modelPopover', '#commandPanel'];
   if (dialogs.some((id) => $(id) && !$(id).hidden)) return;
