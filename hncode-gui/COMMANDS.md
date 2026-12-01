@@ -125,3 +125,11 @@ src/files.js, so the two front ends rank and filter the same paths for the same 
 
 Tool arguments, media attachments, edit diffs and status-event fields are all forwarded over
 stream-json; the desktop renders them rather than dropping them as terminal-only details.
+
+## Known gap: auto-title
+
+The TUI names a new session from the first exchange with a small model request. The -p path
+the desktop drives has no such request, so a new session is titled with the first 60
+characters of the prompt. The title is still editable from the header. Sharing the TUI
+naming helper would mean a second model call inside headless mode, which is a CLI change,
+not a desktop presentation change.
