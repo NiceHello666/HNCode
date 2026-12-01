@@ -648,7 +648,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
           // Status events carry their data in event-specific fields. Forwarding only the
           // type made the desktop's todo list, usage panel and compaction notices empty.
           for (const key of [
-            'todos', 'usage', 'total', 'before', 'after', 'kept', 'dropped', 'elided',
+            'todos', 'usage', 'total', 'before', 'after', 'kept', 'dropped', 'keep', 'elided',
             'elidedBytes', 'keptBytes', 'attempt', 'reason', 'round', 'waiting',
             'sessionId', 'error', 'chunk',
           ]) {
