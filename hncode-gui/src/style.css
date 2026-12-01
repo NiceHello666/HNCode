@@ -1272,7 +1272,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 
 .command-panel {
   position: fixed;
-  width: 460px; max-height: 320px;
+  width: 460px; max-width: calc(100vw - 24px); max-height: 320px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -1484,7 +1484,8 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
  * Options are rows, not radio buttons: the label and its description have to be read together,
  * and a row makes the whole pair the target.
  */
-.question-card { width: 480px; }
+.question-card {
+  max-width: calc(100vw - 24px); width: 480px; }
 .q-progress { font-size: 11px; color: var(--fg-faint); font-variant-numeric: tabular-nums; }
 .q-text { margin: 0 0 12px; font-size: 14px; line-height: 1.6; }
 
