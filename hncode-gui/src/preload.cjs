@@ -66,6 +66,9 @@ contextBridge.exposeInMainWorld('hncode', {
     read: () => ipcRenderer.invoke('settings:read'),
     save: (key, value) => ipcRenderer.invoke('settings:save', key, value),
   },
+  schedule: {
+    read: () => ipcRenderer.invoke('schedule:read'),
+  },
   hooks: {
     read: () => ipcRenderer.invoke('hooks:read'),
   },

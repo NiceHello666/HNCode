@@ -437,6 +437,9 @@ const ZH = {
   'settings.hooksLoad': "查看钩子",
   'settings.hooksLoading': "正在读取…",
   'settings.hooksNone': "没有配置钩子。",
+  'settings.schedule': "定时任务",
+  'settings.scheduleHint': "config.toml 里的 cron 驱动提示。此处只读；修改请编辑文件。",
+  'settings.scheduleLoad': "查看定时任务",
 };
 
 const EN = {
@@ -874,6 +877,9 @@ const EN = {
   'settings.hooksLoad': "Show hooks",
   'settings.hooksLoading': "Reading…",
   'settings.hooksNone': "No hooks configured.",
+  'settings.schedule': "Scheduled prompts",
+  'settings.scheduleHint': "Cron-driven prompts from config.toml. Read here; edit the file to change them.",
+  'settings.scheduleLoad': "Show schedules",
 };
 
 let lang = 'en';

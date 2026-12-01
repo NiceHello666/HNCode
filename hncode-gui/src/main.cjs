@@ -1347,6 +1347,23 @@ ipcMain.handle('commands:list', async () => {
   }
   return commandCache;
 });
+/**
+ * /schedule, through the CLI's own describer.
+ *
+ * READ-ONLY like /hooks: a schedule fires prompts on a cron and running one is the agent's job,
+ * not the window's. The describer formats id, cron, prompt, enabled and the last-run history.
+ */
+ipcMain.handle('schedule:read', async () => {
+  try {
+    const schUrl = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'schedule.js')).href;
+    const cfgUrl = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
+    const [mod, cfgMod] = await Promise.all([import(schUrl), import(cfgUrl)]);
+    const cfg = cfgMod.resolveConfig();
+    const schedule = (cfg.raw && cfg.raw.schedule) || {};
+    const history = mod.readHistory ? mod.readHistory() : {};
+    return mod.describeSchedules(schedule, history).join('\n');
+  } catch { return ''; }
+});
 
 // ---- auto update -------------------------------------------------------------
 //
