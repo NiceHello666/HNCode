@@ -384,6 +384,8 @@ const ZH = {
   'settings.promptCacheHint': "供应商支持时，复用对话中未变化的前缀。",
   'settings.reasoning': "默认思考",
   'settings.reasoningHint': "供应商提供思考通道时，让模型先想再答。",
+  'settings.telemetry': "匿名统计",
+  'settings.telemetryHint': "发送匿名的使用计数。默认关闭，只有在这里打开才会发送。",
 };
 
 const EN = {
@@ -768,6 +770,8 @@ const EN = {
   'settings.promptCacheHint': "Reuse the unchanged prefix of the conversation when the provider supports it.",
   'settings.reasoning': "Reasoning by default",
   'settings.reasoningHint': "Ask the model to think before answering when the provider has a reasoning channel.",
+  'settings.telemetry': "Telemetry",
+  'settings.telemetryHint': "Send anonymous usage counters. Off unless turned on here.",
 };
 
 let lang = 'en';

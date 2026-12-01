@@ -202,6 +202,7 @@ const SETTING_KEYS = [
   'tool_allow_external_paths', 'auto_compact', 'auto_trim', 'compact_threshold',
   'compact_keep_ratio', 'auto_update', 'render_fps', 'cost_currency',
   'save_history', 'save_thinking', 'cny_per_usd',
+  'telemetry',
 ];
 
 function readSettings() {
