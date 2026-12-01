@@ -685,7 +685,7 @@ ipcMain.handle('app:doctor', () => new Promise((resolve) => {
   child.on('error', () => resolve('doctor could not start'));
   child.on('close', () => {
     // A desktop has no TTY or mouse protocol; those two CLI warnings are noise here.
-    const useful = out.split(/\r?\n/).filter((l) => !/stdout isatty|\bmouse\b/i.test(l)).join('\n');
+    const useful = out.split(/\r?\n/).filter((l) => !/^\s*\[WARN\]\s+(stdout isatty|mouse)\s/.test(l)).join('\n');
     resolve(useful.slice(0, 20000));
   });
   setTimeout(() => { try { child.kill(); } catch {} }, 30_000).unref();
