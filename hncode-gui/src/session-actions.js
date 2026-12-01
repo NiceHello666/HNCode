@@ -29,7 +29,7 @@ function lastReply(messages) {
   return null;
 }
 
-export function createSessionActions({ t, $, state }) {
+export function createSessionActions({ t, $, state, openCapture }) {
   /** Append an action bar under the last message, or do nothing if there is no reply. */
   function paint() {
     const existing = $('#sessionActions');
@@ -53,14 +53,9 @@ export function createSessionActions({ t, $, state }) {
     bar.appendChild(copy);
 
     // The image action needs the main process: only it can rasterise a window.
-    const image = el('button', 'sa-btn', '▣', t('action.saveImage'));
+        const image = el('button', 'sa-btn', '▣', t('action.saveImage'));
     image.type = 'button';
-    image.addEventListener('click', async () => {
-      try {
-        const ok = await window.hncode.session.saveImage();
-        if (ok) { image.textContent = '✓'; setTimeout(() => { image.textContent = '▣'; }, 1400); }
-      } catch { image.textContent = '!'; }
-    });
+    image.addEventListener('click', () => openCapture && openCapture());
     bar.appendChild(image);
 
     $('#chatBody').appendChild(bar);

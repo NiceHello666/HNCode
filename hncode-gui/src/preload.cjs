@@ -35,9 +35,9 @@ contextBridge.exposeInMainWorld('hncode', {
     readProviders: () => ipcRenderer.invoke('providers:read'),
     saveProvider: (p) => ipcRenderer.invoke('providers:save', p),
   },
-  config: {
-    read: () => ipcRenderer.invoke('config:read'),
-    write: (text) => ipcRenderer.invoke('config:write', text),
+  permissions: {
+    read: () => ipcRenderer.invoke('permissions:read'),
+    write: (rules) => ipcRenderer.invoke('permissions:write', rules),
   },
   settings: {
     read: () => ipcRenderer.invoke('settings:read'),
@@ -54,7 +54,7 @@ contextBridge.exposeInMainWorld('hncode', {
     save: (dataUrl, name, workspace) => ipcRenderer.invoke('media:save', dataUrl, name, workspace),
   },
   session: {
-    saveImage: () => ipcRenderer.invoke('session:saveImage'),
+    saveImage: (dataUrl) => ipcRenderer.invoke('session:saveImage', dataUrl),
   },
   shell: {
     run: (command, cwd) => ipcRenderer.invoke('shell:run', command, cwd),

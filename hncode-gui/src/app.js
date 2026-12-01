@@ -12,6 +12,7 @@ import { createSessionActions } from './session-actions.js';
 import { createMention } from './mention.js';
 import { createQuestionDialog } from './questions.js';
 import { renderMarkdown } from './markdown.js';
+import { highlight } from './highlight.js';
 import { createProviderPane } from './providers.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -103,8 +104,8 @@ function toolLabel(name, args) {
   const key = {
     Edit: 'tool.edit', Write: 'tool.write', Read: 'tool.read',
     Bash: 'tool.bash', Shell: 'tool.bash', Grep: 'tool.grep', Glob: 'tool.grep',
-  Agent: 'tool.agent', AgentSwarm: 'tool.swarm', AgentMessage: 'tool.agent',
-  TodoList: 'tool.todo', WebSearch: 'tool.search', FetchURL: 'tool.fetch', Context: 'tool.context',
+    Agent: 'tool.agent', AgentSwarm: 'tool.swarm', AgentMessage: 'tool.agent',
+    TodoList: 'tool.todo', WebSearch: 'tool.search', FetchURL: 'tool.fetch', Context: 'tool.context',
   }[name] || 'tool.other';
   const verb = t(key);
   let target = '';
@@ -247,12 +248,6 @@ async function openSession(id) {
   state.workspace = s.workspace || '';
   renderWorkspace();
 
-  // THE PERMISSION MODE IS PART OF THE SESSION.
-  //
-  // The TUI persists it, so a session reopened from the rail should show the mode it is in
-  // rather than the GUI default. Absent means "ask", which is what the CLI does.
-  state.permission = s.permission === 'yolo' || s.permission === 'auto' ? s.permission : 'ask';
-  renderPermission();
 
   const page = await window.hncode.sessions.messages(id);
   state.historyStart = page.start;
@@ -382,7 +377,17 @@ function renderTool(tool) {
   card.appendChild(sum);
 
   const detail = el('div', 'tool-detail');
-  detail.appendChild(tool.diff ? renderDiff(tool.diff) : renderPlain(tool.output, tool.args));
+  // The GUI shows what a tool DID, not the CLI's receipt text. Write carries the content
+  // in its args; Read/Bash carry it in output. Edit uses the structured diff above.
+  const name = tool.name || '';
+  let detailSource = tool.output;
+  let detailArgs = tool.args;
+  if (!tool.diff && name === 'Write' && tool.args && tool.args.content != null) {
+    detailSource = tool.args.content;
+    detailArgs = { ...tool.args, path: tool.args.path };
+  }
+  if (!tool.diff && name === 'Bash') detailSource = String(tool.output || '').replace(/\n?\[exit code: \d+\]\s*$/, '');
+  detail.appendChild(tool.diff ? renderDiff(tool.diff) : renderPlain(detailSource, detailArgs));
   card.appendChild(detail);
 
   // ReadMediaFile attaches a real image; show it in the card.
@@ -466,6 +471,16 @@ function renderPlain(output, args, isDiff = false) {
   const pre = el('pre');
   const text = output || (args ? JSON.stringify(args, null, 2) : '');
   if (!text) return pre;
+  // A Read/Write result is source code; colour it with the same highlighter the Markdown
+  // renderer uses. Diff text keeps its own +/- colouring instead.
+  const path = String((args && (args.path || args.file_path)) || '');
+  const ext = path.split('.').pop().toLowerCase();
+  const lang = { js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript',
+    py: 'python', rs: 'rust', go: 'go', md: 'markdown', json: 'json', toml: 'toml' }[ext] || '';
+  if (lang && !isDiff) {
+    pre.appendChild(highlight(String(text), lang));
+    return pre;
+  }
   for (const line of String(text).split('\n')) {
     const span = el('span', isDiff && /^\+[^+]/.test(line) ? 'diff-add' : isDiff && /^-[^-]/.test(line) ? 'diff-del' : '');
     span.textContent = line + '\n';
@@ -1206,11 +1221,16 @@ window.hncode.app.onReloaded(async () => {
   applyLang(await window.hncode.lang.get());
 });
 
-$('#saveConfig')?.addEventListener('click', async () => {
-  const ok = await window.hncode.config.write($('#configEditor').value);
-  const btn = $('#saveConfig');
-  btn.textContent = t(ok ? 'settings.configSaved' : 'settings.configFailed');
-  setTimeout(() => { btn.textContent = t('settings.saveConfig'); }, 1400);
+function readRules() {
+  const lines = (id) => String($(id)?.value || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  return { allow: lines('#rulesAllow'), ask: lines('#rulesAsk'), deny: lines('#rulesDeny') };
+}
+
+$('#saveRules')?.addEventListener('click', async () => {
+  const ok = await window.hncode.permissions.write(readRules());
+  const btn = $('#saveRules');
+  btn.textContent = t(ok ? 'settings.configSaved' : 'settings.saveFailed');
+  setTimeout(() => { btn.textContent = t('settings.saveRules'); }, 1400);
 });
 
 $('#runDoctor')?.addEventListener('click', async () => {
@@ -1692,8 +1712,11 @@ async function showPane(name) {
   document.querySelectorAll('.pane').forEach((p) => { p.hidden = p.id !== 'pane-' + name; });
   $('#settingsTitle').textContent = t('settings.' + name);
   if (name === 'providers') await renderProviders();
-  if (name === 'permissions' && $('#configEditor')) {
-    $('#configEditor').value = await window.hncode.config.read();
+  if (name === 'permissions' && $('#rulesAllow')) {
+    const rules = await window.hncode.permissions.read();
+    $('#rulesAllow').value = (rules.allow || []).join('\n');
+    $('#rulesAsk').value = (rules.ask || []).join('\n');
+    $('#rulesDeny').value = (rules.deny || []).join('\n');
   }
   if (name === 'about') await updateAbout();
   if (name !== 'providers') await loadSwitches();

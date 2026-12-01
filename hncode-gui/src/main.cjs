@@ -820,11 +820,38 @@ ipcMain.handle('settings:read', () => readSettings());
 // the schema expects a number.
 
 // /permissions edit in the TUI opens config.toml as text; the desktop does the same.
-ipcMain.handle('config:read', () => {
-  try { return fs.readFileSync(configPath(), 'utf8'); } catch { return ''; }
+ipcMain.handle('permissions:read', () => {
+  try {
+    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "toml.js")).href;
+    return import(url).then(({ parse }) => {
+      const p = (parse(fs.readFileSync(configPath(), 'utf8')) || {}).permissions || {};
+      return {
+        allow: Array.isArray(p.allow) ? p.allow : [],
+        ask: Array.isArray(p.ask) ? p.ask : [],
+        deny: Array.isArray(p.deny) ? p.deny : [],
+      };
+    }).catch(() => ({ allow: [], ask: [], deny: [] }));
+  } catch { return { allow: [], ask: [], deny: [] }; }
 });
-ipcMain.handle('config:write', (_e, text) => {
-  try { fs.writeFileSync(configPath(), String(text || '')); return true; } catch { return false; }
+ipcMain.handle('permissions:write', async (_e, rules) => {
+  try {
+    const lines = fs.readFileSync(configPath(), 'utf8').split(/\r?\n/);
+    const out = [];
+    let inTable = false;
+    for (const line of lines) {
+      if (/^\s*\[permissions\]\s*$/.test(line)) { inTable = true; continue; }
+      if (inTable && /^\s*\[/.test(line)) inTable = false;
+      if (!inTable) out.push(line);
+    }
+    const clean = out.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd();
+    const block = ['[permissions]',
+      'allow = ' + JSON.stringify(rules.allow || []),
+      'ask = ' + JSON.stringify(rules.ask || []),
+      'deny = ' + JSON.stringify(rules.deny || []),
+    ].join('\n');
+    fs.writeFileSync(configPath(), clean + '\n\n' + block + '\n');
+    return true;
+  } catch { return false; }
 });
 
 ipcMain.handle('settings:save', async (_e, key, value) => {

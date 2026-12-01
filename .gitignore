@@ -36,3 +36,6 @@ probe-*.mjs
 # Local scratch scripts used during development
 _*.mjs
 _*.txt
+
+# workspace media written by the desktop paste/drop handler
+.hncode-media/

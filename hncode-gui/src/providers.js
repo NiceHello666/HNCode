@@ -64,7 +64,8 @@ export function createProviderPane({ bridge, t, state, $ }) {
       protocolRow.appendChild(el('label', '', t('settings.protocol')));
       const protocol = el('select', 'provider-protocol');
       for (const value of ['openai', 'responses', 'anthropic']) {
-        const option = el('option', '', t('settings.protocol' + value.charAt(0).toUpperCase() + value.slice(1)));
+        const label = { openai: 'OpenAI', responses: 'Responses', anthropic: 'Anthropic' }[value];
+        const option = el('option', '', label);
         option.value = value;
         protocol.appendChild(option);
       }

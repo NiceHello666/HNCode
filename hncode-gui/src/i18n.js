@@ -332,6 +332,15 @@ const ZH = {
   'settings.configSaved': '已保存',
   'settings.configFailed': '保存失败',
   'dialog.saveImage': '保存会话为图片',
+  'perm.allow': "始终允许",
+  'perm.deny': "始终拒绝",
+  'perm.syntax': "规则格式：Bash、Bash(npm run test *)、Read(./src/**)。拒绝优先于询问，询问优先于允许。",
+  'settings.saveRules': "保存规则",
+  'capture.title': "保存会话截图",
+  'capture.hint': "选择要包含的消息。",
+  'capture.all': "全部消息",
+  'capture.save': "保存为图片",
+  'settings.cancel': "取消",
 };
 
 const EN = {
@@ -664,6 +673,15 @@ const EN = {
   'settings.configSaved': 'Saved',
   'settings.configFailed': 'Save failed',
   'dialog.saveImage': 'Save conversation as image',
+  'perm.allow': "Always allow",
+  'perm.deny': "Always deny",
+  'perm.syntax': "Syntax: Bash, Bash(npm run test *), Read(./src/**). Deny wins over ask, ask wins over allow.",
+  'settings.saveRules': "Save rules",
+  'capture.title': "Save conversation as image",
+  'capture.hint': "Choose which messages to include.",
+  'capture.all': "All messages",
+  'capture.save': "Save as image",
+  'settings.cancel': "Cancel",
 };
 
 let lang = 'en';

@@ -180,10 +180,10 @@ cases.push(['approval uses child writer', main, 'return writeToChild(sessionId, 
 cases.push(['shared file collector exists', read('src/files.js'), 'export function collectWorkspaceFiles']);
 cases.push(['tui uses shared collector', read('src/tui.js'), "from './files.js'"]);
 cases.push(['desktop uses shared collector', main, 'collectWorkspaceFiles(root)']);
-cases.push(['config read handler', main, "ipcMain.handle('config:read'"]);
-cases.push(['config write handler', main, "ipcMain.handle('config:write'"]);
+cases.push(['permission rules read handler', main, "ipcMain.handle('permissions:read'"]);
+cases.push(['permission rules write handler', main, "ipcMain.handle('permissions:write'"]);
 cases.push(['permissions pane', html, 'pane-permissions']);
-cases.push(['config editor wired', app, 'window.hncode.config.write']);
+cases.push(['rules editor wired', app, 'permissions.write(readRules())']);
 cases.push(['switch save rollback', app, 'el2.checked = was']);
 cases.push(['enum save rollback', app, 'x === previous']);
 cases.push(['range save rollback', app, 'r.dataset.saved = r.value']);

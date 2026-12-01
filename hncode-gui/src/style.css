@@ -18,7 +18,8 @@
   --fg: #171717;
   --fg-dim: #737373;
   --fg-faint: #A3A3A3;
-  --bubble: rgba(115, 115, 115, .08);
+  --bubble: #1d4ed8;          /* user bubble: deep blue in light theme */
+  --bubble-fg: #1e3a8a;
   --solid: #262626;          /* the one filled button in the whole interface */
   --solid-fg: #FFFFFF;
   --accent: #171717;         /* selection is emphasis, not colour */
@@ -49,7 +50,8 @@ html[data-theme="dark"] {
   --fg: #EDEDED;
   --fg-dim: #A3A3A3;
   --fg-faint: #6E6E6E;
-  --bubble: rgba(255, 255, 255, .07);
+  --bubble: #1e3a8a;          /* user bubble: deep blue in dark theme */
+  --bubble-fg: #dbeafe;
   --solid: #EDEDED;
   --solid-fg: #171717;
   --accent: #EDEDED;
@@ -228,6 +230,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 
 .msg.user { align-items: flex-end; }
 .msg.user .msg-text {
+  color: #FFFFFF;
   max-width: 76%;
   background: var(--bubble);
   border-radius: 12px 4px 12px 12px;
@@ -741,7 +744,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .provider-row .link-btn { flex: 0 0 auto; padding: 0 4px; }
 
 .segment { display: flex; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
-.segment button { flex: 1; height: 30px; font-size: 13px; color: var(--fg-dim); background: var(--panel); }
+.segment button { flex: 1 1 auto; white-space: nowrap; min-width: max-content; padding: 0 12px; height: 30px; font-size: 12px; color: var(--fg-dim); background: var(--panel); }
 .segment button + button { border-left: 1px solid var(--line); }
 .segment button.on { background: var(--solid); color: var(--solid-fg); font-weight: 500; }
 .about { font-size: 12.5px; color: var(--fg-dim); }
@@ -1232,8 +1235,8 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
  * worse than no icon, so each one carries its purpose in the tooltip.
  */
 .session-actions {
-  display: flex; justify-content: flex-end; gap: 4px;
-  max-width: 82%; margin: 0 0 14px auto;
+  display: flex; justify-content: flex-start; gap: 4px;
+  max-width: 82%; margin: 0 0 14px 0;
 }
 .sa-btn {
   width: 26px; height: 26px;
@@ -1368,3 +1371,24 @@ button.convo-meta:hover { color: var(--fg); }
   font-family: var(--mono); font-size: 12px; line-height: 1.5;
   resize: vertical;
 }
+
+/* ---- icon tooltips ---------------------------------------------------------------- */
+.sa-btn { position: relative; }
+.sa-btn[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute; bottom: calc(100% + 6px); left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  background: var(--solid); color: var(--solid-fg);
+  font-size: 11px; white-space: nowrap;
+  opacity: 0; pointer-events: none;
+  transition: opacity .12s ease-out;
+}
+.sa-btn[data-tip]:hover::after { opacity: 1; }
+
+/* ---- conversation capture --------------------------------------------------------- */
+.capture-card { max-width: 620px; }
+.capture-list { max-height: 360px; overflow-y: auto; margin-top: 8px; }
+.capture-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 12px; }
+.capture-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
