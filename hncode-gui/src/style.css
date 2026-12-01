@@ -482,7 +482,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   top: auto;
   width: 300px;
   padding: 4px;
-  max-height: 100%;
+  /* A VIEWPORT ceiling, not 100% of the parent. The parent is the root panel, which is itself
+     capped to the space above the chip — so a submenu measuring 100% of it was cut to whatever
+     the two summary rows happened to need, and the model list showed two entries. */
+  max-height: min(420px, calc(100vh - 120px));
   overflow-y: auto;
 }
 .mm-sub[hidden], .mm-root[hidden] { display: none; }

@@ -1632,20 +1632,33 @@ function openSub(name) {
   effort.hidden = name !== "Effort";
   if (!name) return;
 
-  // THE SIDE IS DECIDED BY SPACE. The composer sits near the right edge of the window, and a
-  // submenu opened to the right there landed at x=1186 on a 1180-wide window: in the DOM, off
-  // the screen. When the right side does not fit, it flips to the left of the root.
+  // THE SIDE IS DECIDED BY SPACE, then corrected once layout is real.
+  //
+  // The submenu is a sibling of the root inside the fixed `.model-menu` box, so its `left` is
+  // measured from THAT box. Reading `offsetWidth` in the same tick as `hidden = false` reads the
+  // PREVIOUS layout — on first open that is the empty panel — so the fallback width was used to
+  // choose the right-hand placement, and the panel then rendered 300px wide with its right edge
+  // off the window. The second pass runs after layout, when the width is true.
   const root = $("#mmRoot");
+  const menu = $("#modelPopover");
   const sub = name === "Model" ? model : effort;
-  const r = root.getBoundingClientRect();
-  const w = sub.offsetWidth || 300;
-  const fitsRight = r.right + 6 + w <= window.innerWidth - 8;
-  // The submenus are SIBLINGS of the root inside `.model-menu`, which is the fixed containing
-  // block — so a `right: 100%` rule measured from the menu's own edge and pushed the panel
-  // off-screen. Both cases are a plain `left` offset from that box: right of the root is
-  // `100% + 6px`, left of it is minus the panel's own width.
-  sub.style.left = fitsRight ? 'calc(100% + 6px)' : `-${w + 6}px`;
-  sub.style.right = 'auto';
+  const place = () => {
+    const w = sub.offsetWidth || 300;
+    const mr = menu.getBoundingClientRect();
+    const rootR = root.getBoundingClientRect();
+    const fitsRight = rootR.right + 6 + w <= window.innerWidth - 8;
+    sub.style.left = fitsRight ? 'calc(100% + 6px)' : `-${w + 6}px`;
+    sub.style.right = 'auto';
+    // Clamp whatever the flip decided. A window narrower than root + submenu cannot show both
+    // side by side, and a panel overlapping its parent beats one that is entirely off-screen.
+    const after = sub.getBoundingClientRect();
+    if (after.left < 4) sub.style.left = `${Math.max(4, 4 - mr.left)}px`;
+    else if (after.right > window.innerWidth - 4) {
+      sub.style.left = `${window.innerWidth - 4 - w - mr.left}px`;
+    }
+  };
+  place();
+  requestAnimationFrame(place);
 
   if (name === "Model") requestAnimationFrame(() => $("#modelSearch").focus());
 }
