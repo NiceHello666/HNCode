@@ -116,3 +116,12 @@ array on `tool_result`; -p forwards it; the desktop renders image/audio/video in
 Pasted or dropped images are saved with `media:save` and their path inserted into the composer,
 the same path the TUI would use. History files keep only the receipt text, so attachments show in
 the turn that produced them, in both front ends.
+
+## Configuration and path parity
+
+The desktop reads config.toml and sessions from the same places as the CLI: HNCODE_CONFIG,
+then HNCODE_HOME, then ~/.hncode. The @ file list uses the TUI's own collector, moved into
+src/files.js, so the two front ends rank and filter the same paths for the same query.
+
+Tool arguments, media attachments, edit diffs and status-event fields are all forwarded over
+stream-json; the desktop renders them rather than dropping them as terminal-only details.
