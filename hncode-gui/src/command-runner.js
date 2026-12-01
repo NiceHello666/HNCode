@@ -27,7 +27,7 @@ export const NATIVE_COMMANDS = new Set([
 ]);
 
 
-export function createCommandRunner({ $, el, t, state, openSettings, renderPermission,
+export function createCommandRunner({ $, el, t, state, notice, openSettings, renderPermission,
   closeModelPopover, openSub, openModelPopover, openStatsPanel }) {
   // Synchronous on purpose: the caller uses the return value to decide whether the command was
   // consumed here or should be left as a prompt for the model. An async function would always
