@@ -151,6 +151,7 @@ cases.push(['graceful stop in desktop', main, "type: 'interrupt'"]);
 cases.push(['media saved in workspace', main, '.hncode-media']);
 cases.push(['media bridge passes workspace', pre, 'dataUrl, name, workspace']);
 cases.push(['file drop handled', app, 'async function handleDrop(']);
+cases.push(['all mode labels translated', read('hncode-gui/src/i18n.js'), "'mode.ptc'"]);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
