@@ -17454,9 +17454,9 @@ export async function startTUI(opts) {
         const sp = text.indexOf(' ');
         const c = sp === -1 ? text : text.slice(0, sp);
         const arg = sp === -1 ? '' : text.slice(sp + 1).trim();
-        Promise.resolve(dispatch(c, arg, state, cfg, session, host, submit, stdout))
+        Promise.resolve(dispatch(c, arg, state, cfg, session, sessHost, submit, stdout))
           .catch((err) => {
-            try { host.notice(`keybinding ${t.key} → ${text} failed: ${(err && err.message) || err}`, 'error'); }
+            try { sessHost.notice(`keybinding ${t.key} → ${text} failed: ${(err && err.message) || err}`, 'error'); }
             catch { /* the UI itself is broken */ }
           });
         renderFrame();
@@ -19353,9 +19353,9 @@ function wheelStep(state, family) {
       // registry browser hitting a bad field) surfaced as an unhandledRejection,
       // which the process handler turns into process.exit(1) — the whole session
       // died with no in-UI explanation. Catch here, report, and keep running.
-      Promise.resolve(dispatch(c, arg, state, cfg, session, host, submit, stdout))
+      Promise.resolve(dispatch(c, arg, state, cfg, session, sessHost, submit, stdout))
         .catch((err) => {
-          try { host.notice(`/${String(c).replace(/^\//, '')} failed: ${(err && err.message) || err}`, 'error'); }
+          try { sessHost.notice(`/${String(c).replace(/^\//, '')} failed: ${(err && err.message) || err}`, 'error'); }
           catch { /* the UI itself is broken; the process handler will log it */ }
           try { renderFrame(); } catch { /* ignore */ }
         });
