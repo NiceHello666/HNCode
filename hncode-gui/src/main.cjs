@@ -416,8 +416,8 @@ function setLang(lang) {
 
 // The small set of strings the MAIN process itself needs. Everything else is in the renderer.
 const MAIN_TEXT = {
-  zh: { 'error.noHncode': '未找到 hncode，请先安装或设置 HNCODE_BIN' },
-  en: { 'error.noHncode': 'hncode was not found. Install it or set HNCODE_BIN' },
+  zh: { 'dialog.saveImage': '保存会话为图片', 'error.noHncode': '未找到 hncode，请先安装或设置 HNCODE_BIN' },
+  en: { 'dialog.saveImage': 'Save conversation as image', 'error.noHncode': 'hncode was not found. Install it or set HNCODE_BIN' },
 };
 function i18nValue(key) { return (MAIN_TEXT[uiLang] || {})[key] || ''; }
 
@@ -605,7 +605,7 @@ ipcMain.handle('media:save', async (_e, dataUrl, name, workspace) => {
 ipcMain.handle('session:saveImage', async () => {
   if (!mainWindow) return false;
   const res = await dialog.showSaveDialog(mainWindow, {
-    title: 'Save conversation as image',
+    title: i18nValue('dialog.saveImage'),
     defaultPath: 'hncode-conversation.png',
     filters: [{ name: 'PNG', extensions: ['png'] }],
   });

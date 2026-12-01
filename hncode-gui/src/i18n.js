@@ -331,6 +331,7 @@ const ZH = {
   'settings.saveConfig': '保存配置',
   'settings.configSaved': '已保存',
   'settings.configFailed': '保存失败',
+  'dialog.saveImage': '保存会话为图片',
 };
 
 const EN = {
@@ -662,6 +663,7 @@ const EN = {
   'settings.saveConfig': 'Save config',
   'settings.configSaved': 'Saved',
   'settings.configFailed': 'Save failed',
+  'dialog.saveImage': 'Save conversation as image',
 };
 
 let lang = 'en';
