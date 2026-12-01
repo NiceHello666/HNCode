@@ -780,7 +780,26 @@ function compactTokens(n) {
 }
 
 /** Replace the text of the last message in place, keeping its node (and its place) stable. */
+// STREAMING UPDATES ARE COALESCED TO ONE PAINT PER FRAME. Chunks can arrive faster than the
+// display refreshes; a querySelector + full textContent rewrite for each of them was the last
+// per-token cost left after the DOM-rebuild fixes, and the reader cannot see more frames than
+// the screen shows anyway.
+let tailPending = null;
+let tailFrameQueued = false;
+
 function updateStreamingTail(m) {
+  tailPending = m;
+  if (tailFrameQueued) return;
+  tailFrameQueued = true;
+  requestAnimationFrame(() => {
+    tailFrameQueued = false;
+    const m2 = tailPending;
+    tailPending = null;
+    if (m2) paintStreamingTail(m2);
+  });
+}
+
+function paintStreamingTail(m) {
   const body = $('#chatBody');
   // THE LAST ELEMENT IS NOT ALWAYS THE REPLY: the session-actions bar is appended after the
   // transcript once a reply has any text, so `lastElementChild` was that bar while streaming.
