@@ -420,6 +420,14 @@ const ZH = {
   'stats.calls': "请求次数",
   'sessions.fork': "分叉会话",
   'commands.modelHandled': "输入后由模型处理",
+  'settings.theme.nord': "Nord",
+  'settings.theme.dracula': "Dracula",
+  'settings.theme.gruvbox': "Gruvbox",
+  'settings.theme.mono': "Mono",
+  'settings.theme.catppuccin': "Catppuccin",
+  'settings.theme.tokyo': "Tokyo Night",
+  'settings.theme.solar': "Solarized",
+  'settings.theme.rose': "Rose Pine",
 };
 
 const EN = {
@@ -840,6 +848,14 @@ const EN = {
   'stats.calls': "Requests",
   'sessions.fork': "Fork session",
   'commands.modelHandled': "Typed through to the model",
+  'settings.theme.nord': "Nord",
+  'settings.theme.dracula': "Dracula",
+  'settings.theme.gruvbox': "Gruvbox",
+  'settings.theme.mono': "Mono",
+  'settings.theme.catppuccin': "Catppuccin",
+  'settings.theme.tokyo': "Tokyo Night",
+  'settings.theme.solar': "Solarized",
+  'settings.theme.rose': "Rose Pine",
 };
 
 let lang = 'en';

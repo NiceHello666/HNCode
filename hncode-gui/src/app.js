@@ -77,9 +77,17 @@ function resolvedTheme() {
   return state.theme === 'dark' ? 'dark' : 'light';
 }
 
+// THE FULL SET the terminal ships, not just light/dark. `auto` still resolves against the OS,
+// and a named theme is applied as-is — the palette blocks in style.css carry the same colours
+// the terminal uses for each name.
+const THEMES = new Set(['auto', 'light', 'dark', 'nord', 'dracula', 'gruvbox', 'mono',
+  'catppuccin', 'tokyo', 'solar', 'rose']);
+
 function applyTheme(theme) {
-  state.theme = theme === 'light' || theme === 'dark' ? theme : 'auto';
-  document.documentElement.dataset.theme = resolvedTheme();
+  state.theme = THEMES.has(theme) ? theme : 'auto';
+  // A named theme IS the resolved look, so the segment buttons light up on the name itself; only
+  // `auto` has to resolve against the OS to paint.
+  document.documentElement.dataset.theme = state.theme === 'auto' ? resolvedTheme() : state.theme;
   // Persisted through main, into the SAME config.toml the CLI reads.
   window.hncode.theme.set(state.theme);
   const seg = $('#themeSegment');

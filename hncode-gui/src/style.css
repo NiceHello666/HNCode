@@ -71,6 +71,205 @@ html[data-theme="dark"] {
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
 }
 
+/* ---- terminal themes -----------------------------------------------------------------
+   The eight palettes the CLI ships and the window did not offer. Colours are generated from
+   src/colors.js, so a theme picked in the terminal and one picked here are the same palette
+   rather than two approximations of it. Each maps the terminal's roles onto the window's:
+   border/gray carry the lines and the dimmed text, the selection surface carries panels, and
+   the theme's accent family carries --accent/--solid. */
+
+html[data-theme="nord"] {
+  --bg: rgb(46,52,64);
+  --panel: rgb(46,52,64);
+  --panel-2: rgb(54,60,75);
+  --panel-3: rgb(57,64,79);
+  --input: rgb(59,66,82);
+  --line: rgb(94,129,172);
+  --line-soft: rgb(129,135,148);
+  --fg: rgb(216,222,233);
+  --fg-dim: rgb(129,135,148);
+  --fg-faint: rgb(96,102,114);
+  --bubble: rgb(59,66,82);
+  --bubble-fg: rgb(236,239,244);
+  --solid: rgb(236,239,244);
+  --solid-fg: rgb(46,52,64);
+  --accent: rgb(136,192,208);
+  --accent-soft: rgb(69,87,100);
+  --ok: rgb(163,190,140);
+  --err: rgb(191,97,106);
+  --warn: rgb(235,203,139);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .34);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
+}
+
+html[data-theme="dracula"] {
+  --bg: rgb(40,42,54);
+  --panel: rgb(40,42,54);
+  --panel-2: rgb(57,59,76);
+  --panel-3: rgb(64,67,85);
+  --input: rgb(68,71,90);
+  --line: rgb(98,114,164);
+  --line-soft: rgb(98,114,164);
+  --fg: rgb(248,248,242);
+  --fg-dim: rgb(98,114,164);
+  --fg-faint: rgb(75,85,120);
+  --bubble: rgb(68,71,90);
+  --bubble-fg: rgb(255,121,198);
+  --solid: rgb(255,121,198);
+  --solid-fg: rgb(40,42,54);
+  --accent: rgb(139,233,253);
+  --accent-soft: rgb(65,90,104);
+  --ok: rgb(80,250,123);
+  --err: rgb(255,85,85);
+  --warn: rgb(241,250,140);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .34);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
+}
+
+html[data-theme="gruvbox"] {
+  --bg: rgb(40,40,40);
+  --panel: rgb(40,40,40);
+  --panel-2: rgb(52,50,48);
+  --panel-3: rgb(57,54,52);
+  --input: rgb(60,56,54);
+  --line: rgb(146,131,116);
+  --line-soft: rgb(146,131,116);
+  --fg: rgb(235,219,178);
+  --fg-dim: rgb(146,131,116);
+  --fg-faint: rgb(104,95,86);
+  --bubble: rgb(60,56,54);
+  --bubble-fg: rgb(250,189,47);
+  --solid: rgb(250,189,47);
+  --solid-fg: rgb(40,40,40);
+  --accent: rgb(142,192,124);
+  --accent-soft: rgb(66,78,61);
+  --ok: rgb(184,187,38);
+  --err: rgb(251,73,52);
+  --warn: rgb(250,189,47);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .34);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
+}
+
+html[data-theme="mono"] {
+  --bg: rgb(18,18,18);
+  --panel: rgb(18,18,18);
+  --panel-2: rgb(43,43,43);
+  --panel-3: rgb(54,54,54);
+  --input: rgb(42,42,42);
+  --line: rgb(110,110,110);
+  --line-soft: rgb(130,130,130);
+  --fg: rgb(230,230,230);
+  --fg-dim: rgb(130,130,130);
+  --fg-faint: rgb(85,85,85);
+  --bubble: rgb(60,60,60);
+  --bubble-fg: rgb(255,255,255);
+  --solid: rgb(255,255,255);
+  --solid-fg: rgb(18,18,18);
+  --accent: rgb(190,190,190);
+  --accent-soft: rgb(61,61,61);
+  --ok: rgb(140,190,140);
+  --err: rgb(200,90,90);
+  --warn: rgb(200,190,120);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .34);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
+}
+
+html[data-theme="catppuccin"] {
+  --bg: rgb(30,30,46);
+  --panel: rgb(30,30,46);
+  --panel-2: rgb(41,42,59);
+  --panel-3: rgb(46,47,65);
+  --input: rgb(49,50,68);
+  --line: rgb(108,112,134);
+  --line-soft: rgb(127,132,156);
+  --fg: rgb(205,214,244);
+  --fg-dim: rgb(127,132,156);
+  --fg-faint: rgb(88,91,112);
+  --bubble: rgb(49,50,68);
+  --bubble-fg: rgb(203,166,247);
+  --solid: rgb(203,166,247);
+  --solid-fg: rgb(30,30,46);
+  --accent: rgb(137,180,250);
+  --accent-soft: rgb(57,68,97);
+  --ok: rgb(166,227,161);
+  --err: rgb(243,139,168);
+  --warn: rgb(249,226,175);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .34);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
+}
+
+html[data-theme="tokyo"] {
+  --bg: rgb(26,27,38);
+  --panel: rgb(26,27,38);
+  --panel-2: rgb(35,38,55);
+  --panel-3: rgb(39,43,62);
+  --input: rgb(41,46,66);
+  --line: rgb(86,95,137);
+  --line-soft: rgb(86,95,137);
+  --fg: rgb(192,202,245);
+  --fg-dim: rgb(86,95,137);
+  --fg-faint: rgb(62,68,97);
+  --bubble: rgb(41,46,66);
+  --bubble-fg: rgb(187,154,247);
+  --solid: rgb(187,154,247);
+  --solid-fg: rgb(26,27,38);
+  --accent: rgb(125,207,255);
+  --accent-soft: rgb(51,72,92);
+  --ok: rgb(158,206,106);
+  --err: rgb(247,118,142);
+  --warn: rgb(224,175,104);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .34);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
+}
+
+html[data-theme="solar"] {
+  --bg: rgb(253,246,227);
+  --panel: rgb(253,246,227);
+  --panel-2: rgb(244,238,219);
+  --panel-3: rgb(240,234,215);
+  --input: rgb(238,232,213);
+  --line: rgb(147,161,161);
+  --line-soft: rgb(147,161,161);
+  --fg: rgb(101,123,131);
+  --fg-dim: rgb(147,161,161);
+  --fg-faint: rgb(189,195,187);
+  --bubble: rgb(238,232,213);
+  --bubble-fg: rgb(211,54,130);
+  --solid: rgb(211,54,130);
+  --solid-fg: rgb(253,246,227);
+  --accent: rgb(38,139,210);
+  --accent-soft: rgb(199,219,223);
+  --ok: rgb(133,153,0);
+  --err: rgb(220,50,47);
+  --warn: rgb(181,137,0);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .34);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
+}
+
+html[data-theme="rose"] {
+  --bg: rgb(25,23,36);
+  --panel: rgb(25,23,36);
+  --panel-2: rgb(29,27,42);
+  --panel-3: rgb(30,28,45);
+  --input: rgb(31,29,46);
+  --line: rgb(110,106,134);
+  --line-soft: rgb(110,106,134);
+  --fg: rgb(224,222,244);
+  --fg-dim: rgb(110,106,134);
+  --fg-faint: rgb(76,73,95);
+  --bubble: rgb(31,29,46);
+  --bubble-fg: rgb(196,167,231);
+  --solid: rgb(196,167,231);
+  --solid-fg: rgb(25,23,36);
+  --accent: rgb(196,167,231);
+  --accent-soft: rgb(68,59,85);
+  --ok: rgb(156,207,216);
+  --err: rgb(215,130,126);
+  --warn: rgb(234,157,173);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .34);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
+}
+
 * { box-sizing: border-box; }
 
 html, body {
