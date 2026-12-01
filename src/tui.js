@@ -12415,6 +12415,10 @@ export function csiName(params, fin) {
 async function runTurn(deps, text, opts = {}, viewArg) {
   const { state, cfg, session, host, spawn } = deps;
   const sessHost = host;
+  // `dispatch` needs the terminal-side surface (notice, openPanel, …); the headless caller
+  // passes its own, the TUI passes cmdHost. Falling back to `host` keeps a test that only
+  // stubs SessionHost working.
+  const cmdHost = deps.cmdHost || host;
   const viewCur = viewArg || deps.view;
     // Drop any compaction row left dangling by an interrupted turn so the next
     // auto-compaction starts clean (no ghost 'running' row that blinks with nothing
@@ -15191,6 +15195,28 @@ export async function startTUI(opts) {
   }
 
   const sessHost = new SessionHost({ state, cfg, session, view, onEvent: (e) => core.emit(e) });
+  // WHAT `dispatch` RECEIVES.
+  //
+  // `dispatch` is module-level and calls `h.notice`, `h.openPanel`, `h.openPicker`,
+  // `h.refreshKeybindings` and the rest of the terminal-side surface. None of those live on
+  // SessionHost — they are closures in this function — so passing `sessHost` alone made every
+  // slash command throw a TypeError that the submit path reported as a single line, i.e. the
+  // command looked like it did nothing. One object that carries both halves is what the
+  // dispatch signature has always expected.
+  const cmdHost = Object.assign(Object.create(sessHost), {
+    notice,
+    renderFrame,
+    openPanel,
+    openTasksPanel,
+    openPicker,
+    openEditor,
+    openForm,
+    refreshKeybindings,
+    spawnTeammates,
+    editComposerExternal,
+    openRegistryBrowser,
+    persistState: () => sessHost.persistState(),
+  });
   // The session-naming implementation, reached by `runTurn` THROUGH the host.
   //
   // `runTurn` is a module-level function and this is a nested one inside `startTUI`, so a
@@ -16328,8 +16354,8 @@ export async function startTUI(opts) {
   function dispatchFromStatusBar(cmd) {
     const savedInput = state.input || '';
     const savedCaret = state.caret || 0;
-    Promise.resolve(dispatch(cmd, '', state, cfg, session, sessHost, submit, stdout))
-      .catch(() => {})
+    Promise.resolve(dispatch(cmd, '', state, cfg, session, cmdHost, submit, stdout))
+      .catch((err) => { appErr('status dispatch failed: ' + ((err && err.message) || err)); })
       .then(() => {
         // Only restore when the picker is the thing now open and it did not itself
         // seed the composer (a command may legitimately write to state.input).
@@ -16373,7 +16399,7 @@ export async function startTUI(opts) {
           }
           state.menuOpen = false; state.menuList = []; state.menuSel = 0; state.menuOffset = 0;
           state.input = ''; state.caret = 0;
-          dispatch(cmd.name, '', state, cfg, session, sessHost, submit, stdout);
+          dispatch(cmd.name, '', state, cfg, session, cmdHost, submit, stdout);
           if (state._quit) { quit(); return true; }
           renderFrame();
         }
@@ -17454,9 +17480,9 @@ export async function startTUI(opts) {
         const sp = text.indexOf(' ');
         const c = sp === -1 ? text : text.slice(0, sp);
         const arg = sp === -1 ? '' : text.slice(sp + 1).trim();
-        Promise.resolve(dispatch(c, arg, state, cfg, session, sessHost, submit, stdout))
+        Promise.resolve(dispatch(c, arg, state, cfg, session, cmdHost, submit, stdout))
           .catch((err) => {
-            try { sessHost.notice(`keybinding ${t.key} → ${text} failed: ${(err && err.message) || err}`, 'error'); }
+            try { cmdHost.notice(`keybinding ${t.key} → ${text} failed: ${(err && err.message) || err}`, 'error'); }
             catch { /* the UI itself is broken */ }
           });
         renderFrame();
@@ -19353,9 +19379,9 @@ function wheelStep(state, family) {
       // registry browser hitting a bad field) surfaced as an unhandledRejection,
       // which the process handler turns into process.exit(1) — the whole session
       // died with no in-UI explanation. Catch here, report, and keep running.
-      Promise.resolve(dispatch(c, arg, state, cfg, session, sessHost, submit, stdout))
+      Promise.resolve(dispatch(c, arg, state, cfg, session, cmdHost, submit, stdout))
         .catch((err) => {
-          try { sessHost.notice(`/${String(c).replace(/^\//, '')} failed: ${(err && err.message) || err}`, 'error'); }
+          try { notice(`/${String(c).replace(/^\//, '')} failed: ${(err && err.message) || err}`, 'error'); }
           catch { /* the UI itself is broken; the process handler will log it */ }
           try { renderFrame(); } catch { /* ignore */ }
         });
@@ -19476,7 +19502,7 @@ function wheelStep(state, family) {
   // The TUI's binding of the turn loop. `runTurn` is module-level so a headless session can
   // call the same code with its own five objects; this only supplies the terminal's.
   async function runAgent(text, opts, viewArg) {
-    return runTurn({ state, cfg, session, host: sessHost, view, spawn: spawnTeammates }, text, opts, viewArg);
+    return runTurn({ state, cfg, session, host: sessHost, cmdHost, view, spawn: spawnTeammates }, text, opts, viewArg);
   }
 
   // Remember the session's working mode (permission / plan / focus / effort)
