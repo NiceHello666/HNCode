@@ -706,6 +706,9 @@ function annotateWithCliHighlight(pre, text, filePath) {
   // The PATH goes over the wire, not a resolved language: main owns the name->language table,
   // and a profile object does not survive IPC — passing one made every listing come out grey.
   const lines = text.split('\n');
+  // The same ceiling the Markdown blocks use: a long listing is already legible as text, and
+  // colouring it costs one IPC round trip plus a span per token run.
+  if (lines.length > 400) return;
   window.hncode.highlight.lines(lines, filePath).then((coloured) => {
     if (!coloured || !pre.isConnected) return;
     pre.textContent = '';
