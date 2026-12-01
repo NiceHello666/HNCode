@@ -409,6 +409,8 @@ const ZH = {
   'provider.refreshModels': "刷新模型列表",
   'model.useTyped': "使用输入的模型：{id}",
   'stats.cost': "费用",
+  'win.maximize': "最大化",
+  'win.restore': "还原",
 };
 
 const EN = {
@@ -818,6 +820,8 @@ const EN = {
   'provider.refreshModels': "Refresh models",
   'model.useTyped': "Use the typed model: {id}",
   'stats.cost': "Cost",
+  'win.maximize': "Maximize",
+  'win.restore': "Restore",
 };
 
 let lang = 'en';

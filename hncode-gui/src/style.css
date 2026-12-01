@@ -1717,3 +1717,14 @@ input[type=checkbox]:not(.switch):checked::after {
    catalog, it is an escape hatch, and it should not read as another model in the list. */
 .model-manual { border-top: 1px solid var(--line); margin-top: 4px; }
 .model-manual .mi-name { color: var(--accent); font-family: var(--mono); font-size: 12px; }
+
+/* The maximise button is a TOGGLE: on a maximised window it shows the restore glyph, so the icon
+   answers "what does clicking do" rather than "what state am I in". */
+.win-btn.maximized svg rect { display: none; }
+.win-btn.maximized::after {
+  content: ''; position: absolute;
+  width: 6px; height: 6px; margin: 2px 0 0 -8px;
+  border: 1px solid currentColor; border-radius: 1px;
+  pointer-events: none;
+}
+.win-btn { position: relative; }

@@ -838,6 +838,9 @@ ipcMain.handle('win:maximize', () => {
   if (mainWindow.isMaximized()) mainWindow.unmaximize(); else mainWindow.maximize();
   return mainWindow.isMaximized();
 });
+// Reading the state is separate from toggling it: the title bar can be double-clicked, which
+// maximises without going through this button, so the glyph has to be able to ask.
+ipcMain.handle('win:isMaximized', () => (mainWindow ? mainWindow.isMaximized() : false));
 ipcMain.handle('win:close', () => { mainWindow && mainWindow.close(); });
 
 // The TUI reloads config in place with /reload-config. A desktop requiring a full

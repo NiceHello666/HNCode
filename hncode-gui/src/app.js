@@ -2520,8 +2520,21 @@ $('#updateInstall').addEventListener('click', () => window.hncode.update.install
 // ---- window controls ---------------------------------------------------------
 
 $('#winMin').addEventListener('click', () => window.hncode.win.minimize());
-$('#winMax').addEventListener('click', () => window.hncode.win.maximize());
+// The glyph follows the window, not the click: double-clicking the title bar maximises too, and a
+// button that still shows "maximise" on a maximised window is a button that lies.
+async function syncMaxIcon() {
+  const btn = $('#winMax');
+  if (!btn) return;
+  const on = await window.hncode.win.isMaximized();
+  btn.classList.toggle('maximized', !!on);
+  btn.title = on ? t('win.restore') : t('win.maximize');
+}
+$('#winMax').addEventListener('click', async () => {
+  await window.hncode.win.maximize();
+  syncMaxIcon();
+});
 $('#winClose').addEventListener('click', () => window.hncode.win.close());
+syncMaxIcon();
 
 // A toggle, and the state comes back from the window rather than being assumed here: showing
 // the button as "pinned" on a window that refused the flag would be a lie the user cannot see
