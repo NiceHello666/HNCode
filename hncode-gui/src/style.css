@@ -1354,3 +1354,6 @@ button.convo-meta:hover { color: var(--fg); }
   border-radius: var(--r-sm);
   object-fit: contain;
 }
+
+.tool-audio { display: block; width: 100%; max-width: 360px; margin: 8px 0 0; }
+.tool-video { display: block; max-width: 100%; max-height: 320px; margin: 8px 0 0; }

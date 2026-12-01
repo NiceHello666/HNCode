@@ -381,7 +381,20 @@ function renderTool(tool) {
   // ReadMediaFile attaches a real image; show it in the card.
   if (tool.media && tool.media.length) {
     for (const item of tool.media) {
-      if (item.type !== 'image' || !item.data) continue;
+      const mime = item.mimeType || 'application/octet-stream';
+      let media;
+      if (item.type === 'image') {
+        media = el('img', 'tool-image');
+      } else if (item.type === 'audio') {
+        media = el('audio', 'tool-audio');
+        media.controls = true;
+      } else if (item.type === 'video') {
+        media = el('video', 'tool-video');
+        media.controls = true;
+      } else continue;
+      if (!item.data) continue;
+      media.src = `data:${mime};base64,${item.data}`;
+      detail.appendChild(media);
         const img = el('img', 'tool-image');
         img.src = `data:${item.mimeType || 'image/png'};base64,${item.data}`;
         detail.appendChild(img);
