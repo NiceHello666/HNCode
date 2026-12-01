@@ -329,7 +329,8 @@ function answerApproval(sessionId, id, approved) {
  * the child's stdin, which is the protocol the CLI reads — see the front-end note in index.js.
  */
 function writeToChild(sessionId, payload) {
-  const rec = running.get(sessionId);
+  // A dialog may hold the transient id while a remap has already rekeyed the child.
+  const rec = running.get(sessionId) || [...running.values()].find((r) => r.finalSessionId === sessionId);
   if (!rec) return false;
   try {
     rec.child.stdin.write(JSON.stringify(payload) + '\n');
