@@ -358,6 +358,7 @@ function renderTool(tool) {
   const errorLikeOutput = /^\s*(Error:|error:|Failed|失败|拒绝|denied)/.test(String(tool.output || ''));
   const status = errorLikeOutput ? 'err' : tool.status;
   const card = el('div', 'tool' + (tool.open ? ' open' : ''));
+  if (tool.id) card.dataset.toolId = tool.id;
   const sum = el('div', 'tool-summary');
   const dot = el('span', 'tool-status' + (status ? ' ' + status : ''));
   const label = toolLabel(tool.name, tool.args);
