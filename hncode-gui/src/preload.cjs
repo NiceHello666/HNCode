@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('hncode', {
   models: {
     read: () => ipcRenderer.invoke('models:read'),
     save: (choice) => ipcRenderer.invoke('models:save', choice),
+    cost: (modelId, usage) => ipcRenderer.invoke('usage:cost', modelId, usage),
     providers: () => ipcRenderer.invoke('providers:list'),
     readProviders: () => ipcRenderer.invoke('providers:read'),
     saveProvider: (p) => ipcRenderer.invoke('providers:save', p),

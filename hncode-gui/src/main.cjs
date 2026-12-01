@@ -992,11 +992,35 @@ ipcMain.handle('providers:read', () => readProviders());
 ipcMain.handle('providers:save', (_e, p) => saveProvider(hncodeRoot(), p || {}));
 
 /**
+ * What this turn has cost, priced by the CLI's own table.
+ *
+ * `/cost` in the terminal prints this; the window showed tokens and stopped. The price list lives
+ * in the catalog, and the arithmetic (cache reads billed at the plain input rate, cache writes at
+ * their own) is `usageCost` — repeating either here would drift.
+ */
+ipcMain.handle('usage:cost', async (_e, modelId, usage) => {
+  if (!modelId || !usage) return null;
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
+    const cfgMod = await import(url);
+    // `modelCost` takes the whole resolved config, not a name: the price lives on the
+    // `[models."…"]` entry, and it reads the user's own override before the catalog.
+    const cfg = cfgMod.resolveConfig();
+    const cost = cfgMod.modelCost(cfg, modelId);
+    const amount = cfgMod.usageCost(usage, cost);
+    return amount == null ? null : { usd: amount };
+  } catch (e) {
+    rendererLog('[cost] ' + ((e && e.message) || e));
+    return null;
+  }
+});
+/**
  * Discover a provider's models from its own `/v1/models`.
  *
  * The terminal does this the moment a provider is added, so the model picker is populated without
  * anyone typing an id. The desktop wrote the provider table and stopped, which left the picker
  * empty until a model name was entered by hand — the provider existed but could not be used.
+ *
  *
  * Replaces rather than merges: a model the endpoint no longer reports should disappear, and the
  * merging version kept stale entries forever.

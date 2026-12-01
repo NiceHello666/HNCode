@@ -2435,6 +2435,27 @@ function paintSessionStats() {
     row.appendChild(el('span', 'stats-v', v));
     box.appendChild(row);
   }
+
+  // COST, priced by the CLI. `/cost` in the terminal prints this from the same session usage and
+  // the same catalog prices; a window that showed tokens and stopped left the number people ask
+  // for out. It arrives asynchronously, so the row is added empty and filled when it lands.
+  if (state.liveUsage && (s.model || state.selectedModel)) {
+    const row = el('div', 'stats-row');
+    row.appendChild(el('span', 'stats-k', t('stats.cost')));
+    const val = el('span', 'stats-v', '…');
+    row.appendChild(val);
+    box.appendChild(row);
+    window.hncode.models.cost(s.model || state.selectedModel, state.liveUsage)
+      .then((r) => {
+        if (!r || r.usd == null) { row.remove(); return; }
+        const currency = (state.cfg && state.cfg.cost_currency) || 'usd';
+        val.textContent = currency === 'cny'
+          ? '¥' + (r.usd * Number((state.cfg && state.cfg.cny_per_usd) || 7.2)).toFixed(4)
+          : '$' + r.usd.toFixed(4);
+      })
+      .catch(() => row.remove());
+  }
+
   // The session id is the one field a person actually copies, to report a problem.
   const idRow = [...box.children].find((n) => n.textContent.includes(t('stats.id')));
   if (idRow && s.id) {

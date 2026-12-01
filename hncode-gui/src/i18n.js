@@ -408,6 +408,7 @@ const ZH = {
   'provider.confirmRemove': "删除供应商 {name}？它的模型条目也会一起删掉。",
   'provider.refreshModels': "刷新模型列表",
   'model.useTyped': "使用输入的模型：{id}",
+  'stats.cost': "费用",
 };
 
 const EN = {
@@ -816,6 +817,7 @@ const EN = {
   'provider.confirmRemove': "Remove provider {name}? Its model entries go with it.",
   'provider.refreshModels': "Refresh models",
   'model.useTyped': "Use the typed model: {id}",
+  'stats.cost': "Cost",
 };
 
 let lang = 'en';
