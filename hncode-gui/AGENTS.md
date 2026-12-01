@@ -99,3 +99,26 @@ is a GROUPED list with a quiet provider heading above each set of models, not a 
 all choices stay visible, a pointer does not have to thread through nested panels, and the same
 information is available in one glance. DSH groups its model list by provider for the same reason.
 Do not reintroduce deep hover-only menus here.
+
+## Background tasks and turn boundaries
+
+Only genuinely long-lived commands belong in the background: a running GUI (`npm start`) and a
+timer that waits until a fixed wall-clock time. Ordinary commands — tests, git, file edits,
+one-shot checks — run in the foreground. A background timer's completion notification is the
+turn boundary; do not poll the clock every round just to decide whether to stop.
+
+When the user names a clock time and asks for a wait, one line is enough:
+
+```powershell
+while ((Get-Date -Format 'HHmm') -lt '1820') { Start-Sleep -Seconds 60 }; Get-Date -Format 'HH:mm:ss'
+```
+
+Do not add descriptions, comments or extra stages to that timer.
+
+## GUI presentation
+
+A tool card shows what the tool DID, not the CLI's receipt text. Write shows the content written,
+Read shows what was read, Edit shows the diff, Bash drops the trailing `[exit code: N]`.
+User messages use a near-white blue-tinted bubble, not a saturated blue. Session-end action
+buttons are left-aligned icon buttons whose labels appear only on hover. Popovers flip below the
+anchor when there is not enough room above, and cap their height to the viewport.
