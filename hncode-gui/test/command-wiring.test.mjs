@@ -39,6 +39,36 @@ test('every branch is listed', () => {
   assert.deepEqual(extra, [], 'handled but not listed: ' + extra.join(', '));
 });
 
+test('every name the runner destructures resolves in the renderer', () => {
+  // `notice` was passed as a bare identifier that did not exist: the runner called it and
+  // threw a ReferenceError the moment /compact ran. Passing a name is not the same as having
+  // one — and an alias (`notice: showContextNotice`) is satisfied by the VALUE it names.
+  //
+  // Plain substring searches rather than a RegExp: `$` is special in a pattern AND in a
+  // replacement string, and a guard that silently matches nothing is worse than none.
+  const app = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
+  const sig = /createCommandRunner\(\{([\s\S]*?)\}\)/.exec(src);
+  const call = /createCommandRunner\(\{([\s\S]*?)\}\)/.exec(app);
+  assert.ok(sig && call, 'both sides found');
+  const names = sig[1].split(',').map((x) => x.trim()).filter(Boolean);
+  const handed = new Map();
+  for (const entry of call[1].split(',').map((x) => x.trim()).filter(Boolean)) {
+    const parts = entry.split(':').map((s) => s.trim());
+    handed.set(parts[0], parts[1] || parts[0]);
+  }
+  const declared = (n) => [
+    'function ' + n + '(', 'const ' + n + ' =', 'let ' + n + ' =', 'var ' + n + ' =',
+    'import {' + n, ', ' + n + ',', '{ ' + n + ' ',
+  ].some((needle) => app.includes(needle));
+  const missing = [];
+  for (const name of names) {
+    const value = handed.get(name);
+    if (!value) { missing.push(name + ' (not passed)'); continue; }
+    if (!declared(value)) missing.push(name + ' -> ' + value);
+  }
+  assert.deepEqual(missing, [], 'unresolvable: ' + missing.join(', '));
+});
+
 test('every name the runner destructures is really passed by the renderer', () => {
   const sig = /createCommandRunner\(\{([^}]*)\}\)/.exec(src);
   assert.ok(sig, 'signature found');
