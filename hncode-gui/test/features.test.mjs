@@ -134,6 +134,10 @@ cases.push(['todo panel rendered', app, 'function paintTodos']);
 cases.push(['reload command', runner, "case 'reload-config':"]);
 cases.push(['reload handler in main', main, "ipcMain.handle('app:reload'"]);
 cases.push(['app reload bridge', pre, 'app:reload']);
+cases.push(['doctor handler in main', main, "ipcMain.handle('app:doctor'"]);
+cases.push(['doctor button in about', html, 'id="runDoctor"']);
+cases.push(['doctor called from renderer', app, 'app.doctor()']);
+cases.push(['reload subscribed', app, 'app.onReloaded']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
