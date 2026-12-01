@@ -1066,11 +1066,16 @@ function updateComposer() {
     btn.classList.toggle('stop', state.activeTurn);
     btn.title = state.activeTurn ? t('chat.stop')
       : (!state.workspace ? t('chat.needWorkspace') : t('chat.send'));
+    // The SVG is rebuilt ONLY when the glyph has to change. This runs on every keystroke, and
+    // replacing the node each time made the button flicker as the pointer sat on it.
+    const wantStop = !!state.activeTurn;
+    if (btn.dataset.glyph === (wantStop ? 'stop' : 'send')) continue;
+    btn.dataset.glyph = wantStop ? 'stop' : 'send';
     btn.textContent = '';
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 16 16');
-    const shape = document.createElementNS('http://www.w3.org/2000/svg', state.activeTurn ? 'rect' : 'path');
-    if (state.activeTurn) {
+    const shape = document.createElementNS('http://www.w3.org/2000/svg', wantStop ? 'rect' : 'path');
+    if (wantStop) {
       shape.setAttribute('x', '5'); shape.setAttribute('y', '5');
       shape.setAttribute('width', '6'); shape.setAttribute('height', '6');
       shape.setAttribute('rx', '1');
