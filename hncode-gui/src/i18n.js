@@ -375,6 +375,7 @@ const ZH = {
   'confirm.yes': "确定",
   'confirm.no': "取消",
   'confirm.delete': "删除",
+  'tool.stderr': "错误",
 };
 
 const EN = {
@@ -750,6 +751,7 @@ const EN = {
   'confirm.yes': "OK",
   'confirm.no': "Cancel",
   'confirm.delete': "Delete",
+  'tool.stderr': "Error",
 };
 
 let lang = 'en';

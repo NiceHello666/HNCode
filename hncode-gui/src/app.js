@@ -106,6 +106,7 @@ function toolLabel(name, args) {
     Bash: 'tool.bash', Shell: 'tool.bash', Grep: 'tool.grep', Glob: 'tool.grep',
     Agent: 'tool.agent', AgentSwarm: 'tool.swarm', AgentMessage: 'tool.agent',
     TodoList: 'tool.todo', WebSearch: 'tool.search', FetchURL: 'tool.fetch', Context: 'tool.context',
+    stderr: 'tool.stderr',
   }[name] || 'tool.other';
   const verb = t(key);
   let target = '';
@@ -1495,9 +1496,13 @@ window.hncode.turn.onError(onTurnError);
 // nothing. Show them in the transcript, where the user is looking.
 window.hncode.turn.onStderr(({ sessionId, text }) => {
   if (sessionId !== state.currentId) return;
+  // Stderr is the CLI's own voice, not the model's reply. Appending it to the assistant bubble
+  // made a warning read as something the model said, styled as prose. It becomes a failed tool
+  // row instead, which is what it is: the call the CLI could not make.
   const m = currentAssistant();
-  m.text += (m.text ? '\n' : '') + text;
   m.streaming = false;
+  state.messages.push({ role: 'tool', text: '', streaming: false,
+    tool: { name: 'stderr', args: {}, output: String(text || ''), status: 'err', open: true, failed: true } });
   state.activeTurn = false;
   updateComposer();
   renderMessages();
