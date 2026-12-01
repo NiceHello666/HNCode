@@ -9,6 +9,7 @@
 import { t, setLang, getLang } from './i18n.js';
 import { createCommandRunner, NATIVE_COMMANDS } from './command-runner.js';
 import { createSessionActions } from './session-actions.js';
+import { createCapture } from './capture.js';
 import { createMention } from './mention.js';
 import { createQuestionDialog } from './questions.js';
 import { renderMarkdown } from './markdown.js';
@@ -1189,7 +1190,8 @@ async function attachImage(file, input) {
 
 const mention = createMention({ t, $, state });
 // Session-end actions: copy the last reply, save the conversation as an image.
-const sessionActions = createSessionActions({ t, $, state });
+const capture = createCapture({ t, $, state, saveImage: (url) => window.hncode.session.saveImage(url) });
+const sessionActions = createSessionActions({ t, $, state, openCapture: () => capture.open() });
 
 // ---- wiring ------------------------------------------------------------------
 
@@ -1225,6 +1227,48 @@ function readRules() {
   const lines = (id) => String($(id)?.value || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
   return { allow: lines('#rulesAllow'), ask: lines('#rulesAsk'), deny: lines('#rulesDeny') };
 }
+
+$('#captureClose')?.addEventListener('click', () => capture.close());
+$('#captureCancel')?.addEventListener('click', () => capture.close());
+$('#captureSave')?.addEventListener('click', () => capture.save());
+$('#captureAll')?.addEventListener('change', (e) => {
+  document.querySelectorAll('#captureList input').forEach((box) => { box.checked = e.target.checked; });
+});
+
+async function saveSettingsFor(selector) {
+  let failed = 0;
+  for (const box of document.querySelectorAll(selector)) {
+    const ok = await window.hncode.settings.save(box.dataset.key, box.value);
+    if (ok === false) failed++;
+  }
+  return t(failed ? 'settings.saveFailed' : 'settings.configSaved');
+}
+
+$('#savePrompts')?.addEventListener('click', async () => {
+  const b = $('#savePrompts');
+  b.textContent = await saveSettingsFor('.pane-prompt .prompt-editor');
+  setTimeout(() => { b.textContent = t('settings.savePrompts'); }, 1400);
+});
+$('#saveModelSettings')?.addEventListener('click', async () => {
+  const b = $('#saveModelSettings');
+  b.textContent = await saveSettingsFor('.pane-model input[data-key]');
+  setTimeout(() => { b.textContent = t('settings.saveModelSettings'); }, 1400);
+});
+
+window.hncode.prompts.builtin().then((text) => {
+  const sel = $('#presetSelect');
+  if (!sel || !text) return;
+  const option = el('option', '', t('prompt.builtin'));
+  option.value = 'builtin';
+  sel.appendChild(option);
+});
+$('#presetSelect')?.addEventListener('change', async (e) => {
+  if (e.target.value !== 'builtin') return;
+  const text = await window.hncode.prompts.builtin();
+  const box = document.querySelector('.pane-prompt .prompt-editor[data-key="system_prompt"]');
+  if (box) box.value = text;
+  e.target.value = '';
+});
 
 $('#saveRules')?.addEventListener('click', async () => {
   const ok = await window.hncode.permissions.write(readRules());
@@ -1726,6 +1770,8 @@ async function showPane(name) {
 async function loadSwitches() {
   await loadNumbers();
   const settings = await window.hncode.settings.read();
+  document.querySelectorAll('.prompt-editor').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
+  document.querySelectorAll('.pane-model input[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
   document.querySelectorAll('.switch').forEach((el2) => {
     const key = el2.dataset.key;
     const v = settings[key];

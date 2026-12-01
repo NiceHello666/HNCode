@@ -121,6 +121,27 @@ export function createProviderPane({ bridge, t, state, $ }) {
     requestAnimationFrame(() => $('#npName').focus());
   }
 
+  // Known providers only prefill the fields; nothing is written until Add is pressed.
+  const PRESETS = {
+    deepseek: { name: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', protocol: 'openai' },
+    openai: { name: 'openai', baseUrl: 'https://api.openai.com/v1', protocol: 'openai' },
+    anthropic: { name: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', protocol: 'anthropic' },
+    moonshot: { name: 'moonshot', baseUrl: 'https://api.moonshot.cn/v1', protocol: 'openai' },
+    zhipu: { name: 'zhipu', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', protocol: 'openai' },
+    dashscope: { name: 'dashscope', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', protocol: 'openai' },
+    ollama: { name: 'ollama', baseUrl: 'http://localhost:11434/v1', protocol: 'openai' },
+    commandcode: { name: 'CommandCode', baseUrl: 'https://api.commandcode.ai/provider/v1', protocol: 'openai' },
+  };
+  $('#npPreset')?.addEventListener('change', (e) => {
+    const p = PRESETS[e.target.value];
+    if (!p) return;
+    $('#npName').value = p.name;
+    $('#npUrl').value = p.baseUrl;
+    $('#npProtocol').querySelectorAll('button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.value === p.protocol);
+    });
+  });
+
   function closeAdd() { $('#providerSheet').hidden = true; }
 
   async function create() {

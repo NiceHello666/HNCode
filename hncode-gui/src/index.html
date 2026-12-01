@@ -250,6 +250,8 @@
         <h2 data-i18n="settings">Settings</h2>
         <button class="nav-item on" type="button" data-pane="appearance" data-i18n="settings.appearance">Appearance</button>
         <button class="nav-item" type="button" data-pane="permissions" data-i18n="nav.permissions">Permissions</button>
+      <button class="nav-item" type="button" data-pane="prompt" data-i18n="nav.prompt">Prompt</button>
+      <button class="nav-item" type="button" data-pane="model" data-i18n="nav.model">Model</button>
         <button class="nav-item" type="button" data-pane="behaviour" data-i18n="settings.behaviour">Behaviour</button>
         <button class="nav-item" type="button" data-pane="limits" data-i18n="settings.limits">Tools &amp; limits</button>
         <button class="nav-item" type="button" data-pane="providers" data-i18n="settings.providers">Providers</button>
@@ -394,6 +396,48 @@
                The Add and Save buttons used to sit at the bottom of the list, which on a machine
                with ten providers meant scrolling past all of them to reach the only two controls
                on the page. They are pinned above it instead. -->
+          <section class="pane" id="pane-prompt" hidden>
+            <div class="field">
+              <label data-i18n="prompt.system">System prompt</label>
+              <p class="hint" data-i18n="prompt.systemHint">Instructions applied to every turn.</p>
+              <select class="form-input" id="presetSelect"><option value="">— preset —</option></select>
+              <textarea class="prompt-editor" data-key="system_prompt" spellcheck="false" rows="7"></textarea>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.append">Append to system prompt</label>
+              <textarea class="prompt-editor" data-key="append_system_prompt" spellcheck="false" rows="4"></textarea>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.plan">Plan mode instructions</label>
+              <textarea class="prompt-editor" data-key="plan_instructions" spellcheck="false" rows="4"></textarea>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.focus">Focus mode instructions</label>
+              <textarea class="prompt-editor" data-key="focus_instructions" spellcheck="false" rows="4"></textarea>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.swarm">Swarm mode instructions</label>
+              <textarea class="prompt-editor" data-key="swarm_instructions" spellcheck="false" rows="4"></textarea>
+            </div>
+            <button class="btn primary" id="savePrompts" type="button" data-i18n="settings.savePrompts">Save prompts</button>
+          </section>
+
+          <section class="pane" id="pane-model" hidden>
+            <div class="field">
+              <label data-i18n="prompt.model">Default model</label>
+              <p class="hint" data-i18n="prompt.modelHint">The model and provider are chosen from the model menu above the composer.</p>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.subagent">Subagent model</label>
+              <input class="form-input" type="text" data-key="subagent_model" spellcheck="false">
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.secondary">Secondary model</label>
+              <input class="form-input" type="text" data-key="secondary_model" spellcheck="false">
+            </div>
+            <button class="btn primary" id="saveModelSettings" type="button" data-i18n="settings.saveModelSettings">Save model settings</button>
+          </section>
+
           <section class="pane" id="pane-providers" hidden>
             <div class="provider-tools">
               <button class="btn primary" id="providerAdd" type="button" data-i18n="settings.providerAdd">Add provider</button>
@@ -446,6 +490,20 @@
       </header>
       <div class="sheet-body">
         <div class="field">
+        <div class="field">
+          <label data-i18n="provider.preset">Known provider</label>
+          <select class="form-input" id="npPreset">
+            <option value="">— custom —</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic</option>
+            <option value="moonshot">Moonshot</option>
+            <option value="zhipu">Zhipu</option>
+            <option value="dashscope">DashScope</option>
+            <option value="ollama">Ollama</option>
+            <option value="commandcode">CommandCode</option>
+          </select>
+        </div>
           <label data-i18n="settings.providerName">Name</label>
           <input class="form-input" id="npName" type="text" spellcheck="false" placeholder="my-provider">
         </div>

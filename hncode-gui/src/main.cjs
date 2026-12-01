@@ -820,6 +820,15 @@ ipcMain.handle('settings:read', () => readSettings());
 // the schema expects a number.
 
 // /permissions edit in the TUI opens config.toml as text; the desktop does the same.
+
+ipcMain.handle('prompts:builtin', async () => {
+  try {
+    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "agent.js")).href;
+    const { SYSTEM_PROMPT } = await import(url);
+    return String(SYSTEM_PROMPT || '');
+  } catch { return ''; }
+});
+
 ipcMain.handle('permissions:read', () => {
   try {
     const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "toml.js")).href;
