@@ -428,6 +428,7 @@ const ZH = {
   'settings.theme.tokyo': "Tokyo Night",
   'settings.theme.solar': "Solarized",
   'settings.theme.rose': "Rose Pine",
+  'chat.stdinPlaceholder': "正在等待命令输入，此消息将发给进程…",
 };
 
 const EN = {
@@ -856,6 +857,7 @@ const EN = {
   'settings.theme.tokyo': "Tokyo Night",
   'settings.theme.solar': "Solarized",
   'settings.theme.rose': "Rose Pine",
+  'chat.stdinPlaceholder': "The command is waiting for input — this goes to the process…",
 };
 
 let lang = 'en';

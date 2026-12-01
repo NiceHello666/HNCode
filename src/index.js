@@ -49,6 +49,18 @@ function ensureFrontEndReader() {
       steerInbox.push(msg.text.trim());
       return;
     }
+    // STDIN TO A FOREGROUND COMMAND. The terminal routes a typed line into the running process
+    // when its stdin mode is on; a window answers the `tool_stdin_waiting` event with this. The
+    // process lives on the agent's ctx, placed there by the Bash tool.
+    if (msg && msg.type === 'stdin' && typeof msg.text === 'string') {
+      const fg = activeAgent && activeAgent.ctx && activeAgent.ctx._foreground;
+      try {
+        if (fg && fg.child && fg.child.stdin && fg.child.stdin.writable) {
+          fg.child.stdin.write(msg.text.endsWith('\n') ? msg.text : msg.text + '\n');
+        }
+      } catch { /* the process is gone; the UI will have noticed the exit */ }
+      return;
+    }
 
     if (!msg || typeof msg.id !== 'string') return;
     const wait = frontEndWaiters.get(msg.id);

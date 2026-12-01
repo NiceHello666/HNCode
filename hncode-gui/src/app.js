@@ -898,6 +898,14 @@ function onTurnEvent({ sessionId, event }) {
       tool.args = event.args || tool.args;
       break;
     }
+    case 'tool_stdin_waiting':
+      // A FOREGROUND COMMAND WANTS INPUT. The terminal turns the composer into the process's
+      // stdin while this flag is up; the window does the same — the next line typed goes to the
+      // process, not to the model, until the process exits.
+      state.stdinMode = !!event.waiting;
+      state.stdinToolId = state.stdinMode ? event.id : null;
+      updateComposer();
+      break;
     case 'tool_result': {
       const m = currentAssistant();
       const tool = (event.id && m.tools.find((x) => x.id === event.id)) || m.tools[m.tools.length - 1];
@@ -1263,6 +1271,11 @@ function updateComposer() {
   // Input changes re-evaluate whether send is enabled.
   const bar = $('#workingBar');
   if (bar) bar.hidden = !state.activeTurn;
+  // STDIN MODE ANNOUNCEMENT. Without it the composer looked normal while every keystroke was
+  // being routed into a process — a surprise the first time it happens. The textarea's own
+  // placeholder states it where the typing goes.
+  const box = $('#prompt');
+  if (box) box.placeholder = state.stdinMode ? t('chat.stdinPlaceholder') : t('chat.placeholder');
 }
 
 /**
@@ -1292,6 +1305,18 @@ async function send() {
   const text = input.value.trim();
   if (!text) return;
 
+  // STDIN MODE. A foreground command asked for input; this line goes to THE PROCESS, not to the
+  // model, and the transcript records it so what was typed stays part of the conversation.
+  if (state.stdinMode && state.currentId) {
+    input.value = '';
+    input.style.height = '';
+    state.messages.push({ role: 'user', text, tools: [], streaming: false, _stdin: true });
+    renderMessages();
+    if (state.pinnedToBottom !== false) scrollToBottom();
+    window.hncode.turn.stdin(state.currentId, text);
+    return;
+  }
+
   // A shell escape is not a turn: it runs, prints, and leaves the transcript alone.
   if (text.startsWith('!')) {
     input.value = '';
@@ -1299,7 +1324,6 @@ async function send() {
     await runShellEscape(text.replace(/^!+/, '').trim());
     return;
   }
-
   // The headless CLI does not dispatch slash commands. A command typed directly into the
   // composer therefore has to be handled here: native controls run locally, everything else
   // becomes an explicit request to the agent instead of a literal "/name" the model ignores.

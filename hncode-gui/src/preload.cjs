@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('hncode', {
     approve: (id, approvalId, approved) => ipcRenderer.invoke('turn:approve', id, approvalId, approved),
     answer: (id, questionId, answers) => ipcRenderer.invoke('turn:answer', id, questionId, answers),
     steer: (id, text) => ipcRenderer.invoke('turn:steer', id, text),
+    stdin: (id, text) => ipcRenderer.invoke('turn:stdin', id, text),
     onStart: (fn) => ipcRenderer.on('turn-start', (_e, p) => fn(p)),
     onEvent: (fn) => ipcRenderer.on('turn-event', (_e, p) => fn(p)),
     onDone: (fn) => ipcRenderer.on('turn-done', (_e, p) => fn(p)),
