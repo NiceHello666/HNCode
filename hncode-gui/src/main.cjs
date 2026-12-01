@@ -410,6 +410,11 @@ function loadLang() {
 
 function setLang(lang) {
   uiLang = lang === 'zh' ? 'zh' : 'en';
+  // Persist to the same config.toml the CLI reads, so the choice survives a restart.
+  try {
+    const { saveSetting } = require('./config-read.cjs');
+    saveSetting('lang', uiLang);
+  } catch { /* in-memory choice still applies this session */ }
 }
 
 // The small set of strings the MAIN process itself needs. Everything else is in the renderer.
