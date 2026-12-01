@@ -137,6 +137,10 @@ function codeBlock(source, lang) {
 function colourWithCli(pre, source, lang) {
   if (!window.hncode || !window.hncode.highlight) return;
   const lines = String(source).split('\n');
+  // A VERY LONG BLOCK STAYS PLAIN. The colouring is a round trip through the main process: one
+  // line per element, one span per token run back. For a thousand-line file that is tens of
+  // thousands of nodes for a block nobody reads token by token. The source is already on screen.
+  if (lines.length > 400) return;
   window.hncode.highlight.lines(lines, lang || null).then((coloured) => {
     if (!coloured || !pre.isConnected) return;
     pre.textContent = '';
