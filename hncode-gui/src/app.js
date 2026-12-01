@@ -1589,18 +1589,19 @@ function openModelPopover(anchor) {
   // reachable; the list scrolls when it has to.
   pop.style.bottom = (window.innerHeight - r.top + 8) + 'px';
   pop.style.top = 'auto';
-  // Fill the panel FIRST: the height cap below measures what was actually rendered.
+  // Cap to the room that actually exists above the chip. The CSS ceiling is viewport-relative
+  // and cannot know where the anchor sits; this one can. It goes on the FIXED box because the
+  // box is what is anchored — putting it on the inner root left the outer box as tall as its
+  // content, so the panel still walked off the top edge.
+  pop.style.maxHeight = Math.max(180, r.top - 12) + 'px';
+  pop.style.overflowY = 'visible';
+  // Fill the panel only after it has a height, so the lists inside get a real measure.
   renderModelRoot();
   renderModelList('');
   renderEffortList();
   openSub(null);
-  // The HEIGHT cap goes on the inner root, not on this fixed box: a scroll container here
-  // would also clip the submenu that opens to the right of it.
-  const cap = Math.max(180, r.top - 8);
-  pop.style.maxHeight = '';
-  pop.style.overflowY = 'visible';
   const root = pop.querySelector('.mm-root');
-  if (root) { root.style.maxHeight = cap + 'px'; root.style.overflowY = 'auto'; }
+  if (root) root.style.overflowY = 'auto';
 }
 
 /**
