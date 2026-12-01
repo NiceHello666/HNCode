@@ -1464,7 +1464,7 @@ $('#composer').addEventListener('submit', (e) => { e.preventDefault(); send(); }
   });
 
   $('#prompt')?.addEventListener('drop', (e) => handleDrop(e)
-  });
+  );
 
 $('#prompt').addEventListener('keydown', (e) => {
   if (mention.keydown(e, e.target)) return;
@@ -1586,7 +1586,7 @@ $('#newComposer').addEventListener('submit', (e) => { e.preventDefault(); send()
   });
 
   $('#newPrompt')?.addEventListener('drop', (e) => handleDrop(e)
-  });
+  );
 
 $('#newPrompt').addEventListener('keydown', (e) => {
   if (mention.keydown(e, e.target)) return;
