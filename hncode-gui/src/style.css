@@ -1334,3 +1334,14 @@ button.convo-meta:hover { color: var(--fg); }
   color: var(--fg-faint); font-size: 10.5px;
   text-transform: uppercase; letter-spacing: .04em;
 }
+
+/* ---- diagnostics ---------------------------------------------------------------- */
+.doctor-output {
+  margin-top: 12px; padding: 12px;
+  border: 1px solid var(--line); border-radius: var(--r);
+  background: var(--bg);
+  color: var(--fg-dim);
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.6;
+  white-space: pre-wrap;
+  max-height: 300px; overflow: auto;
+}
