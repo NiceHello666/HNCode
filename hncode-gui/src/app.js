@@ -1036,10 +1036,9 @@ async function send() {
   state.activeTurn = true;
   updateComposer();
   renderMessages();
-  // A new session's folder is the one just chosen; an existing session's came with it.
-    // The chip can change the folder for the current session; prefer that live value
-    // over the one cached in the session list.
-    const workspace = state.workspace || (state.sessions.find((x) => x.id === state.currentId) || {}).workspace;
+  // The chip can change the folder for an existing session; prefer that live value over the
+  // one cached in the session list.
+  const workspace = state.workspace || (state.sessions.find((x) => x.id === state.currentId) || {}).workspace;
   // Report a failed start IN THE TRANSCRIPT. A button that does nothing when the CLI cannot
   // be launched is indistinguishable from a broken button; the error has to be visible.
   window.hncode.turn.start(state.currentId, text, { workspace, permission: state.permission })
