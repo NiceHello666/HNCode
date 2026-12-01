@@ -404,6 +404,8 @@ const ZH = {
   'provider.discovering': "正在发现可用模型…",
   'provider.discovered': "已发现 {n} 个模型。",
   'provider.discoverFailed': "供应商已保存，但没有发现模型，可以手动填写模型名。",
+  'settings.remove': "删除",
+  'provider.confirmRemove': "删除供应商 {name}？它的模型条目也会一起删掉。",
 };
 
 const EN = {
@@ -808,6 +810,8 @@ const EN = {
   'provider.discovering': "Discovering models…",
   'provider.discovered': "Found {n} model(s).",
   'provider.discoverFailed': "Provider saved, but no models were discovered — enter one by hand.",
+  'settings.remove': "Remove",
+  'provider.confirmRemove': "Remove provider {name}? Its model entries go with it.",
 };
 
 let lang = 'en';

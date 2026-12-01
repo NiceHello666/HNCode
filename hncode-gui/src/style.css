@@ -1707,3 +1707,8 @@ input[type=checkbox]:not(.switch):checked::after {
 .catalog-name { flex: 0 0 auto; color: var(--fg); }
 .catalog-sub { flex: 1 1 auto; min-width: 0; color: var(--fg-faint); font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .catalog-empty { padding: 10px; color: var(--fg-faint); font-size: 12px; }
+
+/* A destructive text action. It stays a link until hovered — a red button in a settings row reads
+   as the primary action of that row, which it is not. */
+.link-btn.danger { color: var(--err); }
+.link-btn.danger:hover { text-decoration: underline; }

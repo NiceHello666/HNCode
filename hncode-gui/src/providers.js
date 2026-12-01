@@ -17,8 +17,12 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-/** Everything the pane needs from the host: the bridge, the strings, and the draft store. */
-export function createProviderPane({ bridge, t, state, $ }) {
+/**
+ * Everything the pane needs from the host: the bridge, the strings, the draft store, and the
+ * confirm dialog — deleting a provider takes its models with it, so it has to ask first, and the
+ * dialog belongs to the window rather than to this pane.
+ */
+export function createProviderPane({ bridge, t, state, $, askConfirm }) {
   async function load() {
     const providers = await bridge.models.readProviders();
     state.providerDraft = providers.map((p) => ({
@@ -49,6 +53,26 @@ export function createProviderPane({ bridge, t, state, $ }) {
       name.addEventListener('input', () => { p.name = name.value.trim(); });
       head.appendChild(name);
       if (p.isNew) head.appendChild(el('span', 'provider-tag', t('settings.providerNew')));
+      // Deleting is a head action, next to the name: it is a property of this provider, not of the
+      // key row. The terminal removes the provider AND its models; this asks first, because the
+      // models go with it.
+      const del = el('button', 'link-btn danger', t('settings.remove'));
+      del.type = 'button';
+      del.addEventListener('click', async () => {
+        if (p.isNew) {  // never saved: drop the draft row, nothing on disk to remove
+          state.providerDraft = state.providerDraft.filter((x) => x !== p);
+          paint();
+          return;
+        }
+        const ok = await askConfirm(
+          t('provider.confirmRemove', { name: p.name }),
+          t('settings.remove'), t('settings.cancel'),
+        );
+        if (!ok) return;
+        await bridge.models.removeProvider(p.originalName || p.name);
+        await load();
+      });
+      head.appendChild(del);
       card.appendChild(head);
 
       const urlRow = el('div', 'provider-row');

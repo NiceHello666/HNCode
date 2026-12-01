@@ -1017,6 +1017,29 @@ ipcMain.handle('providers:discover', async (_e, name, baseUrl, apiKey, protocol)
   }
 });
 
+/**
+ * Remove a provider and the models that belonged to it.
+ *
+ * The terminal does both: `[providers.x]` alone leaves `[models."x/…"]` blocks behind, and those
+ * keep showing up in the model picker as entries whose provider no longer exists.
+ */
+ipcMain.handle('providers:remove', async (_e, name) => {
+  if (!name) return false;
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
+    const cfg = await import(url);
+    cfg.removeProvider(name);
+    // `replaceProviderModels(name, [])` deletes every `[models."<name>/…"]` block, which is the
+    // same writer used when the list is refreshed — one code path, no second TOML editor.
+    try { cfg.replaceProviderModels(name, []); } catch { /* older config module */ }
+    return true;
+  } catch (e) {
+    rendererLog('[remove-provider] ' + ((e && e.message) || e));
+    return false;
+  }
+});
+
+
 // The settings screen: the same config.toml keys the CLI reads, in groups.
 ipcMain.handle('settings:read', () => readSettings());
 // Settings must go through hncode's own coercion: an enum arrives as the string "60" from a

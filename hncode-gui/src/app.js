@@ -2052,7 +2052,7 @@ $('#configProviders').addEventListener('click', () => {
 });
 
 // The provider pane owns its own editing state; see providers.js for why.
-const providerPane = createProviderPane({ bridge: window.hncode, t, state, $ });
+const providerPane = createProviderPane({ bridge: window.hncode, t, state, $, askConfirm });
 
 // ---- settings: categories, switches, providers -------------------------------
 
