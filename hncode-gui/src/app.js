@@ -409,12 +409,28 @@ function renderMessageInto(frag, m) {
   // and the user's is right-aligned with one, so the shape already says who spoke; a repeated
   // "HNCode" above every reply was noise that pushed the text down.
   if (m.role === 'user') node.appendChild(el('div', 'msg-role', t('chat.you')));
+  // A reply that thought says so, collapsed: the reasoning is worth having (it explains choices)
+  // but not worth pushing every reply down by a screen.
+  if (m.role === 'assistant' && String(m.thinking || '').trim()) {
+    const strip = el('div', 'think-strip');
+    const head = el('div', 'think-head');
+    head.appendChild(el('span', 'think-label', t('chat.thinking')));
+    const bodyBox = el('div', 'think-body');
+    bodyBox.textContent = String(m.thinking);
+    bodyBox.hidden = true;
+    head.addEventListener('click', () => {
+      strip.classList.toggle('open');
+      bodyBox.hidden = !strip.classList.contains('open');
+    });
+    strip.appendChild(head);
+    strip.appendChild(bodyBox);
+    node.appendChild(strip);
+  }
   const txt = el('div', 'msg-text');
   if (m.role === 'user') txt.textContent = m.text;
   else txt.appendChild(cachedMarkdown(m.text));
   if (m.streaming) txt.appendChild(el('span', 'caret'));
   node.appendChild(txt);
-
   // Copy on the bubble itself, so "copy this reply" needs no command or selection.
   if (m.role === 'assistant') {
     const copy = el('button', 'msg-copy', t('chat.copy'));
@@ -756,6 +772,27 @@ function updateStreamingTail(m) {
   if (caret) txt.removeChild(caret);
   txt.textContent = m.text;
   txt.appendChild(el('span', 'caret'));
+
+  // THE THINKING STRIP. Reasoning arrives as its own stream and can run for a while with no
+  // reply text; a silent window reads as a hang. The strip is a summary line that opens on
+  // click, and it is REWRITTEN IN PLACE per chunk — the same one-node update the reply gets.
+  const prior = last.querySelector('.think-strip');
+  if (String(m.thinking || '').trim()) {
+    const strip = prior || el('div', 'think-strip');
+    const head = el('div', 'think-head');
+    head.appendChild(el('span', 'think-label', t('chat.thinking')));
+    head.appendChild(el('span', 'think-caret', m.text ? '' : '…'));
+    const bodyBox = el('div', 'think-body');
+    bodyBox.textContent = String(m.thinking);
+    bodyBox.hidden = !strip.classList.contains('open');
+    head.addEventListener('click', () => {
+      strip.classList.toggle('open');
+      bodyBox.hidden = !strip.classList.contains('open');
+    });
+    strip.replaceChildren(head, bodyBox);
+    if (!prior) last.insertBefore(strip, txt);
+  } else if (prior) prior.remove();
+
   // Only follow the tail when the reader has not scrolled up to read something earlier.
   if (state.pinnedToBottom !== false) scrollToBottom();
 }
@@ -815,9 +852,16 @@ function onTurnEvent({ sessionId, event }) {
       updateStreamingTail(m);
       break;
     }
-    case 'think':
-      // Thinking is folded into the assistant's note rather than shown as a separate bubble.
+    case 'think': {
+      // Reasoning streams separately from the reply. The terminal draws a live "thinking…" block;
+      // dropping it here left the window showing nothing at all during a long think, which reads
+      // as a hang. The text accumulates on the current assistant message and renders as a
+      // collapsed strip above the reply — openable, but out of the way.
+      const m = currentAssistant();
+      m.thinking = (m.thinking || '') + String(event.text || '');
+      updateStreamingTail(m);
       break;
+    }
     case 'tool_start': {
       const m = currentAssistant();
       m.tools.push({ id: event.id, name: event.name, args: {}, output: '', status: 'running', open: toolStartsOpen() });

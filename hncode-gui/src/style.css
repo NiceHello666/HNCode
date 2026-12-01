@@ -1759,3 +1759,31 @@ input[type=checkbox]:not(.switch):checked::after {
 }
 .ctx-item:hover { background: var(--panel-3); }
 .ctx-item:last-child { color: var(--err); }
+
+/* ---- thinking strip ------------------------------------------------------------------- */
+/* Reasoning arrives on its own stream and can run long with no reply text. A collapsed strip
+   above the reply says what is happening and holds the text, without pushing the conversation
+   down a screen for content most people skim past. */
+.think-strip {
+  margin: 0 0 8px;
+  border: 1px solid var(--line-soft); border-radius: var(--r-sm);
+  background: var(--panel-2);
+  overflow: hidden;
+}
+.think-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px; cursor: pointer;
+  font-size: 11px; color: var(--fg-faint);
+  user-select: none;
+}
+.think-head:hover { color: var(--fg-dim); }
+.think-label { font-weight: 500; }
+.think-caret { font-style: italic; animation: blink 1s steps(2) infinite; }
+.think-body {
+  padding: 8px 10px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12px; line-height: 1.6; color: var(--fg-dim);
+  white-space: pre-wrap; word-break: break-word;
+  max-height: 300px; overflow-y: auto;
+}
+.think-body[hidden] { display: none; }
