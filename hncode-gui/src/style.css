@@ -235,7 +235,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 
 .msg.user { align-items: flex-end; }
 .msg.user .msg-text {
-  color: #FFFFFF;
+  color: var(--bubble-fg);
   max-width: 76%;
   background: var(--bubble);
   border-radius: 12px 4px 12px 12px;
@@ -484,17 +484,51 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   padding: 12px 12px 8px;
 }
 
-/* A running turn, said in words. The dot breathes rather than sweeping a gradient: a shimmer
-   needs the text to have no other job, and this label is a translated sentence. */
+/* A running turn, said in words.
+   Two primitives, both borrowed from mature agent UIs: a quiet ring (a 25%-opacity track with a
+   single rotating arc that also breathes its dash) and a masked gradient sweeping the label. The
+   ring sits in a fixed 16px slot so the label never shifts when the turn ends. */
 .working {
   display: flex; align-items: center; gap: 8px;
-  max-width: 82%; margin: 10px 0 0 4px;
+  max-width: 82%; margin: 0 0 6px 4px;
   font-size: 12px; color: var(--fg-dim);
 }
 .working[hidden] { display: none; }
-.working-dot {
-  width: 6px; height: 6px; border-radius: 50%;
-  background: var(--accent);
+.working-ring { width: 14px; height: 14px; flex: 0 0 14px; }
+.working-track, .working-arc {
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round;
+}
+.working-track { opacity: .25; }
+.working-arc {
+  stroke-dasharray: 10 28;
+  transform-origin: center;
+  animation: working-spin 1.5s linear infinite, working-dash 1.5s ease-in-out infinite;
+}
+@keyframes working-spin { to { transform: rotate(360deg); } }
+@keyframes working-dash {
+  0%   { stroke-dasharray: 10 28; stroke-dashoffset: 0; }
+  50%  { stroke-dasharray: 20 28; stroke-dashoffset: -5; }
+  100% { stroke-dasharray: 10 28; stroke-dashoffset: 0; }
+}
+/* The label carries a travelling highlight. `background-clip: text` keeps the opacity of the
+   surrounding text, so the sweep reads as light passing over it rather than as a second colour. */
+.working-text {
+  background-image: linear-gradient(105deg,
+    transparent 0%, transparent 40%, var(--fg) 50%, transparent 60%, transparent 100%);
+  background-size: 250% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: working-sweep 1.5s steps(48, end) .3s infinite;
+}
+@keyframes working-sweep {
+  0% { background-position: 150% 0; }
+  66.6667%, 100% { background-position: -50% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .working-arc { animation: none; stroke-dasharray: 16 28; stroke-dashoffset: -4; }
+  .working-text { animation: none; -webkit-text-fill-color: currentColor; background: none; }
 }
 .composer textarea {
   display: block; width: 100%;
@@ -858,11 +892,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .titlebar, .rail, .convo { animation: fade-in .2s ease-out both; }
 .convo { animation-delay: .05s; }
 
-/* A message lands as it arrives. The node is created once per message, so a streaming reply
-   does not re-animate on every chunk. */
-.msg { animation: fade-up .22s cubic-bezier(.2, .8, .3, 1) both; }
-.msg.user { animation-name: slide-in-right; }
-.msg.assistant { animation-name: fade-up; }
+/* A message lands as it arrives ONCE. `renderMessages` rebuilds the list from scratch, so the
+   animation is opted into per node with `.is-new` — without that every scroll or repaint made
+   the whole transcript replay its entrance, which reads as a flicker. */
+.msg.is-new { animation: fade-up .22s cubic-bezier(.2, .8, .3, 1) both; }
+.msg.user.is-new { animation-name: slide-in-right; }
+.msg.assistant.is-new { animation-name: fade-up; }
 
 /* A tool card opens and closes: the detail grows rather than appearing, which is what makes the
    relationship between the row and what it revealed legible. */

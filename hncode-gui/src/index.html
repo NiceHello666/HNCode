@@ -97,6 +97,18 @@
       <div class="queue-bar" id="queueBar" hidden></div>
 
       <div class="composer-wrap">
+        <!-- A running turn says so, in words, ABOVE the composer: the label describes what the
+             input will do next, and below the box it read as a status of the box itself.
+             The ring and the sweep are the same two primitives a mature agent UI uses: a quiet
+             rotating arc for "something is happening", and a masked gradient travelling over the
+             label so the motion reads as work rather than as a decoration. -->
+        <div class="working" id="workingBar" hidden>
+          <svg class="working-ring" viewBox="0 0 16 16" aria-hidden="true">
+            <circle class="working-track" cx="8" cy="8" r="6"/>
+            <circle class="working-arc" cx="8" cy="8" r="6"/>
+          </svg>
+          <span class="working-text" data-i18n="chat.working">Working…</span>
+        </div>
         <div class="new-card">
           <div class="new-strip">
             <button class="strip-btn" id="wsChip2" type="button">
@@ -124,13 +136,6 @@
               </button>
             </div>
           </form>
-        </div>
-        <!-- A running turn says so, in words. The TUI shimmers this line because a terminal has
-             no other way to show motion; a window does, so the dot breathes and the label is
-             plain text that translates. -->
-        <div class="working" id="workingBar" hidden>
-          <span class="working-dot"></span>
-          <span data-i18n="chat.working">Working…</span>
         </div>
       </div>
     </main>

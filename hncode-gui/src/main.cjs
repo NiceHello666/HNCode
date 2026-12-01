@@ -196,25 +196,31 @@ let rendererLog = () => {};
 function hncodePath() {
   if (process.env.HNCODE_BIN && fs.existsSync(process.env.HNCODE_BIN)) return process.env.HNCODE_BIN;
 
+  // On Windows the bare `bin/hncode` is an EXTENSIONLESS ESM script. The Node inside Electron
+  // 22 cannot load that (`ERR_UNKNOWN_FILE_EXTENSION`), while the system Node that ships next
+  // to it can. The package also ships `hncode.cmd`, which is just `node "%~dp0\hncode" %*` —
+  // launching that runs the CLI under the system Node, which is the same interpreter a person
+  // gets when they type `hncode` in a terminal.
+  const ext = process.platform === 'win32' ? '.cmd' : '';
+
   const candidates = [];
 
   // 1. Inside this package. Unpacked from the asar, because it is executed as a file.
-  const bundled = path.join(
+  candidates.push(path.join(
     process.resourcesPath || '',
-    'app.asar.unpacked', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode',
-  );
-  candidates.push(bundled);
+    'app.asar.unpacked', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode' + ext,
+  ));
 
   // 2. The same place when running unpackaged (npm start), which is how a dev run finds it.
-  candidates.push(path.join(__dirname, '..', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode'));
+  candidates.push(path.join(__dirname, '..', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode' + ext));
 
   // 3. The checkout this GUI was built from, for working on both at once.
-  candidates.push(path.join(__dirname, '..', '..', 'bin', 'hncode'));
+  candidates.push(path.join(__dirname, '..', '..', 'bin', 'hncode' + ext));
 
   // 4. A global install, for a user who already had hncode.
-  candidates.push(path.join(os.homedir(), 'AppData', 'Roaming', 'npm', 'node_modules', 'hncode', 'bin', 'hncode'));
-  candidates.push(path.join('/usr', 'local', 'lib', 'node_modules', 'hncode', 'bin', 'hncode'));
-  candidates.push(path.join('/usr', 'lib', 'node_modules', 'hncode', 'bin', 'hncode'));
+  candidates.push(path.join(os.homedir(), 'AppData', 'Roaming', 'npm', 'node_modules', 'hncode', 'bin', 'hncode' + ext));
+  candidates.push(path.join('/usr', 'local', 'lib', 'node_modules', 'hncode', 'bin', 'hncode' + ext));
+  candidates.push(path.join('/usr', 'lib', 'node_modules', 'hncode', 'bin', 'hncode' + ext));
 
   for (const c of candidates) if (c && fs.existsSync(c)) return c;
   return null;
@@ -234,6 +240,7 @@ const running = new Map();   // sessionId -> { child, rl }
 function startTurn(sessionId, text, opts = {}) {
   stopTurn(sessionId, false);
   const bin = hncodePath();
+  rendererLog('[turn] start sid=' + sessionId + ' bin=' + bin + ' ws=' + opts.workspace + ' text=' + JSON.stringify(String(text).slice(0, 40)));
   if (!bin) {
     mainWindow?.webContents.send('turn-error', { sessionId, error: i18nValue('error.noHncode') || 'hncode is not installed' });
     return { ok: false, error: 'no hncode' };
@@ -252,15 +259,23 @@ function startTurn(sessionId, text, opts = {}) {
   if (opts.permission === 'yolo') args.push('-y');
   else if (opts.permission === 'auto') args.push('--auto');
 
-  // Windows needs the `.cmd` shim when launched directly; going through the same shell the
-  // user's PATH resolves avoids guessing whether `bin` is a script or a `.cmd`.
-  const child = spawn(process.execPath, args, {
+  // Launching the CLI's own shim, not Electron: `process.execPath` is electron.exe, and the
+  // Node inside Electron 22 refuses the extensionless ESM bin. `hncode.cmd` is
+  // `node "%~dp0\hncode" %*`, so this runs the CLI under the system Node — the same
+  // interpreter a person gets by typing `hncode`, which is the point.
+  //
+  // `cmd.exe /c` rather than `shell: true`: with the shell option Node concatenates the
+  // arguments into one command line, so `-p "say hi"` reached the CLI as two words and it
+  // answered "unknown command: hi". Passing them as an argv array to cmd.exe keeps each
+  // argument quoted as one.
+  const isCmd = process.platform === 'win32' && /\.cmd$/i.test(bin);
+  const spawnCmd = isCmd ? process.env.ComSpec || 'cmd.exe' : bin;
+  const spawnArgs = isCmd ? ['/c', bin, ...args.slice(1)] : args.slice(1);
+  const child = spawn(spawnCmd, spawnArgs, {
     cwd: opts.workspace || os.homedir(),
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
-      // process.execPath is electron.exe here; ELECTRON_RUN_AS_NODE makes it a real node so the
-      // CLI's ESM bin is parsed as JavaScript instead of as an Electron app entry.
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_NO_WARNINGS: '1' },
+    env: { ...process.env, NODE_NO_WARNINGS: '1' },
   });
   const rl = readline.createInterface({ input: child.stdout, terminal: false });
   const err = readline.createInterface({ input: child.stderr, terminal: false });
@@ -271,13 +286,20 @@ function startTurn(sessionId, text, opts = {}) {
 
   rl.on('line', (line) => {
     let ev;
-    try { ev = JSON.parse(String(line).trim()); } catch { return; }
+    try { ev = JSON.parse(String(line).trim()); } catch {
+      rendererLog('[turn] non-json stdout: ' + String(line).slice(0, 160));
+      return;
+    }
+    rendererLog('[turn] event ' + ev.type + (ev.type === 'data' ? ' len=' + String(ev.text || '').length : ''));
     mainWindow?.webContents.send('turn-event', { sessionId, event: ev });
     // A finished event is the child's own terminating record; it still exits shortly.
   });
   err.on('line', (line) => {
     const s = String(line).trim();
-    if (s) mainWindow?.webContents.send('turn-stderr', { sessionId, text: s });
+    if (s) {
+      rendererLog('[turn] stderr: ' + s.slice(0, 200));
+      mainWindow?.webContents.send('turn-stderr', { sessionId, text: s });
+    }
   });
   child.on('exit', (code) => {
   // The child was remapped to its real session id when the result event arrived. Clean up
@@ -285,10 +307,12 @@ function startTurn(sessionId, text, opts = {}) {
   // while the renderer has already switched to the real one. Losing either half left a dead
   // record in `running` or a turn marked running forever.
   const finalId = rec.finalSessionId || sessionId;
+  rendererLog('[turn] exit code=' + code + ' sid=' + sessionId + ' final=' + finalId);
   if (running.get(finalId) === rec) running.delete(finalId);
   mainWindow?.webContents.send('turn-done', { sessionId, finalId, code });
   });
   child.on('error', (e) => {
+    rendererLog('[turn] spawn error: ' + e.message);
     mainWindow?.webContents.send('turn-error', { sessionId, finalId: rec.finalSessionId, error: e.message });
   });
   return { ok: true };

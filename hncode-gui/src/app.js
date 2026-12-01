@@ -229,8 +229,11 @@ async function openSession(id) {
   const mode = s.mode && s.mode !== 'ask' ? t('mode.' + s.mode) : '';
   const badges = [s.plan && 'plan', s.focus && 'focus', s.swarm && 'swarm', s.ptcMode && 'ptc']
     .filter(Boolean).map((k) => t('mode.' + k));
-  const effort = s.effort ? t('model.effort' + s.effort.charAt(0).toUpperCase() + s.effort.slice(1)) : '';
-  $('#convoMeta').textContent = [s.model, effort, mode, ...badges, s.workspace].filter(Boolean).join(' · ');
+  // The MODEL and the PERMISSION are chips above the composer, one click from changing them.
+  // Repeating them here made the header a second status line and pushed the title out of the
+  // space it owns; what stays is what the composer does not say: where this session lives and
+  // which non-default modes are on.
+  $('#convoMeta').textContent = [mode, ...badges, s.workspace].filter(Boolean).join(' · ');
 
   // The session persists its mode and effort; a resumed one continues where it was left.
   if (s.mode === 'ask' || s.mode === 'yolo' || s.mode === 'auto') {
@@ -1829,8 +1832,14 @@ async function showPane(name) {
   }
   if (name === 'prompt') {
     const ws = state.workspace;
-    $('#personalGlobal').value = await window.hncode.personal.read('global', ws);
-    $('#personalProject').value = await window.hncode.personal.read('project', ws);
+    // A stale preload without this bridge must degrade to empty editors, not throw: an
+    // exception here aborts showPane before `loadSwitches`, so the whole pane stays blank.
+    try {
+      if (window.hncode.personal) {
+        $('#personalGlobal').value = await window.hncode.personal.read('global', ws);
+        $('#personalProject').value = await window.hncode.personal.read('project', ws);
+      }
+    } catch { /* the editors stay empty; the rest of the pane still works */ }
   }
   if (name === 'about') await updateAbout();
   if (name !== 'providers') await loadSwitches();
