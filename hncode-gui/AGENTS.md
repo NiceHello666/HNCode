@@ -122,3 +122,23 @@ Read shows what was read, Edit shows the diff, Bash drops the trailing `[exit co
 User messages use a near-white blue-tinted bubble, not a saturated blue. Session-end action
 buttons are left-aligned icon buttons whose labels appear only on hover. Popovers flip below the
 anchor when there is not enough room above, and cap their height to the viewport.
+
+## Never re-implement these
+
+Every one of these lives in the CLI and is reached through an IPC handler. A second copy in
+the renderer drifts, and the drift is invisible until a user notices something is coloured or
+counted differently in the window than in the terminal.
+
+| What | Lives in | Reached by |
+| --- | --- | --- |
+| Tool failure (which results are failures) | src/tool-status.js | ailed on the tool_result event |
+| Syntax highlighting and its palette | src/highlight.js | highlight:lines, highlight:lang |
+| Edit diff rows (the LCS and the line numbers) | src/diff.js | diff:rows |
+| Prompt presets (families x tasks) | src/prompt-presets.js | prompts:list |
+| Permission rules (allow/ask/deny) | src/permissions.js | permissions:read, permissions:write |
+| Session approval memory | src/session-approvals.js | pprovals:check, pprovals:remember |
+| Personal preference files | src/config.js | personal:read, personal:write |
+| Workspace file list for @ mentions | src/files.js | iles:mention |
+| Settings schema and coercion | src/settings-schema.js | settings:read, settings:save |
+
+A language profile cannot cross IPC: pass a PATH or a fence label, never a resolved object.
