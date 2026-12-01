@@ -351,9 +351,13 @@ function renderMessages() {
 }
 
 function renderTool(tool) {
+  // The CLI reports tool failure in the result text, not a separate flag. Detect it here
+  // so a failed call is not drawn with the same green dot as a success.
+  const errorLikeOutput = /^\s*(Error:|error:|Failed|失败|拒绝|denied)/.test(String(tool.output || ''));
+  const status = errorLikeOutput ? 'err' : tool.status;
   const card = el('div', 'tool' + (tool.open ? ' open' : ''));
   const sum = el('div', 'tool-summary');
-  const dot = el('span', 'tool-status' + (tool.status ? ' ' + tool.status : ''));
+  const dot = el('span', 'tool-status' + (status ? ' ' + status : ''));
   const label = toolLabel(tool.name, tool.args);
 
   // ONLY A TOOL THAT EDITS FILES HAS A DIFF.
