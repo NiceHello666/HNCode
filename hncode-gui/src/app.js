@@ -896,7 +896,17 @@ async function send() {
       renderQueue();
       return;
     }
-    // A first command still needs the folder and a session id, like any other first turn.
+    const [command, ...rest] = text.slice(1).split(/\s+/);
+    const arg = rest.join(' ');
+    // Try a native control FIRST. A command like /model must not create a session id —
+    // that would leave the next ordinary message looking for a saved session that does not
+    // exist, and it would lose the workspace.
+    if (NATIVE_COMMANDS.has(command) && runCommand(command, arg)) {
+      input.value = '';
+      input.style.height = '';
+      return;
+    }
+    // Only a command that becomes a turn needs a folder and a session id.
     if (isNew) {
       if (!state.workspace) {
         await openWorkspacePicker($('#wsChip'));
@@ -904,13 +914,6 @@ async function send() {
       }
       state.currentId = 'new-' + Date.now().toString(36);
       showNewPane(false);
-    }
-    const [command, ...rest] = text.slice(1).split(/\s+/);
-    const arg = rest.join(' ');
-    if (NATIVE_COMMANDS.has(command) && runCommand(command, arg)) {
-      input.value = '';
-      input.style.height = '';
-      return;
     }
     const commandText = t('chat.commandRequest', { command, arg });
     state.messages.push({ role: 'user', text: commandText, tools: [], streaming: false });
