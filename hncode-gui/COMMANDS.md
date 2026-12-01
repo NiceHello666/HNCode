@@ -133,3 +133,14 @@ the desktop drives has no such request, so a new session is titled with the firs
 characters of the prompt. The title is still editable from the header. Sharing the TUI
 naming helper would mean a second model call inside headless mode, which is a CLI change,
 not a desktop presentation change.
+
+## Prompt preset research
+
+The Prompt pane offers hncode default / Minimal / Strict. The preset shapes follow the four
+pillars of a coding-agent system prompt found in current references: identity and method,
+tool-use protocol, constraint boundaries, and state/memory. Common failures avoided are
+over-constraint, vague error handling, and no state awareness. DeepSeek-specific guidance
+converges on the same point: address the model as a senior engineer with precise rules,
+not a junior assistant with generic encouragement.
+
+Sources: azmx.ai/blog/optimizing-system-prompts-for-coding-agents, deepseekhelp.org/deepseek-coding-prompts-2026.
