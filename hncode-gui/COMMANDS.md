@@ -65,6 +65,21 @@ information that belongs in the transcript, where a separate panel would duplica
 | `permissions` | Structured allow/ask/deny rule editor. | Built. |
 | `websearch-api` | Multi-line WebSearch keys. | Built. |
 | session export | Select messages, render to canvas, save PNG. | Built, desktop-only. |
+| `provider` add | models.dev catalog path, wire format detected, models discovered from /v1/models, remove, refresh. | Built. |
+| `model` | Cascading picker; a typed id not in the list is accepted. | Built. |
+| `cost`, `usage` | Cost priced by the CLI (USD/CNY), usage split input/output/cache/reasoning and request count. | Built. |
+| `fork` | Rail context menu; the CLI's forkOf does the copy. | Built. |
+| `export-md` | Same selection as the screenshot, written as Markdown. | Built. |
+| `hooks`, `schedule` | Read through the CLI's describers. Read-only: arrays have no CLI writer. | Built, read-only. |
+| `memory` | MEMORY.md global and per-project, alongside the personal notes. | Built. |
+| `theme` | All eleven terminal palettes, generated from colors.js. | Built. |
+| `status`, `stats` | Numbers panel from the header. | Built. |
+| `new`, `rename`, `title` | Rail button and header control. | Built. |
+| `reload-config` | Renderer reload; the CLI re-reads config. | Built. |
+| `help` | Full command list, native vs model-handled marked. | Built. |
+| stdin mode, Ctrl+B | Composer routes to a foreground command; Ctrl+B backgrounds it. | Built. |
+| prompt history | Arrow keys recall earlier prompts per session. | Built. |
+| reasoning stream | Collapsible strip above the reply. | Built. |
 
 ## Audited and deliberately NOT built
 
