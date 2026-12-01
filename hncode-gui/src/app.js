@@ -278,11 +278,21 @@ function stopTurnAndCloseDialogs() {
 
 async function openSession(id) {
   if (state.activeTurn) stopTurnAndCloseDialogs();
+  // A PENDING QUESTION BELONGS TO THE SESSION THAT ASKED IT. The dialog module holds its own
+  // state, so hiding the sheet left that state armed — the next answer went to the session the
+  // user had already left. Closing through the module resets it; a switch while a turn is
+  // running has already done this via stopTurnAndCloseDialogs. The approval sheet is the same
+  // bargain: an allow/deny is a decision about ONE tool call in ONE session.
+  if (!state.activeTurn && !$('#questionSheet').hidden) questionDialog.close();
+  if (!state.activeTurn && !$('#approvalSheet').hidden) state.approval = null;
+  $('#questionSheet').hidden = true;
+  $('#approvalSheet').hidden = true;
+  state.approval = null;
   state.liveTodos = [];
   state.contextBreakdown = null;
   // Any status popover belongs to the previous session; leave it closed until asked again.
-  for (const id of ['#statsPanel', '#todoPanel']) {
-    const p = $(id);
+  for (const pid of ['#statsPanel', '#todoPanel']) {
+    const p = $(pid);
     if (p) p.hidden = true;
   }
   state.currentId = id;
