@@ -188,7 +188,7 @@ async function saveProvider(root, { name, baseUrl, apiKey, protocol, renameFrom 
 /** The root-level settings the settings screen shows, grouped by what they change. */
 const SETTING_KEYS = [
   // behaviour
-  'auto_title',
+  'auto_title', 'lang',
   // appearance
   'reduced_motion', 'title_display',
   // tools and limits

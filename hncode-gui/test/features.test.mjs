@@ -165,6 +165,8 @@ cases.push(['all mode labels translated', read('hncode-gui/src/i18n.js'), "'mode
 }
 
 cases.push(['workspace chip shortened', app, 'slice(-2).join']);
+cases.push(['language persisted', main, "saveSetting('lang', uiLang)"]);
+cases.push(['lang setting key', cfg, "'auto_title', 'lang'"]);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
