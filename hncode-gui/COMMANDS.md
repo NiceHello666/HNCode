@@ -77,7 +77,8 @@ information that belongs in the transcript, where a separate panel would duplica
 | `new`, `rename`, `title` | Rail button and header control. | Built. |
 | `reload-config` | Renderer reload; the CLI re-reads config. | Built. |
 | `help` | Full command list, native vs model-handled marked. | Built. |
-| stdin mode, Ctrl+B | Composer routes to a foreground command; Ctrl+B backgrounds it. | Built. |
+| stdin mode, Ctrl+G, Ctrl+B | Ctrl+G points the composer at a running Bash command (a toggle); Ctrl+B backgrounds it. | Built. |
+| `compact` | Not possible: the summarising round lives in the terminal's closure. The command says so instead of asking the model. | Documented. |
 | prompt history | Arrow keys recall earlier prompts per session. | Built. |
 | reasoning stream | Collapsible strip above the reply. | Built. |
 
