@@ -1997,8 +1997,57 @@ $('#prompt').addEventListener('keydown', (e) => {
     return;
   }
   if (open && e.key === 'Escape') { e.preventDefault(); hidePopover($('#commandPanel')); return; }
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  // PROMPT HISTORY, the terminal's ↑. Per session in localStorage — the same store the rail
+  // already uses for the permission choice — and walked only when the caret sits at the first
+  // line, so ↑ inside a multi-line draft keeps doing what it says.
+  const n = e.target;
+  const atFirstLine = n.selectionStart === 0 && !n.value.slice(0, n.selectionStart).includes('\n');
+  const atLastLine = n.selectionStart === n.value.length && !n.value.slice(n.selectionStart).includes('\n');
+  if ((e.key === 'ArrowUp' && atFirstLine) || (e.key === 'ArrowDown' && atLastLine)) {
+    const hist = promptHistory();
+    if (!hist.length) return;
+    e.preventDefault();
+    if (state.historyIdx === -1 && e.key === 'ArrowUp') {
+      // First ↑ stashes the draft, the way the terminal does, so ↓ comes back to it.
+      state.historyDraft = n.value;
+      state.historyIdx = hist.length;
+    }
+    state.historyIdx += e.key === 'ArrowUp' ? -1 : 1;
+    if (state.historyIdx >= hist.length) {
+      state.historyIdx = -1;
+      n.value = state.historyDraft || '';
+    } else if (state.historyIdx < 0) {
+      state.historyIdx = 0;
+      n.value = hist[0];
+    } else {
+      n.value = hist[state.historyIdx];
+    }
+    n.setSelectionRange(n.value.length, n.value.length);
+    n.dispatchEvent(new Event('input', { bubbles: true }));
+    return;
+  }
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); rememberPrompt(n.value); send(); }
 });
+
+/** The composer's prompt history, newest last, bounded. */
+const PROMPT_HISTORY_MAX = 200;
+function promptHistory() {
+  try { return JSON.parse(localStorage.getItem('hncode.history.' + (state.currentId || 'new')) || '[]'); }
+  catch { return []; }
+}
+function rememberPrompt(text) {
+  const t2 = String(text || '').trim();
+  if (!t2) return;
+  const key = 'hncode.history.' + (state.currentId || 'new');
+  let hist = [];
+  try { hist = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* start over */ }
+  if (hist[hist.length - 1] === t2) return;
+  hist.push(t2);
+  while (hist.length > PROMPT_HISTORY_MAX) hist.shift();
+  try { localStorage.setItem(key, JSON.stringify(hist)); } catch { /* quota: history is a nicety */ }
+  state.historyIdx = -1;
+  state.historyDraft = '';
+}
 $('#prompt').addEventListener('input', (e) => {
   const n = e.target;
   n.style.height = 'auto';
@@ -2113,7 +2162,23 @@ $('#newComposer').addEventListener('submit', (e) => { e.preventDefault(); send()
 
 $('#newPrompt').addEventListener('keydown', (e) => {
   if (mention.keydown(e, e.target)) return;
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  const n = e.target;
+  const atFirstLine = n.selectionStart === 0 && !n.value.slice(0, n.selectionStart).includes('\n');
+  const atLastLine = n.selectionStart === n.value.length && !n.value.slice(n.selectionStart).includes('\n');
+  if ((e.key === 'ArrowUp' && atFirstLine) || (e.key === 'ArrowDown' && atLastLine)) {
+    const hist = promptHistory();
+    if (!hist.length) return;
+    e.preventDefault();
+    if (state.historyIdx === -1 && e.key === 'ArrowUp') { state.historyDraft = n.value; state.historyIdx = hist.length; }
+    state.historyIdx += e.key === 'ArrowUp' ? -1 : 1;
+    if (state.historyIdx >= hist.length) { state.historyIdx = -1; n.value = state.historyDraft || ''; }
+    else if (state.historyIdx < 0) { state.historyIdx = 0; n.value = hist[0]; }
+    else n.value = hist[state.historyIdx];
+    n.setSelectionRange(n.value.length, n.value.length);
+    n.dispatchEvent(new Event('input', { bubbles: true }));
+    return;
+  }
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); rememberPrompt(n.value); send(); }
 });
 $('#newPrompt').addEventListener('input', (e) => {
   const n = e.target;
