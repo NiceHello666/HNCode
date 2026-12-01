@@ -538,6 +538,22 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
+// A QUIT THAT DOES NOT GO THROUGH window-all-closed — a menu Quit, an OS shutdown, an updater
+// restart — left every turn's process tree alive: the child keeps running, holding the session
+// file, and the next start finds it locked. `before-quit` fires on all of them.
+app.on('before-quit', () => {
+  for (const id of [...running.keys()]) stopTurn(id, false);
+});
+// The last resort: an uncaught throw still has to take its children with it. `spawn` cannot be
+// used here — the event loop has stopped — so this is the synchronous form, and it is the plain
+// kill rather than taskkill: the tree walk needs a process that is still running.
+process.on('exit', () => {
+  for (const id of [...running.keys()]) {
+    const rec = running.get(id);
+    try { if (rec && rec.child) rec.child.kill(); } catch { /* going down anyway */ }
+  }
+});
+
 // ---- IPC ---------------------------------------------------------------------
 
 ipcMain.handle('sessions:list', async () => {
