@@ -195,7 +195,24 @@ function loadMoreSessions() {
 }
 
 async function refreshSessions() {
-  state.sessions = await window.hncode.sessions.list();
+  const next = await window.hncode.sessions.list();
+  // A turn ends frequently and the rail rarely gains or loses a row. Comparing the ids and
+  // titles skips the rebuild that `updatedAt` alone would always trigger — that field changes
+  // on every turn, so a full comparison meant a hundred rows were rebuilt every time one
+  // finished. The active row's timestamp is repainted below instead.
+  const prev = state.sessions || [];
+  const sameShape = prev.length === next.length
+    && prev.every((s, i) => s.id === next[i].id && s.title === next[i].title);
+  state.sessions = next;
+  if (sameShape) {
+    const row = document.querySelector('.session.active');
+    if (row) {
+      const s = next.find((x) => x.id === state.currentId);
+      const meta = row.querySelector('.session-meta');
+      if (s && meta) meta.textContent = `${relativeTime(s.updatedAt)} · ${s.messageCount}`;
+    }
+    return;
+  }
   renderSessions(true);
 }
 
