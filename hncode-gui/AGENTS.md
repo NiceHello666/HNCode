@@ -83,7 +83,9 @@ Most files in this repository are checked out with CRLF line endings. A Node scr
 `text.replace('a\nb', ...)` against them silently does nothing, and if the script only prints
 "done" without re-reading the file, a broken or missing feature ships. After ANY scripted edit:
 
-1. Re-read the file and assert the change actually landed.
+1. Re-read from disk into a NEW variable and assert against the exact string that was written.
+   Asserting against the pre-edit variable proves nothing, and asserting a different string
+   than the one written also proves nothing — both have shipped broken features here.
 2. Run `node --check` on every touched JS file.
 3. Run `node --test hncode-gui/test/features.test.mjs` — that suite names the features that were
    lost to earlier stale edits and missing bridges.
