@@ -1518,6 +1518,9 @@ function renderQueue() {
       const [line] = state.queued.splice(i, 1);
       renderQueue();
       if (line) window.hncode.turn.steer(state.currentId, line);
+      // The terminal records a steered line as its own row, so what was injected stays part of
+      // the record. Without it the line vanished from the queue with no trace.
+      if (line) showContextNotice(t('queue.steered', { text: line.length > 80 ? line.slice(0, 80) + '…' : line }));
     });
     row.appendChild(steer);
     box.appendChild(row);

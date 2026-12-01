@@ -449,6 +449,7 @@ const ZH = {
   'chat.nothingWaiting': "现在没有正在运行的前台命令可以接收输入。",
   'chat.stdinOn': "输入将发给正在运行的命令，再按一次 Ctrl+G 交还给模型。",
   'chat.stdinOff': "输入回到模型。",
+  'queue.steered': "已插入当前回合：{text}",
 };
 
 const EN = {
@@ -898,6 +899,7 @@ const EN = {
   'chat.nothingWaiting': "No foreground command is running to take input.",
   'chat.stdinOn': "Input goes to the running command — Ctrl+G gives it back to the model.",
   'chat.stdinOff': "Input goes back to the model.",
+  'queue.steered': "Injected into the running turn: {text}",
 };
 
 let lang = 'en';
