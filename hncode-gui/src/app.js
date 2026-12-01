@@ -2750,6 +2750,12 @@ function paintSessionStats() {
   const box = $('#statsBody');
   box.textContent = '';
   const s = state.sessions.find((x) => x.id === state.currentId) || {};
+  // A session that has not started yet has no id and no record: saying so beats a panel of
+  // blank rows that looks like a session with no activity.
+  if (!state.currentId) {
+    box.appendChild(el('div', 'mm-empty', t('stats.noSession')));
+    return;
+  }
   const rows = [
     [t('stats.title'), s.title || ''],
     [t('stats.id'), s.id || ''],
