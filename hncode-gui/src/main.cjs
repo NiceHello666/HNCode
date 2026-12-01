@@ -257,7 +257,9 @@ function startTurn(sessionId, text, opts = {}) {
     cwd: opts.workspace || os.homedir(),
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
-    env: { ...process.env, NODE_NO_WARNINGS: '1' },
+      // process.execPath is electron.exe here; ELECTRON_RUN_AS_NODE makes it a real node so the
+      // CLI's ESM bin is parsed as JavaScript instead of as an Electron app entry.
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_NO_WARNINGS: '1' },
   });
   const rl = readline.createInterface({ input: child.stdout, terminal: false });
   const err = readline.createInterface({ input: child.stderr, terminal: false });
@@ -676,7 +678,9 @@ ipcMain.handle('app:doctor', () => new Promise((resolve) => {
   if (!bin) return Promise.resolve('no CLI binary: doctor unavailable');
   const child = spawn(process.execPath, [bin, 'doctor'], {
     cwd: process.cwd(), windowsHide: true,
-    env: { ...process.env, NODE_NO_WARNINGS: '1' },
+      // process.execPath is electron.exe here; ELECTRON_RUN_AS_NODE makes it a real node so the
+      // CLI's ESM bin is parsed as JavaScript instead of as an Electron app entry.
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_NO_WARNINGS: '1' },
   });
   let out = '';
   const cap = (d) => { out += d.toString('utf8'); };

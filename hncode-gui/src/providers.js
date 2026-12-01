@@ -60,6 +60,19 @@ export function createProviderPane({ bridge, t, state, $ }) {
       urlRow.appendChild(url);
       card.appendChild(urlRow);
 
+      const protocolRow = el('div', 'provider-row');
+      protocolRow.appendChild(el('label', '', t('settings.protocol')));
+      const protocol = el('select', 'provider-protocol');
+      for (const value of ['openai', 'responses', 'anthropic']) {
+        const option = el('option', '', t('settings.protocol' + value.charAt(0).toUpperCase() + value.slice(1)));
+        option.value = value;
+        protocol.appendChild(option);
+      }
+      protocol.value = p.protocol || 'openai';
+      protocol.addEventListener('change', () => { p.protocol = protocol.value; });
+      protocolRow.appendChild(protocol);
+      card.appendChild(protocolRow);
+
       const keyRow = el('div', 'provider-row');
       keyRow.appendChild(el('label', '', t('settings.apiKey')));
       if (p.editingKey) {
