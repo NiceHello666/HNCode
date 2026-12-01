@@ -34,21 +34,9 @@ function fenceLang(info) {
  * One pass with a single alternation, so a `**` inside backticks stays literal — the code branch
  * matches first and consumes it.
  */
-async function fillDiagram(node) {
-  try {
-    const r = await window.hncode.tex.diagram(node.dataset.diagram);
-    if (!r || !r.rows) return;              // source stays visible when drawing fails
-    node.textContent = '';
-    for (const row of r.rows) {
-      const line = el2('span', 'md-mermaid-line');
-      for (const seg of row) {
-        const part = el2('span', 'mm-' + (seg.role || 'none'), seg.text);
-        line.appendChild(part);
-      }
-      node.appendChild(line);
-    }
-  } catch { /* offline: the source remains */ }
-}
+// NO MERMAID RENDERER for the same reason there is no math one: the CLI draws diagrams as a
+// terminal bitmap and has no structured output for a window. The fence keeps its SOURCE, in a
+// labelled block, which is what the terminal falls back to as well.
 
 // NO MATH RENDERER. The CLI typesets formulas into a terminal bitmap through its TeX pipeline;
 // that pipeline has no SVG output for a window to use, and the bridge that pretended otherwise
@@ -117,7 +105,6 @@ function codeBlock(source, lang) {
   if (lang === 'mermaid') {
     const box = el2('div', 'md-mermaid', source);
     box.dataset.diagram = source;
-    fillDiagram(box);
     wrap.appendChild(box);
     return wrap;
   }
