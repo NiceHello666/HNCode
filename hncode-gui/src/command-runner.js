@@ -18,6 +18,9 @@ export const NATIVE_COMMANDS = new Set([
   'permission', 'yolo', 'auto', 'ask',
   'context', 'reload-config',
   'status', 'usage', 'stats', 'cost',
+  // Session-level actions that already have a control; the command is a second way in, not a
+  // second implementation.
+  'new', 'rename', 'title', 'copy',
 ]);
 
 
@@ -28,6 +31,23 @@ export function createCommandRunner({ $, state, openSettings, renderPermission,
   // return a truthy Promise and swallow every command.
   return function run(name, arg) {
     switch (name) {
+      case 'new':
+        // The rail's own button, clicked rather than re-implemented: two code paths for starting
+        // a session is how one of them ends up not clearing something.
+        $('#newSession').click();
+        return true;
+      case 'rename':
+      case 'title':
+        // The header's rename control, for the same reason.
+        $('#convoRename')?.click();
+        return true;
+      case 'copy': {
+        // The last reply, through the same clipboard call the bubble's button uses.
+        const last = [...state.messages].reverse()
+          .find((m) => m.role === 'assistant' && String(m.text || '').trim());
+        if (last) navigator.clipboard.writeText(last.text).catch(() => {});
+        return true;
+      }
       case 'model':
       case 'effort':
         // openSub only toggles panes; the popover itself must be shown and anchored first.
