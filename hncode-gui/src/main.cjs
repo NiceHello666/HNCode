@@ -108,9 +108,6 @@ function readSession(id) {
     return doc;
   } catch { return null; }
 }
-  const full = path.join(sessionsDir(), `${id}.json`);
-  try { return JSON.parse(fs.readFileSync(full, 'utf8')); } catch { return null; }
-}
 
 /**
  * The messages, flattened to the rows the renderer draws.
