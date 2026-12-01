@@ -131,5 +131,6 @@ isMaximized: () => ipcRenderer.invoke('win:isMaximized'),
     install: () => ipcRenderer.invoke('update:install'),
   },
   info: () => ipcRenderer.invoke('app:info'),
+  openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
   errorBox: (msg) => ipcRenderer.invoke('dialog:error', msg),
 });

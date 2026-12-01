@@ -21,7 +21,7 @@ export const NATIVE_COMMANDS = new Set([
   // Session-level actions that already have a control; the command is a second way in, not a
   // second implementation.
   'new', 'rename', 'title', 'copy',
-  'theme', 'trim', 'auto-trim', 'auto-compact',
+  'theme', 'trim', 'auto-trim', 'auto-compact', 'feedback',
   // A lookup, not a turn: the list is already here.
   'help',
 ]);
@@ -126,6 +126,27 @@ export function createCommandRunner({ $, el, t, state, openSettings, renderPermi
         // description of figures it cannot see.
         if (openStatsPanel) { openStatsPanel(); return true; }
         return false;
+
+      case 'feedback': {
+        // The terminal builds the issue URL and prints it; a window can OPEN it. The split on
+        // a `|` is the same, so the usage carries over.
+        const parts = String(arg || '').trim();
+        if (!parts) { el('div', 'mm-empty', ''); return true; }
+        const bar = parts.indexOf('|');
+        let title, body;
+        if (bar !== -1) { title = parts.slice(0, bar).trim(); body = parts.slice(bar + 1).trim(); }
+        else {
+          const sp = parts.indexOf(' ');
+          title = sp === -1 ? parts : parts.slice(0, sp);
+          body = sp === -1 ? '' : parts.slice(sp + 1).trim();
+        }
+        if (!title) return true;
+        const url = 'https://github.com/NiceHello666/HNCode/issues/new'
+          + '?title=' + encodeURIComponent(title)
+          + (body ? '&body=' + encodeURIComponent(body) : '');
+        window.hncode.openExternal(url);
+        return true;
+      }
 
       case 'help': {
         // A LOOKUP, not a turn. The full command list is already in the renderer (the CLI sends

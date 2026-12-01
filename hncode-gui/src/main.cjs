@@ -888,6 +888,13 @@ ipcMain.handle('win:pin', (_e, on) => {
     return mainWindow.isAlwaysOnTop();
   } catch { return false; }
 });
+// Open a URL in the user's default browser — the shell handles the handler, the window stays.
+ipcMain.handle('app:openExternal', (_e, url) => {
+  const u = String(url || '');
+  // ONLY http(s): a renderer compromise must not be able to open file:// or a custom scheme.
+  if (!/^https?:\/\//i.test(u)) return false;
+  try { shell.openExternal(u); return true; } catch { return false; }
+});
 ipcMain.handle('dialog:error', (_e, message) => dialog.showErrorBox('HNCode', String(message || '')));
 
 // Model and provider configuration. The renderer sees only these three calls — it never
