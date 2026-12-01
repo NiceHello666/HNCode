@@ -1820,7 +1820,13 @@ $('.settings-nav')?.addEventListener('click', (e) => {
 
 document.querySelectorAll('.switch').forEach((el2) => {
   el2.addEventListener('change', () => {
-    window.hncode.settings.save(el2.dataset.key, el2.checked);
+    const was = !el2.checked;
+    window.hncode.settings.save(el2.dataset.key, el2.checked).then((ok) => {
+      if (ok === false) {
+        el2.checked = was;
+        el2.title = t('settings.saveFailed');
+      }
+    });
   });
 });
 $('#themeSegment').addEventListener('click', (e) => {
