@@ -1741,3 +1741,21 @@ input[type=checkbox]:not(.switch):checked::after {
    than five equal numbers. */
 .stats-sub { padding-left: 14px; opacity: .8; }
 .stats-sub .stats-k { font-size: 11px; }
+
+/* ---- rail context menu --------------------------------------------------------------- */
+/* Right-clicking a session offers fork / rename / delete. A transient popover, not a sheet: the
+   action is per-row, and a sheet would make the user hunt for which row it belonged to. */
+.ctx-menu {
+  position: fixed; z-index: 30;
+  min-width: 170px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r);
+  box-shadow: var(--shadow);
+  animation: pop-in var(--dur-fast) var(--ease-enter) both;
+}
+.ctx-item {
+  display: block; width: 100%; text-align: left;
+  padding: 7px 10px; border-radius: var(--r-sm);
+  font-size: 13px; color: var(--fg);
+}
+.ctx-item:hover { background: var(--panel-3); }
+.ctx-item:last-child { color: var(--err); }

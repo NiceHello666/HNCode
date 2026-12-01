@@ -569,6 +569,31 @@ ipcMain.handle('sessions:messages', (_e, id, limit, before) => sessionMessages(i
 ipcMain.handle('sessions:delete', (_e, id) => deleteSession(id));
 ipcMain.handle('sessions:rename', (_e, id, title) => renameSession(id, title));
 
+/**
+ * Fork a session: a full copy with its own id, so the two can diverge.
+ *
+ * `forkOf` is the CLI's own module and owns the guarantees — a copy per message, the lineage
+ * recorded, the per-conversation counters reset. Re-implementing it here would fork shallowly
+ * and drift from what the terminal produces. The GUI returns the new id so the rail can open it.
+ */
+ipcMain.handle('sessions:fork', async (_e, id) => {
+  if (!id) return null;
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'fork.js')).href;
+    const { forkOf } = await import(url);
+    const sessUrl = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'session.js')).href;
+    const sess = await import(sessUrl);
+    const original = sess.loadSession(id);
+    if (!original) return null;
+    const forked = forkOf(original, sess.newId);
+    sess.saveSession(forked);
+    return forked.id;
+  } catch (e) {
+    rendererLog('[fork] ' + ((e && e.message) || e));
+    return null;
+  }
+});
+
 // A permission change belongs in the session, as it does in the TUI — localStorage alone
 // would leave the next TUI session in the old mode. The GUI is CommonJS and hncode is ESM,
 // so load its session module on demand rather than reimplementing the write path.

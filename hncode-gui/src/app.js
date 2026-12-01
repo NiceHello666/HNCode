@@ -146,15 +146,55 @@ function sessionRow(s) {
   row.appendChild(el('div', 'session-preview', s.preview || s.workspace));
   row.appendChild(el('div', 'session-meta', `${relativeTime(s.updatedAt)} · ${s.messageCount}`));
   row.addEventListener('click', () => openSession(s.id));
-  row.addEventListener('contextmenu', async (e) => {
+  // RIGHT-CLICK OPENS A MENU, it does not delete. A context menu whose only action was an
+  // immediate confirm dialog made deletion the cheapest thing to trigger, and gave fork — the
+  // action a long conversation actually needs — no home at all.
+  row.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    if (!await askConfirm(t('sessions.confirmDelete'), t('confirm.delete'), t('settings.cancel'))) return;
-    await window.hncode.sessions.remove(s.id);
-    refreshSessions();
+    openSessionMenu(e, s);
   });
   return row;
 }
 
+/**
+ * The rail's context menu: fork, rename, delete.
+ *
+ * One transient popover, positioned at the pointer, closed by any click elsewhere or by Escape.
+ * `fork` copies through the CLI's own forkOf and opens the copy; `rename` reuses the header
+ * control; `delete` asks first, because the file goes with it.
+ */
+function openSessionMenu(e, s) {
+  document.querySelectorAll('.ctx-menu').forEach((n) => n.remove());
+  const menu = el('div', 'ctx-menu');
+  const items = [
+    [t('sessions.fork'), async () => {
+      const newId = await window.hncode.sessions.fork(s.id);
+      if (newId) { await refreshSessions(); openSession(newId); }
+    }],
+    [t('sessions.rename'), () => $('#convoRename')?.click()],
+    [t('confirm.delete'), async () => {
+      if (!await askConfirm(t('sessions.confirmDelete'), t('confirm.delete'), t('settings.cancel'))) return;
+      await window.hncode.sessions.remove(s.id);
+      refreshSessions();
+    }],
+  ];
+  for (const [label, fn] of items) {
+    const item = el('button', 'ctx-item', label);
+    item.type = 'button';
+    item.addEventListener('click', () => { menu.remove(); void fn(); });
+    menu.appendChild(item);
+  }
+  menu.style.left = Math.min(e.clientX, window.innerWidth - 180) + 'px';
+  menu.style.top = Math.min(e.clientY, window.innerHeight - 120) + 'px';
+  document.body.appendChild(menu);
+  const close = () => { menu.remove(); document.removeEventListener('mousedown', onDoc, true); document.removeEventListener('keydown', onKey); };
+  const onDoc = (ev) => { if (!menu.contains(ev.target)) close(); };
+  const onKey = (ev) => { if (ev.key === 'Escape') close(); };
+  setTimeout(() => {
+    document.addEventListener('mousedown', onDoc, true);
+    document.addEventListener('keydown', onKey);
+  }, 0);
+}
 function filteredSessions() {
   const q = ($('#searchInput').value || '').trim().toLowerCase();
   if (!q) return state.sessions;
