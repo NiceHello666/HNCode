@@ -1341,6 +1341,8 @@ async function send() {
     renderMessages();
     if (state.pinnedToBottom !== false) scrollToBottom();
     window.hncode.turn.stdin(state.currentId, text);
+    // The line went to a PROCESS, not to the model — it is not a prompt to recall.
+    dropLastPrompt();
     return;
   }
 
@@ -2935,3 +2937,20 @@ window.__captureInto = async (rows) => {
 
   await startApp();
 })();
+
+
+/**
+ * Take the just-typed line back out of the history.
+ *
+ * A line that went to a foreground PROCESS was never a prompt: keeping it meant ↑ offered
+ * "y" or "n" as something to send to the model later.
+ */
+function dropLastPrompt() {
+  const key = 'hncode.history.' + (state.currentId || 'new');
+  let hist = [];
+  try { hist = JSON.parse(localStorage.getItem(key) || '[]'); } catch { return; }
+  hist.pop();
+  try { localStorage.setItem(key, JSON.stringify(hist)); } catch { /* quota: a nicety */ }
+  state.historyIdx = -1;
+  state.historyDraft = '';
+}
