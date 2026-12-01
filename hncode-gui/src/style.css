@@ -18,7 +18,7 @@
   --fg: #171717;
   --fg-dim: #737373;
   --fg-faint: #A3A3A3;
-  --bubble: #1d4ed8;          /* user bubble: deep blue in light theme */
+  --bubble: #f5f8ff;          /* user bubble: nearly white with a hint of blue */
   --bubble-fg: #1e3a8a;
   --solid: #262626;          /* the one filled button in the whole interface */
   --solid-fg: #FFFFFF;
@@ -50,7 +50,7 @@ html[data-theme="dark"] {
   --fg: #EDEDED;
   --fg-dim: #A3A3A3;
   --fg-faint: #6E6E6E;
-  --bubble: #1e3a8a;          /* user bubble: deep blue in dark theme */
+  --bubble: #1c2940;          /* user bubble: near-dark with a hint of blue */
   --bubble-fg: #dbeafe;
   --solid: #EDEDED;
   --solid-fg: #171717;

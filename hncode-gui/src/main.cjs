@@ -605,8 +605,8 @@ ipcMain.handle('media:save', async (_e, dataUrl, name, workspace) => {
   } catch { return null; }
 });
 
-ipcMain.handle('session:saveImage', async () => {
-  if (!mainWindow) return false;
+ipcMain.handle('session:saveImage', async (_e, dataUrl) => {
+  if (!dataUrl || !String(dataUrl).startsWith('data:image/png;base64,')) return false;
   const res = await dialog.showSaveDialog(mainWindow, {
     title: i18nValue('dialog.saveImage'),
     defaultPath: 'hncode-conversation.png',
@@ -614,8 +614,7 @@ ipcMain.handle('session:saveImage', async () => {
   });
   if (res.canceled || !res.filePath) return false;
   try {
-    const img = await mainWindow.webContents.capturePage();
-    fs.writeFileSync(res.filePath, img.toPNG());
+    fs.writeFileSync(res.filePath, Buffer.from(String(dataUrl).split(',')[1], 'base64'));
     return true;
   } catch { return false; }
 });

@@ -914,8 +914,15 @@ function placePopover(pop, anchor) {
   pop.hidden = false;
   const r = anchor.getBoundingClientRect();
   const w = pop.offsetWidth || 300;
+  const h = pop.offsetHeight || 200;
+  const above = r.top - 8;
+  const below = window.innerHeight - r.bottom - 8;
+  const goUp = above >= h || above >= below;
   pop.style.left = Math.min(window.innerWidth - w - 12, Math.max(12, r.left)) + 'px';
-  pop.style.bottom = (window.innerHeight - r.top + 8) + 'px';
+  pop.style.bottom = goUp ? (window.innerHeight - r.top + 8) + 'px' : 'auto';
+  pop.style.top = goUp ? 'auto' : (r.bottom + 8) + 'px';
+  pop.style.maxHeight = Math.max(120, (goUp ? above : below) - 4) + 'px';
+  pop.style.overflowY = 'auto';
 }
 
 async function openWorkspacePicker(anchor) {
