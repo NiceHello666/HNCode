@@ -67,11 +67,6 @@ function applyLang(lang) {
   updateAbout();
 }
 
-async function initLang() {
-  const lang = await window.hncode.lang.get();
-  applyLang(lang);
-}
-
 // ---- theme -------------------------------------------------------------------
 
 // The theme that should actually be painted. 'auto' means the desktop's light/dark mode,
