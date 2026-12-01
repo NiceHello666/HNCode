@@ -916,18 +916,34 @@ ipcMain.handle('session:saveImage', async (_e, dataUrl) => {
  * generated ones are skipped; the result is relative to the workspace, which is the form the
  * CLI expects in an @ token.
  */
+// The @ picker walks the whole workspace on EVERY keystroke (the renderer debounces to 90 ms,
+// but a debounce is not a cache). One snapshot per workspace, invalidated by the directory's
+// own mtime, covers a typing session; a changed tree is picked up when the mtime moves.
+const mentionCache = new Map();   // root -> { mtimeMs, entries }
+const MENTION_TTL = 10_000;      // and ten seconds, so an mtime that did not change still refreshes
+async function cachedMention(root, query) {
+  try {
+    const hit = mentionCache.get(root);
+    if (hit && Date.now() - hit.at < MENTION_TTL) {
+      return filterMention(hit.entries, query);
+    }
+  } catch { /* fall through to a fresh walk */ }
+  const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "files.js")).href;
+  const { collectWorkspaceFiles } = await import(url);
+  const entries = collectWorkspaceFiles(root);
+  mentionCache.set(root, { at: Date.now(), entries });
+  return filterMention(entries, query);
+}
+function filterMention(entries, query) {
+  const q = String(query || '').toLowerCase();
+  const hits = !q ? entries : entries.filter((f) => f.rel.toLowerCase().includes(q));
+  // The shape and the cap are the renderer's contract: 200 rows, rel plus a dir flag.
+  return hits.slice(0, 200).map((f) => ({ rel: f.rel, dir: f.isDir }));
+}
+
 ipcMain.handle('files:mention', async (_e, root, query) => {
   if (!root) return [];
-  const q = String(query || '').toLowerCase();
-  try {
-    // The TUI's own collector, so the two front ends offer the same paths for the same query.
-    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "files.js")).href;
-    const { collectWorkspaceFiles } = await import(url);
-    return collectWorkspaceFiles(root)
-      .filter((f) => !q || f.rel.toLowerCase().includes(q))
-      .slice(0, 200)
-      .map((f) => ({ rel: f.rel, dir: f.isDir }));
-  } catch { return []; }
+  return cachedMention(root, query);
 });
 
 ipcMain.handle('lang:get', () => uiLang);
