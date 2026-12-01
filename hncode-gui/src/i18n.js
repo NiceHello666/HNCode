@@ -324,6 +324,7 @@ const ZH = {
   'tool.context': '上下文',
   'notice.compactCancelled': '上下文压缩已取消 {reason}',
   'notice.incomplete': '回复不完整 {reason}',
+  'error.timeout': '运行超时',
 };
 
 const EN = {
@@ -648,6 +649,7 @@ const EN = {
   'tool.context': 'Context',
   'notice.compactCancelled': 'Context compaction cancelled {reason}',
   'notice.incomplete': 'Reply incomplete {reason}',
+  'error.timeout': 'The run timed out',
 };
 
 let lang = 'en';

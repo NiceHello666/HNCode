@@ -623,8 +623,9 @@ function onTurnEvent({ sessionId, event }) {
       }
       // A non-zero exit still emits a result, with the failure in `error`. Without this the
       // transcript showed a clean ending for a run that actually failed.
-      if (event.error) {
-        const msg = (event.error && event.error.message) || String(event.error);
+      if (event.error || event.timedOut) {
+        const msg = event.timedOut ? t('error.timeout')
+          : ((event.error && event.error.message) || String(event.error));
         state.messages.push({ role: 'assistant', text: t('error.send', { msg }), tools: [], streaming: false });
         renderMessages();
       }
