@@ -289,6 +289,10 @@ async function openSession(id) {
   $('#approvalSheet').hidden = true;
   state.approval = null;
   state.liveTodos = [];
+  state.liveUsage = null;
+  state.liveSteps = 0;
+  state.stdinMode = false;
+  state.stdinToolId = null;
   state.contextBreakdown = null;
   // Any status popover belongs to the previous session; leave it closed until asked again.
   for (const pid of ['#statsPanel', '#todoPanel']) {
