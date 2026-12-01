@@ -1008,7 +1008,8 @@ async function onTurnDone({ sessionId, finalId }) {
     if (finalId !== state.currentId && sessionId !== state.currentId) return;
     const m = state.messages[state.messages.length - 1];
     if (m && m.streaming) m.streaming = false;
-    state.activeTurn = false;
+    state.stdinMode = false;
+    state.stdinToolId = null;
     updateComposer();
     renderMessages();
     // Await the refresh: openSession reads state.sessions for the title and mode.
@@ -1020,6 +1021,9 @@ async function onTurnDone({ sessionId, finalId }) {
     console.error('turn-done failed:', msg);
     state.messages.push({ role: 'assistant', text: t('error.send', { msg }), tools: [], streaming: false });
     state.activeTurn = false;
+  // Stdin mode belongs to the turn that just ended; its process is gone.
+  state.stdinMode = false;
+  state.stdinToolId = null;
     updateComposer();
     renderMessages();
     // A failure here must not strand the lines typed during the turn.
@@ -1037,6 +1041,9 @@ function onTurnError({ sessionId, finalId, error }) {
   state.messages.push({ role: 'tool', text: '', streaming: false,
     tool: { name: 'stderr', args: {}, output: t('error.send', { msg: error }), status: 'err', open: true, failed: true } });
   state.activeTurn = false;
+  // Stdin mode belongs to the turn that just ended; its process is gone.
+  state.stdinMode = false;
+  state.stdinToolId = null;
   updateComposer();
   renderMessages();
   refreshSessions();
@@ -1408,6 +1415,9 @@ async function send() {
       if (res && res.ok === false) {
         state.messages.push({ role: 'assistant', text: t('error.start', { msg: res.error }), tools: [], streaming: false });
         state.activeTurn = false;
+  // Stdin mode belongs to the turn that just ended; its process is gone.
+  state.stdinMode = false;
+  state.stdinToolId = null;
         updateComposer();
         renderMessages();
       }
@@ -1681,6 +1691,9 @@ window.hncode.turn.onStderr(({ sessionId, text }) => {
   state.messages.push({ role: 'tool', text: '', streaming: false,
     tool: { name: 'stderr', args: {}, output: String(text || ''), status: 'err', open: true, failed: true } });
   state.activeTurn = false;
+  // Stdin mode belongs to the turn that just ended; its process is gone.
+  state.stdinMode = false;
+  state.stdinToolId = null;
   updateComposer();
   renderMessages();
 });
