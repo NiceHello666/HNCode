@@ -1118,6 +1118,21 @@ function drainQueue() {
 
 // @ file references in the composer, with the same token semantics as the terminal.
 /** Insert a pasted/dropped image as its path, the way the TUI stores a paste. */
+/** A dropped file is inserted as a path; the model can read it with its own tools. */
+async function handleDrop(e) {
+  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!file) return;
+  e.preventDefault();                 // otherwise the browser navigates to the file
+  if (file.type && file.type.startsWith('image/')) { await attachImage(file, e.currentTarget); return; }
+  const p = file.path;                // Electron's File carries the real path
+  if (!p) return;
+  const input = e.currentTarget;
+  const pos = input.selectionStart ?? input.value.length;
+  input.value = input.value.slice(0, pos) + p + ' ' + input.value.slice(pos);
+  input.setSelectionRange(pos + p.length + 1, pos + p.length + 1);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 async function attachImage(file, input) {
   if (!file || !file.type || !file.type.startsWith('image/')) return false;
   const dataUrl = await new Promise((resolve) => {
@@ -1448,11 +1463,7 @@ $('#composer').addEventListener('submit', (e) => { e.preventDefault(); send(); }
     }
   });
 
-  $('#prompt')?.addEventListener('drop', async (e) => {
-    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (!file || !file.type.startsWith('image/')) return;
-    e.preventDefault();
-    await attachImage(file, e.currentTarget);
+  $('#prompt')?.addEventListener('drop', (e) => handleDrop(e)
   });
 
 $('#prompt').addEventListener('keydown', (e) => {
@@ -1574,11 +1585,7 @@ $('#newComposer').addEventListener('submit', (e) => { e.preventDefault(); send()
     }
   });
 
-  $('#newPrompt')?.addEventListener('drop', async (e) => {
-    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (!file || !file.type.startsWith('image/')) return;
-    e.preventDefault();
-    await attachImage(file, e.currentTarget);
+  $('#newPrompt')?.addEventListener('drop', (e) => handleDrop(e)
   });
 
 $('#newPrompt').addEventListener('keydown', (e) => {
