@@ -1375,6 +1375,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
             type: 'tool_result', id: tc.id, name: tc.name,
             content: out.result._receipt || out.result.text || '[media]',
             editDiff: out.editDiff,
+            media: out.result && out.result.media ? out.result.media : undefined,
           });
           return;
         }

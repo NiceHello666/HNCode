@@ -637,6 +637,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
           // The edit diff is what a window renders; without it the tool card shows only a summary.
           if (e.editDiff) line.editDiff = e.editDiff;
           if (e.spilled) line.spilled = e.spilled;
+          if (e.media) line.media = e.media;
           // Status events carry their data in event-specific fields. Forwarding only the
           // type made the desktop's todo list, usage panel and compaction notices empty.
           for (const key of [

@@ -377,6 +377,16 @@ function renderTool(tool) {
   const detail = el('div', 'tool-detail');
   detail.appendChild(tool.diff ? renderDiff(tool.diff) : renderPlain(tool.output, tool.args));
   card.appendChild(detail);
+
+  // ReadMediaFile attaches a real image; show it in the card.
+  if (tool.media && tool.media.length) {
+    for (const item of tool.media) {
+      if (item.type !== 'image' || !item.data) continue;
+        const img = el('img', 'tool-image');
+        img.src = `data:${item.mimeType || 'image/png'};base64,${item.data}`;
+        detail.appendChild(img);
+    }
+  }
   return card;
 }
 
@@ -581,6 +591,7 @@ function onTurnEvent({ sessionId, event }) {
         if (event.content != null) tool.output += String(event.content);
         else if (event.text != null) tool.output += String(event.text);
         if (event.editDiff) tool.diff = event.editDiff;
+        if (event.media) tool.media = event.media;
         if (event.failed === true) tool.status = 'err';
         else if (!tool.status || tool.status === 'running') tool.status = 'ok';
       }
