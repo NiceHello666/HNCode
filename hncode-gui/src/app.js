@@ -2197,15 +2197,20 @@ function paintSessionStats() {
   }
 }
 
-$('#convoMeta')?.addEventListener('click', () => {
+$('#convoMeta')?.addEventListener('click', () => openStatsPanel());
+
+/** The numbers the TUI prints with /status, /usage and /cost, in one place. */
+function openStatsPanel() {
   const panel = $('#statsPanel');
+  if (!panel) return;
   if (!panel.hidden) { hidePopover(panel); return; }
   paintSessionStats();
   placePopover(panel, $('#convoMeta'));
-});
+}
 
 const runCommand = createCommandRunner({
   $, state, openSettings, renderPermission, closeModelPopover, openSub, openModelPopover,
+  openStatsPanel,
 });
 
 function applyCommand(name) {

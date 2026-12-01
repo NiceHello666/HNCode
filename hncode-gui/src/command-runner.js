@@ -9,14 +9,20 @@
 
 // Commands the desktop can carry out itself. The palette shows only these: listing commands
 // that a prompt would silently turn into prose is worse than not listing them.
+//
+// `status`, `usage`, `stats` and `cost` are the same figures the terminal prints; a window
+// already has the panel, so they open it instead of asking the model to describe numbers it
+// would only guess at.
 export const NATIVE_COMMANDS = new Set([
   'model', 'effort', 'provider', 'settings', 'lang',
   'permission', 'yolo', 'auto', 'ask',
   'context', 'reload-config',
+  'status', 'usage', 'stats', 'cost',
 ]);
 
+
 export function createCommandRunner({ $, state, openSettings, renderPermission,
-  closeModelPopover, openSub, openModelPopover }) {
+  closeModelPopover, openSub, openModelPopover, openStatsPanel }) {
   // Synchronous on purpose: the caller uses the return value to decide whether the command was
   // consumed here or should be left as a prompt for the model. An async function would always
   // return a truthy Promise and swallow every command.
@@ -75,10 +81,14 @@ export function createCommandRunner({ $, state, openSettings, renderPermission,
         // Same panel the ring opens; the data arrived on the context event.
         $('#ctxRing').click();
         return true;
+      case 'status':
       case 'usage':
       case 'stats':
       case 'cost':
-        // No separate panel yet; leave these as prompts where the model can report them.
+        // The session's own numbers, from the panel the header already carries. The terminal
+        // prints these from the same session record; asking the model would only produce a
+        // description of figures it cannot see.
+        if (openStatsPanel) { openStatsPanel(); return true; }
         return false;
 
       default:
