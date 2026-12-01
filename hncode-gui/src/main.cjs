@@ -991,6 +991,32 @@ nativeTheme.on('updated', () => {
 ipcMain.handle('providers:read', () => readProviders());
 ipcMain.handle('providers:save', (_e, p) => saveProvider(hncodeRoot(), p || {}));
 
+/**
+ * Discover a provider's models from its own `/v1/models`.
+ *
+ * The terminal does this the moment a provider is added, so the model picker is populated without
+ * anyone typing an id. The desktop wrote the provider table and stopped, which left the picker
+ * empty until a model name was entered by hand — the provider existed but could not be used.
+ *
+ * Replaces rather than merges: a model the endpoint no longer reports should disappear, and the
+ * merging version kept stale entries forever.
+ */
+ipcMain.handle('providers:discover', async (_e, name, baseUrl, apiKey, protocol) => {
+  if (!name || !baseUrl) return { ok: false, count: 0 };
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
+    const cfg = await import(url);
+    const models = await cfg.fetchModels({ baseUrl, apiKey: apiKey || '', protocol: protocol || 'openai' });
+    if (!models.length) return { ok: false, count: 0 };
+    // The same writer the CLI uses, so the desktop cannot produce a block the terminal misreads.
+    cfg.replaceProviderModels(name, models.map((m) => ({ ...m, id: m.id })));
+    return { ok: true, count: models.length };
+  } catch (e) {
+    rendererLog('[discover] ' + ((e && e.message) || e));
+    return { ok: false, count: 0 };
+  }
+});
+
 // The settings screen: the same config.toml keys the CLI reads, in groups.
 ipcMain.handle('settings:read', () => readSettings());
 // Settings must go through hncode's own coercion: an enum arrives as the string "60" from a

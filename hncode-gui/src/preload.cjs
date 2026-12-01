@@ -35,6 +35,8 @@ contextBridge.exposeInMainWorld('hncode', {
     readProviders: () => ipcRenderer.invoke('providers:read'),
     saveProvider: (p) => ipcRenderer.invoke('providers:save', p),
     catalog: () => ipcRenderer.invoke('providers:catalog'),
+    discover: (name, baseUrl, apiKey, protocol) =>
+      ipcRenderer.invoke('providers:discover', name, baseUrl, apiKey, protocol),
   },
   prompts: {
     list: () => ipcRenderer.invoke('prompts:list'),

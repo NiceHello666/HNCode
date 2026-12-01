@@ -401,6 +401,9 @@ const ZH = {
   'provider.searchCatalog': "搜索供应商…",
   'provider.loading': "正在加载目录…",
   'provider.catalogEmpty': "目录里没有匹配的供应商。改用手写，或检查网络。",
+  'provider.discovering': "正在发现可用模型…",
+  'provider.discovered': "已发现 {n} 个模型。",
+  'provider.discoverFailed': "供应商已保存，但没有发现模型，可以手动填写模型名。",
 };
 
 const EN = {
@@ -802,6 +805,9 @@ const EN = {
   'provider.searchCatalog': "Search providers…",
   'provider.loading': "Loading the catalog…",
   'provider.catalogEmpty': "Nothing in the catalog matches. Enter it by hand, or check the network.",
+  'provider.discovering': "Discovering models…",
+  'provider.discovered': "Found {n} model(s).",
+  'provider.discoverFailed': "Provider saved, but no models were discovered — enter one by hand.",
 };
 
 let lang = 'en';
