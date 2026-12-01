@@ -1458,6 +1458,9 @@ $('#prompt').addEventListener('input', (e) => {
 $('#newSession').addEventListener('click', () => {
   // A new session starts with an empty queue; lines meant for the old session are dropped.
   state.queued = [];
+  // Live status from the previous session must not follow into a new one.
+  state.liveTodos = [];
+  state.liveUsage = null;
   renderQueue();
   state.currentId = null;
   state.messages = [];
