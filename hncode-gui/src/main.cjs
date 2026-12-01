@@ -334,7 +334,9 @@ function writeToChild(sessionId, payload) {
 function runShell(command, cwd) {
   return new Promise((resolve) => {
     const shell = process.platform === 'win32'
-      ? { bin: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', command] }
+      // cmd.exe writes the console codepage, which on a Chinese Windows is GBK. Switching to
+      // UTF-8 first keeps Chinese filenames readable in the transcript.
+      ? { bin: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', `chcp 65001 >nul && ${command}`] }
       : { bin: process.env.SHELL || '/bin/sh', args: ['-c', command] };
 
     const child = spawn(shell.bin, shell.args, {
