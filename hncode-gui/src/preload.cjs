@@ -64,6 +64,13 @@ contextBridge.exposeInMainWorld('hncode', {
   media: {
     save: (dataUrl, name, workspace) => ipcRenderer.invoke('media:save', dataUrl, name, workspace),
   },
+  highlight: {
+    lines: (lines, lang) => ipcRenderer.invoke('highlight:lines', lines, lang),
+    lang: (filePath) => ipcRenderer.invoke('highlight:lang', filePath),
+  },
+  diff: {
+    rows: (diff) => ipcRenderer.invoke('diff:rows', diff),
+  },
   session: {
     saveImage: (dataUrl) => ipcRenderer.invoke('session:saveImage', dataUrl),
     capture: (rows) => ipcRenderer.invoke('session:capture', { rows }),

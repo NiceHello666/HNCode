@@ -13,7 +13,6 @@ import { createCapture } from './capture.js';
 import { createMention } from './mention.js';
 import { createQuestionDialog } from './questions.js';
 import { renderMarkdown } from './markdown.js';
-import { highlight } from './highlight.js';
 import { createProviderPane } from './providers.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -356,10 +355,10 @@ function renderMessages() {
 }
 
 function renderTool(tool) {
-  // The CLI reports tool failure in the result text, not a separate flag. Detect it here
-  // so a failed call is not drawn with the same green dot as a success.
-  const errorLikeOutput = /^\s*(Error:|error:|Failed|失败|拒绝|denied)/.test(String(tool.output || ''));
-  const status = errorLikeOutput ? 'err' : tool.status;
+  // The CLI decides failure with the same predicate the terminal uses and puts the answer on
+  // the event as `failed`; a local regex here would be a second, subtly different list. The old
+  // one missed "Edit rejected:", so a refused edit wore a green dot over text saying it refused.
+  const status = tool.failed ? 'err' : tool.status;
   const card = el('div', 'tool' + (tool.open ? ' open' : ''));
   if (tool.id) card.dataset.toolId = tool.id;
   const sum = el('div', 'tool-summary');
@@ -424,52 +423,48 @@ function renderTool(tool) {
 /**
  * Added/removed counts from a structured diff.
  *
- * The payload from hncode's Edit tool is FLAT: { old, new, context, startLine, rows } where
- * each row is { type: 'ctx'|'add'|'del', text, no }. There are no hunks to walk.
+ * The counts come from hncode's own differ and travel with the event as `diffCounts`. The local
+ * attempt at this listed every old line as removed and every new line as added, so an edit that
+ * changed one word reported the whole block as rewritten.
  */
 function countsOfDiff(diff) {
-  diff = normalizeDiff(diff);
   if (!diff) return { add: 0, del: 0 };
-  if (!diff) return { add: 0, del: 0 };
+  if (diff.counts && Number.isFinite(diff.counts.add)) return diff.counts;
   let add = 0;
   let del = 0;
-  for (const row of diff.rows || []) {
+  for (const row of (Array.isArray(diff.rows) ? diff.rows : [])) {
     if (row.type === 'add') add++;
     else if (row.type === 'del') del++;
   }
   return { add, del };
 }
 
-/** A unified diff with line numbers, from the rows the tool produced. */
-/** The CLI sends { old, new, startLine, context }; the renderer draws flat rows. */
-function normalizeDiff(diff) {
-  if (!diff || Array.isArray(diff.rows)) return diff;
-  if (typeof diff.old !== 'string' || typeof diff.new !== 'string') return null;
-  const split = (s) => String(s).replace(/\r\n/g, '\n').split('\n');
-  const before = (diff.context && diff.context.before) || [];
-  const after = (diff.context && diff.context.after) || [];
-  const start = Number(diff.startLine) > 0 ? Number(diff.startLine) : 1;
-  const rows = [];
-  for (const c of before) rows.push({ type: 'ctx', no: c.n, text: c.text });
-  split(diff.old).forEach((text, i) => rows.push({ type: 'del', no: start + i, text }));
-  split(diff.new).forEach((text, i) => rows.push({ type: 'add', no: start + i, text }));
-  for (const c of after) rows.push({ type: 'ctx', no: c.n, text: c.text });
-  return { rows, path: diff.path || '' };
-}
-
+/**
+ * The rows of an edit, computed by hncode's own differ.
+ *
+ * The local version listed every old line as a deletion and every new line as an addition, which
+ * is not a diff: an edit that changed one word redrew the whole block. `src/diff.js` runs the LCS
+ * and numbers rows from the real file, so the card shows what actually changed. The rows arrive
+ * asynchronously (main imports the module), so the card fills when they land.
+ */
 function renderDiff(diff) {
-  diff = normalizeDiff(diff);
-  if (!diff) return el('div', 'diff');
-  diff = normalizeDiff(diff);
-  if (!diff) return el('div', 'diff');
   const box = el('div', 'diff');
-  for (const row of diff.rows || []) {
-    const kind = row.type === 'add' ? 'add' : row.type === 'del' ? 'del' : 'ctx';
-    const line = el('div', 'diff-row ' + kind);
-    line.appendChild(el('span', 'diff-num', row.no == null ? '' : String(row.no)));
-    line.appendChild(el('span', 'diff-sign', kind === 'add' ? '+' : kind === 'del' ? '-' : ' '));
-    line.appendChild(el('span', 'diff-text', row.text == null ? '' : String(row.text)));
-    box.appendChild(line);
+  if (!diff) return box;
+  const paint = (rows) => {
+    box.textContent = '';
+    for (const row of rows || []) {
+      const kind = row.type === 'add' ? 'add' : row.type === 'del' ? 'del' : 'ctx';
+      const line = el('div', 'diff-row ' + kind);
+      line.appendChild(el('span', 'diff-num', row.no == null ? '' : String(row.no)));
+      line.appendChild(el('span', 'diff-sign', kind === 'add' ? '+' : kind === 'del' ? '-' : ' '));
+      line.appendChild(el('span', 'diff-text', row.text == null ? '' : String(row.text)));
+      box.appendChild(line);
+    }
+  };
+  if (Array.isArray(diff.rows)) { paint(diff.rows); return box; }
+  if (window.hncode && window.hncode.diff) {
+    window.hncode.diff.rows(diff).then((rows) => { paint(rows || []); })
+      .catch(() => { /* an empty box is better than a wrong one */ });
   }
   return box;
 }
@@ -479,14 +474,12 @@ function renderPlain(output, args, isDiff = false) {
   const pre = el('pre');
   const text = output || (args ? JSON.stringify(args, null, 2) : '');
   if (!text) return pre;
-  // A Read/Write result is source code; colour it with the same highlighter the Markdown
-  // renderer uses. Diff text keeps its own +/- colouring instead.
+  // A Read/Write result is source code; it is coloured by the terminal's tokenizer through
+  // main, so both front ends agree on what a keyword looks like. Diff text keeps its own
+  // +/- colouring instead.
   const path = String((args && (args.path || args.file_path)) || '');
-  const ext = path.split('.').pop().toLowerCase();
-  const lang = { js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript',
-    py: 'python', rs: 'rust', go: 'go', md: 'markdown', json: 'json', toml: 'toml' }[ext] || '';
-  if (lang && !isDiff) {
-    pre.appendChild(highlight(String(text), lang));
+  if (path && !isDiff) {
+    annotateWithCliHighlight(pre, String(text), path);
     return pre;
   }
   for (const line of String(text).split('\n')) {
@@ -495,6 +488,34 @@ function renderPlain(output, args, isDiff = false) {
     pre.appendChild(span);
   }
   return pre;
+}
+
+/**
+ * Fill `pre` with the CLI's colouring for `text`, once it arrives.
+ *
+ * The call is async (main imports the tokenizer on demand), so the plain text is painted first
+ * and replaced when the coloured version lands — a card that paused blank while a highlighter
+ * loaded would be worse than one that settles a frame later.
+ */
+function annotateWithCliHighlight(pre, text, filePath) {
+  pre.textContent = '';
+  for (const line of text.split('\n')) pre.appendChild(el('span', '', line + '\n'));
+  // The PATH goes over the wire, not a resolved language: main owns the name->language table,
+  // and a profile object does not survive IPC — passing one made every listing come out grey.
+  const lines = text.split('\n');
+  window.hncode.highlight.lines(lines, filePath).then((coloured) => {
+    if (!coloured || !pre.isConnected) return;
+    pre.textContent = '';
+    for (const runs of coloured) {
+      for (const run of runs) {
+        const span = el('span', '', run.text);
+        if (run.color) span.style.color = run.color;
+        if (run.bold) span.style.fontWeight = '600';
+        pre.appendChild(span);
+      }
+      pre.appendChild(document.createTextNode('\n'));
+    }
+  }).catch(() => { /* the plain paint stays */ });
 }
 
 function scrollToBottom() {
@@ -654,7 +675,8 @@ function onTurnEvent({ sessionId, event }) {
         else if (event.text != null) tool.output = String(event.text);
         if (event.editDiff) tool.diff = event.editDiff;
         if (event.media) { tool.media = event.media; tool.open = true; }
-        if (event.failed === true) tool.status = 'err';
+        tool.failed = event.failed === true;
+        if (tool.failed) tool.status = 'err';
         else if (!tool.status || tool.status === 'running') tool.status = 'ok';
       }
       break;

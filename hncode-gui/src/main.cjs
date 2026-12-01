@@ -617,12 +617,96 @@ ipcMain.handle('shell:run', (_e, command, cwd) => runShell(command, cwd));
 // A terminal cannot do this, which is what makes it a legitimate desktop-only action.
 
 /**
- * Save a pasted or dropped image to a stable path and return it.
+ * Syntax highlighting, computed by the terminal's own tokenizer.
  *
- * This is the GUI presentation of the CLI's ReadMediaFile tool: the file path is what gets
- * inserted into the prompt, and the agent reads it from there. Nothing GUI-only happens to
- * the image — the same path would work if it were typed into the TUI.
+ * `src/highlight.js` returns ANSI-coloured text; the renderer turns the escapes into spans. The
+ * desktop used to carry a second, simplified tokenizer, so the same file was coloured differently
+ * in the two front ends — and that copy had no idea which languages the CLI knew.
  */
+/**
+ * Split ANSI-coloured text into `[{ text, color }]`.
+ *
+ * The tokenizer paints with 24-bit escapes (`\x1b[38;2;r;g;bm`), not the 16-colour set, so the
+ * exact theme colours travel to the renderer instead of being re-invented in CSS.
+ */
+function splitAnsiRuns(text) {
+  const runs = [];
+  const SGR = /\x1b\[([0-9;]*)m/g;
+  let color = '';
+  let bold = false;
+  let last = 0;
+  let m;
+  const push = (chunk) => { if (chunk) runs.push({ text: chunk, color, bold }); };
+  while ((m = SGR.exec(text))) {
+    push(text.slice(last, m.index));
+    const codes = m[1].split(';').filter((x) => x !== '').map(Number);
+    for (let i = 0; i < codes.length; i++) {
+      const c = codes[i];
+      if (c === 0) { color = ''; bold = false; }
+      else if (c === 1) bold = true;
+      else if (c === 22) bold = false;
+      else if (c === 39) color = '';
+      else if (c === 38 && codes[i + 1] === 2) {
+        color = 'rgb(' + codes[i + 2] + ',' + codes[i + 3] + ',' + codes[i + 4] + ')';
+        i += 4;
+      } else if (c === 38 && codes[i + 1] === 5) {
+        // 256-colour fallback: leave the theme colour alone rather than approximate it.
+        i += 2;
+      } else if (c >= 90 && c <= 97) {
+        // The bright 8-colour set, which the tokenizer uses for its dim comment grey. Mapped to
+        // the window's own dim tone so it stays readable on either theme.
+        color = 'var(--fg-dim)';
+      }
+    }
+    last = m.index + m[0].length;
+  }
+  push(text.slice(last));
+  return runs;
+}
+
+ipcMain.handle('highlight:lines', async (_e, lines, lang) => {
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'highlight.js')).href;
+    const mod = await import(url);
+    // `lang` arrives as a fence label ('js', 'rust') or a path; both are resolved through the
+    // CLI's own table so the desktop never keeps a second name->language map. An OBJECT is
+    // rejected on purpose: a profile cannot survive the IPC hop intact, and the earlier version
+    // silently fell back to "no language", which is why every listing came out grey.
+    let profile = null;
+    if (typeof lang === 'string' && lang.trim()) {
+      const label = lang.trim().toLowerCase();
+      const byPath = mod.langForPath(label.includes('.') ? label : 'x.' + label) || null;
+      profile = byPath === mod.langForPath('x.__none__') ? null : byPath;
+    }
+    const out = [];
+    let inComment = false;
+    for (const line of (Array.isArray(lines) ? lines : [])) {
+      const r = mod.highlightLine(line, profile, inComment);
+      inComment = !!r.inComment;
+      // Split the ANSI string into runs of {text, color} HERE, so the renderer never has to
+      // know which SGR code means what: the terminal's own palette is the only authority.
+      out.push(splitAnsiRuns(r.text));
+    }
+    return out;
+  } catch { return null; }
+});
+
+ipcMain.handle('diff:rows', async (_e, diff) => {
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'diff.js')).href;
+    const { editDiffRows } = await import(url);
+    return editDiffRows(diff);
+  } catch { return []; }
+});
+
+ipcMain.handle('highlight:lang', async (_e, filePath) => {
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'highlight.js')).href;
+    const { langForPath } = await import(url);
+    return langForPath(filePath) || null;
+  } catch { return null; }
+});
+
 ipcMain.handle('media:save', async (_e, dataUrl, name, workspace) => {
   try {
     const m = /^data:([^;,]+);base64,(.*)$/s.exec(String(dataUrl || ''));
@@ -661,7 +745,7 @@ ipcMain.handle('session:capture', async (_e, payload) => {
 
   const shot = new BrowserWindow({
     show: false,
-    width: 900,
+    width: 860,
     height: 1200,
     backgroundColor: '#ffffff',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: false },
@@ -675,7 +759,7 @@ ipcMain.handle('session:capture', async (_e, payload) => {
       true,
     );
     if (!height) return false;
-    shot.setContentSize(900, Math.min(Math.ceil(height), 16000));
+    shot.setContentSize(860, Math.min(Math.ceil(height), 16000));
     await new Promise((r) => setTimeout(r, 250));
     const img = await shot.webContents.capturePage();
     fs.writeFileSync(res.filePath, img.toPNG());

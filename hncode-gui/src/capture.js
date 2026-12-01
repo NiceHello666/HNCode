@@ -24,13 +24,15 @@ export function createCapture({ t, $, state, saveImage }) {
       const hasTools = !!(m.tools && m.tools.length);
       if (!hasText && !hasTools) return;
       if (m.role !== 'user' && m.role !== 'assistant') return;
-      const label = el('label', 'capture-row');
+      const label = el('label', 'capture-row on');
       const box = el('input');
       box.type = 'checkbox';
       box.checked = true;
-      box.addEventListener('change', () => {
+      const syncRow = () => {
+        label.classList.toggle('on', box.checked);
         if (picked) picked[i] = box.checked;
-      });
+      };
+      box.addEventListener('change', syncRow);
       label.appendChild(box);
       const role = m.role === 'user' ? t('chat.you') : t('chat.assistant');
       label.appendChild(el('span', 'capture-who', role));
@@ -48,13 +50,18 @@ export function createCapture({ t, $, state, saveImage }) {
 
   function setAll(checked) {
     picked = null;
-    document.querySelectorAll('#captureList input').forEach((box) => { box.checked = checked; });
+    document.querySelectorAll('#captureList input').forEach((box) => {
+      box.checked = checked;
+      const row = box.closest('.capture-row');
+      if (row) row.classList.toggle('on', checked);
+    });
     if (checked) return;
     picked = {};
     state.messages.forEach((m, i) => {
       if (m.text && (m.role === 'user' || m.role === 'assistant')) picked[i] = false;
     });
   }
+
 
   function close() { $('#captureSheet').hidden = true; }
 

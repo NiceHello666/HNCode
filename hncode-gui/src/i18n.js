@@ -370,6 +370,8 @@ const ZH = {
   'settings.saveBehaviour': '保存行为设置',
   'capture.truncated': '… 图片过长，已省略其余消息',
   'prompt.loadPreset': "载入",
+  'settings.model': "模型",
+  'settings.prompt': "提示词",
 };
 
 const EN = {
@@ -740,6 +742,8 @@ const EN = {
   'settings.saveBehaviour': 'Save behaviour',
   'capture.truncated': '… image too long, remaining messages omitted',
   'prompt.loadPreset': "Load",
+  'settings.model': "Model",
+  'settings.prompt': "Prompt",
 };
 
 let lang = 'en';

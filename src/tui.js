@@ -94,6 +94,7 @@ export {
 } from './markdown.js';
 
 import * as toolLine from './tool-line.js';
+import { isFailureResult, failureReason } from './tool-status.js';
 
 const { msgColorFor, keyArgument, formatToolLine } = toolLine;
 
@@ -1243,48 +1244,10 @@ export function composerTextIndexAt(layout, rowIdx, colInside) {
   return Math.min(m.end, m.start + idx);
 }
 
-// A Bash result is a FAILURE when the command exited non-zero or the spawn
-// itself errored. Detected from the tool-result text (the only place the code
-// survives for the UI, since the exit-code line is hidden from display).
-// Failure prefixes that the built-in tools actually return (verified against
-// src/tools/*.js). Any result starting with one of these is a FAILED call:
-//   "Error: old_string not found in …"      (Edit)
-//   "Error reading/writing <path>: …"       (Read/Write/Edit)
-//   "Cannot read: <path> appears to be …"   (Read)
-//   "Edit rejected: …"                      (Edit staleness / read guards)
-//   "Command cannot be empty."              (Bash)
-// resolvePath throws are surfaced verbatim as `e.message`, e.g.
-//   "Path outside workspace: …" / "ENOENT: no such file or directory …".
-const FAIL_PREFIX = /^(Error\b|\[error:|Cannot read:|Edit rejected:|Command cannot be empty\b|Path outside workspace\b|ENOENT\b|EACCES\b|EPERM\b|EISDIR\b|ENOTDIR\b)/i;
-
-export function isFailureResult(text, toolName) {
-  const s = String(text == null ? '' : text);
-  const trimmed = s.trim();
-  if (FAIL_PREFIX.test(trimmed)) return true;
-  // A non-zero Bash exit code marks the call as failed (red status bullet). The
-  // `[exit code: N]` LINE itself is never shown to the user — it is bookkeeping
-  // for the model only (see messageLines).
-  const m = /\[exit code:\s*([^\]]+)\]/.exec(s);
-  if (!m) return false;
-  const v = m[1].trim();
-  return v !== '0';
-}
-
-// Extract the human-readable failure reason from a tool result, or '' when the
-// result should not render an extra "why it failed" line. The reason is shown
-// in red under the tool call for non-Bash tools (Edit / Read / Write / …); Bash
-// failures are already obvious from the command's own output, so they return ''.
-export function failureReason(text, toolName) {
-  const name = String(toolName || '').toLowerCase();
-  if (name === 'bash') return '';
-  const s = String(text == null ? '' : text);
-  const trimmed = s.trim();
-  if (!FAIL_PREFIX.test(trimmed)) return '';
-  // Collapse to a single line and drop the `[error: …]` wrapper.
-  let line = trimmed.split('\n')[0].trim();
-  line = line.replace(/^\[error:\s*/i, '').replace(/\]$/, '').trim();
-  return line;
-}
+// A Bash result is a FAILURE when the command exited non-zero or the spawn itself errored.
+// The predicate lives in src/tool-status.js because the CLI puts the same answer on the event
+// stream for the desktop, and two copies of this list is how the window ended up showing a
+// refused edit with a green dot.
 
 // (The tool line and the per-role colour live in src/tool-line.js.)
 

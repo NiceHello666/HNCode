@@ -14,7 +14,6 @@
 // NOTHING FROM THE MODEL IS INSERTED AS HTML. Every branch builds DOM nodes and sets textContent,
 // so a reply containing `<img onerror=…>` is displayed, not executed.
 
-import { highlight } from './highlight.js';
 
 function el2(tag, cls, text) {
   const n = document.createElement(tag);
@@ -138,11 +137,41 @@ function codeBlock(source, lang) {
   }
   const pre = el2('pre', 'md-pre');
   if (lang) pre.dataset.lang = lang;
-  // HIGHLIGHTED, and still one piece of text: the spans carry colour, the characters are
-  // unchanged, so a reader selecting the block gets exactly the source.
-  pre.appendChild(highlight(source, lang));
+  // HIGHLIGHTED BY THE TERMINAL'S TOKENIZER, and still one piece of text: the spans carry
+  // colour, the characters are unchanged, so a reader selecting the block gets exactly the
+  // source. The colour arrives from main (the CLI owns the palette), so the plain text is
+  // painted first and replaced — a code block that waited blank would be worse.
+  const plain = el2('span');
+  plain.textContent = source;
+  pre.appendChild(plain);
+  colourWithCli(pre, source, lang);
   wrap.appendChild(pre);
   return wrap;
+}
+
+/**
+ * Replace a code block's text with the CLI's colouring.
+ *
+ * `lang` is the label the fence carried; when it is empty the tokenizer still runs so literals
+ * and comments are picked out, which is what the terminal does too.
+ */
+function colourWithCli(pre, source, lang) {
+  if (!window.hncode || !window.hncode.highlight) return;
+  const lines = String(source).split('\n');
+  window.hncode.highlight.lines(lines, lang || null).then((coloured) => {
+    if (!coloured || !pre.isConnected) return;
+    pre.textContent = '';
+    for (const runs of coloured) {
+      for (const run of runs) {
+        const span = el2('span');
+        span.textContent = run.text;
+        if (run.color) span.style.color = run.color;
+        if (run.bold) span.style.fontWeight = '600';
+        pre.appendChild(span);
+      }
+      pre.appendChild(document.createTextNode('\n'));
+    }
+  }).catch(() => { /* the plain text stays */ });
 }
 
 /** A table: a header line, a `---|---` separator, then body rows. */

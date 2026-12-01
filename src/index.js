@@ -7,6 +7,8 @@ import { resolveConfig, effectiveSnapshot, saveConfig, resolveModelArg, readPers
 import * as sess from './session.js';
 import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, canSplitAfter } from './agent.js';
 import { llmTools } from './tools/index.js';
+import { isFailureResult } from './tool-status.js';
+import { editDiffRows } from './diff.js';
 import { localVersion } from './version.js';
 
 import readline from 'node:readline';
@@ -642,7 +644,25 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
           if (e.id) line.id = e.id;
           if (e.content != null) line.content = e.content;
           // The edit diff is what a window renders; without it the tool card shows only a summary.
-          if (e.editDiff) line.editDiff = e.editDiff;
+          // The LINE COUNTS come from the same differ that draws them, so the card's +N/-M is the
+          // real change rather than a count of every old line against every new one.
+          if (e.editDiff) {
+            line.editDiff = e.editDiff;
+            try {
+              const rows = editDiffRows(e.editDiff);
+              let add = 0;
+              let del = 0;
+              for (const row of rows) { if (row.type === 'add') add++; else if (row.type === 'del') del++; }
+              line.editDiff.counts = { add, del };
+            } catch { /* a malformed diff still renders its raw text */ }
+          }
+          // Whether this call FAILED, decided once here by the same predicate the terminal uses.
+          // A window that re-guesses from the text gets the list subtly wrong (a refused edit
+          // rendered as a success), so the answer travels with the event instead.
+          if (e.type === 'tool_result') {
+            const text = e.content != null ? e.content : e.text;
+            line.failed = isFailureResult(text, e.name);
+          }
           if (e.spilled) line.spilled = e.spilled;
           if (e.media) line.media = e.media;
           // Status events carry their data in event-specific fields. Forwarding only the
