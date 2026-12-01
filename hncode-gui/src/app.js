@@ -1194,7 +1194,9 @@ questionDialog.setDelivery(({ sessionId, id, answers }) => {
 window.hncode.theme.onChange((next) => {
   if (state.theme !== 'auto') return;
   state.systemTheme = next.system || next.resolved || 'light';
-  applyTheme(state.theme);
+  // Only repaint: writing config here would be a disk write on every OS theme flip.
+  document.documentElement.dataset.theme = state.theme === 'auto'
+    ? state.systemTheme : state.theme;
 });
 
 // /reload-config in the CLI is mirrored here: re-read what the CLI owns, in place.

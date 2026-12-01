@@ -188,6 +188,7 @@ cases.push(['switch save rollback', app, 'el2.checked = was']);
 cases.push(['enum save rollback', app, 'x === previous']);
 cases.push(['range save rollback', app, 'r.dataset.saved = r.value']);
 cases.push(['config path honours HNCODE_HOME', cfg, 'process.env.HNCODE_HOME || path.join(os.homedir()']);
+cases.push(['theme flip avoids config write', app, 'writing config here would be']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
