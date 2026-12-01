@@ -74,6 +74,8 @@ export function createCapture({ t, $, state, saveImage }) {
 
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
+    // measureText in wrap() must use the same font the final drawing uses.
+    ctx.font = FONT;
     const lines = [];
     for (const m of chosen) {
       const role = m.role === 'user' ? t('chat.you') : t('chat.assistant');
