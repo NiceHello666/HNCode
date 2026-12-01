@@ -1720,6 +1720,7 @@ async function loadNumbers() {
     if (v != null && v !== '') r.value = String(v);
     const out = document.querySelector('[data-out="' + r.dataset.key + '"]');
     if (out) out.textContent = r.value;
+    r.dataset.saved = r.value;
   });
   document.querySelectorAll('[data-enum]').forEach((seg) => {
     const key = seg.dataset.enum;
@@ -1736,7 +1737,14 @@ document.querySelectorAll('.range').forEach((r) => {
   });
   // Written on release, not on every pixel of drag: each write rewrites config.toml.
   r.addEventListener('change', () => {
-    window.hncode.settings.save(r.dataset.key, Number(r.value));
+    window.hncode.settings.save(r.dataset.key, Number(r.value)).then((ok) => {
+      if (ok === false && r.dataset.saved) {
+        r.value = r.dataset.saved;
+        const out = document.querySelector('[data-out="' + r.dataset.key + '"]');
+        if (out) out.textContent = r.value;
+        r.title = t('settings.saveFailed');
+      }
+    });
   });
 });
 
