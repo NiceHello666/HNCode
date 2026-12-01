@@ -1762,6 +1762,7 @@ function paintSessionStats() {
   const s = state.sessions.find((x) => x.id === state.currentId) || {};
   const rows = [
     [t('stats.title'), s.title || ''],
+    [t('stats.id'), s.id || ''],
     [t('stats.workspace'), s.workspace || ''],
     [t('stats.model'), s.model || ''],
     [t('stats.mode'), s.mode || state.permission],

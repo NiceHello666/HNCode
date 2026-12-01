@@ -312,6 +312,7 @@ const ZH = {
   'settings.saveThinkingHint': '把模型的思考过程存入会话文件。',
   'todo.title': '工作计划',
   'todo.empty': '当前没有待办',
+  'stats.id': '会话 ID',
 };
 
 const EN = {
@@ -624,6 +625,7 @@ const EN = {
   'settings.saveThinkingHint': 'Store reasoning from the model in the session file.',
   'todo.title': 'Working plan',
   'todo.empty': 'No todos yet',
+  'stats.id': 'Session ID',
 };
 
 let lang = 'en';
