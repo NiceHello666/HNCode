@@ -1016,6 +1016,8 @@ function onTurnEvent({ sessionId, event }) {
     case 'usage':
       // Provider-reported token totals; the status panel shows them when present.
       state.liveUsage = event.total || event.usage || null;
+      // The usage panel repaints on open only — same staleness the todo panel had.
+      if (!$('#statsPanel').hidden) paintSessionStats();
       return;
     case 'context':
       // The window gauge. It changes no message, so it returns early instead of re-rendering.
