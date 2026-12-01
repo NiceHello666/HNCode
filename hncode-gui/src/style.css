@@ -1392,3 +1392,13 @@ button.convo-meta:hover { color: var(--fg); }
 .capture-list { max-height: 360px; overflow-y: auto; margin-top: 8px; }
 .capture-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 12px; }
 .capture-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- settings textareas ---------------------------------------------------------- */
+.prompt-editor, .settings-text {
+  width: 100%; box-sizing: border-box;
+  margin-top: 6px; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--input); color: var(--fg);
+  font-family: var(--mono); font-size: 12px; line-height: 1.5;
+  resize: vertical;
+}
