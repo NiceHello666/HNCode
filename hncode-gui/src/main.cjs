@@ -854,7 +854,11 @@ ipcMain.handle('approvals:check', async (_e, sessionId, name, args) => {
     const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "session-approvals.js")).href;
     const { isApprovedForSession } = await import(url);
     const list = sessionApprovals.get(sessionId) || [];
-    const destructive = name === 'Bash' && /\b(rm\s+-r|del\s+\/f|format\s|mkfs|shutdown)\b/i.test(String((args && args.command) || ''));
+    // Use the CLI's own destructive-command test so the grant never covers a
+    // command the terminal would also refuse to reuse.
+    const shellUrl = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "shell-safety.js")).href;
+    const { isDestructiveCommand } = await import(shellUrl);
+    const destructive = name === 'Bash' && isDestructiveCommand(String((args && args.command) || ''));
     return isApprovedForSession(list, name, args, destructive);
   } catch { return false; }
 });
