@@ -192,6 +192,9 @@ async function saveProvider(root, { name, baseUrl, apiKey, protocol, renameFrom 
 const SETTING_KEYS = [
   // behaviour
   'auto_title', 'lang',
+  // prompt and model settings edited from the desktop
+  'system_prompt', 'append_system_prompt', 'plan_instructions', 'focus_instructions',
+  'swarm_instructions', 'subagent_model', 'secondary_model', 'web_search_api_key',
   // appearance
   'reduced_motion', 'title_display',
   // tools and limits
