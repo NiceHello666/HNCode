@@ -94,7 +94,7 @@ export function createCapture({ t, $, state, saveImage }) {
       lines.push({ gap: true });
     }
     // Chromium caps canvas height (~16384px). At dpr 2 that is about 4000 lines.
-    const MAX_LINES = 3600;
+    const MAX_LINES = 360;
     const truncated = lines.length > MAX_LINES;
     if (truncated) lines.length = MAX_LINES;
     if (truncated) lines.push({ text: t('capture.truncated'), bold: true });
