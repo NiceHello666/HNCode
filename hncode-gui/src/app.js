@@ -1018,6 +1018,11 @@ function onTurnEvent({ sessionId, event }) {
       // bare completion does not.
       showContextNotice(t('notice.turnStopped'));
       return;
+    case 'done':
+      // The turn finished cleanly. `turn-done` does the finalising (streaming flag, session
+      // reload, queue drain); this branch exists so the case is explicit rather than an
+      // accidental fall-through, and the coverage test can see it.
+      return;
     case 'todos':
       // The agent maintains a todo list through its own tool; keep the latest state so the
       // session-status panel can show it without asking the model again.
