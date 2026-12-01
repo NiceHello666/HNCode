@@ -2373,6 +2373,18 @@ async function showPane(name) {
 }
 
 /** Fill every switch from the real config the CLI reads. */
+/**
+ * Settings that change what is DRAWN, applied outside the settings sheet.
+ *
+ * `title_display` is the TUI's "print the name above the conversation": it takes no rows
+ * there, and here it hides the header's title. Reading it only when the sheet opens left a
+ * person who had turned it off still looking at the title until they visited Settings.
+ */
+function applyDisplaySettings() {
+  const title = $('#convoTitle');
+  if (title) title.hidden = !!(state.cfg && state.cfg.title_display === false);
+}
+
 async function loadSwitches() {
   await loadNumbers();
   const settings = await window.hncode.settings.read();
@@ -2380,6 +2392,7 @@ async function loadSwitches() {
   // read the config outside the settings sheet, and a second IPC call to answer that would be
   // a round trip per tool.
   state.cfg = settings || {};
+  applyDisplaySettings();
   document.querySelectorAll('.prompt-editor[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
   document.querySelectorAll('.pane-model input[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
   document.querySelectorAll('.settings-text[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
@@ -2939,6 +2952,8 @@ $('#themeNext').addEventListener('click', async () => {
 // ---- boot --------------------------------------------------------------------
 
 async function startApp() {
+  // The config decides what is drawn before the first frame, not when Settings is opened.
+  try { state.cfg = await window.hncode.settings.read(); applyDisplaySettings(); } catch { /* defaults */ }
   // The newest session's folder is the default for a new session. Without this the composer
   // has no workspace until a manual pick, and the send button cannot become enabled.
   if (!state.workspace) {
