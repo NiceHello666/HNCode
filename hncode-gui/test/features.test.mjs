@@ -141,7 +141,7 @@ cases.push(['reload subscribed', app, 'app.onReloaded']);
 cases.push(['workspace persistence handler', main, 'sessions:setWorkspace']);
 cases.push(['workspace persistence helper', app, 'function setWorkspace(']);
 cases.push(['editDiff forwarded', read('src/index.js'), 'line.editDiff = e.editDiff']);
-cases.push(['diff normalized', app, 'function normalizeDiff']);
+cases.push(['diff rows come from the CLI', app, 'window.hncode.diff.rows']);
 cases.push(['status event fields forwarded', read('src/index.js'), 'elidedBytes']);
 cases.push(['media emitted by agent', read('src/agent.js'), 'media: out.result']);
 cases.push(['media forwarded', read('src/index.js'), 'line.media = e.media']);
