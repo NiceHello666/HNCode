@@ -220,6 +220,7 @@ cases.push(['web search key writable', cfg, "'web_search_api_key'"]);
   });
 }
 
+cases.push(['transcript uses a fragment', app, 'document.createDocumentFragment()']);
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
