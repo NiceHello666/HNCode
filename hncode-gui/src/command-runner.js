@@ -65,6 +65,12 @@ export function createCommandRunner({ $, state, openSettings, renderPermission,
         return true;
       }
 
+      case 'reload':
+      case 'reload-config':
+        // Fire-and-forget: the reload notifies the renderer when it is done.
+        window.hncode.app.reload();
+        return true;
+
       case 'context':
         // Same panel the ring opens; the data arrived on the context event.
         $('#ctxRing').click();
