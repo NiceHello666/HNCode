@@ -80,10 +80,11 @@ const cases = [
   ['turn done carries both ids', main, 'finalId, code'],
   ['message bridge forwards paging', pre, 'messages: (id, limit, before)'],
   ['turn completion is guarded', app, 'turn-done failed'],
-  ['math uses hncode TeX', read('hncode-gui/src/markdown.js'), 'tex.svg'],
-  ['mermaid uses hncode layout', read('hncode-gui/src/markdown.js'), 'tex.diagram'],
-  ['math bridge exists', pre, "ipcRenderer.invoke('tex:svg'"],
-  ['mermaid bridge exists', pre, "ipcRenderer.invoke('mermaid:render'"],
+  // The TeX/mermaid bridges were REMOVED on purpose: the CLI's renderer targets a terminal, and
+  // it has no SVG pipeline for the window to call. The markdown renderer's try/catch keeps the
+  // fence source visible, which is the honest fallback. The negative tests below the array pin
+  // the removal so neither dead channel quietly returns.
+  ['math fence keeps its source when svg is missing', read('hncode-gui/src/markdown.js'), 'if (!svg) return'],
   ['todo events handled', app, "case 'todos':"],
   ['usage events handled', app, "case 'usage':"],
   ['live token total shown', app, "t('stats.tokens')"],
@@ -98,6 +99,9 @@ const cases = [
   ['system theme changes are followed', app, 'theme.onChange'],
 ];
 
+// The dead TeX/mermaid bridges must stay dead (see the comment in `cases` above).
+test('no dead tex bridge in the preload', () => assert.ok(!pre.includes('tex:svg')));
+test('no dead mermaid bridge in the preload', () => assert.ok(!pre.includes('mermaid:render')));
 
 // Whole-surface static integrity: no handler without a bridge, no missing translation, no
 // reference to an element that does not exist, no undefined CSS variable.
