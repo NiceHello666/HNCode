@@ -411,14 +411,15 @@ function renderMessages() {
 
   // Pure append: the common case during a turn (a new user message, a new assistant row).
   // Everything before `painted` is untouched, so only the tail needs building.
-  if (sameSession && painted > 0 && state.messages.length > painted && body.childElementCount > 0) {
+  //
+  // A change in the tool count of the LAST row disqualifies this path: that row is already on
+  // screen and a tool cannot be added to it without knowing which nodes belong to it. The old
+  // attempt removed `lastElementChild` to make room, which during a turn is the
+  // session-actions bar — it deleted the wrong node and left the transcript a row short.
+  if (sameSession && painted > 0 && state.messages.length > painted
+      && body.childElementCount > 0 && toolSame) {
     const frag = document.createDocumentFragment();
     for (let i = painted; i < state.messages.length; i++) renderMessageInto(frag, state.messages[i]);
-    // A tool added to the PREVIOUS row cannot be appended to; rebuild only that last painted row.
-    if (!toolSame && painted === state.messages.length - 1) {
-      const existing = body.lastElementChild;
-      if (existing) existing.remove();
-    }
     body.appendChild(frag);
     state._paintedCount = state.messages.length;
     state._paintedTools = toolCount;
