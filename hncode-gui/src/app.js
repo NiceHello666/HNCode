@@ -1008,6 +1008,10 @@ function onTurnEvent({ sessionId, event }) {
       // The agent maintains a todo list through its own tool; keep the latest state so the
       // session-status panel can show it without asking the model again.
       state.liveTodos = Array.isArray(event.todos) ? event.todos : [];
+      // A PANEL THAT IS OPEN STAYS LIVE. It only repainted on open, so a task list that changed
+      // under a visible panel kept showing the state from when it was opened — stale in exactly
+      // the moment the reader is looking at it.
+      if (!$('#todoPanel').hidden) paintTodos();
       return;
     case 'usage':
       // Provider-reported token totals; the status panel shows them when present.
