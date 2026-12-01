@@ -195,6 +195,7 @@ const SETTING_KEYS = [
   // prompt and model settings edited from the desktop
   'system_prompt', 'append_system_prompt', 'plan_instructions', 'focus_instructions',
   'swarm_instructions', 'subagent_model', 'secondary_model', 'web_search_api_key',
+  'prompt_cache', 'reasoning',
   // appearance
   'reduced_motion', 'title_display', 'calm_mode', 'show_tool_details',
   // tools and limits

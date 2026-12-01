@@ -380,6 +380,10 @@ const ZH = {
   'settings.calmModeHint': "去掉鼓励性的套话，先用一句话复述需求再动手。",
   'settings.toolDetails': "展开工具详情",
   'settings.toolDetailsHint': "工具卡片默认展开，而不是收起。",
+  'settings.promptCache': "提示缓存",
+  'settings.promptCacheHint': "供应商支持时，复用对话中未变化的前缀。",
+  'settings.reasoning': "默认思考",
+  'settings.reasoningHint': "供应商提供思考通道时，让模型先想再答。",
 };
 
 const EN = {
@@ -760,6 +764,10 @@ const EN = {
   'settings.calmModeHint': "Drop the encouragement and restate each request in one line before working on it.",
   'settings.toolDetails': "Open tool details",
   'settings.toolDetailsHint': "Start every tool card expanded instead of collapsed.",
+  'settings.promptCache': "Prompt caching",
+  'settings.promptCacheHint': "Reuse the unchanged prefix of the conversation when the provider supports it.",
+  'settings.reasoning': "Reasoning by default",
+  'settings.reasoningHint': "Ask the model to think before answering when the provider has a reasoning channel.",
 };
 
 let lang = 'en';

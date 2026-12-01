@@ -500,6 +500,20 @@
               <label data-i18n="prompt.secondary">Secondary model</label>
               <input class="form-input" type="text" data-key="secondary_model" spellcheck="false">
             </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.promptCache">Prompt caching</label>
+                <p class="hint" data-i18n="settings.promptCacheHint">Reuse the unchanged prefix of the conversation when the provider supports it.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="prompt_cache">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.reasoning">Reasoning by default</label>
+                <p class="hint" data-i18n="settings.reasoningHint">Ask the model to think before answering when the provider has a reasoning channel.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="reasoning">
+            </div>
             <button class="btn primary" id="saveModelSettings" type="button" data-i18n="settings.saveModelSettings">Save model settings</button>
           </section>
 
