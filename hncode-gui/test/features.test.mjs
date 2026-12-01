@@ -84,7 +84,7 @@ const cases = [
   // it has no SVG pipeline for the window to call. The markdown renderer's try/catch keeps the
   // fence source visible, which is the honest fallback. The negative tests below the array pin
   // the removal so neither dead channel quietly returns.
-  ['math fence keeps its source when svg is missing', read('hncode-gui/src/markdown.js'), 'if (!svg) return'],
+  ['math keeps its source: no renderer exists', read('hncode-gui/src/markdown.js'), 'NO MATH RENDERER'],
   ['todo events handled', app, "case 'todos':"],
   ['usage events handled', app, "case 'usage':"],
   ['live token total shown', app, "t('stats.tokens')"],

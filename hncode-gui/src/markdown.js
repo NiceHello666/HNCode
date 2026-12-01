@@ -50,16 +50,10 @@ async function fillDiagram(node) {
   } catch { /* offline: the source remains */ }
 }
 
-async function fillMath(node) {
-  try {
-    const svg = await window.hncode.tex.svg(node.dataset.tex);
-    if (!svg) return;                       // keep the source if TeX could not parse it
-    const wrap = document.createElement('span');
-    wrap.className = 'md-math-svg';
-    wrap.innerHTML = svg;                   // SVG comes from hncode's renderer, not the model
-    node.replaceWith(wrap);
-  } catch { /* offline or bridge unavailable: the source stays visible */ }
-}
+// NO MATH RENDERER. The CLI typesets formulas into a terminal bitmap through its TeX pipeline;
+// that pipeline has no SVG output for a window to use, and the bridge that pretended otherwise
+// was removed. The fence and the `$…$` span keep their SOURCE visible, which is what the
+// terminal falls back to when it cannot place a formula either.
 
 function inlineInto(parent, text) {
   const re = /`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\n]+)\*|~~([^~]+)~~|\[([^\]]+)\]\(([^)\s]+)\)|\$([^$\n]+)\$/g;
@@ -89,7 +83,6 @@ function inlineInto(parent, text) {
     } else if (m[8] !== undefined) {
       const math = el2('span', 'md-math', m[8]);
       math.dataset.tex = m[8];
-      fillMath(math);
       parent.appendChild(math);
     }
     last = re.lastIndex;
@@ -131,7 +124,6 @@ function codeBlock(source, lang) {
   if (['math', 'tex', 'latex'].includes(lang)) {
     const math = el2('div', 'md-math-block', source);
     math.dataset.tex = source;
-    fillMath(math);
     wrap.appendChild(math);
     return wrap;
   }
