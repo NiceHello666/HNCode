@@ -28,6 +28,8 @@ let frontEndReader = null;
 
 /** Text injected by the front end, drained by the agent on its next model call. */
 export const steerInbox = [];
+// Set while a headless turn runs, so stdin can interrupt it gracefully.
+let activeAgent = null;
 
 function ensureFrontEndReader() {
   if (frontEndReader) return frontEndReader;
@@ -37,6 +39,10 @@ function ensureFrontEndReader() {
     try { msg = JSON.parse(String(line).trim()); } catch { return; }
 
     // A steer answers nothing, so it carries no id.
+    if (msg && msg.type === 'interrupt') {
+      try { if (activeAgent) activeAgent.interrupt(); } catch { /* already gone */ }
+      return;
+    }
     if (msg && msg.type === 'steer' && typeof msg.text === 'string' && msg.text.trim()) {
       steerInbox.push(msg.text.trim());
       return;
@@ -654,6 +660,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
       }
     },
   });
+  activeAgent = agent;
   saved.messages = messages;
 
   // STEERING. A line typed while the turn runs lands here instead of stopping the run, and is
