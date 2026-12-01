@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('hncode', {
   },
   app: {
     reload: () => ipcRenderer.invoke('app:reload'),
+    doctor: () => ipcRenderer.invoke('app:doctor'),
     onReloaded: (fn) => ipcRenderer.on('app:reloaded', () => fn()),
   },
   lang: {

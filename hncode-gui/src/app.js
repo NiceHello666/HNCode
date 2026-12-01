@@ -1069,6 +1069,25 @@ window.hncode.theme.onChange((next) => {
   applyTheme(state.theme);
 });
 
+// /reload-config in the CLI is mirrored here: re-read what the CLI owns, in place.
+window.hncode.app.onReloaded(async () => {
+  state.commands = await window.hncode.commands.list();
+  state.models = await window.hncode.models.read();
+  state.selectedModel = state.models.current;
+  state.selectedEffort = state.models.effort || '';
+  renderModelChip();
+  renderPermission();
+  applyLang(await window.hncode.lang.get());
+});
+
+$('#runDoctor')?.addEventListener('click', async () => {
+  const out = $('#doctorOutput');
+  out.hidden = false;
+  out.textContent = t('settings.doctorRunning');
+  const text = await window.hncode.app.doctor();
+  out.textContent = text || t('settings.doctorFailed');
+});
+
 window.hncode.turn.onEvent(onTurnEvent);
 window.hncode.turn.onDone(onTurnDone);
 window.hncode.turn.onError(onTurnError);

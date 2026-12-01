@@ -659,6 +659,26 @@ ipcMain.handle('app:reload', () => {
   return true;
 });
 
+// The CLI already has `hncode doctor`. Running it from the desktop is the same capability
+// with a native button — no second diagnosis implementation.
+ipcMain.handle('app:doctor', () => new Promise((resolve) => {
+  const child = spawn(process.execPath, [hncodePath(), 'doctor'], {
+    cwd: process.cwd(), windowsHide: true,
+    env: { ...process.env, NODE_NO_WARNINGS: '1' },
+  });
+  let out = '';
+  const cap = (d) => { out += d.toString('utf8'); };
+  child.stdout.on('data', cap);
+  child.stderr.on('data', cap);
+  child.on('error', () => resolve('doctor could not start'));
+  child.on('close', () => {
+    // A desktop has no TTY or mouse protocol; those two CLI warnings are noise here.
+    const useful = out.split(/\r?\n/).filter((l) => !/stdout isatty|\bmouse\b/i.test(l)).join('\n');
+    resolve(useful.slice(0, 20000));
+  });
+  setTimeout(() => { try { child.kill(); } catch {} }, 30_000).unref();
+}));
+
 // ---- workspace -----------------------------------------------------------------
 //
 // A session's workspace is its cwd, so it cannot be invented by the renderer.

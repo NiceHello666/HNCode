@@ -318,6 +318,9 @@ const ZH = {
   'tool.todo': '待办',
   'tool.search': '搜索',
   'tool.fetch': '抓取',
+  'settings.runDoctor': '运行诊断',
+  'settings.doctorRunning': '正在检查…',
+  'settings.doctorFailed': '诊断无法运行',
 };
 
 const EN = {
@@ -636,6 +639,9 @@ const EN = {
   'tool.todo': 'Todos',
   'tool.search': 'Searched',
   'tool.fetch': 'Fetched',
+  'settings.runDoctor': 'Run diagnostics',
+  'settings.doctorRunning': 'Checking…',
+  'settings.doctorFailed': 'Diagnostics could not run',
 };
 
 let lang = 'en';
