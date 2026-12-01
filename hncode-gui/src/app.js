@@ -206,6 +206,11 @@ async function refreshSessions() {
 async function openSession(id) {
   if (state.activeTurn) window.hncode.turn.stop(state.currentId);
   state.liveTodos = [];
+  // Any status popover belongs to the previous session; leave it closed until asked again.
+  for (const id of ['#statsPanel', '#todoPanel']) {
+    const p = $(id);
+    if (p) p.hidden = true;
+  }
   state.currentId = id;
   // An existing session has a transcript, so the new-session pane steps aside.
   showNewPane(false);
