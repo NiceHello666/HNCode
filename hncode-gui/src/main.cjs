@@ -94,7 +94,20 @@ function listSessions(limit = 60) {
   return out;
 }
 
+// A session file grows to megabytes. Paging the transcript re-read it on every scroll, so
+// cache the parsed document keyed by path + mtime; a save changes the mtime and invalidates it.
+const sessionCache = new Map();
 function readSession(id) {
+  const full = path.join(sessionsDir(), `${id}.json`);
+  try {
+    const mtime = fs.statSync(full).mtimeMs;
+    const hit = sessionCache.get(full);
+    if (hit && hit.mtime === mtime) return hit.doc;
+    const doc = JSON.parse(fs.readFileSync(full, 'utf8'));
+    sessionCache.set(full, { mtime, doc });
+    return doc;
+  } catch { return null; }
+}
   const full = path.join(sessionsDir(), `${id}.json`);
   try { return JSON.parse(fs.readFileSync(full, 'utf8')); } catch { return null; }
 }
