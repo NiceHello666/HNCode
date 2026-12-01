@@ -570,9 +570,15 @@ function updateStreamingTail(m) {
   if (!txt) { renderMessages(); return; }
   // Plain text WHILE streaming: re-parsing a growing Markdown tree on every token rebuilds
   // the whole subtree and makes long replies stutter. onTurnDone re-renders with Markdown.
+  //
+  // The caret is MOVED, not appended per chunk. Appending left one dead span behind for every
+  // token, so a long reply accumulated thousands of nodes and the card visibly reflowed.
+  const caret = txt.querySelector('.caret');
+  if (caret) txt.removeChild(caret);
   txt.textContent = m.text;
   txt.appendChild(el('span', 'caret'));
-  scrollToBottom();
+  // Only follow the tail when the reader has not scrolled up to read something earlier.
+  if (state.pinnedToBottom !== false) scrollToBottom();
 }
 
 /** A context-management event is shown as a quiet tool-style card, not mixed into the reply. */
@@ -1748,7 +1754,11 @@ document.addEventListener('click', (e) => {
 
 // The rail pages as it is scrolled, rather than drawing thousands of rows at launch.
  $('#chatBody').addEventListener('scroll', (e) => {
-  if (e.currentTarget.scrollTop < 80) loadEarlierMessages();
+  const n = e.currentTarget;
+  // Streaming follows the tail only while the reader is AT the tail. Without this, scrolling up
+  // to read an earlier reply was undone by the next token.
+  state.pinnedToBottom = n.scrollHeight - n.scrollTop - n.clientHeight < 48;
+  if (n.scrollTop < 80) loadEarlierMessages();
 });
 $('#sessionList').addEventListener('scroll', (e) => {
   const n = e.currentTarget;

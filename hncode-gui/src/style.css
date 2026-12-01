@@ -501,6 +501,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .working-track { opacity: .25; }
 .working-arc {
   stroke-dasharray: 10 28;
+  /* An SVG child resolves `transform-origin: center` against the VIEWPORT unless the box is
+     named; without this the ring spun around a corner far outside the 14px icon. */
+  transform-box: fill-box;
   transform-origin: center;
   animation: working-spin 1.5s linear infinite, working-dash 1.5s ease-in-out infinite;
 }
@@ -1482,3 +1485,30 @@ input[type=checkbox]:not(.switch):checked::after {
   display: flex; align-items: center; justify-content: center;
   color: var(--solid-fg); font-size: 10px; line-height: 1;
 }
+
+/* ---- AskUserQuestion, docked above the input --------------------------------------- */
+/* A panel in the composer column, not a modal: the turn it blocks belongs to one session, and
+   covering the window would make switching conversations to check something impossible. */
+.ask-dock { max-width: 82%; margin: 0 0 8px; }
+.ask-dock[hidden] { display: none; }
+.ask-card {
+  border: 1px solid var(--line); border-radius: var(--r);
+  background: var(--panel-2);
+  padding: 12px 14px;
+}
+.ask-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ask-head h2 { margin: 0; font-size: 12px; font-weight: 600; color: var(--fg); }
+.q-progress { font-size: 11px; color: var(--fg-dim); }
+.ask-body { margin-top: 8px; }
+.q-text { margin: 0 0 10px; font-size: 13px; }
+.q-options { display: flex; flex-direction: column; gap: 4px; }
+.q-option {
+  display: block; width: 100%; text-align: left;
+  padding: 7px 10px; border-radius: var(--r-sm);
+  border: 1px solid var(--line); background: var(--input);
+  color: var(--fg); font-size: 13px; cursor: pointer;
+}
+.q-option:hover { background: var(--panel-3); }
+.q-option.on { border-color: var(--solid); background: var(--solid); color: var(--solid-fg); }
+.q-other { margin-top: 8px; }
+.ask-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }

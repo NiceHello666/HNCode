@@ -327,13 +327,23 @@ function stopTurn(sessionId, graceful = true) {
     try { rec.child.stdin.write(JSON.stringify({ type: 'interrupt' }) + '\n'); } catch { /* gone */ }
   }
   const finish = () => {
-    try { rec.child.kill(); } catch { /* already gone */ }
+    // The direct child is `cmd.exe /c hncode.cmd …`, so killing it leaves the real Node process
+    // running: it kept streaming into a dead pipe and the turn never appeared to stop. Take the
+    // whole tree on Windows, and fall back to the plain kill elsewhere.
+    try {
+      if (process.platform === 'win32' && rec.child.pid) {
+        spawn('taskkill', ['/pid', String(rec.child.pid), '/T', '/F'], { windowsHide: true });
+      } else {
+        rec.child.kill();
+      }
+    } catch { /* already gone */ }
     if (running.get(sessionId) === rec) running.delete(sessionId);
   };
   if (graceful) {
-    // Give the CLI a second to save its session, but never wait on a wedged child.
+    // Give the CLI a moment to save its session, but never wait on a wedged child: the
+    // terminal's Esc has the same bargain, and a stop that takes seconds reads as broken.
     rec.child.once('exit', () => { if (running.get(sessionId) === rec) running.delete(sessionId); });
-    setTimeout(finish, 1000).unref();
+    setTimeout(finish, 400).unref();
   } else finish();
   return true;
 }
