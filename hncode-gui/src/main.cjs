@@ -229,6 +229,9 @@ function hncodePath() {
 // ---- one running turn --------------------------------------------------------
 
 const running = new Map();   // sessionId -> { child, rl }
+// Coalesced logging for the token stream; see the data branch in startTurn.
+let dataLogCount = 0;
+let dataLogStarted = false;
 
 /**
  * Start one turn as a child process.
@@ -290,7 +293,22 @@ function startTurn(sessionId, text, opts = {}) {
       rendererLog('[turn] non-json stdout: ' + String(line).slice(0, 160));
       return;
     }
-    rendererLog('[turn] event ' + ev.type + (ev.type === 'data' ? ' len=' + String(ev.text || '').length : ''));
+    // TOKEN STREAMS ARE NOT LOGGED PER TOKEN. `data` arrives once per chunk — often hundreds a
+    // second — and one line each turned the diagnostics into a wall that hid the events that
+    // matter. The first data event of a burst is logged with its length; the rest are counted
+    // and flushed on the next non-data event.
+    if (ev.type === 'data') {
+      dataLogCount += 1;
+      if (!dataLogStarted) {
+        dataLogStarted = true;
+        rendererLog('[turn] event data (streaming…)');
+      }
+    } else {
+      if (dataLogCount > 1) rendererLog('[turn] event data x' + dataLogCount);
+      dataLogCount = 0;
+      dataLogStarted = false;
+      rendererLog('[turn] event ' + ev.type);
+    }
     mainWindow?.webContents.send('turn-event', { sessionId, event: ev });
     // A finished event is the child's own terminating record; it still exits shortly.
   });
