@@ -102,6 +102,13 @@ a question addressed to the person, so a GUI input box would be answered by the 
 - the model list is grouped by provider.
 - approval prompts name the action, not just the tool.
 
+## Known gap: add-dir
+
+The TUI can add extra directories to a session with /add-dir. The desktop has a single
+workspace and the global tool_allow_external_paths switch instead. Adding per-session
+directories would mean changing the session model, the CLI argv, and the @ file search;
+it is not a presentation difference, so it stays a documented gap rather than a button.
+
 ## Media attachments
 
 ReadMediaFile returns `{ text, media: [{ type, mimeType, data }] }`. The agent emits the media
