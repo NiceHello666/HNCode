@@ -2656,6 +2656,9 @@ $('#langSegment').addEventListener('click', async (e) => {
   if (!b) return;
   await window.hncode.lang.set(b.dataset.value);
   applyLang(b.dataset.value);
+  // A language change rewrites every placeholder from its data-i18n-ph attribute, which would
+  // drop the stdin-mode wording until the next keystroke. Re-apply what the state says.
+  updateComposer();
 });
 
 $('#approvalAllow').addEventListener('click', () => answerApproval(true));
