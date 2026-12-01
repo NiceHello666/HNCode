@@ -205,6 +205,7 @@ async function refreshSessions() {
 
 /** Stopping a turn must also close the dialogs that only that turn could answer. */
 function stopTurnAndCloseDialogs() {
+  clearTimeout(state.approvalTimer);
   window.hncode.turn.stop(state.currentId);
   for (const id of ['#approvalSheet', '#questionSheet']) {
     const sheet = $(id);
