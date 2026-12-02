@@ -18,6 +18,9 @@ const el = (tag, cls, text) => {
 export function createQuestionDialog({ t, $ }) {
   let session = null;      // { questions, index, answers, sessionId, id, multi, picked }
   let onDone = null;
+  // A SECOND QUESTION MUST NOT REPLACE THE FIRST: the model that asked it blocks until the
+  // tool resolves, and a silently dropped question leaves it waiting out its own timeout.
+  const queuedQuestions = [];
 
   /** Show question `index` of the current batch. */
   function paint() {
@@ -97,10 +100,22 @@ export function createQuestionDialog({ t, $ }) {
     session = null;
     onDone = null;
     if (done) done({ sessionId, id, answers: payload });
+    showNextQuestion();
+  }
+
+  /** The next queued question, if any. */
+  function showNextQuestion() {
+    if (session) return;
+    const next = queuedQuestions.shift();
+    if (!next) return;
+    open(next);
   }
 
   /** The model asked something. */
   function open({ sessionId, id, questions }) {
+    // ONE AT A TIME. The dialog asks a single question and the tool waits on it, so a second
+    // request waits here rather than overwriting the one being answered.
+    if (session) { queuedQuestions.push({ sessionId, id, questions }); return; }
     if (!Array.isArray(questions) || !questions.length) {
       // Nothing to ask: answer with an empty map rather than leave the model blocked.
       if (onDone) onDone({ sessionId, id, answers: {} });
@@ -142,6 +157,7 @@ export function createQuestionDialog({ t, $ }) {
     if (box) box.hidden = true;
     session = null;
     onDone = null;
+    queuedQuestions.length = 0;
   }
 
   return { open, setDelivery, close: finish, cancel };
