@@ -410,6 +410,7 @@ async function openSession(id, opts = {}) {
   state.ctxTokens = 0;
   state.ctxMax = 0;
   paintGaugeFromRecord(id);
+  paintUsageFromRecord(id);
   // THE OBJECTIVE COMES BACK WITH THE SESSION. The CLI stores it with the conversation, so a
   // resumed session that is mid-goal should say so — otherwise the goal line vanishes until the
   // agent touches the Goal tool again. Clear it here; fill it from the record after the load.
@@ -1005,6 +1006,20 @@ function currentAssistant() {
  * has something to draw before the first `context` event of a new turn. Uses the same painter,
  * so the two can never disagree about how a fraction becomes an arc.
  */
+/**
+ * Seed the stats panel's usage totals from the record when a conversation is opened.
+ *
+ * The terminal restores `session.usage` so a resumed conversation counts from what was already
+ * spent; the window started at zero every time. The same record carries the same field, and
+ * `sessions:read` returns it.
+ */
+function paintUsageFromRecord(id) {
+  window.hncode.sessions.read(id).then((full) => {
+    if (!full || state.currentId !== id) return;
+    if (full.usage && typeof full.usage === 'object') state.liveUsage = full.usage;
+  }).catch(() => { /* an unreadable record leaves the panel empty */ });
+}
+
 function paintGaugeFromRecord(id) {
   window.hncode.sessions.read(id).then((full) => {
     if (!full || state.currentId !== id) return;
