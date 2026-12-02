@@ -535,6 +535,7 @@ const ZH = {
   'chat.stdinWaiting': "命令在等输入，现在输入的内容会发给它。",
   'provider.discoveredCatalog': "已从目录导入 {n} 个模型（含上下文长度、思考等级与价格）。",
   'settings.hooksNone': "没有内容。",
+  'stats.goal': "目标",
 };
 
 const EN = {
@@ -1070,6 +1071,7 @@ const EN = {
   'chat.stdinWaiting': "The command is waiting for input — what you type goes to it.",
   'provider.discoveredCatalog': "Imported {n} models from the catalog (context windows, thinking levels and price included).",
   'settings.hooksNone': "Nothing here yet.",
+  'stats.goal': "Goal",
 };
 
 let lang = 'en';
