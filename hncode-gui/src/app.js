@@ -3668,7 +3668,7 @@ async function showPane(name) {
   $('#settingsTitle').textContent = t('settings.' + name);
   if (name === 'providers') await renderProviders();
   if (name === 'permissions' && $('#rulesAllow')) {
-    const rules = await window.hncode.permissions.read();
+    const rules = (await window.hncode.permissions.read().catch(() => ({}))) || {};
     $('#rulesAllow').value = (rules.allow || []).join('\n');
     $('#rulesAsk').value = (rules.ask || []).join('\n');
     $('#rulesDeny').value = (rules.deny || []).join('\n');
@@ -4526,7 +4526,7 @@ async function saveModelEdit() {
   }).catch((e) => ({ ok: false, error: String(e) }));
   if (r && r.ok) {
     // The model list and the chip both read the stored entry, so both are refreshed.
-    state.models = await window.hncode.models.read();
+    state.models = (await window.hncode.models.read().catch(() => null)) || state.models;
     renderModelChip();
     await loadModels();
     showContextNotice(t('settings.modelSaved', { id: modelChosen }));
