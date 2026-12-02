@@ -3120,39 +3120,49 @@ $('#prompt').addEventListener('keydown', (e) => {
     return;
   }
   if (open && e.key === 'Escape') { e.preventDefault(); hidePopover($('#commandPanel')); return; }
-  // PROMPT HISTORY, the terminal's ↑. Per session in localStorage — the same store the rail
-  // already uses for the permission choice — and walked only when the caret sits at the first
-  // line, so ↑ inside a multi-line draft keeps doing what it says.
-  const n = e.target;
-  const atFirstLine = n.selectionStart === 0 && !n.value.slice(0, n.selectionStart).includes('\n');
-  const atLastLine = n.selectionStart === n.value.length && !n.value.slice(n.selectionStart).includes('\n');
-  if ((e.key === 'ArrowUp' && atFirstLine) || (e.key === 'ArrowDown' && atLastLine)) {
-    const hist = promptHistory();
-    if (!hist.length) return;
-    e.preventDefault();
-    if (!Number.isInteger(state.historyIdx) || (state.historyIdx === -1 && e.key === 'ArrowUp')) {
-      // First ↑ stashes the draft, the way the terminal does, so ↓ comes back to it.
-      state.historyDraft = n.value;
-      state.historyIdx = hist.length;
-    }
-    state.historyIdx += e.key === 'ArrowUp' ? -1 : 1;
-    if (state.historyIdx >= hist.length) {
-      state.historyIdx = -1;
-      n.value = state.historyDraft || '';
-    } else if (state.historyIdx < 0) {
-      state.historyIdx = 0;
-      n.value = hist[0];
-    } else {
-      n.value = hist[state.historyIdx];
-    }
-    n.setSelectionRange(n.value.length, n.value.length);
-    n.dispatchEvent(new Event('input', { bubbles: true }));
-    return;
-  }
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); rememberPrompt(n.value); send(); }
+  // Prompt history, the terminal's ↑. One implementation for both composers.
+  if (walkHistory(e, e.target)) return;
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); rememberPrompt(e.target.value); send(); }
 });
 
-/** The composer's prompt history, newest last, bounded. */
+/**
+ * Move through the composer's prompt history, or leave the field alone.
+ *
+ * ONE COPY FOR BOTH COMPOSERS. The two textareas had the same forty lines written out
+ * separately, and the guard that made the first ArrowUp work was only ever added to one of them —
+ * so the new-session composer still did nothing on ↑. Returns true when the key was consumed.
+ */
+function walkHistory(e, input) {
+  const up = e.key === 'ArrowUp';
+  const down = e.key === 'ArrowDown';
+  if (!up && !down) return false;
+  const atFirstLine = input.selectionStart === 0 && !input.value.slice(0, input.selectionStart).includes('\n');
+  const atLastLine = input.selectionStart === input.value.length && !input.value.slice(input.selectionStart).includes('\n');
+  if (!(up && atFirstLine) && !(down && atLastLine)) return false;
+  const hist = promptHistory();
+  if (!hist.length) return false;
+  e.preventDefault();
+  // A field that is somehow not an integer is treated as "not browsing" rather than being
+  // incremented into NaN, which took neither branch and did nothing.
+  if (!Number.isInteger(state.historyIdx) || (state.historyIdx === -1 && up)) {
+    state.historyDraft = input.value;
+    state.historyIdx = hist.length;
+  }
+  state.historyIdx += up ? -1 : 1;
+  if (state.historyIdx >= hist.length) {
+    state.historyIdx = -1;
+    input.value = state.historyDraft || '';
+  } else if (state.historyIdx < 0) {
+    state.historyIdx = 0;
+    input.value = hist[0];
+  } else {
+    input.value = hist[state.historyIdx];
+  }
+  input.setSelectionRange(input.value.length, input.value.length);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+
 const PROMPT_HISTORY_MAX = 200;
 function promptHistory() {
   try { return JSON.parse(localStorage.getItem('hncode.history.' + (state.currentId || 'new')) || '[]'); }
@@ -3345,23 +3355,9 @@ $('#newComposer').addEventListener('submit', (e) => { e.preventDefault(); send()
 
 $('#newPrompt').addEventListener('keydown', (e) => {
   if (mention.keydown(e, e.target)) return;
-  const n = e.target;
-  const atFirstLine = n.selectionStart === 0 && !n.value.slice(0, n.selectionStart).includes('\n');
-  const atLastLine = n.selectionStart === n.value.length && !n.value.slice(n.selectionStart).includes('\n');
-  if ((e.key === 'ArrowUp' && atFirstLine) || (e.key === 'ArrowDown' && atLastLine)) {
-    const hist = promptHistory();
-    if (!hist.length) return;
-    e.preventDefault();
-    if (state.historyIdx === -1 && e.key === 'ArrowUp') { state.historyDraft = n.value; state.historyIdx = hist.length; }
-    state.historyIdx += e.key === 'ArrowUp' ? -1 : 1;
-    if (state.historyIdx >= hist.length) { state.historyIdx = -1; n.value = state.historyDraft || ''; }
-    else if (state.historyIdx < 0) { state.historyIdx = 0; n.value = hist[0]; }
-    else n.value = hist[state.historyIdx];
-    n.setSelectionRange(n.value.length, n.value.length);
-    n.dispatchEvent(new Event('input', { bubbles: true }));
-    return;
-  }
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); rememberPrompt(n.value); send(); }
+  // Prompt history, the terminal's ↑. One implementation for both composers.
+  if (walkHistory(e, e.target)) return;
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); rememberPrompt(e.target.value); send(); }
 });
 $('#newPrompt').addEventListener('input', (e) => {
   const n = e.target;
