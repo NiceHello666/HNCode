@@ -4064,14 +4064,14 @@ document.addEventListener('keydown', async (e) => {
     return;
   }
   // Ctrl+G points the composer at a RUNNING command, the terminal's own binding. It is a
-  // toggle because the composer has to go back to the model when the answer is done. The
-  // guard is a running Bash tool: without one there is no foreground process to write to,
-  // and the CLI would drop the line silently.
+  // toggle because the composer has to go back to the model when the answer is done.
+  //
+  // THE CLI SAYS WHICH CALL IS WAITING; this used to guess by scanning the transcript for a Bash
+  // tool still marked running, which is a second opinion about a fact the CLI already publishes.
+  // A command waiting on stdin and a command merely still running are different states, and only
+  // the first can be typed into.
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
-    const runningBash = state.messages
-      .flatMap((m) => m.tools || [])
-      .some((tool) => tool.status === 'running' && /^(Bash|Shell)$/.test(tool.name || ''));
-    if (!runningBash) {
+    if (!state.stdinToolId) {
       showContextNotice(t('chat.nothingWaiting'));
       return;
     }
