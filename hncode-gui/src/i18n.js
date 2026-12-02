@@ -17,7 +17,7 @@ const ZH = {
   'sessions.cancel': '取消',
   'sessions.confirm': '删除',
 
-  'chat.placeholder': '给 hncode 发消息…',
+  'chat.placeholder': '发消息，/ 命令，@ 文件…',
   'chat.send': '发送',
   'chat.stop': '停止',
   'chat.thinking': '思考中…',
@@ -621,7 +621,7 @@ const EN = {
   'sessions.cancel': 'Cancel',
   'sessions.confirm': 'Delete',
 
-  'chat.placeholder': 'Message hncode…',
+  'chat.placeholder': 'Message, / for commands, @ for files…',
   'chat.send': 'Send',
   'chat.stop': 'Stop',
   'chat.thinking': 'Thinking…',
