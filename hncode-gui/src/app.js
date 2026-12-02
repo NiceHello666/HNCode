@@ -3358,7 +3358,16 @@ $('#sessionList').addEventListener('scroll', (e) => {
 });
 
 // The new-session composer behaves like the main one.
-$('#newComposer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
+  $('#newComposer').addEventListener('submit', (e) => {
+    e.preventDefault();
+    // `updateComposer` treats this button the same way as the main one, so it gets the same stop
+    // branch — even though the pane that holds it is hidden while a turn runs.
+    if (state.activeTurn && !$('#newPrompt').value.trim()) {
+      stopTurnAndCloseDialogs();
+      return;
+    }
+    send();
+  });
   $('#newPrompt')?.addEventListener('paste', onComposerPaste);
 
   $('#newPrompt')?.addEventListener('drop', (e) => handleDrop(e)
