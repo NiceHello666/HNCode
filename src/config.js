@@ -1069,6 +1069,20 @@ export function upsertModel(provider, modelId, opts = {}) {
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { /* new file */ }
   const key = modelKey(provider, modelId);
+
+  // WHAT THE ENTRY ALREADY SAYS, read before it is replaced.
+  //
+  // This function deletes the whole `[models."…"]` block and writes a fresh one, so a field the
+  // caller does not pass is GONE. Editing a model's context window in the settings page quietly
+  // stripped its thinking levels, its reasoning flag and its price — the three things an endpoint
+  // does not report and the catalog is the only source of.
+  let previous = {};
+  try {
+    const doc = parse(text);
+    const e = doc && doc.models && doc.models[key];
+    if (e && typeof e === 'object') previous = e;
+  } catch { /* unreadable file: nothing to preserve */ }
+
   const unq = (s) => String(s).replace(/\\(.)/g, '$1');
   const modelRe = /^\s*\[models\.\s*"((?:[^"\\]|\\.)*)"\s*\]\s*$/;
   const lines = text.split(/\r?\n/);
@@ -1086,14 +1100,35 @@ export function upsertModel(provider, modelId, opts = {}) {
   out.push(`[models.${q(key)}]`);
   out.push(`provider = ${q(provider)}`);
   out.push(`model = ${q(modelId)}`);
-  if (opts.display_name) out.push(`display_name = ${q(opts.display_name)}`);
-  if (opts.contextLength) out.push(`context_length = ${Number(opts.contextLength)}`);
-  if (opts.maxTokens) out.push(`max_tokens = ${Number(opts.maxTokens)}`);
-  if (opts.maxOutputTokens) out.push(`max_output_tokens = ${Number(opts.maxOutputTokens)}`);
-  // Pricing, when the caller knows it. A blank means "leave the entry without
-  // prices", which is what an entry edited by hand in config.toml keeps.
-  out.push(...costLines(opts.cost));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+
+  const display = opts.display_name || previous.display_name || previous.displayName || "";
+  if (display) out.push(`display_name = ${q(display)}`);
+  const ctx = opts.contextLength || previous.context_length || previous.contextLength;
+  if (ctx) out.push(`context_length = ${Number(ctx)}`);
+  const maxTok = opts.maxTokens || previous.max_tokens || previous.maxTokens;
+  if (maxTok) out.push(`max_tokens = ${Number(maxTok)}`);
+  const maxOut = opts.maxOutputTokens || previous.max_output_tokens || previous.maxOutputTokens;
+  if (maxOut) out.push(`max_output_tokens = ${Number(maxOut)}`);
+
+  // CARRIED OVER unless the caller says otherwise: these describe the MODEL, not the edit.
+  const reasoning = opts.reasoning !== undefined ? opts.reasoning : previous.reasoning;
+  if (reasoning !== undefined && reasoning !== null) {
+    out.push(`reasoning = ${reasoning ? 'true' : 'false'}`);
+  }
+  const efforts = Array.isArray(opts.efforts) ? opts.efforts
+    : (Array.isArray(previous.efforts) ? previous.efforts : null);
+  if (efforts && efforts.length) {
+    const list = efforts.map((e) => q(e)).join(', ');
+    out.push(`efforts = [ ${list} ]`);
+  }
+
+  // Pricing: the caller's value wins, else what the entry already had.
+  const cost = opts.cost || (previous.cost_input !== undefined ? {
+    input: previous.cost_input, output: previous.cost_output,
+    cacheRead: previous.cost_cache_read, cacheWrite: previous.cost_cache_write,
+  } : undefined);
+  out.push(...costLines(cost));
+
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, out.join('\n') + '\n', 'utf8');
   return file;
