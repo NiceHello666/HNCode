@@ -1,0 +1,32 @@
+// The approval queue is a shape, not a behaviour the suite can drive without a model: a second
+// request must not overwrite the first dialog. This asserts the shape so a later edit that assigns
+// `state.approval` directly fails here.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '../..');
+const app = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
+
+test('approval requests queue when a dialog is already up', () => {
+  assert.match(app, /const pendingApprovals = \[\];/);
+  assert.match(app, /function showApproval\(sessionId, event\) \{[\s\S]{0,400}pendingApprovals\.push\(req\)/);
+  assert.match(app, /function paintApproval\(req\)/);
+});
+
+test('answering one request surfaces the next', () => {
+  assert.match(app, /function showNextApproval\(\)/);
+  const answer = app.slice(app.indexOf('function answerApproval('));
+  assert.match(answer.slice(0, 900), /showNextApproval\(\)/);
+});
+
+test('a timeout also advances the queue rather than dropping it', () => {
+  const timer = app.slice(app.indexOf('state.approvalTimer = setTimeout('));
+  assert.match(timer.slice(0, 500), /showNextApproval\(\)/);
+});
+
+test('switching sessions drops the queue with the visible request', () => {
+  const open = app.slice(app.indexOf('async function openSession('));
+  assert.match(open.slice(0, 3000), /pendingApprovals\.length = 0;/);
+});
