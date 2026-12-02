@@ -602,6 +602,7 @@ const ZH = {
   'voice.error.audio-capture': "找不到麦克风设备。",
   'voice.error.network': "语音识别需要联网，网络不通。",
   'voice.error.language-not-supported': "当前界面语言没有可用的识别模型。",
+  'sessions.rounds': "{n} 轮",
 };
 
 const EN = {
@@ -1204,6 +1205,7 @@ const EN = {
   'voice.error.audio-capture': "No microphone was found.",
   'voice.error.network': "Speech recognition needs the network and it is unreachable.",
   'voice.error.language-not-supported': "No recogniser for the current interface language.",
+  'sessions.rounds': "{n} turn(s)",
 };
 
 let lang = 'en';

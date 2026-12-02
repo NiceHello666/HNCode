@@ -507,7 +507,15 @@ async function openSession(id, opts = {}) {
   // that crept back in: the permission chip already reads "Auto", so the header repeated it in
   // the one place with no room to spare. What stays is the one thing with no other home: which
   // non-default modes this session is in.
-  $('#convoMeta').textContent = badges.join(' · ');
+  //
+  // THE READOUT IS ALSO A BUTTON, so it is never empty: a row of non-default modes is blank for
+  // most sessions, which left an invisible click target between the title and the right edge.
+  // The round count is the smallest thing worth always printing, and it is what the stats panel
+  // opens with.
+  const rounds = Number(s.rounds) || 0;
+  $('#convoMeta').textContent = badges.length
+    ? badges.join(' · ')
+    : (rounds ? t('sessions.rounds', { n: rounds }) : t('stats.title'));
 
   // The session persists its mode and effort; a resumed one continues where it was left.
   if (s.mode === 'ask' || s.mode === 'yolo' || s.mode === 'auto') {
