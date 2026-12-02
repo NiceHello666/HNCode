@@ -2189,6 +2189,29 @@ html.reduced-motion *::after {
 /* One row: name, when it runs, what it asks, then two quiet text actions. The cron is shown as
    the CLI describes it ("weekdays at 09:00"), because "0 9 * * 1-5" is not what a reader wants
    to decode while scanning a list. */
+/* The schedule form: pills for days, a time field, and the composed expression echoed back. */
+.sched-days { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 10px; }
+.sched-days[hidden] { display: none; }
+.sched-days .day {
+  min-width: 38px; height: 28px; padding: 0 8px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--panel); color: var(--fg-dim); font-size: 12px; cursor: pointer;
+}
+.sched-days .day:hover { border-color: var(--fg-faint); color: var(--fg); }
+.sched-days .day.on { background: var(--solid); border-color: var(--solid); color: var(--solid-fg); }
+/* A short label beside a narrow field, not a full row label. */
+.sched-mini { flex: 0 0 auto; font-size: 12px; color: var(--fg-dim); padding: 0 2px; }
+.sched-mini[hidden] { display: none; }
+.sched-form input[type="time"],
+.sched-form input[type="number"] { flex: 0 0 auto; width: 96px; }
+.sched-cron-row {
+  display: flex; align-items: center; gap: 10px; margin: 6px 0 4px;
+}
+.sched-cron-row code {
+  font-family: var(--mono); font-size: 12px; color: var(--fg-dim);
+  background: var(--panel-2); border-radius: var(--r-sm); padding: 3px 7px;
+}
+
 .sched-list { margin-bottom: 4px; }
 .sched-row {
   display: flex; align-items: baseline; gap: 10px;

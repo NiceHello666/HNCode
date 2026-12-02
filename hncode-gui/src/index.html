@@ -93,12 +93,39 @@
         </div>
         <div class="field">
           <label data-i18n="settings.schedAddTitle">Add a schedule</label>
+          <!-- A SCHEDULE IS DESCRIBED, NOT SPELLED. The cron expression is still the truth — it
+               is what the CLI parses — but writing one is a job for someone who already knows
+               the syntax, so the form asks for the four things a schedule actually has: how
+               often, which days, what time, and what to ask. The expression is composed below,
+               shown back, and stays editable. -->
           <div class="sched-form">
             <input class="form-input" id="schedId" type="text" spellcheck="false" placeholder="name" data-i18n-ph="settings.schedId">
-            <input class="form-input" id="schedCron" type="text" spellcheck="false" placeholder="0 9 * * 1-5" data-i18n-ph="settings.schedCron">
+            <select class="form-input" id="schedFreq">
+              <option value="daily" data-i18n="sched.daily">Every day</option>
+              <option value="weekdays" data-i18n="sched.weekdays">Weekdays</option>
+              <option value="weekly" data-i18n="sched.weekly">Chosen days</option>
+              <option value="hourly" data-i18n="sched.hourly">Every hour</option>
+              <option value="minutes" data-i18n="sched.minutes">Every N minutes</option>
+              <option value="monthly" data-i18n="sched.monthly">Monthly</option>
+            </select>
+          </div>
+          <div class="sched-days" id="schedDays" hidden></div>
+          <div class="sched-form">
+            <label class="sched-mini" id="schedTimeWrap" data-i18n="sched.at">At</label>
+            <input class="form-input" id="schedTime" type="time" value="09:00">
+            <label class="sched-mini" id="schedEveryWrap" data-i18n="sched.every" hidden>Every</label>
+            <input class="form-input" id="schedEvery" type="number" min="1" max="59" value="30" hidden>
+            <label class="sched-mini" id="schedDomWrap" data-i18n="sched.onDay" hidden>Day</label>
+            <input class="form-input" id="schedDom" type="number" min="1" max="28" value="1" hidden>
           </div>
           <input class="form-input" id="schedPrompt" type="text" spellcheck="false" placeholder="what to ask" data-i18n-ph="settings.schedPrompt">
-          <p class="hint" data-i18n="settings.schedCronHint">Five fields: minute hour day-of-month month day-of-week.</p>
+          <!-- What the form composed, and the escape hatch for anything it cannot say. -->
+          <div class="sched-cron-row">
+            <code id="schedCronEcho">0 9 * * *</code>
+            <button class="link-btn" id="schedCronEdit" type="button" data-i18n="sched.editRaw">Edit expression</button>
+          </div>
+          <input class="form-input" id="schedCron" type="text" spellcheck="false" placeholder="0 9 * * 1-5" data-i18n-ph="settings.schedCron" hidden>
+          <p class="hint" id="schedWhen" data-i18n="sched.nextRunHint">Runs weekdays at 09:00.</p>
           <button class="btn primary" id="schedAdd" type="button" data-i18n="settings.schedAdd">Add</button>
         </div>
         </div>

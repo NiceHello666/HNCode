@@ -79,6 +79,7 @@ contextBridge.exposeInMainWorld('hncode', {
   schedule: {
     entries: () => ipcRenderer.invoke('schedule:entries'),
     save: (entries) => ipcRenderer.invoke('schedule:save', entries),
+    describe: (expr) => ipcRenderer.invoke('schedule:describe', expr),
   },
   mcp: {
     read: () => ipcRenderer.invoke('mcp:read'),

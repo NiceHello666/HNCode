@@ -1812,6 +1812,22 @@ ipcMain.handle('schedule:save', async (_e, entries) => {
     return { ok: false, error: (e && e.message) || String(e) };
   }
 });
+/**
+ * What a cron expression means, in words.
+ *
+ * The form composes an expression from the fields the reader filled in and then has to say what
+ * it will do. The CLI already owns that sentence — `describeCron`, which `/schedule` prints —
+ * so it is asked rather than reimplemented: two phrasings of one rule is how a preview ends up
+ * promising something the scheduler will not do.
+ */
+ipcMain.handle('schedule:describe', async (_e, expr) => {
+  try {
+    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "schedule.js")).href;
+    const sch = await import(url);
+    const lang = String((readSettings().ui_language) || "en");
+    return sch.describeCron(String(expr || ""), lang === "zh" ? "zh" : "en");
+  } catch { return String(expr || ""); }
+});
 
 /**
  * /mcp, through the CLI's own describer.

@@ -3461,6 +3461,107 @@ function paintMcpServers() {
   }
 }
 
+/**
+ * Build a cron expression from the form.
+ *
+ * The form asks for the four things a schedule has — how often, which days, what time, what to
+ * ask — because writing `0 9 * * 1-5` is a job for someone who already knows the syntax. The
+ * expression is still what gets stored: it is what the CLI parses, and the advanced field beside
+ * it takes anything the presets cannot say.
+ *
+ * A weekly rule with no day ticked means every day, not an expression that never fires.
+ */
+function composeCron() {
+  const freq = $('#schedFreq').value;
+  const parts = String($('#schedTime').value || '09:00').split(':');
+  const hour = Number.isInteger(parseInt(parts[0], 10)) ? parseInt(parts[0], 10) : 9;
+  const minute = Number.isInteger(parseInt(parts[1], 10)) ? parseInt(parts[1], 10) : 0;
+  if (freq === 'hourly') return `${minute} * * * *`;
+  if (freq === 'minutes') {
+    const every = Math.min(59, Math.max(1, Number($('#schedEvery').value) || 30));
+    return `*/${every} * * * *`;
+  }
+  if (freq === 'monthly') {
+    const dom = Math.min(28, Math.max(1, Number($('#schedDom').value) || 1));
+    return `${minute} ${hour} ${dom} * *`;
+  }
+  if (freq === 'weekdays') return `${minute} ${hour} * * 1-5`;
+  if (freq === 'weekly') {
+    const days = [...document.querySelectorAll('#schedDays .day.on')].map((b) => b.dataset.day);
+    if (!days.length) return `${minute} ${hour} * * *`;
+    return `${minute} ${hour} * * ${days.join(',')}`;
+  }
+  return `${minute} ${hour} * * *`;
+}
+
+/** Show only the controls the chosen frequency uses, echo the expression, say what it does. */
+function paintScheduleForm() {
+  const freq = $('#schedFreq').value;
+  $('#schedDays').hidden = freq !== 'weekly';
+  // `hourly` and `minutes` have no time of day, and `weekly` needs its day pills. Hiding the
+  // input is not enough — the label beside it stays, so each pair is hidden together.
+  const noTime = freq === 'hourly' || freq === 'minutes';
+  $('#schedTimeWrap').hidden = noTime;
+  $('#schedTime').hidden = noTime;
+  $('#schedEveryWrap').hidden = freq !== 'minutes';
+  $('#schedEvery').hidden = freq !== 'minutes';
+  $('#schedDomWrap').hidden = freq !== 'monthly';
+  $('#schedDom').hidden = freq !== 'monthly';
+  // THE EXPRESSION FIELD IS THE OVERRIDE, not a second copy: while it is hidden the echo shows
+  // what the form composed, and showing both was two expressions for one rule.
+  const override = $('#schedCron');
+  if (override.hidden) {
+    override.value = composeCron();
+    $('#schedCronEcho').textContent = override.value;
+  }
+  $('#schedCronEcho').hidden = !override.hidden;
+  // THROUGH THE CLI, so the sentence beside the form and what `/schedule` prints cannot differ.
+  window.hncode.schedule.describe(override.value).then((text) => {
+    const when = $('#schedWhen');
+    if (when && text) when.textContent = text;
+  }).catch(() => { /* the preview is decoration */ });
+}
+
+// THE FORM WIRES ITSELF UP once, at startup.
+//
+// Weekday pills: Monday first, because a working week is what people schedule around. The value
+// is the cron day number, so the pill and the expression cannot disagree about which day it is.
+{
+  const days = $('#schedDays');
+  if (days) {
+    const names = t('sched.dayNames').split(',');
+    names.forEach((label, i) => {
+      const b = el('button', 'day', label.trim());
+      b.type = 'button';
+      // Monday is cron 1; Sunday is 0.
+      b.dataset.day = String((i + 1) % 7);
+      b.addEventListener('click', () => { b.classList.toggle('on'); paintScheduleForm(); });
+      days.appendChild(b);
+    });
+  }
+  $('#schedFreq')?.addEventListener('change', paintScheduleForm);
+  $('#schedTime')?.addEventListener('input', paintScheduleForm);
+  $('#schedEvery')?.addEventListener('input', paintScheduleForm);
+  $('#schedDom')?.addEventListener('input', paintScheduleForm);
+  // THE EXPRESSION IS BOTH OUTPUT AND INPUT: the echo shows what the form composed, and
+  // "Edit expression" swaps in the text field for a rule the presets cannot describe.
+  $('#schedCronEdit')?.addEventListener('click', () => {
+    const field = $('#schedCron');
+    field.hidden = !field.hidden;
+    if (!field.hidden) field.focus();
+    paintScheduleForm();
+  });
+  $('#schedCron')?.addEventListener('input', () => {
+    const field = $('#schedCron');
+    $('#schedCronEcho').textContent = field.value;
+    window.hncode.schedule.describe(field.value).then((text) => {
+      const when = $('#schedWhen');
+      if (when && text) when.textContent = text;
+    }).catch(() => { /* decoration */ });
+  });
+  paintScheduleForm();
+}
+
 $('#schedAdd')?.addEventListener('click', async () => {
   const id = ($('#schedId').value || '').trim();
   const cron = ($('#schedCron').value || '').trim();

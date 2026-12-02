@@ -548,6 +548,18 @@ const ZH = {
   'chat.imageFailed': "图片没能保存：{name}",
   'sessions.renameFailed': "改名没成功，标题保持原样。",
   'chat.imageN': "图片 {n}",
+  'sched.daily': "每天",
+  'sched.weekdays': "工作日",
+  'sched.weekly': "指定星期",
+  'sched.hourly': "每小时",
+  'sched.minutes': "每 N 分钟",
+  'sched.monthly': "每月某天",
+  'sched.at': "时间",
+  'sched.every': "每",
+  'sched.onDay': '每月第',
+  'sched.editRaw': "直接编辑表达式",
+  'sched.nextRunHint': "每天 09:00 运行一次。",
+  'sched.dayNames': "一,二,三,四,五,六,日",
 };
 
 const EN = {
@@ -1096,6 +1108,18 @@ const EN = {
   'chat.imageFailed': "The image could not be saved: {name}",
   'sessions.renameFailed': "The rename failed; the title is unchanged.",
   'chat.imageN': "Image {n}",
+  'sched.daily': "Every day",
+  'sched.weekdays': "Weekdays",
+  'sched.weekly': "Chosen days",
+  'sched.hourly': "Every hour",
+  'sched.minutes': "Every N minutes",
+  'sched.monthly': "Monthly",
+  'sched.at': "at",
+  'sched.every': "every",
+  'sched.onDay': 'on day',
+  'sched.editRaw': "Edit expression",
+  'sched.nextRunHint': "Runs every day at 09:00.",
+  'sched.dayNames': "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
 };
 
 let lang = 'en';
