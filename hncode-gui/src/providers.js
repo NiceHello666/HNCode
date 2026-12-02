@@ -144,7 +144,7 @@ export function createProviderPane({ bridge, t, state, $, askConfirm }) {
           .catch(() => ({ ok: false, count: 0 }));
         refresh.disabled = false;
         refresh.textContent = found && found.ok
-          ? t('provider.discovered', { n: found.count })
+        ? t(found.source === 'catalog' ? 'provider.discoveredCatalog' : 'provider.discovered', { n: found.count })
           : t('provider.discoverFailed');
         setTimeout(() => { refresh.textContent = t('provider.refreshModels'); }, 4000);
         await load();
@@ -258,20 +258,28 @@ export function createProviderPane({ bridge, t, state, $, askConfirm }) {
     if (!name) { $('#npName').focus(); return; }
     if (!baseUrl) { $('#npUrl').focus(); return; }
 
-    await bridge.models.saveProvider({ name, baseUrl, apiKey, protocol });
+    // `known` and `catalog` are what the terminal records: the source, and the entry id, so a
+    // renamed provider still maps back to its catalog row.
+    const fromCatalog = addSource === 'catalog' && chosenEntry;
+    await bridge.models.saveProvider({
+      name, baseUrl, apiKey, protocol,
+      known: fromCatalog ? 'models.dev' : undefined,
+      catalog: fromCatalog ? chosenEntry.id : undefined,
+    });
     // Discover the models straight away, like the terminal does. Without this the provider exists
     // but the model picker is empty until an id is typed by hand — the provider is configured and
     // still unusable. A failure here is not fatal: a private gateway may expose no /v1/models, and
     // the provider is already written.
     const note = $('#providerNote');
     if (note) note.textContent = t('provider.discovering');
-    const found = await bridge.models.discover(name, baseUrl, apiKey, protocol)
+    const found = await bridge.models.discover(name, baseUrl, apiKey, protocol,
+      fromCatalog ? chosenEntry.models : undefined)
       .catch(() => ({ ok: false, count: 0 }));
     closeAdd();
     await load();
     if (note) {
       note.textContent = found && found.ok
-        ? t('provider.discovered', { n: found.count })
+        ? t(found.source === 'catalog' ? 'provider.discoveredCatalog' : 'provider.discovered', { n: found.count })
         : t('provider.discoverFailed');
       setTimeout(() => { note.textContent = ''; }, 4000);
     }

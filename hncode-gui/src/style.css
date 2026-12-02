@@ -751,7 +751,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .composer-wrap { padding: 8px 20px 16px; }
 /* The card owns the border, the radius and the shadow now; the form inside it is just padding,
    so the strip above and the input below read as one object. */
-.composer-wrap .new-card { max-width: 82%; margin: 0; }
+/* The composer sits in the same column as the transcript, CENTRED: with `margin: 0` and a
+   max-width it hugged the left edge, so sending the first message moved the input from the
+   middle of the screen to the left margin. */
+.composer-wrap .new-card { max-width: 82%; margin: 0 auto; }
 .composer {
   padding: 12px 12px 8px;
 }
@@ -1481,18 +1484,28 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
  * the next thing is typed. No buttons: a queue that needs dismissing is more work than the
  * mistake it protects against.
  */
+/* ---- queued lines ---------------------------------------------------------------- */
+/* THE QUEUE CONTINUES THE COMPOSER'S OWN LINE. Each queued message sits on the same right-hand
+   edge as the input box, a little narrower and a little darker than the one before it, so the
+   stack reads as the input repeating downward rather than as a list bolted above it. */
 .queue-bar {
-  display: flex; flex-direction: column; gap: 4px;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 3px;
   padding: 6px 20px 0;
 }
 .queue-bar[hidden] { display: none; }
 .queue-item {
-  max-width: 82%;
+  /* SAME WIDTH AS THE ONE BEFORE IT. The stagger is in the BACKGROUND only: the first queued
+     line is the lightest, each one after it a shade deeper. Narrowing the rows as well made
+     the stack look ragged rather than layered. */
+  width: min(82%, 720px);
+  max-width: 100%;
   padding: 5px 10px;
-  border: 1px dashed var(--line);
+  border: 1px solid var(--line-soft);
   border-radius: var(--r-sm);
+  background: rgba(115, 115, 115, calc(.03 + var(--q-i, 0) * .05));
   color: var(--fg-dim); font-size: 12px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: flex; align-items: center; gap: 8px;
 }
 
 /* ---- AskUserQuestion --------------------------------------------------------
@@ -2097,3 +2110,47 @@ html.reduced-motion *::after {
 }
 .page-inner .field > label:only-child { margin-bottom: 0; }
 .page-inner .hint { margin: 0 0 10px; }
+
+/* The running turn's task list, one line. Same column, same size as the working marker it sits
+   above, so together they read as the status area. */
+.working-todos {
+  display: flex; align-items: center; gap: 10px;
+  max-width: 82%; margin: 0 0 4px 4px;
+  font-size: 12px; color: var(--fg-dim);
+  overflow: hidden;
+}
+.working-todos[hidden] { display: none; }
+.wt-count { flex: 0 0 auto; font-family: var(--mono); color: var(--fg); }
+.wt-title {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* ---- models page ---------------------------------------------------------------------- */
+/* The list is a column of quiet rows; the editor below is also the preview, with the model's own
+   properties above the three fields a person can actually correct. */
+.model-list-view {
+  max-height: 260px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  margin-bottom: 4px;
+}
+.model-list-row {
+  display: flex; align-items: baseline; gap: 10px; width: 100%;
+  padding: 7px 10px; text-align: left;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12px; color: var(--fg-dim);
+}
+.model-list-row:last-child { border-bottom: 0; }
+.model-list-row:hover { background: var(--panel-2); color: var(--fg); }
+.model-list-row.on { background: var(--accent-soft); color: var(--fg); }
+.mlr-id { flex: 1 1 auto; min-width: 0; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; }
+.mlr-current { flex: 0 0 auto; font-size: 10px; color: var(--fg-faint); }
+.model-facts { margin-bottom: 14px; }
+.model-fact {
+  display: flex; gap: 12px; padding: 3px 0;
+  font-size: 12px;
+}
+.mf-k { flex: 0 0 150px; color: var(--fg-faint); }
+.mf-v { flex: 1 1 auto; min-width: 0; color: var(--fg); font-family: var(--mono); font-size: 11px; }
+.model-edit-fields { display: grid; gap: 4px; margin-bottom: 12px; }
+.model-edit-fields label { font-size: 12px; color: var(--fg-dim); margin-top: 4px; }

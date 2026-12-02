@@ -28,6 +28,10 @@ const state = {
   currentId: null,
   messages: [],        // display rows: { role, text, tools:[], streaming }
   activeTurn: false,
+  // WHICH session the running turn belongs to. `activeTurn` alone is global, so switching
+  // away from a running session left the composer showing "working" forever: the turn-done
+  // handler returns early for a session that is no longer current, and nothing else cleared it.
+  turnSessionId: null,
   approval: null,      // { id, name, args }
   theme: 'auto',          // read from hncode's config on boot; there is no local copy
   onboarded: localStorage.getItem('hncode.onboarded') === '1',
@@ -151,7 +155,8 @@ function sessionRow(s) {
   const row = el('div', 'session' + (s.id === state.currentId ? ' active' : ''));
   row.setAttribute('role', 'option');
   row.appendChild(el('div', 'session-title', s.title));
-  row.appendChild(el('div', 'session-preview', s.preview || s.workspace));
+  const sub = s.preview && s.preview !== s.title ? s.preview : '';
+  if (sub) row.appendChild(el('div', 'session-preview', sub));
   row.appendChild(el('div', 'session-meta', `${relativeTime(s.updatedAt)}${s.turns ? ' · ' + t('sessions.turns', { n: s.turns }) : ''}`));
   row.addEventListener('click', () => openSession(s.id));
   // RIGHT-CLICK OPENS A MENU, it does not delete. A context menu whose only action was an
@@ -1041,6 +1046,7 @@ function onTurnEvent({ sessionId, event }) {
       // under a visible panel kept showing the state from when it was opened — stale in exactly
       // the moment the reader is looking at it.
       if (!$('#todoPanel').hidden) paintTodos();
+      paintWorkingTodos();
       return;
     case 'usage':
       // Provider-reported token totals; the status panel shows them when present.
@@ -1080,6 +1086,18 @@ async function onTurnDone({ sessionId, finalId, code }) {
   try {
     // The renderer switched to the real id on `result`; the child exited under the transient one.
     if (finalId !== state.currentId && sessionId !== state.currentId) return;
+    // THE TURN IS OVER WHATEVER IS ON SCREEN. This used to return for a session that was no
+    // longer current, leaving activeTurn true — the composer then showed "working" in every
+    // other session with nothing running to stop.
+    const wasThisTurn = state.turnSessionId === sessionId || state.turnSessionId === finalId;
+    state.activeTurn = false;
+    state.turnSessionId = null;
+    updateComposer();
+    if (!wasThisTurn) {
+      // Not the visible session: refresh the rail and stop here, the transcript is untouched.
+      await refreshSessions();
+      return;
+    }
     const m = state.messages[state.messages.length - 1];
     if (m && m.streaming) m.streaming = false;
     // A NON-ZERO EXIT WITHOUT A RESULT MEANS THE PROCESS DIED. `turn-error` covers a failed
@@ -1102,6 +1120,7 @@ async function onTurnDone({ sessionId, finalId, code }) {
     console.error('turn-done failed:', msg);
     state.messages.push({ role: 'assistant', text: t('error.send', { msg }), tools: [], streaming: false });
     state.activeTurn = false;
+  state.turnSessionId = null;
   // Stdin mode belongs to the turn that just ended; its process is gone.
   state.stdinMode = false;
   state.stdinToolId = null;
@@ -1122,6 +1141,7 @@ function onTurnError({ sessionId, finalId, error }) {
   state.messages.push({ role: 'tool', text: '', streaming: false,
     tool: { name: 'stderr', args: {}, output: t('error.send', { msg: error }), status: 'err', open: true, failed: true } });
   state.activeTurn = false;
+  state.turnSessionId = null;
   // Stdin mode belongs to the turn that just ended; its process is gone.
   state.stdinMode = false;
   state.stdinToolId = null;
@@ -1202,6 +1222,10 @@ function hidePages() {
 function showNewPane(on) {
   // A page is one of the main views; opening a session returns to the transcript.
   hidePages();
+  // Only a REAL transition animates: `showNewPane(false)` also runs when a turn finishes and the
+  // saved session is reopened, and the composer is already at the bottom then. Flipping from the
+  // new-session pane's position in that case would fly it down from a place it never was.
+  const fromNewPane = on ? null : flipSource();
   $('#newPane').hidden = !on;
   $('.composer-wrap').hidden = on;
   // The transcript keeps its space even when empty, which pushed the centred group downward by
@@ -1217,8 +1241,68 @@ function showNewPane(on) {
       typeGreeting();
       $('#newPrompt').focus();
     });
+  } else if (fromNewPane) {
+    flipComposer(fromNewPane);
   }
 }
+
+/**
+ * The rect the composer should appear to start from: the new-session card, if it is on screen.
+ *
+ * Read BEFORE the panes swap, because hiding the pane discards the layout this needs.
+ */
+function flipSource() {
+  if ($('#newPane').hidden) return null;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+  if (document.documentElement.classList.contains('reduced-motion')) return null;
+  const card = $('#newPane .new-card');
+  return card ? card.getBoundingClientRect() : null;
+}
+
+/**
+ * Slide the composer from the new-session card's place down to its own.
+ *
+ * A FLIP: measure where it must end, put it back at the origin with a transform, then release the
+ * transform so the browser animates the difference. The curve is ease-out with a long tail —
+ * fast at the start, settling into place — because a linear slide over this distance reads as a
+ * jump cut, and a symmetric ease reads as a wobble.
+ */
+function flipComposer(from) {
+  const card = $('.composer-wrap .new-card');
+  if (!card || !from) return;
+  const to = card.getBoundingClientRect();
+  if (!to.width || !to.height) return;
+
+  const dx = from.left - to.left;
+  const dy = from.top - to.top;
+  const sx = from.width / to.width;
+  const sy = from.height / to.height;
+
+  card.style.transition = 'none';
+  card.style.transformOrigin = 'top left';
+  card.style.willChange = 'transform';
+  card.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+  card.style.zIndex = '2';
+  // Force the browser to accept that as the starting frame; without this read the transform and
+  // the transition are applied in the same style recalculation and nothing animates.
+  void card.offsetWidth;
+
+  card.style.transition = 'transform 420ms cubic-bezier(.16, 1, .3, 1)';
+  card.style.transform = '';
+  const done = () => {
+    card.style.transition = '';
+    card.style.transform = '';
+    card.style.transformOrigin = '';
+    card.style.willChange = '';
+    card.style.zIndex = '';
+    card.removeEventListener('transitionend', done);
+  };
+  card.addEventListener('transitionend', done);
+  // A transition that never fires (a tab in the background, a hidden window) must not leave the
+  // inline styles behind, so the same cleanup is on a timer slightly after the curve ends.
+  setTimeout(done, 500);
+}
+
 
 /**
  * Type a greeting in, one character at a time.
@@ -1391,8 +1475,12 @@ function updateComposer() {
   }
 
   // Input changes re-evaluate whether send is enabled.
+  // Only the session that OWNS the running turn shows the marker. `activeTurn` is global, so a
+  // session switched away from while it worked carried the label with it.
+  const mine = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
   const bar = $('#workingBar');
-  if (bar) bar.hidden = !state.activeTurn;
+  if (bar) bar.hidden = !mine;
+  paintWorkingTodos();
   // STDIN MODE ANNOUNCEMENT. Without it the composer looked normal while every keystroke was
   // being routed into a process — a surprise the first time it happens. The placeholder states
   // it where the typing goes, and the card's outline marks the area the keystrokes land in.
@@ -1487,6 +1575,7 @@ async function send() {
     input.value = '';
     input.style.height = '';
     state.activeTurn = true;
+  state.turnSessionId = state.currentId;
     updateComposer();
     renderMessages();
     // The chip can change the folder for the current session; prefer that live value
@@ -1521,6 +1610,7 @@ async function send() {
   input.value = '';
   input.style.height = '';
   state.activeTurn = true;
+  state.turnSessionId = state.currentId;
   state.liveSteps = 0;   // a fresh turn counts its own rounds, not the last one's
   updateComposer();
   renderMessages();
@@ -1534,6 +1624,7 @@ async function send() {
       if (res && res.ok === false) {
         state.messages.push({ role: 'assistant', text: t('error.start', { msg: res.error }), tools: [], streaming: false });
         state.activeTurn = false;
+  state.turnSessionId = null;
   // Stdin mode belongs to the turn that just ended; its process is gone.
   state.stdinMode = false;
   state.stdinToolId = null;
@@ -1578,6 +1669,9 @@ function renderQueue() {
 
   state.queued.forEach((text, i) => {
     const row = el('div', 'queue-item');
+    // The stagger index the stylesheet narrows and darkens by. Set here because the padding
+    // between rows belongs to the layer the rows are built in, not to the sheet.
+    row.style.setProperty('--q-i', String(i));
     row.appendChild(el('span', 'queue-text', text.length > 80 ? text.slice(0, 80) + '…' : text));
 
     // The terminal steers with Ctrl-S, which a window has no key for. A small button on
@@ -1727,6 +1821,8 @@ $('#savePrompts')?.addEventListener('click', async () => {
   b.textContent = t(failed ? 'settings.saveFailed' : 'settings.configSaved');
   setTimeout(() => { b.textContent = t('settings.savePrompts'); }, 1400);
 });
+$('#modelSaveEdit')?.addEventListener('click', () => saveModelEdit());
+
 $('#saveModelSettings')?.addEventListener('click', async () => {
   const b = $('#saveModelSettings');
   b.textContent = await saveSettingsFor('.pane-model input[data-key]');
@@ -1833,6 +1929,7 @@ window.hncode.turn.onStderr(({ sessionId, text }) => {
   state.messages.push({ role: 'tool', text: '', streaming: false,
     tool: { name: 'stderr', args: {}, output: String(text || ''), status: 'err', open: true, failed: true } });
   state.activeTurn = false;
+  state.turnSessionId = null;
   // Stdin mode belongs to the turn that just ended; its process is gone.
   state.stdinMode = false;
   state.stdinToolId = null;
@@ -1912,6 +2009,7 @@ const EFFORT_LABEL = {
   low: 'model.effortLow',
   medium: 'model.effortMedium',
   high: 'model.effortHigh',
+  xhigh: 'model.effortXhigh',
   max: 'model.effortMax',
 };
 
@@ -2388,9 +2486,24 @@ for (const id of ['#modelChip', '#newModelChip']) {
     else closeModelPopover();
   });
 }
-document.addEventListener('click', (e) => {
-  if (!$('#modelPopover').hidden && !$('#modelPopover').contains(e.target)) closeModelPopover();
-});
+// CLOSING THE PICKER. `click` on the bubble phase was wrong twice over: the chip stops
+// propagation so a second click never reached here, and re-rendering the panel from inside it
+// left `e.target` detached, so `contains` answered false and the menu closed on its own
+// elements. `mousedown` in the CAPTURE phase sees the event before anything can stop or
+// restructure it, which is the only place this decision can be made safely.
+document.addEventListener('mousedown', (e) => {
+  if ($('#modelPopover').hidden) return;
+  const pop = $('#modelPopover');
+  const chip = $('#modelChip').contains(e.target) || $('#newModelChip').contains(e.target);
+  if (!pop.contains(e.target) && !chip) closeModelPopover();
+}, true);
+// Escape is the other way out, and the one a keyboard needs.
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('#modelPopover').hidden) {
+    e.preventDefault();
+    closeModelPopover();
+  }
+}, true);
 // Drilling: each summary row opens its own pane, and each pane has a back header.
 // Resting on a summary row opens it, so the menu can be read without clicking. The delay is
 // what stops a pointer merely passing over the rows from opening three panes on its way.
@@ -2453,8 +2566,7 @@ async function showPane(name) {
       }
     } catch { /* the editors stay empty; the rest of the pane still works */ }
   }
-  if (name === 'mcp') await loadMcpServers();
-  if (name === 'schedule') await loadSchedules();
+  if (name === 'models') await loadModels();
   if (name === 'about') await updateAbout();
   if (name !== 'providers') await loadSwitches();
 }
@@ -3003,6 +3115,95 @@ function paintTodos() {
   }
 }
 
+/**
+ * The models page: every entry, and the editor for one of them.
+ *
+ * The terminal edits three fields with Ctrl+E — display name, context window, output limit —
+ * because those are what an endpoint does not report and what a person has to correct. The
+ * rest of the entry is the model's own nature: provider, id, whether it reasons, which
+ * thinking levels it offers, its price. Those are shown READ-ONLY above the fields, so this
+ * page doubles as the preview.
+ */
+let modelRows = [];
+let modelChosen = null;
+async function loadModels() {
+  const pack = await window.hncode.models.read().catch(() => ({ models: [] }));
+  modelRows = (pack && pack.models) || [];
+  paintModelList();
+}
+function paintModelList() {
+  const box = $('#modelListView');
+  if (!box) return;
+  box.textContent = '';
+  if (!modelRows.length) {
+    box.appendChild(el('div', 'catalog-empty', t('settings.modelNone')));
+    return;
+  }
+  for (const m of modelRows) {
+    const row = el('button', 'model-list-row' + (m.id === modelChosen ? ' on' : ''));
+    row.type = 'button';
+    row.appendChild(el('span', 'mlr-id', m.id));
+    if (m.id === (state.models && state.models.current)) row.appendChild(el('span', 'mlr-current', t('settings.modelCurrent')));
+    row.addEventListener('click', () => openModelEditor(m.id));
+    box.appendChild(row);
+  }
+}
+async function openModelEditor(id) {
+  const box = $('#modelEditBox');
+  if (!box) return;
+  const d = await window.hncode.models.detail(id).catch(() => null);
+  if (!d) return;
+  modelChosen = id;
+  paintModelList();
+  box.hidden = false;
+  $('#modelEditTitle').textContent = t('settings.modelEdit') + ' · ' + id;
+  // The preview: what is in force, before any editing.
+  const facts = $('#modelFacts');
+  facts.textContent = '';
+  const money = (v) => (v == null || v === '' ? '—' : String(v));
+  const rows = [
+    [t('settings.modelProvider'), d.provider || '—'],
+    [t('settings.modelId'), d.model || '—'],
+    [t('settings.modelReasoning'), d.reasoning ? t('settings.modelYes') : t('settings.modelNo')],
+    [t('settings.modelLevels'), d.efforts && d.efforts.length ? d.efforts.join(' · ') : (d.reasoning ? 'off · on' : '—')],
+    [t('settings.modelPrice'), `${money(d.cost.input)} / ${money(d.cost.output)} · ${t('settings.modelPerMillion')}`],
+  ];
+  for (const [k, v] of rows) {
+    const r = el('div', 'model-fact');
+    r.appendChild(el('span', 'mf-k', k));
+    r.appendChild(el('span', 'mf-v', v));
+    facts.appendChild(r);
+  }
+  $('#modelDisplayName').value = d.displayName || '';
+  $('#modelContext').value = d.contextLength ? String(d.contextLength) : '';
+  $('#modelOutput').value = d.maxOutputTokens ? String(d.maxOutputTokens) : '';
+}
+/**
+ * Write the three editable fields back.
+ *
+ * `upsertModel` replaces the whole section, so a field the user cleared is CLEARED rather than
+ * left stale — the terminal's form says the same ("blank clears the value").
+ */
+async function saveModelEdit() {
+  if (!modelChosen) return;
+  const r = await window.hncode.models.edit(modelChosen, {
+    displayName: $('#modelDisplayName').value,
+    contextLength: $('#modelContext').value,
+    maxOutputTokens: $('#modelOutput').value,
+  }).catch((e) => ({ ok: false, error: String(e) }));
+  if (r && r.ok) {
+    // The model list and the chip both read the stored entry, so both are refreshed.
+    state.models = await window.hncode.models.read();
+    renderModelChip();
+    await loadModels();
+    showContextNotice(t('settings.modelSaved', { id: modelChosen }));
+    return;
+  }
+  showContextNotice(t('settings.modelSaveFailed', { error: (r && r.error) || '' }));
+}
+
+
+
 function paintSessionStats() {
   const box = $('#statsBody');
   box.textContent = '';
@@ -3329,4 +3530,27 @@ function dropLastPrompt() {
   try { localStorage.setItem(key, JSON.stringify(hist)); } catch { /* quota: a nicety */ }
   state.historyIdx = -1;
   state.historyDraft = '';
+}
+
+/**
+ * The running turn's task list, on ONE line beside the working marker.
+ *
+ * The panel stays for reading the whole list; this is the same data at the size of a status
+ * line, because that is where the terminal puts it — you should not have to open anything to
+ * know what the agent is working on.
+ */
+function paintWorkingTodos() {
+  const box = $('#workingTodos');
+  if (!box) return;
+  const todos = state.liveTodos || [];
+  // Only while a turn is running: a finished list stays in the panel, not in the composer.
+  const mine = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
+  if (!todos.length || !mine) { box.hidden = true; box.textContent = ''; return; }
+  const done = todos.filter((x) => x.status === 'done').length;
+  const current = todos.find((x) => x.status === 'in_progress')
+    || todos.find((x) => x.status !== 'done');
+  box.hidden = false;
+  box.textContent = '';
+  box.appendChild(el('span', 'wt-count', `${done}/${todos.length}`));
+  if (current) box.appendChild(el('span', 'wt-title', current.title || ''));
 }

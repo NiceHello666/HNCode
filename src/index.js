@@ -688,6 +688,12 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
           for (const key of [
             'todos', 'usage', 'total', 'before', 'after', 'kept', 'dropped', 'keep', 'elided',
             'elidedBytes', 'keptBytes', 'attempt', 'reason', 'round', 'waiting',
+            // THE CONTEXT EVENT CARRIES THREE FIELDS, and all three are needed: `tokens` and
+            // `max` drive the desktop's gauge (which HIDES ITSELF when max is unknown, so a
+            // stripped `max` meant the ring never appeared at all), and `breakdown` is the
+            // per-category split its panel shows. The same omission left the stats panel
+            // printing a bare "— / ?" for the context row.
+            'tokens', 'max', 'breakdown',
             'sessionId', 'error', 'chunk',
           ]) {
             if (e[key] !== undefined) line[key] = e[key];

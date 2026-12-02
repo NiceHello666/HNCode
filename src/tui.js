@@ -6367,8 +6367,13 @@ export function makeState({ cfg, session, opts }) {
     mentionList: [],
     mentionSel: 0,
     mentionOffset: 0,
-    objective: '',
-    goalPaused: false,
+    // THE GOAL IS SESSION STATE, like `plan` and `focus` right below it. It used to start empty on
+    // every launch, so a resumed session reported "No goal set" for an objective set minutes
+    // earlier — and the turn loop stopped restarting against it. Read here, written by
+    // persistState() at the end of a turn.
+    objective: (session && session.objective) || '',
+    goalPaused: !!(session && session.goalPaused),
+    goalOwner: (session && session.goalOwner) || 'agent',
     plan: !!(session && session.plan),
     planPath: (session && session.planPath) || null,
     focus: !!(session && session.focus),
@@ -7978,6 +7983,14 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
             state.rounds = session.rounds || 0;
             state.steps = session.steps || 0;
             state.lastTurnMs = session.lastTurnMs || 0;
+            // THE GOAL COMES BACK WITH THE SESSION, like rounds and steps above. `/goal status`
+            // reads `state.objective`, so a resume that left it empty answered "No goal set" for
+            // an objective that was still the thing being worked towards.
+            state.objective = String(session.objective || '');
+            state.goalPaused = !!session.goalPaused;
+            state.goalOwner = String(session.goalOwner || 'agent');
+            // The todo list is session state too, and the panel is drawn from `state.todos`.
+            state.todos = Array.isArray(session.todos) ? session.todos.slice() : [];
             // The resumed session may live in another directory, and EVERY tool path
             // resolves against it (`resolvePath` uses `ctx.cwd || ctx.workspace`,
             // and the agent copies `cfg` into `ctx` each turn). Updating only
@@ -8413,7 +8426,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       saveSession(session);
       // Same formula as everywhere else: messages PLUS the tool schemas.
       state.tokens = estimateMessagesTokens(session.messages, cfg) + (cfg.toolDefTokens || 0);
-      if (!state.ctxReportedOnce) state.ctxTokens = state.tokens;
+      noteCtxAfterShrink(state.tokens);
       // Same rule as everywhere else: the percentage comes from the number the row prints, not from the
       // estimate. Using `state.tokens` here made a compacted session show `696k/1M` beside 57%.
       state.ctxPercent = usagePercent(state.ctxTokens, state.ctxMax || maxCtx);
@@ -8827,7 +8840,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         sendPrompt('Resume the active goal.');
         return;
       }
-      if (a === uiText('cancel')) { applyGoal('', false); app(uiText('Goal cancelled.')); return; }
+      // BOTH SPELLINGS. `/goal cancel` is the command word; uiText('cancel') is what it reads as
+      // in a translated interface. Comparing only against the translation meant an English `cancel` fell through to the catch-all below and SET THE GOAL to the literal word 'cancel'.
+      if (a === 'cancel' || a === 'clear' || a === uiText('cancel')) { applyGoal('', false); app(uiText('Goal cancelled.')); return; }
       if (a.startsWith('replace ')) { applyGoal(raw.slice(8).trim(), false); app(uiText('Goal replaced.')); return; }
       applyGoal(raw, false);
       app(`Goal set: ${raw}`);
@@ -9951,7 +9966,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       //
       // Plus the tool schemas, like every other writer: `/trim` counts messages, and the request also
       // carries the tools, so leaving them out dropped the gauge by that much more than was freed.
-      if (!state.ctxReportedOnce) state.ctxTokens = after + (cfg.toolDefTokens || 0);
+      noteCtxAfterShrink(after + (cfg.toolDefTokens || 0));
       state.ctxPercent = usagePercent(state.ctxTokens, state.ctxMax || cfg.maxContextTokens || 1);
       if (session) {
         try {
@@ -12413,6 +12428,18 @@ async function runTurn(deps, text, opts = {}, viewArg) {
     const needsTitle = !!session && cfg.autoTitle !== false
       && !session.title && state.titleAttempts < TITLE_ATTEMPT_LIMIT;
     state.titleAttempts++;
+    // AUTOMATIC NAMING IS OFF, so nothing else will ever name this session. The user still
+    // needs to recognise it in a list, and the first thing they typed is the only description
+    // that exists — truncated, one line, at the same 20 characters the desktop uses so the two
+    // front ends show the same name for the same session.
+    if (session && cfg.autoTitle === false && !session.title) {
+      const fallback = titleFromPrompt(state.draftInput || '');
+      if (fallback) {
+        session.title = fallback;
+        try { saveSession(session); } catch { /* cosmetic */ }
+        writeWindowTitle(session, stdout);
+      }
+    }
     state.running = true;
     // Pick the Working… wording ONCE for this turn, so it does not change while
     // the gradient loops. The next turn picks a new one.
@@ -12998,8 +13025,13 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           return;
         }
         if (e.type === 'compacted') {
-          if (!state.ctxReportedOnce) state.ctxTokens = e.after || state.ctxTokens;
-          state.ctxPercent = usagePercent(state.ctxTokens, state.ctxMax || 1);
+          // THE FIGURE AFTER COMPACTION IS THE TRUTH, whoever computed it. This used to skip it
+          // whenever a provider report had ever landed — so the gauge kept showing the size the
+          // history HAD before it was summarised, and on a session that compacts repeatedly it
+          // sat on one stale number for as long as the conversation continued. The agent has
+          // already dropped its own reported figure at this point (it describes the request that
+          // was just replaced), so both sides restart from the same measurement.
+          noteCtxAfterShrink(e.after);
           // Compaction is over, so the Working row goes back to a rotating phrase.
           //
           // RE-ROLLED, not restored: an automatic compaction happens MID-TURN — the agent hit
@@ -13489,6 +13521,11 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // without a row the transcript quietly looks like output went missing, and
           // the user has no way to know the text is still readable.
           viewCur.addChat({ role: 'system', text: `Trimmed ${e.elided} old tool result(s) to free context (${fmtTokens(e.before)} → ${fmtTokens(e.after)}); the removed text is saved on disk. You can modify or disable this feature by using "/auto-trim"` });
+          // THE GAUGE FOLLOWS THE TRIM. This event carries the size AFTER the pass, and the
+          // history it describes no longer exists in its old form — the same reason compaction
+          // resets. Without this the row kept the pre-trim number until the next reply, so a
+          // trim that freed 200k looked like it freed nothing.
+          noteCtxAfterShrink(e.after);
         }
         else if (e.type === 'todos') {
           // A FINISHED list is dropped outright, not stored and hidden.
@@ -13721,6 +13758,15 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     // The todo list is part of the session's visible state: persist it here
     // too, so resuming (or `hncode -c`) brings the panel back.
     session.todos = state.todos || [];
+    // THE GOAL TRAVELS WITH THE SESSION TOO.
+    //
+    // It lives only in `state.objective`, which dies with the process: a resumed session reported
+    // "No goal set" for an objective the user (or the agent) had set minutes earlier, and the
+    // turn loop stopped restarting against it. Written here, next to the rest of the visible
+    // state, and read back on resume.
+    session.objective = String(state.objective || '');
+    session.goalPaused = !!state.goalPaused;
+    session.goalOwner = String(state.goalOwner || 'agent');
     // Focus is one turn: the turn it was set for has now ended, so it goes off. Done
     // HERE, before the save below, so `session.focus` is written false and resuming
     // the session does not bring the narrowed toolset back. `focusAtTurnStart` (not
@@ -13972,8 +14018,22 @@ export async function startTUI(opts) {
       if (h.length > 240) h.splice(0, h.length - 240);
     }
   }
+  /**
+   * The history just got SHORTER, so any provider report describes a request that no longer
+   * exists.
+   *
+   * `setCtxTokens` deliberately lets a report outrank every estimate — right for a growing
+   * request, wrong here: after a compaction or a trim the old figure was kept and the gauge sat
+   * on the pre-compaction size for the rest of the session. That is the "stuck number" people
+   * report: it looks frozen because the one value it is allowed to show belongs to the past.
+   */
+  function noteCtxAfterShrink(tokens) {
+    state.ctxReportedOnce = false;
+    state.ctxSource = 'estimate';
+    if (session) session.ctxReportedOnce = false;
+    setCtxTokens(Number(tokens) || 0, null, { fromEstimate: true });
+  }
 
-  
   // Set when the config has no model, so the interface can say so without blocking startup.
   let modelMissing = false;
 
@@ -19643,6 +19703,22 @@ function wheelStep(state, family) {
   //   * it ran exactly once. `needsTitle` only held on the very first turn, so a
   //     failure (offline, aborted, empty reply) left the session nameless forever.
   //     state.titleAttempts now allows a few retries on later turns.
+/**
+ * A session name made from the first thing the user typed.
+ *
+ * Used when automatic naming is OFF: without it the session stays untitled forever and the
+ * list shows a row nobody can recognise. One line, twenty characters — the same rule the
+ * desktop applies, so a session named here and one named there carry the same string.
+ */
+function titleFromPrompt(text) {
+  const line = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!line) return '';
+  // Count by CODE POINTS: `slice(0, 20)` on a string of emoji splits one in half and leaves a
+  // lone surrogate, which renders as a replacement glyph in the title.
+  const chars = Array.from(line);
+  return chars.length <= 20 ? line : chars.slice(0, 20).join('') + '…';
+}
+
   async function generateTitle(userText) {
     const asked = String(userText || '').replace(/\s+/g, ' ').trim().slice(0, 400);
     if (!asked) return;

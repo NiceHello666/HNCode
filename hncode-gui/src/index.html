@@ -169,6 +169,9 @@
              The ring and the sweep are the same two primitives a mature agent UI uses: a quiet
              rotating arc for "something is happening", and a masked gradient travelling over the
              label so the motion reads as work rather than as a decoration. -->
+        <!-- The running turn's task list, one line, beside the working marker. The terminal shows
+             it in the same place: the status area, not a panel you have to open. -->
+        <div class="working-todos" id="workingTodos" hidden></div>
         <div class="working" id="workingBar" hidden>
           <svg class="working-ring" viewBox="0 0 16 16" aria-hidden="true">
             <circle class="working-track" cx="8" cy="8" r="6"/>
@@ -334,9 +337,8 @@
       <button class="nav-item" type="button" data-pane="model" data-i18n="nav.model">Model</button>
         <button class="nav-item" type="button" data-pane="behaviour" data-i18n="settings.behaviour">Behaviour</button>
       <button class="nav-item" type="button" data-pane="context" data-i18n="nav.context">Context</button>
-      <button class="nav-item" type="button" data-pane="mcp" data-i18n="nav.mcp">MCP</button>
-      <button class="nav-item" type="button" data-pane="schedule" data-i18n="nav.schedule">Schedules</button>
       <button class="nav-item" type="button" data-pane="advanced" data-i18n="nav.advanced">Advanced</button>
+      <button class="nav-item" type="button" data-pane="models" data-i18n="nav.models">Models</button>
         <button class="nav-item" type="button" data-pane="providers" data-i18n="settings.providers">Providers</button>
         <button class="nav-item" type="button" data-pane="about" data-i18n="settings.about">About</button>
       </nav>
@@ -647,6 +649,29 @@
               <input type="checkbox" class="switch" data-key="reasoning">
             </div>
             <button class="btn primary" id="saveModelSettings" type="button" data-i18n="settings.saveModelSettings">Save model settings</button>
+          </section>
+
+          <section class="pane" id="pane-models" hidden>
+            <div class="field">
+              <label data-i18n="settings.modelList">Models</label>
+              <p class="hint" data-i18n="settings.modelListHint">Every model hncode knows about. Click one to see what is stored and edit its display name, context window or output limit.</p>
+              <div class="model-list-view" id="modelListView"></div>
+            </div>
+            <!-- The editor is also the PREVIEW: the read-only rows say what is actually in
+                 force for this model, which is the question that sends people to config.toml. -->
+            <div class="field" id="modelEditBox" hidden>
+              <label id="modelEditTitle" data-i18n="settings.modelEdit">Edit model</label>
+              <div class="model-facts" id="modelFacts"></div>
+              <div class="model-edit-fields">
+                <label data-i18n="settings.modelDisplay">Display name</label>
+                <input class="form-input" id="modelDisplayName" type="text" spellcheck="false">
+                <label data-i18n="settings.modelContext">Context window</label>
+                <input class="form-input" id="modelContext" type="text" inputmode="numeric" spellcheck="false">
+                <label data-i18n="settings.modelOutput">Max output tokens</label>
+                <input class="form-input" id="modelOutput" type="text" inputmode="numeric" spellcheck="false">
+              </div>
+              <button class="btn primary" id="modelSaveEdit" type="button" data-i18n="settings.save">Save</button>
+            </div>
           </section>
 
           <section class="pane" id="pane-providers" hidden>

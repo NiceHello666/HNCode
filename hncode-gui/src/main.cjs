@@ -999,6 +999,66 @@ ipcMain.handle('dialog:error', (_e, message) => dialog.showErrorBox('HNCode', St
 // Model and provider configuration. The renderer sees only these three calls — it never
 // reads config.toml itself.
 ipcMain.handle('models:read', () => readModels());
+/**
+ * One model's stored entry, for the editor.
+ *
+ * The terminal edits exactly three fields with Ctrl+E — display name, context window and output
+ * limit — because those are the ones an endpoint does not always report. Everything else on the
+ * entry is a property of the model itself (provider, model id, whether it reasons, which
+ * thinking levels, price) and is shown read-only so the preview says what is actually in force.
+ */
+ipcMain.handle('models:detail', async (_e, id) => {
+  if (!id) return null;
+  try {
+    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "config.js")).href;
+    const cfg = await import(url);
+    const raw = (cfg.resolveConfig().raw || {}).models || {};
+    const e = raw[id] && typeof raw[id] === "object" ? raw[id] : {};
+    return {
+      id,
+      provider: e.provider || String(id).split("/")[0],
+      model: e.model || String(id).split("/").slice(1).join("/"),
+      displayName: e.display_name || e.displayName || "",
+      contextLength: e.context_length || e.contextLength || 0,
+      maxOutputTokens: e.max_output_tokens || e.maxOutputTokens || e.maxTokens || 0,
+      reasoning: e.reasoning !== false && e.thinking !== false,
+      efforts: Array.isArray(e.efforts) ? e.efforts : [],
+      cost: {
+        input: e.cost_input, output: e.cost_output,
+        cacheRead: e.cost_cache_read, cacheWrite: e.cost_cache_write,
+      },
+    };
+  } catch { return null; }
+});
+/**
+ * Write an edited model back, through the CLI's own writer.
+ *
+ * `upsertModel` replaces the whole `[models."provider/id"]` section, so a rename or a cleared
+ * field cannot leave half of the old entry behind. Only the three editable fields are passed;
+ * reasoning and price are the model's, not the user's.
+ */
+ipcMain.handle('models:edit', async (_e, id, fields) => {
+  if (!id || !fields) return { ok: false };
+  try {
+    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "config.js")).href;
+    const cfg = await import(url);
+    const raw = (cfg.resolveConfig().raw || {}).models || {};
+    const e = raw[id] && typeof raw[id] === "object" ? raw[id] : {};
+    const provider = e.provider || String(id).split("/")[0];
+    const modelId = e.model || String(id).split("/").slice(1).join("/");
+    const num = (v) => { const n = Number(String(v == null ? "" : v).replace(/[^0-9]/g, "")); return n > 0 ? n : undefined; };
+    cfg.upsertModel(provider, modelId, {
+      display_name: String(fields.displayName || "").trim() || undefined,
+      contextLength: num(fields.contextLength),
+      maxOutputTokens: num(fields.maxOutputTokens),
+    });
+    return { ok: true };
+  } catch (err) {
+    rendererLog("[models:edit] " + ((err && err.message) || err));
+    return { ok: false, error: (err && err.message) || String(err) };
+  }
+});
+
 ipcMain.handle('models:save', (_e, choice) => saveModelChoice(choice || {}));
 
 // Window controls. The frame is ours, so minimise/maximise/close have to be wired up.
@@ -1198,18 +1258,23 @@ ipcMain.handle('usage:cost', async (_e, modelId, usage) => {
  * Replaces rather than merges: a model the endpoint no longer reports should disappear, and the
  * merging version kept stale entries forever.
  */
-ipcMain.handle('providers:discover', async (_e, name, baseUrl, apiKey, protocol) => {
+/**
+ * Fill a provider's models, through the CLI's own importer.
+ *
+ * `/v1/models` gives ids; models.dev gives each model's context window, output limit, whether
+ * it reasons, which thinking levels it offers and its price. The CLI merges both in
+ * `importProviderModels`, so doing anything else here would produce models with a generic
+ * context bar, no thinking levels and no cost — the desktop did exactly that until now.
+ */
+ipcMain.handle('providers:discover', async (_e, name, baseUrl, apiKey, protocol, catalogModels) => {
   if (!name || !baseUrl) return { ok: false, count: 0 };
   try {
-    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
+    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "config.js")).href;
     const cfg = await import(url);
-    const models = await cfg.fetchModels({ baseUrl, apiKey: apiKey || '', protocol: protocol || 'openai' });
-    if (!models.length) return { ok: false, count: 0 };
-    // The same writer the CLI uses, so the desktop cannot produce a block the terminal misreads.
-    cfg.replaceProviderModels(name, models.map((m) => ({ ...m, id: m.id })));
-    return { ok: true, count: models.length };
+    const r = await cfg.importProviderModels(name, { baseUrl, apiKey, protocol, catalogModels });
+    return { ok: r.count > 0, count: r.count, source: r.fromCatalog };
   } catch (e) {
-    rendererLog('[discover] ' + ((e && e.message) || e));
+    rendererLog("[discover] " + ((e && e.message) || e));
     return { ok: false, count: 0 };
   }
 });
@@ -1269,7 +1334,9 @@ ipcMain.handle('providers:catalog', async () => {
         // Not exposed as a choice: this is the CLI's own detection, so the window cannot disagree
         // with the terminal about what a provider speaks.
         protocol: /anthropic/i.test(p.npm || '') ? 'anthropic' : 'openai',
-        modelCount: Object.keys(p.models || {}).length,
+        // The whole table, not a count: the importer merges each model's limits, thinking
+        // levels and price from here, and the editor shows the list.
+        models: p.models || {},
       }))
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
   } catch { return []; }

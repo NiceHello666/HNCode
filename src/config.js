@@ -1105,6 +1105,63 @@ export function upsertModel(provider, modelId, opts = {}) {
 // Unlike upsertModel (one key) this is the bulk form: entries the provider no longer
 // offers DISAPPEAR from the file, which is what makes Ctrl+R in /provider a real
 // refresh rather than an in-memory-only illusion that the next launch undoes.
+/**
+ * Fill one provider's model table, using the CATALOG as the source of truth.
+ *
+ * This is the operation /provider performs after a provider is added, and it is the reason an
+ * endpoint alone is not enough: `/v1/models` reports ids and little else, while models.dev
+ * carries each model's context window, output limit, whether it reasons, WHICH thinking levels
+ * it offers, and its price. A model written from the endpoint alone gets a generic context bar,
+ * no thinking levels and no cost — which is what the desktop did before this existed.
+ *
+ * Both sources are merged per model: the endpoint wins on identity, the catalog fills the
+ * metadata (and covers the case where the endpoint reports nothing at all).
+ */
+export async function importProviderModels(provider, { baseUrl, apiKey, protocol, catalogModels } = {}) {
+  const cat = catalogModels && typeof catalogModels === 'object' ? catalogModels : {};
+  let live = [];
+  try {
+    live = await fetchModels({ baseUrl, apiKey: apiKey || '', protocol: protocol || 'openai' });
+  } catch { live = []; }
+  // One row per model, with the catalog's metadata layered under whatever the endpoint
+  // itself reported.
+  const enrich = (id, base = {}) => {
+    const c = cat[id] || {};
+    const lim = c.limit || {};
+    return {
+      id,
+      display: base.display || c.name || id,
+      contextLength: base.contextLength || lim.context || undefined,
+      maxOutputTokens: base.maxOutputTokens || lim.output || undefined,
+      reasoning: base.reasoning !== undefined ? base.reasoning : c.reasoning,
+      reasoningOptions: base.reasoningOptions || c.reasoning_options,
+      cost: base.cost || c.cost,
+    };
+  };
+  const merged = live.length
+    ? live.map((m) => enrich(m.id, m))
+    : Object.entries(cat).map(([id, m]) => enrich(id, { id, display: (m && m.name) || id }));
+  let written = 0;
+  for (const m of merged) {
+    // Thinking levels come ONLY from the catalog's reasoning_options. `effortsFromReasoning`
+    // returns null when there is nothing usable, so a model that does not reason gets no
+    // invented levels.
+    const efforts = m.efforts || effortsFromReasoning(m.reasoningOptions);
+    try {
+      addModel(provider, m.id, {
+        display_name: m.display,
+        contextLength: m.contextLength,
+        maxOutputTokens: m.maxOutputTokens,
+        reasoning: m.reasoning === true,
+        efforts,
+        cost: costFromCatalog(m.cost),
+      });
+      written++;
+    } catch { /* one bad id must not stop the rest */ }
+  }
+  return { count: written, fromCatalog: live.length ? 'merged' : 'catalog' };
+}
+
 export function replaceProviderModels(provider, entries) {
   const file = hncodeConfigFile();
   let text = '';
