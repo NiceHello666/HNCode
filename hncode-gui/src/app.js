@@ -3527,6 +3527,7 @@ const runCommand = createCommandRunner({
   openStatsPanel,
   refreshSessions,
   applyTheme,
+  applyLang,
 });
 
 function applyCommand(name) {

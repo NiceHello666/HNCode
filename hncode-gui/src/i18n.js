@@ -531,6 +531,8 @@ const ZH = {
   'mode.off': "已关闭",
   'goal.labelPaused': "目标（已暂停）",
   'theme.applied': "主题已切换：{name}",
+  'lang.applied': "界面语言已切换。",
+  'lang.unknown': "只支持 zh 和 en，收到的是 {name}。",
 };
 
 const EN = {
@@ -1062,6 +1064,8 @@ const EN = {
   'mode.off': "off",
   'goal.labelPaused': "Goal (paused)",
   'theme.applied': "Theme applied: {name}",
+  'lang.applied': "Interface language changed.",
+  'lang.unknown': "Only zh and en are supported; got {name}.",
 };
 
 let lang = 'en';

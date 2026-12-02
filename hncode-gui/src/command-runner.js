@@ -28,7 +28,7 @@ export const NATIVE_COMMANDS = new Set([
 
 
 export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, openSettings, renderPermission,
-  closeModelPopover, openSub, openModelPopover, openStatsPanel, refreshSessions, applyTheme }) {
+  closeModelPopover, openSub, openModelPopover, openStatsPanel, refreshSessions, applyTheme, applyLang }) {
   // Synchronous on purpose: the caller uses the return value to decide whether the command was
   // consumed here or should be left as a prompt for the model. An async function would always
   // return a truthy Promise and swallow every command.
@@ -122,15 +122,25 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
         openSettings(arg || 'appearance');
         return true;
 
-      case 'lang':
-        // Open the appearance pane and put the language choice in front of the reader; sending
-        // '/lang' to the model can never change the interface.
+      case 'lang': {
+        // AN ARGUMENT SWITCHES DIRECTLY, the way the terminal does; a bare /lang opens the
+        // appearance pane and focuses the choice. Sending either to the model can never change
+        // the interface.
+        const want = String(arg || '').trim().toLowerCase();
+        if (want) {
+          if (want !== 'zh' && want !== 'en') { notice(t('lang.unknown', { name: want })); return true; }
+          applyLang(want);
+          window.hncode.lang.set(want).catch(() => { /* the UI already switched */ });
+          notice(t('lang.applied', { name: want }));
+          return true;
+        }
         openSettings('appearance');
         requestAnimationFrame(() => {
           const first = document.querySelector('#langSegment button');
           if (first) first.focus();
         });
         return true;
+      }
 
       case 'permission':
       case 'yolo':
