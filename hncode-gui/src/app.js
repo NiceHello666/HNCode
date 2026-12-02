@@ -1167,7 +1167,41 @@ function answerApproval(approved) {
 // ---- workspace and permission ------------------------------------------------
 
 /** The state a session is in before its first message: workspace and permission, no history. */
+/**
+ * Show one of the main region's views: the transcript, the new-session pane, or a whole page.
+ *
+ * A page REPLACES the conversation area the way the new-session pane does — it is not a dialog
+ * on top of it. MCP and schedules are places you work, so they get the space the transcript
+ * gets, and Esc or the rail's session list takes you back.
+ */
+const PAGES = { mcp: '#mcpPage', schedule: '#schedPage' };
+
+function showPage(name) {
+  const id = name && PAGES[name];
+  if (!id) return hidePages();
+  for (const sel of Object.values(PAGES)) {
+    const el2 = $(sel);
+    if (el2) el2.hidden = !(sel === id);
+  }
+  // The conversation steps aside while a page is open, exactly as it does for a new session.
+  $('.composer-wrap').hidden = true;
+  $('#chatBody').hidden = true;
+  $('#newPane').hidden = true;
+  $('#sessionList').querySelectorAll('.session.active').forEach((n) => n.classList.remove('active'));
+  if (name === 'mcp') loadMcpServers();
+  if (name === 'schedule') loadSchedules();
+}
+
+function hidePages() {
+  for (const sel of Object.values(PAGES)) {
+    const el2 = $(sel);
+    if (el2) el2.hidden = true;
+  }
+}
+
 function showNewPane(on) {
+  // A page is one of the main views; opening a session returns to the transcript.
+  hidePages();
   $('#newPane').hidden = !on;
   $('.composer-wrap').hidden = on;
   // The transcript keeps its space even when empty, which pushed the centred group downward by
@@ -1739,11 +1773,26 @@ $('#presetLoad')?.addEventListener('click', async () => {
   if (!fam) return;
   const id = fam.value === 'builtin' ? 'builtin' : fam.value + ':' + (task && task.value);
   const preset = promptPresets.find((p) => p.id === id);
-  const box = document.querySelector('.pane-prompt .prompt-editor[data-key="system_prompt"]');
-  if (!preset || !box) return;
+  // THE PANE IS `#pane-prompt`, not `.pane-prompt`: it is a section with id 'pane-prompt' and
+  // class 'pane'. The old class selector matched nothing, so the handler returned early and
+  // the button did nothing at all — no error, no change, no clue.
+  const box = $('#pane-prompt .prompt-editor[data-key="system_prompt"]');
+  if (!preset) {
+    showContextNotice(t('prompt.presetMissing'));
+    return;
+  }
+  if (!box) {
+    showContextNotice(t('prompt.presetNoEditor'));
+    return;
+  }
   // Loaded into the editor, never written to config: no preset fits every workflow, and the
   // person should be able to adjust it before it takes effect. Save is a separate click.
   box.value = preset.text;
+  box.focus();
+  // Say what happened: a textarea that fills in without a word is indistinguishable from one
+  // that failed, especially when the editor is scrolled out of view.
+  box.scrollIntoView({ block: 'center' });
+  showContextNotice(t('prompt.presetLoaded', { label: preset.label }));
 });
 
 $('#saveBehaviour')?.addEventListener('click', async () => {
@@ -2592,6 +2641,13 @@ document.addEventListener('keydown', (e) => {
     updateComposer();
     return;
   }
+  // ESC LEAVES A PAGE, always — before the turn-stopping rule, which only applies mid-turn.
+  if (e.key === 'Escape' && Object.values(PAGES).some((sel) => $(sel) && !$(sel).hidden)) {
+    e.preventDefault();
+    hidePages();
+    showNewPane(true);
+    return;
+  }
   if (e.key !== 'Escape' || !state.activeTurn) return;
   const dialogs = ['#approvalSheet', '#questionSheet', '#providerSheet', '#modelPopover', '#commandPanel'];
   if (dialogs.some((id) => $(id) && !$(id).hidden)) return;
@@ -2605,8 +2661,8 @@ document.addEventListener('keydown', (e) => {
 $('#openSettings').addEventListener('click', () => openSettings('appearance'));
 // The rail's own entries. Each opens the one page it names, so the composer's neighbour is
 // never a two-step trip through a menu.
-$('#openMcp')?.addEventListener('click', () => openSettings('mcp'));
-$('#openSchedule')?.addEventListener('click', () => openSettings('schedule'));
+$('#openMcp')?.addEventListener('click', () => showPage('mcp'));
+$('#openSchedule')?.addEventListener('click', () => showPage('schedule'));
 
 // /hooks, through the CLI's own describer. READ-ONLY: a hook list is an array in config.toml
 // and the CLI has no array writer, so the button shows what is configured and points the edit

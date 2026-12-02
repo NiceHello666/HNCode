@@ -479,6 +479,9 @@ const ZH = {
   'settings.schedSaved': "定时任务已保存。",
   'settings.schedInvalid': "没有保存：{error}",
   'settings.schedDuplicate': "已经有同名任务 {id}。",
+  'prompt.presetLoaded': "已载入「{label}」到编辑器，记得保存。",
+  'prompt.presetMissing': "找不到这个预设组合。",
+  'prompt.presetNoEditor': "找不到提示词编辑器。",
 };
 
 const EN = {
@@ -958,6 +961,9 @@ const EN = {
   'settings.schedSaved': "Schedule saved.",
   'settings.schedInvalid': "Not saved: {error}",
   'settings.schedDuplicate': "A schedule named {id} already exists.",
+  'prompt.presetLoaded': "Loaded \"{label}\" into the editor — save to apply it.",
+  'prompt.presetMissing': "That preset combination does not exist.",
+  'prompt.presetNoEditor': "The prompt editor was not found.",
 };
 
 let lang = 'en';
