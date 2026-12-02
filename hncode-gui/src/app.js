@@ -445,6 +445,7 @@ async function openSession(id, opts = {}) {
   $('#questionSheet').hidden = true;
   $('#approvalSheet').hidden = true;
   state.approval = null;
+  pendingApprovals.length = 0;
   // THE TODO LIST IS SESSION STATE, and the record has it — the terminal restores its panel the
   // same way. The rail cannot supply it: `listSessions` reads only each file's header, which is
   // exactly what makes the rail instant, so the one session being opened is read in full here.
@@ -1588,14 +1589,27 @@ function onTurnError({ sessionId, finalId, error }) {
 
 // ---- approval ----------------------------------------------------------------
 
+// A SECOND REQUEST MUST NOT REPLACE THE FIRST. Two sessions can reach a prompt at the same
+// time; the older code assigned `state.approval` outright, so the earlier dialog vanished and
+// its turn waited out the five-minute timeout as a denial. Requests wait here instead.
+const pendingApprovals = [];
 function showApproval(sessionId, event) {
-  state.approval = { sessionId, id: event.id, name: event.name, args: event.args };
+  const req = { sessionId, id: event.id, name: event.name, args: event.args };
+  // A DIALOG IS ALREADY UP: queue rather than replace it. The request it would have hidden
+  // waits out the CLI timeout as a denial, which reads as the user refusing a call they never saw.
+  if (state.approval) { pendingApprovals.push(req); return; }
+  paintApproval(req);
+}
+
+/** Put one request on screen, with its own expiry. */
+function paintApproval(req) {
+  state.approval = req;
   // The question names the action, not just the tool: "Bash: rm -rf build" is answerable,
   // "Allow Bash?" is not.
-  const label = toolLabel(event.name, event.args);
+  const label = toolLabel(req.name, req.args);
   $('#approvalAsk').textContent = [label.verb, label.target].filter(Boolean).join(': ');
   const detail = $('#approvalDetail');
-  detail.textContent = JSON.stringify(event.args || {}, null, 2);
+  detail.textContent = JSON.stringify(req.args || {}, null, 2);
   detail.hidden = true;
   $('#approvalSheet').hidden = false;
   // The terminal answers an approval with one key; a window should not require a mouse.
@@ -1608,7 +1622,16 @@ function showApproval(sessionId, event) {
     // THE DECISION EXPIRES WITH THE DIALOG: the CLI has already treated the silence as a
     // denial, so keeping it here would let a stray click answer a turn that is over.
     state.approval = null;
+    showNextApproval();
   }, 5 * 60_000);
+}
+
+/** The next queued request, if any. */
+function showNextApproval() {
+  if (state.approval) return;
+  const next = pendingApprovals.shift();
+  if (!next) return;
+  paintApproval(next);
 }
 
 /**
@@ -1630,6 +1653,7 @@ function answerApproval(approved, remember) {
   }
   state.approval = null;
   $('#approvalSheet').hidden = true;
+  showNextApproval();
 }
 
 // ---- composer ----------------------------------------------------------------
@@ -3366,6 +3390,7 @@ $('#newSession').addEventListener('click', () => {
   state.currentId = null;
   state.messages = [];
   state.approval = null;
+  pendingApprovals.length = 0;
   $('#convoTitle').textContent = '';
   document.title = 'HNCode';
   $('#convoMeta').textContent = '';
