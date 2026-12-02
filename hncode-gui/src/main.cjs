@@ -1,5 +1,3 @@
-
-
 // hncode-gui — Electron main process.
 //
 // WHAT THIS PROCESS DOES, AND DOES NOT DO
@@ -18,7 +16,7 @@
 // avoids modern-only CSS deliberately.
 
 const { app, BrowserWindow, ipcMain, dialog, nativeTheme } = require('electron');
-const { spawn } = require('node:child_process');
+    // THE STATS PANEL READS THIS so a resumed conversation counts from what was already spent.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -872,6 +870,8 @@ ipcMain.handle('sessions:read', (_e, id) => {
     // THE CONTEXT RING DRAWS FROM THESE before a turn produces its first `context` event.
     ctxTokens: Number(doc.ctxTokens) || 0,
     ctxMax: Number(doc.ctxMax) || 0,
+    // THE STATS PANEL READS THIS so a resumed conversation counts from what was already spent.
+    usage: doc.usage && typeof doc.usage === "object" ? doc.usage : null,
     todos: Array.isArray(doc.todos) ? doc.todos : [],
   };
 });
