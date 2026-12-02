@@ -807,6 +807,16 @@ app.whenReady().then(async () => {
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   startAutoUpdate();
+})
+.catch((e) => {
+  // LOUD, AND THEN QUIT: a window that opens without its parser shows an empty model list and
+  // no way to say why.
+  try {
+    fs.appendFileSync(path.join(os.tmpdir(), 'hncode-gui-renderer.log'),
+      '[startup] ' + ((e && e.stack) || e) + '\n');
+  } catch { /* nowhere to write */ }
+  dialog.showErrorBox('HNCode', String((e && e.message) || e));
+  app.quit();
 });
 
 app.on('window-all-closed', () => {
