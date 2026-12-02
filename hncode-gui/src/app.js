@@ -3109,7 +3109,7 @@ $('#mcpLoad')?.addEventListener('click', async () => {
   view.hidden = false;
   view.textContent = t('settings.hooksLoading');
   try {
-    const text = await window.hncode.mcp.read();
+    const text = await window.hncode.mcp.read(state.workspace || undefined);
     view.textContent = text || t('settings.hooksNone');
   } catch { view.textContent = t('settings.hooksNone'); }
 });
