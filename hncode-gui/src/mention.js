@@ -28,7 +28,7 @@ function tokenAt(value, caret) {
   return { at, query: tail };
 }
 
-export function createMention({ t, $, state, onSubmit }) {
+export function createMention({ t, $, state }) {
   let selected = 0;
   let files = [];
   let token = null;
