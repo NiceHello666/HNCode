@@ -402,6 +402,7 @@ async function openSession(id, opts = {}) {
     if (!full || state.currentId !== id) return;   // switched away while reading
     state.goal = String(full.objective || '');
     state.goalOwner = String(full.goalOwner || 'agent');
+    state.goalPaused = !!full.goalPaused;
     paintGoalLine();
   }).catch(() => { /* the goal line simply stays empty */ });
   renderWorkspace();
