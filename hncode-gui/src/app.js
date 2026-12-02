@@ -418,6 +418,7 @@ function stopTurnAndCloseDialogs() {
   state.stdinMode = false;
   state.stdinToolId = null;
   state.approval = null;
+  pendingApprovals.length = 0;
   questionDialog.cancel();
   // THE COMPOSER BELONGED TO THAT TURN. `turn:stop` kills the child, but the flags saying a
   // turn is running were left standing: the composer stayed a stop button and the working
