@@ -866,7 +866,7 @@ ipcMain.handle('sessions:setWorkspace', async (_e, id, dir) => {
  * travel with a resume. Only these three names are accepted: this is not a general writer.
  */
 ipcMain.handle('sessions:setFlag', (_e, id, flag, value) => {
-  if (!id || !['plan', 'focus', 'swarm'].includes(flag)) return false;
+  if (!id || !['plan', 'focus', 'swarm', 'ptcMode'].includes(flag)) return false;
   const patch = { [flag]: !!value };
   // THE THREE ARE MUTUALLY EXCLUSIVE, exactly as in the terminal: turning one on turns the
   // other two off. They change which tools the model is offered, and two at once is a tool set
