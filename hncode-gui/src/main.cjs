@@ -1822,6 +1822,28 @@ ipcMain.handle('mcp:servers', async (_e, workspace) => {
     };
   } catch { return { global: null, project: null }; }
 });
+/**
+ * The status view /mcp shows, through the CLI's own describer.
+ *
+ * It names the servers, their transports and whether each is connected — the same three lines
+ * the terminal prints. Read-only: adding and editing is the MCP page's own editor.
+ */
+ipcMain.handle('mcp:read', async (_e, workspace) => {
+  try {
+    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "mcp.js")).href;
+    const mod = await import(url);
+    const load = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return { mcpServers: {} }; } };
+    const globalDoc = load(mod.globalMcpFile());
+    const cfg = { servers: globalDoc.mcpServers || {} };
+    // Connected servers are only known to a live CLI process, so a window that reads the file
+    // between turns sees every server as "not connected" — which is true, and is what the
+    // terminal shows too before it connects one.
+    return mod.describeServers(cfg, []).join("\n");
+  } catch (e) {
+    rendererLog("[mcp:read] " + ((e && e.message) || e));
+    return 'Could not read the MCP config: ' + ((e && e.message) || e);
+  }
+});
 ipcMain.handle('mcp:saveServer', async (_e, scope, workspace, name, def) => {
   if (!name || typeof name !== 'string') return false;
   try {
