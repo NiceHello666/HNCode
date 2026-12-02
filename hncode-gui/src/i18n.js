@@ -576,6 +576,7 @@ const ZH = {
   'plan.size': "{n} 行",
   'goal.pause': "暂停",
   'goal.resume': "继续",
+  'goal.resumePrompt': "继续推进当前目标。",
 };
 
 const EN = {
@@ -1152,6 +1153,7 @@ const EN = {
   'plan.size': "{n} lines",
   'goal.pause': "Pause",
   'goal.resume': "Resume",
+  'goal.resumePrompt': "Continue working towards the active goal.",
 };
 
 let lang = 'en';

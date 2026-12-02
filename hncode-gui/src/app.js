@@ -4640,5 +4640,14 @@ function paintGoalLine() {
     }
     state.goalPaused = paused;
     paintGoalLine();
+    // RESUMING ASKS IT TO CONTINUE, the way /goal resume does in the terminal. Flipping the
+    // flag alone only stops the pausing; nothing moves until the reader types.
+    if (!paused) {
+      const input = $('#prompt');
+      if (input && !input.value.trim()) {
+        input.value = t('goal.resumePrompt');
+        await send();
+      }
+    }
   };
 }
