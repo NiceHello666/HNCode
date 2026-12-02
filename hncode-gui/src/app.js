@@ -2846,7 +2846,6 @@ function openModelPopover(anchor) {
  * rule for this element, reduced motion, a class removed mid-flight — would leave the panel on
  * screen forever, and a menu that will not close is the worst thing a menu can do. 160ms is
  * longer than every exit in the sheet, so the animation finishes and then the class comes off.
- * the common case finish a few milliseconds sooner.
  */
 function hidePopover(pop) {
   if (!pop || pop.hidden) return;
