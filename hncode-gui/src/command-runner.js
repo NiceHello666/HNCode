@@ -51,7 +51,12 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
         // The last reply, through the same clipboard call the bubble's button uses.
         const last = [...state.messages].reverse()
           .find((m) => m.role === 'assistant' && String(m.text || '').trim());
-        if (last) navigator.clipboard.writeText(last.text).catch(() => {});
+        if (!last) { notice(t('chat.copyNothing')); return true; }
+        // SAID OUT LOUD, both ways. A silent failure looked identical to a silent success, and
+        // a permission refusal is a normal answer on a locked-down machine.
+        navigator.clipboard.writeText(last.text)
+          .then(() => notice(t('chat.copied')))
+          .catch(() => notice(t('chat.copyFailed')));
         return true;
       }
       case 'model':

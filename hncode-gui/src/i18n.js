@@ -523,6 +523,7 @@ const ZH = {
   'notice.goalRestart': "目标还没达成，继续第 {n} 轮。",
   'sessions.stopBeforeFork': "这一轮还在运行，先停下来再分支，否则副本里少了刚才这轮。",
   'sessions.renameNeedsSession': "还没有会话可以改名，先发一条消息。",
+  'chat.copyNothing': "还没有可以复制的回复。",
 };
 
 const EN = {
@@ -1046,6 +1047,7 @@ const EN = {
   'notice.goalRestart': "The goal is not met yet — continuing (round {n}).",
   'sessions.stopBeforeFork': "This session is mid-turn — stop it before forking, or the copy misses the current turn.",
   'sessions.renameNeedsSession': "No session to rename yet — send a message first.",
+  'chat.copyNothing': "No reply to copy yet.",
 };
 
 let lang = 'en';
