@@ -303,6 +303,7 @@ function openSessionMenu(e, s) {
         state.approval = null;
         pendingApprovals.length = 0;
         $('#approvalSheet').hidden = true;
+        questionDialog.cancel();
         renderMessages();
         $('#convoTitle').textContent = '';
   document.title = 'HNCode';
