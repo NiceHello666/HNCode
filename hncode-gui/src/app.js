@@ -100,6 +100,9 @@ const state = {
   pinnedToBottom: true,
   _paintedSession: null,
   cfg: null,
+  historyStart: 0,
+  historyTotal: 0,
+  loadingHistory: false,
   // PUSHED RUNTIME: which sessions are running right now, keyed by id, straight from the
   // process that owns the children. Every panel reads this one object, so none of them can
   // disagree with another about what is in flight.
