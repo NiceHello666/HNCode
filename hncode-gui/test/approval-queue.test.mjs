@@ -30,3 +30,17 @@ test('switching sessions drops the queue with the visible request', () => {
   const open = app.slice(app.indexOf('async function openSession('));
   assert.match(open.slice(0, 3000), /pendingApprovals\.length = 0;/);
 });
+test('a second question queues instead of replacing the first', () => {
+  const q = fs.readFileSync(path.join(root, 'hncode-gui/src/questions.js'), 'utf8');
+  assert.match(q, /const queuedQuestions = \[\];/);
+  assert.match(q, /if \(session\) \{ queuedQuestions\.push/);
+  assert.match(q, /function showNextQuestion\(\)/);
+});
+
+test('finishing a question advances the queue, and so does an empty one', () => {
+  const q = fs.readFileSync(path.join(root, 'hncode-gui/src/questions.js'), 'utf8');
+  const finish = q.slice(q.indexOf('function finish('));
+  assert.match(finish.slice(0, 500), /showNextQuestion\(\)/);
+  const empty = q.slice(q.indexOf('if (!Array.isArray(questions)'));
+  assert.match(empty.slice(0, 300), /showNextQuestion\(\)/);
+});
