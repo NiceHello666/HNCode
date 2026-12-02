@@ -808,6 +808,18 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     const mcp = await import('./mcp.js');
     mcp.disconnectAll(mcp.getLiveConnections());
   } catch { /* best-effort */ }
+  // THE COST AND USAGE TRAVEL WITH THE SESSION.
+  //
+  // The agent accumulates them for the run and nothing wrote them down, so the window's stats
+  // panel and cost row read zeros for every headless session — the numbers existed and were
+  // discarded. One turn per run here, so the counters are the session's counters.
+  if (agent.usage && typeof agent.usage === 'object') saved.usage = agent.usage;
+  if (Number.isFinite(agent.ctxReportedTokens) && agent.ctxReportedTokens > 0) {
+    saved.ctxTokens = agent.ctxReportedTokens;
+    saved.ctxReportedOnce = true;
+  }
+  saved.rounds = (Number(saved.rounds) || 0) + 1;
+  saved.lastTurnMs = Date.now() - startedAt;
   sess.saveSession(saved);
 
   const reply = finalReply(messages, tracker.text);
