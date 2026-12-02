@@ -2878,7 +2878,17 @@ for (const id of ['#sendBtn', '#newSendBtn']) {
   });
 }
 
-$('#composer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
+  $('#composer').addEventListener('submit', (e) => {
+    e.preventDefault();
+    // THE BUTTON IS A STOP BUTTON WHILE A TURN RUNS, in its glyph and in its title, but this
+    // handler only ever called `send()` — whose first line returns on an empty field. Clicking
+    // stop with nothing typed did nothing at all.
+    if (state.activeTurn && !$('#prompt').value.trim()) {
+      stopTurnAndCloseDialogs();
+      return;
+    }
+    send();
+  });
 /**
  * Dictation into the composer.
  *
