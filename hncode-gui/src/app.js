@@ -3157,7 +3157,7 @@ document.addEventListener('keydown', (e) => {
 }, true);
 document.addEventListener('keydown', (e) => {
   if ($('#findBar')?.hidden !== false) return;
-  if (e.key === 'Enter') { e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); }
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); }
   else if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
 });
 $('#findInput')?.addEventListener('input', () => runFind(true));
@@ -3814,7 +3814,7 @@ function beginTitleEdit() {
   };
   input.onblur = commit;
   input.onkeydown = (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); input.blur(); }
     if (e.key === 'Escape') { e.preventDefault(); input.value = label.textContent; input.blur(); }
   };
 }
@@ -4359,7 +4359,7 @@ function askConfirm(text, yes, no) {
     const onBackdrop = (e) => { if (e.target === sheet) done(false); };
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); done(false); }
-      if (e.key === 'Enter') { e.preventDefault(); done(true); }
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); done(true); }
     };
     $('#confirmYes').addEventListener('click', onYes);
     $('#confirmNo').addEventListener('click', onNo);
