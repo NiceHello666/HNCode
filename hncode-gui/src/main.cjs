@@ -706,6 +706,17 @@ ipcMain.handle('sessions:setGoal', async (_e, id, patch) => {
     return false;
   }
 });
+/**
+ * Pass a goal change to the RUNNING turn.
+ *
+ * The child holds its own copy of the session and overwrites the file at its next save, so a
+ * goal written only to disk would vanish from the run that is using it. When nothing is
+ * running this is a no-op: the record is the whole story then.
+ */
+ipcMain.handle('turn:goal', (_e, sessionId, patch) => {
+  if (!sessionId || !patch) return false;
+  return writeToChild(sessionId, { type: 'goal', ...patch });
+});
 
 /**
  * /memory-profile for ONE session: bytes by what they are.

@@ -63,6 +63,19 @@ function ensureFrontEndReader() {
     // BACKGROUND A FOREGROUND COMMAND — the terminal's Ctrl+B. The Bash tool hangs a `detach`
     // hook on the foreground holder when a detach is possible; invoking it moves the child to
     // the task list and the turn continues without it.
+    // THE GOAL OF A RUNNING TURN. The window writes the session record, but the child holds its
+    // own copy and would overwrite the file at its next save — so a /goal typed mid-turn would
+    // survive the window and vanish from the run. This reaches the live copy instead.
+    if (msg && msg.type === 'goal' && typeof msg.goal === 'string') {
+      try {
+        if (saved) {
+          saved.objective = msg.goal;
+          saved.goalOwner = msg.owner === 'user' ? 'user' : 'agent';
+          if (typeof msg.paused === 'boolean') saved.goalPaused = msg.paused;
+        }
+      } catch { /* a goal that cannot be stored must not stop the turn */ }
+      return;
+    }
     if (msg && msg.type === 'background') {
       const fg = activeAgent && activeAgent.ctx && activeAgent.ctx._foreground;
       try { if (fg && typeof fg.detach === 'function') fg.detach(); } catch { /* already gone */ }

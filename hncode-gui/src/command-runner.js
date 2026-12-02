@@ -105,14 +105,21 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
         $('#ctxRing').click();
         return true;
       case 'goal': {
-        // The terminal's /goal, over the window. The objective lives in the session record and
-        // the CLI reads it back on resume, so writing that record is the whole operation.
+        // The terminal's /goal, over the window.
         //
-        // `runCommand` is SYNCHRONOUS — its return value decides whether the command was
-        // consumed here — so every write is fire-and-forget and the UI updates immediately.
+        // TWO PLACES HOLD IT. The session record is what a resume reads, and the running turn
+        // holds its own copy that would overwrite the file at its next save — so a change goes
+        // to both, through one helper, or a /goal typed mid-turn survives the window and
+        // vanishes from the run.
         const sub = String(arg || '').trim();
         const lower = sub.toLowerCase();
         const id = state.currentId;
+        const write = (patch, message) => {
+          window.hncode.sessions.setGoal(id, patch)
+            .then(() => notice(message))
+            .catch(() => notice(t('goal.saveFailed')));
+          if (state.activeTurn) window.hncode.turn.goal(id, patch);
+        };
         if (!sub || lower === 'status') {
           const goal = String(state.goal || '');
           notice(goal
@@ -120,35 +127,29 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
             : t('goal.none'));
           return true;
         }
-        // A TRANSIENT id has no record yet: the CLI only names a session when its first run
-        // finishes. A goal written against it fails silently while the UI claims success.
+        // A TRANSIENT id has no record yet: the CLI names a session when its first run finishes,
+        // so a goal written now would fail in silence while the window claimed success.
         if (!id || String(id).startsWith('new-')) { notice(t('goal.needSession')); return true; }
         if (lower === 'pause' || lower === 'resume') {
           const paused = lower === 'pause';
           state.goalPaused = paused;
-          window.hncode.sessions.setGoal(id, { paused })
-            .then(() => notice(t(paused ? 'goal.pausedNow' : 'goal.resumedNow')))
-            .catch(() => notice(t('goal.saveFailed')));
+          write({ paused }, t(paused ? 'goal.pausedNow' : 'goal.resumedNow'));
           return true;
         }
         if (lower === 'cancel' || lower === 'clear') {
-          window.hncode.sessions.setGoal(id, { goal: '', paused: false, owner: 'agent' })
-            .catch(() => notice(t('goal.saveFailed')));
+          write({ goal: '', paused: false, owner: 'agent' }, t('goal.cleared'));
           state.goal = '';
           state.goalOwner = 'agent';
           paintGoalLine();
-          notice(t('goal.cleared'));
           return true;
         }
         // A bare objective, or `replace <text>`.
         const text = lower.startsWith('replace ') ? sub.slice(8).trim() : sub;
         if (!text) return true;
-        window.hncode.sessions.setGoal(id, { goal: text, paused: false, owner: 'user' })
-          .catch(() => notice(t('goal.saveFailed')));
+        write({ goal: text, paused: false, owner: 'user' }, t('goal.set', { goal: text }));
         state.goal = text;
         state.goalOwner = 'user';
         paintGoalLine();
-        notice(t('goal.set', { goal: text }));
         return true;
       }
 
