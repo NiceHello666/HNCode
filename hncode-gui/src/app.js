@@ -256,6 +256,18 @@ function openSessionMenu(e, s) {
       // session id, and nothing else would ever remove it: the terminal prunes orphan history
       // files at startup, but the window has no such pass.
       forgetPromptHistory(s.id);
+      // ...AND ITS PARKED QUEUE. Lines typed against a conversation that no longer exists would
+      // sit in the map for the life of the window, and nothing can ever switch back to them.
+      state.queuesBySession.delete(s.id);
+      // IF IT WAS THE ONE ON SCREEN, the transcript goes with it. Leaving `currentId` pointing at a
+      // file that no longer exists made the next message fail against a missing session, and the
+      // rail showed a conversation with no row to select.
+      if (state.currentId === s.id) {
+        state.currentId = null;
+        state.messages = [];
+        renderMessages();
+        $('#convoTitle').textContent = '';
+      }
       refreshSessions();
     }],
   ];
