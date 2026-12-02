@@ -45,7 +45,7 @@ const cases = [
   ['lifecycle events do not create bubbles', app, '`currentAssistant()` is deliberately NOT called here'],
   ['queue can steer', app, 'queue.steer'],
   ['shell escape is handled', app, "text.startsWith('!')"],
-  ['busy input is queued', app, 'state.queued.push(text)'],
+  ['busy input is queued', app, 'state.queued.push({ text, sessionId: state.turnSessionId'],
   ['queue drains after a turn', app, 'setTimeout(drainQueue, 60)'],
   ['the queue is not cleared when reopening a session', app, 'Do NOT clear the queue here'],
   ['send is disabled until a folder exists', app, 'btn.disabled = !state.activeTurn && !canSend'],

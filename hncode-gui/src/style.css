@@ -1494,6 +1494,8 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
 }
 .queue-bar[hidden] { display: none; }
 .queue-item {
+  /* The stagger index, overridden per row from the renderer. */
+  --q-i: 0;
   /* SAME WIDTH AS THE ONE BEFORE IT. The stagger is in the BACKGROUND only: the first queued
      line is the lightest, each one after it a shade deeper. Narrowing the rows as well made
      the stack look ragged rather than layered. */

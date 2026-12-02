@@ -171,6 +171,11 @@
              label so the motion reads as work rather than as a decoration. -->
         <!-- The running turn's task list, one line, beside the working marker. The terminal shows
              it in the same place: the status area, not a panel you have to open. -->
+        <!-- The objective the agent is working towards, one line, above the working marker.
+             Same place the terminal puts it: the status area, not a panel to open. -->
+        <div class="goal-line" id="goalBar" hidden>
+          <span class="goal-k"></span><span class="goal-v"></span>
+        </div>
         <div class="working-todos" id="workingTodos" hidden></div>
         <div class="working" id="workingBar" hidden>
           <svg class="working-ring" viewBox="0 0 16 16" aria-hidden="true">
