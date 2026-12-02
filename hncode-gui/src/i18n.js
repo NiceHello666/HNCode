@@ -535,6 +535,8 @@ const ZH = {
   'provider.discoveredCatalog': "已从目录导入 {n} 个模型（含上下文长度、思考等级与价格）。",
   'settings.hooksNone': "没有内容。",
   'stats.goal': "目标",
+  'approval.always': "此会话都允许",
+  'approval.remembered': "已允许整个会话：{what}",
 };
 
 const EN = {
@@ -1070,6 +1072,8 @@ const EN = {
   'provider.discoveredCatalog': "Imported {n} models from the catalog (context windows, thinking levels and price included).",
   'settings.hooksNone': "Nothing here yet.",
   'stats.goal': "Goal",
+  'approval.always': "Allow for this session",
+  'approval.remembered': "Allowed for the rest of the session: {what}",
 };
 
 let lang = 'en';

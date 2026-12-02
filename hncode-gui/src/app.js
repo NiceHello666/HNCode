@@ -1289,13 +1289,23 @@ function showApproval(sessionId, event) {
   state.approvalTimer = setTimeout(() => { $('#approvalSheet').hidden = true; }, 5 * 60_000);
 }
 
-function answerApproval(approved) {
+/**
+ * Answer the pending prompt.
+ *
+ * `remember` is the terminal's Ctrl+A: the decision covers every later call of the same SHAPE
+ * for the rest of the session. It used to be implied by a plain Allow, so one Yes quietly
+ * authorised every future `Bash: npm test` — the reader had answered about one command and the
+ * window recorded a policy. Allow is now what it says, and the session grant is its own button.
+ */
+function answerApproval(approved, remember) {
   clearTimeout(state.approvalTimer);
   const a = state.approval;
   if (!a) return;
   window.hncode.turn.approve(a.sessionId, a.id, approved);
-  // Reuse this decision for the rest of the session, like the TUI does.
-  if (approved && a.name && a.args) window.hncode.approvals.remember(a.sessionId, a.name, a.args);
+  if (approved && remember && a.name && a.args) {
+    window.hncode.approvals.remember(a.sessionId, a.name, a.args);
+    showContextNotice(t('approval.remembered', { what: toolLabel(a.name, a.args).target || a.name }));
+  }
   state.approval = null;
   $('#approvalSheet').hidden = true;
 }
@@ -3224,11 +3234,12 @@ $('#langSegment').addEventListener('click', async (e) => {
   updateComposer();
 });
 
-$('#approvalAllow').addEventListener('click', () => answerApproval(true));
+$('#approvalAllow').addEventListener('click', () => answerApproval(true, false));
+$('#approvalAlways').addEventListener('click', () => answerApproval(true, true));
 $('#approvalSheet').addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { e.preventDefault(); answerApproval(false); }
+  if (e.key === 'Escape') { e.preventDefault(); answerApproval(false, false); }
 });
-$('#approvalDeny').addEventListener('click', () => answerApproval(false));
+$('#approvalDeny').addEventListener('click', () => answerApproval(false, false));
 $('#approvalDetailToggle').addEventListener('click', () => {
   const d = $('#approvalDetail');
   d.hidden = !d.hidden;
