@@ -53,6 +53,9 @@ const state = {
   sessionShown: 0,     // how many rail rows have been drawn, for paging
   modelSub: null,      // which submenu is open beside the model root: 'Model' | 'Effort' | null
   queued: [],          // lines typed while a turn runs, sent when it ends
+  // Queued lines, parked per session: switching away and back must not lose work that was
+  // already written. Only an explicit new session discards one.
+  queuesBySession: new Map(),
   // Pasted images waiting for the next message. Bytes, not paths: see attachImage.
   attachments: [],
 };
