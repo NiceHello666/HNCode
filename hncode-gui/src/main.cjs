@@ -784,6 +784,15 @@ function createWindow() {
   // LINKS GO TO THE REAL BROWSER. `target=_blank` from a rendered reply otherwise opens a second
   // Electron window, which has no address bar and no session. Only http(s) is allowed through —
   // the same rule the markdown renderer applies — so `file://` and custom schemes stay blocked.
+  // The app's own file URLs, compared as a prefix: a link to any other file is a navigation.
+  const appRootUrl = require('node:url').pathToFileURL(__dirname + require('node:path').sep).href;
+  // The window never navigates away from the app file: a link reached by keyboard, or one that
+  // did not go through the renderer's click handler, would replace the interface with a page.
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (url.startsWith('file://') && url.startsWith(appRootUrl)) return;   // the app's own pages
+    event.preventDefault();
+    if (/^https?:\/\//i.test(url)) { try { shell.openExternal(url); } catch { /* leave blocked */ } }
+  });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) { shell.openExternal(url); }
     return { action: 'deny' };
