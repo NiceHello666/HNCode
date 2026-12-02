@@ -220,7 +220,11 @@ function sessionRow(s) {
   const row = el('div', 'session' + (s.id === state.currentId ? ' active' : '')
     + (live && live.active ? ' running' : ''));
   row.setAttribute('role', 'option');
-  if (live && live.active) row.title = t('sessions.running');
+  // THE ROW SAYS ITS FULL TITLE ON HOVER. The rail narrows the text to one line, so a long title is
+  // unreadable there — and an active row already owns `title` for the running marker, so the two
+  // are combined rather than one silently replacing the other.
+  if (live && live.active) row.title = t('sessions.running') + (s.title ? ' \u2014 ' + s.title : '');
+  else if (s.title) row.title = s.title;
   row.appendChild(el('div', 'session-title', s.title));
   const sub = s.preview && s.preview !== s.title ? s.preview : '';
   if (sub) row.appendChild(el('div', 'session-preview', sub));
