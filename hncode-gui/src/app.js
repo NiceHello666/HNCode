@@ -187,7 +187,14 @@ function openSessionMenu(e, s) {
       const newId = await window.hncode.sessions.fork(s.id);
       if (newId) { await refreshSessions(); openSession(newId); }
     }],
-    [t('sessions.rename'), () => $('#convoRename')?.click()],
+    // THE HEADER RENAMES THE SESSION YOU ARE LOOKING AT, so look at this one first.
+    // Clicking the header control directly renamed whatever was already open: right-clicking a
+    // different row and choosing Rename edited the wrong title, and the row that was clicked
+    // kept its name.
+    [t('sessions.rename'), async () => {
+      if (s.id !== state.currentId) await openSession(s.id);
+      $('#convoRename')?.click();
+    }],
     [t('confirm.delete'), async () => {
       // A RUNNING SESSION OWNS ITS FILE. Deleting one while its turn runs leaves the child
       // writing to a path that no longer exists, so the session reappears as a fragment —
