@@ -1013,9 +1013,19 @@ function onTurnEvent({ sessionId, event }) {
         const transient = state.currentId;
         state.currentId = event.sessionId;
         window.hncode.turn.remap(transient, event.sessionId);
-        // AND THE PROMPT HISTORY MOVES WITH IT. It is stored under the session id, so the lines
-        // typed while this session was still "new-…" lived under a key nothing would ever read
-        // again: ↑ after the first reply offered only the lines typed after it.
+        // AND EVERYTHING ELSE KEYED ON THE OLD ID.
+        //
+        // The turn's owner and the queued lines carry the transient id too. Leaving them behind
+        // broke the drain: a line typed during that first turn was tagged `new-…`, the session
+        // became `abc`, and the ownership test then skipped it forever — the message sat in the
+        // queue and never sent.
+        if (state.turnSessionId === transient) state.turnSessionId = event.sessionId;
+        for (const item of state.queued) {
+          if (item && item.sessionId === transient) item.sessionId = event.sessionId;
+        }
+        renderQueue();
+        // The prompt history is stored under the session id as well, so the lines typed while
+        // this session was still `new-…` lived under a key nothing would read again.
         movePromptHistory(transient, event.sessionId);
       }
       // A non-zero exit still emits a result, with the failure in `error`. Without this the
