@@ -3223,7 +3223,7 @@ $('#prompt').addEventListener('keydown', (e) => {
     updateCommandPanel();
     return;
   }
-  if (open && e.key === 'Enter') {
+  if (open && e.key === 'Enter' && !e.isComposing) {
     e.preventDefault();
     const c = state.commandMatches[state.commandIndex];
     if (c) applyCommand(c.name);
