@@ -1608,6 +1608,12 @@ function paintApproval(req) {
   // "Allow Bash?" is not.
   const label = toolLabel(req.name, req.args);
   $('#approvalAsk').textContent = [label.verb, label.target].filter(Boolean).join(': ');
+  // The session is named too: with requests queued from more than one conversation, the action
+  // alone does not say whose turn is waiting on the answer.
+  const s = (state.sessions || []).find((x) => x.id === req.sessionId);
+  if (s && s.title) {
+    $('#approvalAsk').textContent += ' \u2014 ' + s.title;
+  }
   const detail = $('#approvalDetail');
   detail.textContent = JSON.stringify(req.args || {}, null, 2);
   detail.hidden = true;
