@@ -48,7 +48,10 @@ export function createSessionActions({ t, $, state, openCapture }) {
         await navigator.clipboard.writeText(reply.text);
         copy.textContent = '✓';
         setTimeout(() => { copy.textContent = '⧉'; }, 1400);
-      } catch { copy.textContent = '!'; }
+      } catch {
+        copy.textContent = '!';
+        setTimeout(() => { copy.textContent = '\u2a09'; }, 1400);
+      }
     });
     bar.appendChild(copy);
 
