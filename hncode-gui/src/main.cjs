@@ -1861,18 +1861,18 @@ ipcMain.handle('permissions:write', async (_e, rules) => {
     // what goes missing with it.
     const file = configPath();
     const tmp = file + '.tmp' + process.pid;
-    fs.writeFileSync(tmp, clean + '\n\n' + block + '\n');
-    const previous = text;
+    const previous = fs.readFileSync(file, 'utf8');
     fs.writeFileSync(tmp, clean + '\n\n' + block + '\n');
     fs.renameSync(tmp, file);
     try {
-      const cfgUrl = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "config.js")).href;
-      (await import(cfgUrl)).resolveConfig();
+      const tomlUrl = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "toml.js")).href;
+      (await import(tomlUrl)).parse(fs.readFileSync(file, "utf8"));
     } catch (verifyErr) {
       try { fs.writeFileSync(file, previous); } catch { /* nothing more to do */ }
       rendererLog("[permissions:write] rollback: " + ((verifyErr && verifyErr.message) || verifyErr));
       return false;
     }
+    return true;
   } catch { return false; }
 });
 
@@ -2042,8 +2042,8 @@ ipcMain.handle('schedule:save', async (_e, entries) => {
     fs.writeFileSync(tmp, body);
     fs.renameSync(tmp, file);
     try {
-      const cfgUrl2 = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "config.js")).href;
-      (await import(cfgUrl2)).resolveConfig();
+      const tomlUrl2 = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "toml.js")).href;
+      (await import(tomlUrl2)).parse(fs.readFileSync(file, "utf8"));
     } catch (verifyErr) {
       try { fs.writeFileSync(file, text); } catch { /* nothing more to do */ }
       rendererLog("[schedule:save] rollback: " + ((verifyErr && verifyErr.message) || verifyErr));
