@@ -1079,9 +1079,16 @@ function onTurnEvent({ sessionId, event }) {
       state.liveSteps = Number(event.round) || (state.liveSteps || 0) + 1;
       return;
     case 'compacted':
+      // THE GAUGE FOLLOWS THE COMPACTION. These events carry the size AFTER the pass, and the
+      // history they describe no longer exists in its old form — without this the ring kept the
+      // pre-compaction figure until the next provider report, which looked like compaction freed
+      // nothing.
+      updateContextRing(Number(event.after) || 0, state.ctxMax || 0, null);
       showContextNotice(t('notice.compacted', { before: compactTokens(event.before), after: compactTokens(event.after) }));
       return;
     case 'results_trimmed':
+      // Same rule, same reason: the trim pass reports what is left.
+      if (Number(event.after) > 0) updateContextRing(Number(event.after), state.ctxMax || 0, null);
       showContextNotice(t('notice.trimmed', { n: event.elided || 0 }));
       return;
     case 'incomplete':
