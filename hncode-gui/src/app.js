@@ -874,9 +874,6 @@ function renderTool(tool) {
   const status = tool.failed ? 'err' : tool.status;
   const card = el('div', 'tool' + (tool.open ? ' open' : ''));
   if (tool.id) card.dataset.toolId = tool.id;
-  // THE CARD THAT IS WAITING FOR INPUT SAYS SO, the way the terminal marks its row: with more
-  // than one command in the transcript, the composer alone does not say which one gets the line.
-  if (tool.id && state.stdinToolId && tool.id === state.stdinToolId) card.classList.add('waiting-stdin');
   const sum = el('div', 'tool-summary');
   const dot = el('span', 'tool-status' + (status ? ' ' + status : ''));
   const label = toolLabel(tool.name, tool.args);
@@ -1382,6 +1379,13 @@ function onTurnEvent({ sessionId, event }) {
       state.stdinToolId = event.waiting ? (event.id || null) : null;
       updateComposer();
       if (event.waiting) showContextNotice(t('chat.stdinWaiting'));
+      // THE MARK IS A CLASS ON AN EXISTING CARD, so it comes off in place: the row count has not
+      // changed, and `renderMessages` would take its incremental path and repaint nothing.
+      for (const n of document.querySelectorAll('.tool.waiting-stdin')) n.classList.remove('waiting-stdin');
+      if (event.waiting) {
+        const card = event.id && document.querySelector('.tool[data-tool-id="' + event.id + '"]');
+        if (card) card.classList.add('waiting-stdin');
+      }
       return;
     }
     case 'step_start':
