@@ -53,7 +53,6 @@ const state = {
   sessionShown: 0,     // how many rail rows have been drawn, for paging
   modelSub: null,      // which submenu is open beside the model root: 'Model' | 'Effort' | null
   queued: [],          // lines typed while a turn runs, sent when it ends
-  steering: [],        // lines injected INTO the running turn
 };
 
 /** How each permission level is described. The chip shows the name; the popover shows both. */
