@@ -1391,6 +1391,10 @@ function onTurnEvent({ sessionId, event }) {
       // The window gauge. It changes no message, so it returns early instead of re-rendering.
       updateContextRing(event.tokens, event.max, event.breakdown);
       return;
+    case 'stderr':
+      // A background session's stderr, replayed on open. Same renderer as the live path.
+      renderStderrRow(String(event.text || ''));
+      break;
     case 'approval-request':
       // Reuse a grant already given this session instead of asking again.
       window.hncode.approvals.check(sessionId, event.name, event.args).then((already) => {
@@ -2410,22 +2414,37 @@ window.hncode.turn.onError(onTurnError);
 // The CLI writes fatal errors (no api_key, bad provider, config failure) to stderr, not to
 // the event stream. Ignoring them made a failed start look exactly like a button that did
 // nothing. Show them in the transcript, where the user is looking.
-window.hncode.turn.onStderr(({ sessionId, text }) => {
-  if (sessionId !== state.currentId) return;
-  // Stderr is the CLI's own voice, not the model's reply. Appending it to the assistant bubble
-  // made a warning read as something the model said, styled as prose. It becomes a failed tool
-  // row instead, which is what it is: the call the CLI could not make.
+/**
+ * A stderr line is the CLI's own voice, not the model's reply. Appending it to the assistant
+ * bubble made a warning read as something the model said, styled as prose; it becomes a failed
+ * tool row instead, which is what it is — the call the CLI could not make. Both the live path
+ * and the background replay land here, one rendering for two routes.
+ */
+function renderStderrRow(text) {
   const m = currentAssistant();
   m.streaming = false;
   state.messages.push({ role: 'tool', text: '', streaming: false,
-    tool: { name: 'stderr', args: {}, output: String(text || ''), status: 'err', open: true, failed: true } });
+    tool: { name: 'stderr', args: {}, output: text, status: 'err', open: true, failed: true },
+  });
   state.activeTurn = false;
   state.turnSessionId = null;
-  // Stdin mode belongs to the turn that just ended; its process is gone.
   state.stdinMode = false;
   state.stdinToolId = null;
   updateComposer();
   renderMessages();
+}
+
+window.hncode.turn.onStderr(({ sessionId, text }) => {
+  // STDERR FOR A BACKGROUND SESSION IS PARKED TOO. The buffer replays through the same switch,
+  // whose shape is { sessionId, event } — so a stderr line becomes the event it would have been,
+  // instead of vanishing because the session was not the one on screen.
+  if (sessionId !== state.currentId) {
+    const b = backlogFor(sessionId);
+    b.push({ sessionId, event: { type: 'stderr', text } });
+    if (b.length > BACKLOG_MAX) b.splice(0, b.length - BACKLOG_MAX);
+    return;
+  }
+  renderStderrRow(String(text || ''));
 });
 
 // HOVER OPENS THE BREAKDOWN, and a click pins it.
