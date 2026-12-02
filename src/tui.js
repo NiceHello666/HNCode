@@ -11855,6 +11855,20 @@ function applyModel(state, cfg, next) {
   // Accumulating dollars per event instead would price every earlier request at
   // whatever model happened to be active at the time — which is not what the
   // session total means.
+  // AN EFFORT THE NEW MODEL DOES NOT OFFER IS NOT A PREFERENCE. A switch from a model with a
+  // `max` grade to one whose only levels are off/on left `cfg.effort = "max"` in place, so the
+  // request carried a level that model never advertised — rejected, or silently ignored, with
+  // the picker still showing the grade. The level travels with its model; a level the new one
+  // does not offer is dropped back to off.
+  try {
+    const levels = effortOptions(cfg, cfg.model);
+    const keep = String(state.effort || '') || '';
+    if (keep && keep !== 'off' && Array.isArray(levels) && levels.length && !levels.includes(keep)) {
+      state.effort = 'off';
+      state.reasoning = false;
+      cfg.effort = '';
+    }
+  } catch { /* a model with no entry: leave the level alone */ }
   refreshCost(state, cfg);
   try { if (cfg.model) rememberModel(cfg.model); } catch {}
 }
