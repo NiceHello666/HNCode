@@ -1013,6 +1013,10 @@ function onTurnEvent({ sessionId, event }) {
         const transient = state.currentId;
         state.currentId = event.sessionId;
         window.hncode.turn.remap(transient, event.sessionId);
+        // AND THE PROMPT HISTORY MOVES WITH IT. It is stored under the session id, so the lines
+        // typed while this session was still "new-…" lived under a key nothing would ever read
+        // again: ↑ after the first reply offered only the lines typed after it.
+        movePromptHistory(transient, event.sessionId);
       }
       // A non-zero exit still emits a result, with the failure in `error`. Without this the
       // transcript showed a clean ending for a run that actually failed.
@@ -2405,6 +2409,32 @@ function rememberPrompt(text) {
   state.historyIdx = -1;
   state.historyDraft = '';
 }
+
+/**
+ * Re-key the prompt history when a new session gets its real id.
+ *
+ * A session's first turn runs under a transient `new-…` id, because the CLI only names it when
+ * the run finishes. The history was stored under whichever id was current when the line was
+ * sent, so everything typed before the first reply lived under a key nothing reads again.
+ */
+function movePromptHistory(from, to) {
+  if (!from || !to || from === to) return;
+  const fromKey = 'hncode.history.' + from;
+  const toKey = 'hncode.history.' + to;
+  try {
+    const moved = JSON.parse(localStorage.getItem(fromKey) || '[]');
+    if (!Array.isArray(moved) || !moved.length) return;
+    let existing = [];
+    try { existing = JSON.parse(localStorage.getItem(toKey) || '[]'); } catch { existing = []; }
+    // The TRANSIENT key holds the OLDER lines (the first prompt of the session), so it goes first.
+    const merged = [...moved, ...(Array.isArray(existing) ? existing : [])];
+    while (merged.length > PROMPT_HISTORY_MAX) merged.shift();
+    localStorage.setItem(toKey, JSON.stringify(merged));
+    localStorage.removeItem(fromKey);
+  } catch { /* a quota or a corrupt entry: the history is a nicety */ }
+  state.historyIdx = -1;
+}
+
 $('#prompt').addEventListener('input', (e) => {
   const n = e.target;
   n.style.height = 'auto';
