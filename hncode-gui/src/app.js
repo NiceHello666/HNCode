@@ -2941,6 +2941,7 @@ const KEY_TABLE = [
   ['Ctrl+G', 'keys.goal'],
   ['Ctrl+B', 'keys.stdin'],
   ['Ctrl+Space', 'keys.voice'],
+  ['Ctrl+F', 'keys.find'],
   ['Esc', 'keys.escape'],
   ['\u2191\u2193', 'keys.arrows'],
   ['?', 'keys.help'],
