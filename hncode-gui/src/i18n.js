@@ -521,6 +521,7 @@ const ZH = {
   'goal.set': "目标已设定：{goal}",
   'goal.saveFailed': "目标没能写入会话记录。",
   'notice.goalRestart': "目标还没达成，继续第 {n} 轮。",
+  'sessions.stopBeforeFork': "这一轮还在运行，先停下来再分支，否则副本里少了刚才这轮。",
 };
 
 const EN = {
@@ -1042,6 +1043,7 @@ const EN = {
   'goal.set': "Goal set: {goal}",
   'goal.saveFailed': "The goal could not be written to the session.",
   'notice.goalRestart': "The goal is not met yet — continuing (round {n}).",
+  'sessions.stopBeforeFork': "This session is mid-turn — stop it before forking, or the copy misses the current turn.",
 };
 
 let lang = 'en';

@@ -184,6 +184,13 @@ function openSessionMenu(e, s) {
   const menu = el('div', 'ctx-menu');
   const items = [
     [t('sessions.fork'), async () => {
+      // A RUNNING TURN IS NOT ON DISK YET. The fork copies the FILE, so the turn in flight would
+      // be missing from the copy — a fork that looks like the conversation but silently lacks
+      // its newest exchange. Say so instead of producing the wrong copy.
+      if (state.activeTurn && state.turnSessionId === s.id) {
+        showContextNotice(t('sessions.stopBeforeFork'));
+        return;
+      }
       const newId = await window.hncode.sessions.fork(s.id);
       if (newId) { await refreshSessions(); openSession(newId); }
     }],
