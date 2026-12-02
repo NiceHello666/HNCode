@@ -1583,7 +1583,12 @@ function showApproval(sessionId, event) {
   // The CLI waits five minutes for an answer, then treats it as a denial. Do not leave a
   // dialog on screen that can no longer be answered.
   clearTimeout(state.approvalTimer);
-  state.approvalTimer = setTimeout(() => { $('#approvalSheet').hidden = true; }, 5 * 60_000);
+  state.approvalTimer = setTimeout(() => {
+    $('#approvalSheet').hidden = true;
+    // THE DECISION EXPIRES WITH THE DIALOG: the CLI has already treated the silence as a
+    // denial, so keeping it here would let a stray click answer a turn that is over.
+    state.approval = null;
+  }, 5 * 60_000);
 }
 
 /**
