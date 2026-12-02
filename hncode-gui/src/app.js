@@ -28,6 +28,9 @@ const state = {
   // THE OBJECTIVE, as the agent or the user set it. Empty until a goal event arrives.
   goal: '',
   goalOwner: 'agent',
+  // The last context event, for the stats panel while a turn runs.
+  ctxTokens: 0,
+  ctxMax: 0,
   currentId: null,
   messages: [],        // display rows: { role, text, tools:[], streaming }
   activeTurn: false,
@@ -340,6 +343,10 @@ async function openSession(id, opts = {}) {
   state.stdinMode = false;
   state.stdinToolId = null;
   state.contextBreakdown = null;
+  // THE GAUGE NUMBERS BELONG TO THE SESSION. Left over, the stats panel showed the previous
+  // conversation's context size until this one produced an event of its own.
+  state.ctxTokens = 0;
+  state.ctxMax = 0;
   // THE OBJECTIVE COMES BACK WITH THE SESSION. The CLI stores it with the conversation, so a
   // resumed session that is mid-goal should say so — otherwise the goal line vanishes until the
   // agent touches the Goal tool again. Clear it here; fill it from the record after the load.
@@ -806,6 +813,11 @@ function currentAssistant() {
 function updateContextRing(tokens, max, breakdown) {
   // The breakdown arrives with every context event; keep it for the ring's panel.
   if (breakdown) state.contextBreakdown = breakdown;
+  // KEPT FOR THE STATS PANEL. The ring draws the same numbers, but the panel read the session
+  // record — which only gains them when the turn ends, so its context row was blank for the
+  // whole turn that produced them.
+  if (Number.isFinite(Number(tokens)) && Number(tokens) > 0) state.ctxTokens = Number(tokens);
+  if (Number.isFinite(Number(max)) && Number(max) > 0) state.ctxMax = Number(max);
   const used = Number(tokens) || 0;
   const cap = Number(max) || 0;
   const CIRC = 50.27;
@@ -2499,6 +2511,9 @@ $('#newSession').addEventListener('click', () => {
   state.liveTodos = [];
   state.contextBreakdown = null;
   state.liveUsage = null;
+  // AND THE GAUGE: a new session has no context history yet.
+  state.ctxTokens = 0;
+  state.ctxMax = 0;
   // AND THE GOAL: a new session has no objective. Keeping the old one meant the composer showed
   // a goal the agent had finished (or the user cleared) in the previous conversation.
   state.goal = '';
@@ -3377,7 +3392,7 @@ function paintSessionStats() {
     // The live counter wins while a turn runs: the session record only gains the number when the
     // turn is over, and a panel that said 0 mid-turn was a panel that was not looked at.
     [t('stats.steps'), String(state.liveSteps || s.steps || 0)],
-    [t('stats.context'), s.ctxTokens ? `${s.ctxTokens} / ${s.ctxMax || '?'}` : ''],
+    [t('stats.context'), (state.ctxTokens || s.ctxTokens) ? `${state.ctxTokens || s.ctxTokens} / ${state.ctxMax || s.ctxMax || '?'}` : ''],
     [t('stats.todos'), (state.liveTodos || s.todos || []).length],
     [t('stats.tokens'), state.liveUsage
     ? compactTokens((state.liveUsage.input || 0) + (state.liveUsage.output || 0))
