@@ -2394,6 +2394,17 @@ $('#runDoctor')?.addEventListener('click', async () => {
 
 // ONE SOURCE FOR "WHAT IS RUNNING". The rail, the composer and the queue all draw from this;
 // asking for it per panel is what let a row say idle while a turn was in flight.
+/** Coalesce rail repaints into one per frame. */
+let sessionsPaintQueued = false;
+function scheduleSessionsPaint() {
+  if (sessionsPaintQueued) return;
+  sessionsPaintQueued = true;
+  requestAnimationFrame(() => {
+    sessionsPaintQueued = false;
+    renderSessions();
+  });
+}
+
 window.hncode.turn.onRuntime((snapshot) => {
   state.runtime = snapshot || {};
   const me = state.runtime[state.currentId];
@@ -2404,8 +2415,9 @@ window.hncode.turn.onRuntime((snapshot) => {
     state.activeTurn = active;
     updateComposer();
   }
-  // The rail shows a mark on every running session, not just this one.
-  renderSessions();
+  // THE RAIL IS REBUILT AT MOST ONCE PER FRAME. A turn emits a start and an end, but a stop or a
+  // remap can land several in one tick, and `renderSessions` touches every visible row.
+  scheduleSessionsPaint();
 });
 window.hncode.turn.onEvent(onTurnEvent);
 window.hncode.turn.onDone(onTurnDone);
