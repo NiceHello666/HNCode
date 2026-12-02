@@ -11,6 +11,9 @@ import { t, setLang, getLang } from './i18n.js';
 // two ways in the terminal and the window. The local copies this replaces disagreed with it:
 // 999999 printed as "1000.0k", which is a unit that does not exist.
 import { fmtTokens } from '../../src/format.js';
+// THE FINISHED-LIST RULE COMES FROM THE TERMINAL: a saved session whose todos are all done
+// shows no panel, there or here — the same predicate, not two opinions about what "over" means.
+import { todosAllComplete } from '../../src/panels.js';
 import { createCommandRunner, NATIVE_COMMANDS } from './command-runner.js';
 import { createSessionActions } from './session-actions.js';
 import { createCapture } from './capture.js';
@@ -388,7 +391,9 @@ async function openSession(id, opts = {}) {
   window.hncode.sessions.read(id).then((full) => {
     if (!full || state.currentId !== id) return;   // switched away while reading
     const list = full.todos;
-    state.liveTodos = Array.isArray(list) ? list.slice() : [];
+    // A FINISHED LIST IS NOT RESTORED — the terminal drops it for the same reason, and the
+    // predicate is the one function so the two cannot disagree.
+    state.liveTodos = Array.isArray(list) && !todosAllComplete(list) ? list.slice() : [];
     paintTodos();
   }).catch(() => { /* an unreadable record leaves the panel empty */ });
   state.liveTodos = [];
