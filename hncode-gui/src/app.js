@@ -2975,6 +2975,67 @@ document.addEventListener('keydown', (e) => {
 });
 $('#keysClose')?.addEventListener('click', () => { $('#keysSheet').hidden = true; });
 
+// FIND IN THE CONVERSATION (Ctrl+F).
+//
+// The rail search filters CONVERSATIONS; this finds a sentence inside the one on screen. It
+// marks rows with a class rather than rewriting their text: a re-render would drop the marks
+// the moment a turn streamed in.
+let findHits = [];
+let findIndex = 0;
+function runFind(scroll) {
+  const input = $('#findInput');
+  const count = $('#findCount');
+  const q = String((input && input.value) || '').trim().toLowerCase();
+  for (const row of document.querySelectorAll('#chatBody .find-hit, #chatBody .find-on')) {
+    row.classList.remove('find-hit');
+    row.classList.remove('find-on');
+  }
+  findHits = [];
+  findIndex = 0;
+  if (!q) { if (count) count.textContent = ''; return; }
+  for (const row of document.querySelectorAll('#chatBody > .msg, #chatBody > .tool')) {
+    if (String(row.textContent || '').toLowerCase().includes(q)) {
+      row.classList.add('find-hit');
+      findHits.push(row);
+    }
+  }
+  if (count) count.textContent = findHits.length ? (findIndex + 1) + '/' + findHits.length : t('find.none');
+  if (findHits.length && scroll) {
+    findHits[0].classList.add('find-on');
+    findHits[0].scrollIntoView({ block: 'center' });
+  }
+}
+function stepFind(delta) {
+  if (!findHits.length) return;
+  findHits[findIndex].classList.remove('find-on');
+  findIndex = (findIndex + delta + findHits.length) % findHits.length;
+  findHits[findIndex].classList.add('find-on');
+  findHits[findIndex].scrollIntoView({ block: 'center' });
+  const count = $('#findCount');
+  if (count) count.textContent = (findIndex + 1) + '/' + findHits.length;
+}
+function closeFind() {
+  const bar = $('#findBar');
+  if (bar) bar.hidden = true;
+  runFind(false);
+}
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+    e.preventDefault();
+    const bar = $('#findBar');
+    if (bar) bar.hidden = false;
+    const input = $('#findInput');
+    if (input) { input.focus(); input.select(); }
+  }
+}, true);
+document.addEventListener('keydown', (e) => {
+  if ($('#findBar')?.hidden !== false) return;
+  if (e.key === 'Enter') { e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+});
+$('#findInput')?.addEventListener('input', () => runFind(true));
+$('#findClose')?.addEventListener('click', () => closeFind());
+
 // Dictation, wired to whichever composer is on screen.
 const dictation = createDictation({
   getInput: () => ($('#newPane').hidden ? $('#prompt') : $('#newPrompt')),

@@ -451,6 +451,30 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
   /* It is a button so the status panel is reachable, but it must not look like one. */
   border: 0; background: none; padding: 0; cursor: pointer;
 }
+/* FIND IN THE CONVERSATION. A thin bar above the transcript, so the found row is still in view
+   when it scrolls to centre. */
+.find-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 20px; border-bottom: 1px solid var(--line-soft);
+  background: var(--panel-2);
+}
+.find-bar[hidden] { display: none; }
+.find-input {
+  flex: 1 1 auto; min-width: 0; height: 28px; padding: 0 9px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--input); color: var(--fg); font-size: 13px; outline: none;
+}
+.find-input:focus { border-color: var(--fg-faint); }
+.find-count { flex: 0 0 auto; font-size: 11.5px; color: var(--fg-faint); font-variant-numeric: tabular-nums; }
+.find-x {
+  flex: 0 0 auto; border: 0; background: none; color: var(--fg-faint);
+  font-size: 15px; line-height: 1; padding: 2px 5px; border-radius: 3px; cursor: pointer;
+}
+.find-x:hover { background: var(--panel-3); color: var(--fg); }
+/* A MATCH IS MARKED, AND THE ONE BEING READ IS DARKER: one tone for "here" and another for "all"
+   is how a list of hits stays readable at a glance. */
+.find-hit { outline: 1px solid var(--warn); outline-offset: -1px; border-radius: var(--r-sm); }
+.find-on { outline-width: 2px; background: color-mix(in srgb, var(--warn) 10%, transparent); }
 .convo-body { flex: 1; overflow-y: auto; padding: 4px 20px 8px; min-height: 0; }
 /* A measured column instead of full-bleed text: on a wide window a 140-character line is hard to
    read and looks unfinished. The cap is applied to the ROW, not to its alignment — a user bubble

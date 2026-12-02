@@ -52,6 +52,14 @@
         <input class="convo-title-input" id="convoTitleInput" hidden spellcheck="false">
         <div class="convo-meta" id="convoMeta"></div>
       </header>
+      <!-- FIND IN THE CONVERSATION. Ctrl+F opens it; Enter steps through the matches and
+           Escape closes. The rail search finds CONVERSATIONS; this finds a sentence inside one. -->
+      <div class="find-bar" id="findBar" hidden>
+        <input class="find-input" id="findInput" type="search" spellcheck="false"
+          data-i18n-ph="find.placeholder">
+        <span class="find-count" id="findCount"></span>
+        <button class="find-x" id="findClose" type="button" aria-label="Close">&times;</button>
+      </div>
       <div class="convo-body" id="chatBody"></div>
 
       <div class="update-bar" id="updateBar" hidden>

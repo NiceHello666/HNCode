@@ -577,6 +577,8 @@ const ZH = {
   'goal.pause': "暂停",
   'goal.resume': "继续",
   'goal.resumePrompt': "继续推进当前目标。",
+  'find.placeholder': "在对话中查找",
+  'find.none': "无匹配",
 };
 
 const EN = {
@@ -1154,6 +1156,8 @@ const EN = {
   'goal.pause': "Pause",
   'goal.resume': "Resume",
   'goal.resumePrompt': "Continue working towards the active goal.",
+  'find.placeholder': "Find in conversation",
+  'find.none': "No matches",
 };
 
 let lang = 'en';
