@@ -28,7 +28,7 @@ export const NATIVE_COMMANDS = new Set([
 
 
 export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, openSettings, renderPermission,
-  closeModelPopover, openSub, openModelPopover, openStatsPanel, refreshSessions }) {
+  closeModelPopover, openSub, openModelPopover, openStatsPanel, refreshSessions, applyTheme }) {
   // Synchronous on purpose: the caller uses the return value to decide whether the command was
   // consumed here or should be left as a prompt for the model. An async function would always
   // return a truthy Promise and swallow every command.
@@ -209,11 +209,23 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
         return true;
       }
 
-      case 'theme':
-        // The appearance page owns the eleven palettes; a typed /theme is a second way in.
-        closeModelPopover();
-        openSettings('appearance');
+      case 'theme': {
+        // THE TERMINAL APPLIES THE ARGUMENT; so does this. A bare /theme opens the page — the
+        // same behaviour as /settings — because eleven palettes are a list to browse, not one to
+        // guess.
+        const wanted = String(arg || '').trim().toLowerCase();
+        if (!wanted) {
+          closeModelPopover();
+          openSettings('appearance');
+          return true;
+        }
+        // `applyTheme` validates against THEMES and persists through main into the same
+        // config.toml the CLI reads, so an unknown name falls back to auto rather than being
+        // sent to the model.
+        applyTheme(wanted);
+        notice(t('theme.applied', { name: state.theme }));
         return true;
+      }
       case 'trim':
       case 'auto-trim':
       case 'auto-compact':

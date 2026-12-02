@@ -530,6 +530,7 @@ const ZH = {
   'mode.on': "已开启",
   'mode.off': "已关闭",
   'goal.labelPaused': "目标（已暂停）",
+  'theme.applied': "主题已切换：{name}",
 };
 
 const EN = {
@@ -1060,6 +1061,7 @@ const EN = {
   'mode.on': "on",
   'mode.off': "off",
   'goal.labelPaused': "Goal (paused)",
+  'theme.applied': "Theme applied: {name}",
 };
 
 let lang = 'en';
