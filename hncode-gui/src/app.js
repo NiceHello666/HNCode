@@ -3232,7 +3232,7 @@ $('#prompt').addEventListener('keydown', (e) => {
   if (open && e.key === 'Escape') { e.preventDefault(); hidePopover($('#commandPanel')); return; }
   // Prompt history, the terminal's ↑. One implementation for both composers.
   if (walkHistory(e, e.target)) return;
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); rememberPrompt(e.target.value); send(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); rememberPrompt(e.target.value); send(); }
 });
 
 /**
@@ -3477,7 +3477,7 @@ $('#newPrompt').addEventListener('keydown', (e) => {
   if (mention.keydown(e, e.target)) return;
   // Prompt history, the terminal's ↑. One implementation for both composers.
   if (walkHistory(e, e.target)) return;
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); rememberPrompt(e.target.value); send(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); rememberPrompt(e.target.value); send(); }
 });
 $('#newPrompt').addEventListener('input', (e) => {
   const n = e.target;
