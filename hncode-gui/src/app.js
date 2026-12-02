@@ -4141,6 +4141,10 @@ document.querySelectorAll('.switch').forEach((el2) => {
         // The cached config drives behaviour outside this sheet (a tool card's initial state), so
         // it has to follow the write rather than wait for the next start.
         if (state.cfg) state.cfg[el2.dataset.key] = el2.checked;
+        // A SETTING THAT CHANGES THE DRAWING TAKES EFFECT NOW. The cache was updated and
+        // nothing read it again, so reduced motion and the title switch looked inert until
+        // the window was reopened.
+        applyDisplaySettings();
       })
       // A REJECTED WRITE IS A FAILED WRITE. Reverting only inside `then` left a switch that had
       // already moved, and nothing said the file was never touched.
