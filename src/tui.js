@@ -12680,6 +12680,12 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       session.steps = state.steps || session.steps;
       session.todos = state.todos || session.todos;
       session.mode = state.mode || session.mode;
+      // THE GOAL IS TURN-SPANNING STATE, saved at the same cadence: the agent (or the user) can
+      // set or change it mid-turn, and a crash between turns must not lose the objective the
+      // work was organised around.
+      session.objective = String(state.objective || '');
+      session.goalPaused = !!state.goalPaused;
+      session.goalOwner = String(state.goalOwner || 'agent');
       // `saveSessionSoon`: this runs at every STEP boundary, which makes it the hottest save in the program. The
       // synchronous version spent 38ms of `JSON.stringify` plus a 1.3 MB write on a session that size — a stall the user
       // sees as the interface freezing between a tool finishing and the next thing appearing, and it is paid again at
