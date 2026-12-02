@@ -36,6 +36,17 @@ window.addEventListener('unhandledrejection', (e) => {
   try { showContextNotice(t('error.unexpected', { msg })); } catch { /* before the DOM exists */ }
 });
 
+// THE SYNCHRONOUS HALF OF THE SAME GUARD.
+//
+// A throw inside a click handler reaches the console and nowhere else. The specific handlers
+// that can do something about a failure catch it; this says so on screen for the rest, and
+// leaves the page running — the terminal keeps going through the same class of fault.
+window.addEventListener('error', (e) => {
+  if (!e || !e.message) return;   // a resource that failed to load, not a fault
+  const msg = (e && e.message) || String((e && e.error) || '');
+  try { showContextNotice(t('error.unexpected', { msg })); } catch { /* before the DOM exists */ }
+});
+
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
