@@ -2733,6 +2733,9 @@ async function openSettings(pane = 'appearance') {
 }
 
 async function showPane(name) {
+  // A PANE THAT DOES NOT EXIST FALLS BACK to the first one, rather than hiding every pane
+  // and leaving an empty sheet — reachable from /settings <anything>.
+  if (!$('#pane-' + name)) name = 'appearance';
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('on', b.dataset.pane === name));
   document.querySelectorAll('.pane').forEach((p) => { p.hidden = p.id !== 'pane-' + name; });
   $('#settingsTitle').textContent = t('settings.' + name);
