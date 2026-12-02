@@ -228,3 +228,10 @@ cases.push(['transcript uses a fragment', app, 'document.createDocumentFragment(
 for (const [name, src, needle] of cases) {
   test(name, () => assert.ok(src.includes(needle), `missing: ${needle}`));
 }
+test('the schedule form clamps hour and minute', () => {
+  const app2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
+  assert.match(app2, /function clampInt\(value, min, max, fallback\)/);
+  const fn = app2.slice(app2.indexOf('function composeCron('));
+  assert.match(fn.slice(0, 600), /clampInt\(parts\[0\], 0, 23, 9\)/);
+  assert.match(fn.slice(0, 600), /clampInt\(parts\[1\], 0, 59, 0\)/);
+});
