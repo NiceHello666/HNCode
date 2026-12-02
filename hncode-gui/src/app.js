@@ -23,6 +23,19 @@ import { renderMarkdown } from './markdown.js';
 import { createProviderPane } from './providers.js';
 
 const $ = (sel) => document.querySelector(sel);
+// UNHANDLED REJECTION GUARD.
+//
+// Two dozen click handlers await an IPC call, and `invoke` rejects when the handler throws —
+// a settings write that cannot reach the disk, a dialog the main process could not open. Without
+// a sink those became unhandled rejections: the click did nothing and the console kept a stack
+// nobody reads. The specific handlers that can act on the failure catch it themselves; this is
+// the net under the rest, and it says so on screen instead of staying silent.
+window.addEventListener('unhandledrejection', (e) => {
+  const msg = (e.reason && e.reason.message) || String(e.reason || '');
+  e.preventDefault();
+  try { showContextNotice(t('error.unexpected', { msg })); } catch { /* before the DOM exists */ }
+});
+
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
