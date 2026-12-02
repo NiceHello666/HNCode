@@ -1081,6 +1081,17 @@ function onTurnEvent({ sessionId, event }) {
     case 'compacting':
       showContextNotice(t('notice.compacting'));
       return;
+    case 'tool_stdin_waiting': {
+      // A COMMAND IS SITTING AT A PROMPT. `waiting` means the foreground process has gone quiet
+      // mid-line, which is what a password or a `y/n` looks like from here. Without this the
+      // composer stayed a normal send box: whatever the user typed went to the MODEL instead of
+      // the process that was waiting for it, and the command sat there until it timed out.
+      state.stdinMode = !!event.waiting;
+      state.stdinToolId = event.waiting ? (event.id || null) : null;
+      updateComposer();
+      if (event.waiting) showContextNotice(t('chat.stdinWaiting'));
+      return;
+    }
     case 'step_start':
       // WHICH ROUND IS RUNNING. The terminal counts steps live in its status line; the window
       // stored the number only in the session record, so during a long turn the stats panel

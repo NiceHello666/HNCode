@@ -534,6 +534,7 @@ const ZH = {
   'lang.applied': "界面语言已切换。",
   'lang.unknown': "只支持 zh 和 en，收到的是 {name}。",
   'permission.current': "当前权限：{mode}",
+  'chat.stdinWaiting': "命令在等输入，现在输入的内容会发给它。",
 };
 
 const EN = {
@@ -1068,6 +1069,7 @@ const EN = {
   'lang.applied': "Interface language changed.",
   'lang.unknown': "Only zh and en are supported; got {name}.",
   'permission.current': "Permission: {mode}",
+  'chat.stdinWaiting': "The command is waiting for input — what you type goes to it.",
 };
 
 let lang = 'en';
