@@ -1076,7 +1076,7 @@ function onTurnEvent({ sessionId, event }) {
       // WHICH ROUND IS RUNNING. The terminal counts steps live in its status line; the window
       // stored the number only in the session record, so during a long turn the stats panel
       // showed zero until the turn finished. One counter, updated per round.
-      state.liveSteps = Number(event.round) || (state.liveSteps || 0) + 1;
+      state.liveSteps = (state.liveSteps || 0) + 1;
       return;
     case 'compacted':
       // THE GAUGE FOLLOWS THE COMPACTION. These events carry the size AFTER the pass, and the
