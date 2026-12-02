@@ -171,12 +171,30 @@ function deleteSession(id) {
   try { fs.unlinkSync(path.join(sessionsDir(), `${id}.json`)); return true; } catch { return false; }
 }
 
+/**
+ * Rename a session by editing ONLY its title line.
+ *
+ * This used to parse the whole file and write it back with `JSON.stringify(doc)`. Two things
+ * were wrong with that. It reformatted every message in the file — the CLI writes pretty JSON,
+ * and a compact rewrite is a large diff on every save — and, worse, it wrote a snapshot taken
+ * from disk while the child process may be appending to the same session: the rename won and
+ * the turn's newest messages were lost. Replacing the one `"title"` value in the raw text
+ * touches nothing else.
+ */
 function renameSession(id, title) {
   const full = path.join(sessionsDir(), `${id}.json`);
   try {
-    const doc = JSON.parse(fs.readFileSync(full, 'utf8'));
-    doc.title = String(title || '').slice(0, 120);
-    fs.writeFileSync(full, JSON.stringify(doc));
+    const text = fs.readFileSync(full, 'utf8');
+    const clean = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const json = JSON.stringify(clean);
+    // The title is a TOP-LEVEL key, so the first `"title":` in the file is the one. Matching
+    // only `"title"\s*:` avoids the word appearing inside a message body.
+    const re = /("title"\s*:\s*)"(?:[^"\\]|\\.)*"/;
+    if (!re.test(text)) return false;
+    const next = text.replace(re, (_m, head) => head + json);
+    const tmp = full + '.tmp' + process.pid;
+    fs.writeFileSync(tmp, next);
+    fs.renameSync(tmp, full);
     return true;
   } catch { return false; }
 }
