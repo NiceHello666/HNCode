@@ -554,6 +554,20 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 .tool-counts { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
 .tool-add { color: var(--ok); }
 .tool-del { color: var(--err); }
+.tool-copy {
+  margin-left: auto;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--fg-faint);
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+}
+.tool-summary:hover .tool-copy, .tool-copy:focus-visible { opacity: 1; }
+.tool-copy:hover { color: var(--fg); }
+.tool-copy:focus { opacity: 1; outline: none; }
 .tool-chevron { color: var(--fg-faint); font-size: 10px; transition: transform var(--dur-base) var(--ease-standard); }
 .tool.open .tool-chevron { transform: rotate(90deg); }
 .tool-status { width: 6px; height: 6px; border-radius: 50%; background: var(--fg-faint); flex: 0 0 auto; }

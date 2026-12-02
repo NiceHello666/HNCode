@@ -921,6 +921,28 @@ function renderTool(tool) {
   sum.appendChild(el('span', 'tool-name', label.target || tool.name));
   if (counts.add) sum.appendChild(el('span', 'tool-counts tool-add', t('tool.added', { n: counts.add })));
   if (counts.del) sum.appendChild(el('span', 'tool-counts tool-del', t('tool.removed', { n: counts.del })));
+
+  // COPYING A CARD'S OUTPUT IS THE ONE THING A TERMINAL DOES BETTER — select and copy is a drag
+  // there, and the card had no way at all. The button sits on the summary row and stops the click
+  // from reaching the toggle behind it.
+  const copyText = tool.diff ? (tool.diff.raw || tool.output || '') : (tool.output || '');
+  if (String(copyText).trim()) {
+    const copy = el('button', 'tool-copy', '\u29c9');
+    copy.type = 'button';
+    copy.title = t('tool.copy');
+    copy.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      try {
+        await navigator.clipboard.writeText(String(copyText));
+        copy.textContent = '\u2713';
+      } catch {
+        copy.textContent = '!';
+      }
+      setTimeout(() => { copy.textContent = '\u29c9'; }, 1400);
+    });
+    sum.appendChild(copy);
+  }
+
   sum.appendChild(el('span', 'tool-chevron', '▶'));
   sum.addEventListener('click', () => { tool.open = !tool.open; card.classList.toggle('open', tool.open); });
   card.appendChild(sum);
