@@ -330,11 +330,13 @@ function stopTurnAndCloseDialogs() {
 
 async function openSession(id, opts = {}) {
   if (state.activeTurn) stopTurnAndCloseDialogs();
-  // A QUEUE BELONGS TO THE SESSION THAT WAS RUNNING. Every line in it was typed against that
-  // conversation; draining it here would send those lines into whichever session is opened
-  // next. turn-done re-opens the SAME session and passes keepQueue, so its drain still works.
-  if (!opts.keepQueue && state.queued.length) {
-    state.queued = [];
+  // A QUEUE BELONGS TO ITS SESSION, and it is KEPT there. Lines typed against one conversation
+  // were being dropped the moment another was opened — the work had been written and the
+  // person had moved away for a second. They are parked per session and brought back when that
+  // session is opened again; only an explicit "new session" clears one.
+  if (!opts.keepQueue && state.currentId && state.currentId !== id) {
+    state.queuesBySession.set(state.currentId, state.queued.slice());
+    state.queued = (state.queuesBySession.get(id) || []).slice();
     renderQueue();
   }
   // A PENDING QUESTION BELONGS TO THE SESSION THAT ASKED IT. The dialog module holds its own
@@ -347,7 +349,11 @@ async function openSession(id, opts = {}) {
   $('#questionSheet').hidden = true;
   $('#approvalSheet').hidden = true;
   state.approval = null;
-  state.liveTodos = [];
+  // THE TODO LIST IS SESSION STATE. The record keeps it — the terminal restores its panel the
+  // same way — but this only ever read the live event, so reopening a conversation showed an
+  // empty panel for work the agent had already planned.
+  const restoredTodos = (state.sessions.find((x) => x.id === id) || {}).todos;
+  state.liveTodos = Array.isArray(restoredTodos) ? restoredTodos.slice() : [];
   state.liveUsage = null;
   state.liveSteps = 0;
   state.stdinMode = false;
@@ -2784,7 +2790,9 @@ $('#prompt').addEventListener('input', (e) => {
 });
 
 $('#newSession').addEventListener('click', () => {
-  // A new session starts with an empty queue; lines meant for the old session are dropped.
+  // A NEW SESSION STARTS EMPTY, and the parked queue for the one being left goes with it: those
+  // lines were written against a conversation that is now closed on purpose.
+  if (state.currentId) state.queuesBySession.delete(state.currentId);
   state.queued = [];
   // Live status from the previous session must not follow into a new one.
   state.liveTodos = [];
