@@ -1445,7 +1445,14 @@ ipcMain.handle('permissions:write', async (_e, rules) => {
       'ask = ' + JSON.stringify(rules.ask || []),
       'deny = ' + JSON.stringify(rules.deny || []),
     ].join('\n');
-    fs.writeFileSync(configPath(), clean + '\n\n' + block + '\n');
+    // ATOMIC, like every other writer here. This is the file that holds the providers and the
+    // models; a crash between open and close leaves a truncated config that the next start reads
+    // as "no config at all" — and the permission rules this handler was saving are the least of
+    // what goes missing with it.
+    const file = configPath();
+    const tmp = file + '.tmp' + process.pid;
+    fs.writeFileSync(tmp, clean + '\n\n' + block + '\n');
+    fs.renameSync(tmp, file);
     return true;
   } catch { return false; }
 });
