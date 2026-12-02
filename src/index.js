@@ -67,15 +67,15 @@ function ensureFrontEndReader() {
     // own copy and would overwrite the file at its next save — so a /goal typed mid-turn would
     // survive the window and vanish from the run. This reaches the live copy instead.
   const isGoalMsg = msg && msg.type === 'goal' && (typeof msg.goal === 'string' || typeof msg.paused === 'boolean');  if (isGoalMsg) {
-      try {
-        if (saved) {
-          if (typeof msg.goal === 'string') saved.objective = msg.goal;
-          if (typeof msg.owner === 'string') saved.goalOwner = msg.owner === 'user' ? 'user' : 'agent';
-          if (typeof msg.paused === 'boolean') saved.goalPaused = msg.paused;
-        }
-      } catch { /* a goal that cannot be stored must not stop the turn */ }
-      return;
-    }
+    try {
+      if (saved) {
+        if (typeof msg.goal === 'string') saved.objective = msg.goal;
+        if (typeof msg.owner === 'string') saved.goalOwner = msg.owner === 'user' ? 'user' : 'agent';
+        if (typeof msg.paused === 'boolean') saved.goalPaused = msg.paused;
+      }
+    } catch { /* a goal that cannot be stored must not stop the turn */ }
+    return;
+  }
     if (msg && msg.type === 'background') {
       const fg = activeAgent && activeAgent.ctx && activeAgent.ctx._foreground;
       try { if (fg && typeof fg.detach === 'function') fg.detach(); } catch { /* already gone */ }
