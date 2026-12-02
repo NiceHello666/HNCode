@@ -105,7 +105,11 @@ function serializableSession(session) {
   out.workspace = session.workspace || '';
   out.model = session.model || '';
   out.createdAt = session.createdAt || Date.now();
-  out.updatedAt = Date.now();
+  // THE SAVE TIME IS NOT THE EDIT TIME. A session is written after every turn AND after a
+  // rename, a mode change or a goal set — each of which would bump a timestamp nobody asked
+  // for, and that timestamp then reordered the rail. `updatedAt` moves only when the
+  // conversation does; a metadata-only save keeps the value the session already had.
+  out.updatedAt = Number(session.updatedAt) || Date.now();
   // Everything else (rounds, steps, plan, focus, swarm, effort, …) is copied AFTER
   // updatedAt. `messages` and `transcript` in particular must come after the metadata
   // block, and they are appended below in that order.
