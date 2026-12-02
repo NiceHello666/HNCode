@@ -533,6 +533,7 @@ const ZH = {
   'lang.unknown': "只支持 zh 和 en，收到的是 {name}。",
   'permission.current': "当前权限：{mode}",
   'chat.stdinWaiting': "命令在等输入，现在输入的内容会发给它。",
+  'provider.discoveredCatalog': "已从目录导入 {n} 个模型（含上下文长度、思考等级与价格）。",
 };
 
 const EN = {
@@ -1066,6 +1067,7 @@ const EN = {
   'lang.unknown': "Only zh and en are supported; got {name}.",
   'permission.current': "Permission: {mode}",
   'chat.stdinWaiting': "The command is waiting for input — what you type goes to it.",
+  'provider.discoveredCatalog': "Imported {n} models from the catalog (context windows, thinking levels and price included).",
 };
 
 let lang = 'en';
