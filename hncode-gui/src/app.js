@@ -3375,10 +3375,15 @@ $('#searchInput').addEventListener('keydown', (e) => {
 
 // Both chips open the SAME picker, anchored to whichever one the pointer is on.
 //
-// The chip opens the menu, and clicking it again closes it.
+// THE CHIP OPENS ON HOVER AND TOGGLES ON CLICK.
 //
-// HOVER WAS WRONG HERE. A menu that appears because the pointer crossed it needs a dismissal
-// rule as subtle as the appearance rule, and "it will not go away" is the thing people hit.
+// Hovering is the gesture that matches the question — the menu is a readout of what the next
+// message will use, so the pointer arriving is already the question. Clicking still toggles, for
+// the keyboard and for anyone who expects it.
+//
+// Dismissal is a click outside (see CLOSING THE PICKER below), NOT the pointer leaving. A menu
+// that vanishes when the pointer strays needs a closing rule as subtle as its opening one, and
+// "it will not go away" and "it closed while I was reading" are both versions of that problem.
 // A click is unambiguous in both directions.
 for (const id of ['#modelChip', '#newModelChip']) {
   const chip = $(id);
@@ -3388,9 +3393,6 @@ for (const id of ['#modelChip', '#newModelChip']) {
     if ($('#modelPopover').hidden) openModelPopover(chip);
     else closeModelPopover();
   });
-  // HOVERING THE CHIP OPENS THE MENU: it is a readout of what the next message will use,
-  // so the pointer arriving is already the question. The click still toggles, for the
-  // keyboard and for anyone who expects it.
   chip.addEventListener('mouseenter', () => {
     clearTimeout(mmDrillTimer);
     mmDrillTimer = setTimeout(() => {
