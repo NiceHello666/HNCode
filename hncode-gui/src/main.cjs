@@ -867,6 +867,12 @@ ipcMain.handle('sessions:list', async () => {
     // The rail wants a short preview; the CLI metadata has only a title. Keep the shape the
     // renderer already understands.
     // A header with no id is not a session: it cannot be opened, and a row for it does nothing.
+    //
+    // NOTHING IN THE HEADER CAN TELL A REAL EMPTY RECORD FROM AN ABANDONED ONE. `rounds` is
+    // missing on 1799 conversations recorded before that field existed, and a record written in
+    // one go has `createdAt === updatedAt` whether or not it holds messages — a real transcript in
+    // this very directory has four of them and both timestamps equal. Filtering on either would
+    // hide real conversations, so the rail keeps the empty rows.
     const usable = items.filter((s) => s && s.id);
     return usable.map((s) => ({
       // The CLI metadata has no preview; the title is the closest thing to one.
