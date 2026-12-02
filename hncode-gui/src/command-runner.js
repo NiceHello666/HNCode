@@ -146,7 +146,13 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
       case 'yolo':
       case 'auto':
       case 'ask': {
-        const mode = name === 'permission' ? (arg || state.permission) : name;
+        // A BARE /permission REPORTS. Writing the current value back changes nothing and says
+        // nothing; the reader wanted to know which mode is in force.
+        if (name === 'permission' && !String(arg || '').trim()) {
+          notice(t('permission.current', { mode: t('perm.' + state.permission) }));
+          return true;
+        }
+        const mode = name === 'permission' ? String(arg || '').trim() : name;
         if (!['ask', 'yolo', 'auto'].includes(mode)) return false;
         state.permission = mode;
         localStorage.setItem('hncode.permission', mode);
