@@ -718,6 +718,11 @@ ipcMain.handle('sessions:read', (_e, id) => {
     objective: doc.objective || '',
     goalOwner: doc.goalOwner || 'agent',
     goalPaused: !!doc.goalPaused,
+    // THE SESSION FLAGS /plan, /focus AND /swarm TOGGLE. The renderer decides the next value
+    // from the current one, so a field it cannot read is a switch that only ever turns ON.
+    plan: !!doc.plan,
+    focus: !!doc.focus,
+    swarm: !!doc.swarm,
   };
 });
 /**
