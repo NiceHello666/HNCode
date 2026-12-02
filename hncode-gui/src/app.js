@@ -2417,6 +2417,11 @@ $('#newSession').addEventListener('click', () => {
   state.liveTodos = [];
   state.contextBreakdown = null;
   state.liveUsage = null;
+  // AND THE GOAL: a new session has no objective. Keeping the old one meant the composer showed
+  // a goal the agent had finished (or the user cleared) in the previous conversation.
+  state.goal = '';
+  state.goalOwner = 'agent';
+  paintGoalLine();
   renderQueue();
   state.currentId = null;
   state.messages = [];
