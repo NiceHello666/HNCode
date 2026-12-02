@@ -1147,6 +1147,8 @@ function onTurnEvent({ sessionId, event }) {
       state.goal = String(event.goal || '');
       state.goalOwner = String(event.owner || 'agent');
       paintGoalLine();
+      // A PANEL THAT IS OPEN STAYS LIVE: the stats panel shows the goal, so it repaints here too.
+      if (!$('#statsPanel').hidden) paintSessionStats();
       // A restart is announced with `round`, so the transcript says why the turn came back.
       if (Number(event.round) > 0) {
         showContextNotice(t('notice.goalRestart', { n: event.round, goal: state.goal }));
