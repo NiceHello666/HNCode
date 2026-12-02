@@ -35,6 +35,10 @@ export function createProviderPane({ bridge, t, state, $, askConfirm }) {
       key: '',            // only set once the user types a replacement
       editingKey: false,
       isNew: false,
+      // WHERE IT CAME FROM, carried through so a refresh can re-pull this provider's model table
+      // from models.dev instead of asking the endpoint for bare ids.
+      known: p.known || '',
+      catalog: p.catalog || '',
     }));
     paint();
   }
@@ -139,8 +143,21 @@ export function createProviderPane({ bridge, t, state, $, askConfirm }) {
           baseUrl: p.baseUrl,
           protocol: p.protocol,
           apiKey: p.key || undefined,
+          // Preserved across a save: without it the refresh would demote a catalog provider to a
+          // hand-entered one, and the next pull would lose the limits and prices with it.
+          known: p.known || undefined,
+          catalog: p.catalog || undefined,
         });
-        const found = await bridge.models.discover(p.name, p.baseUrl, p.key || '', p.protocol)
+        // A CATALOG PROVIDER REFRESHES FROM THE CATALOG. Its model table, context windows, output
+        // limits, thinking levels and prices all come from models.dev; asking only the endpoint
+        // returns ids and nothing else, so the numbers would quietly degrade on every refresh.
+        let catalogModels;
+        if (p.catalog) {
+          const entries = await bridge.models.catalog().catch(() => []);
+          const hit = (entries || []).find((e) => e.id === p.catalog);
+          if (hit) catalogModels = hit.models;
+        }
+        const found = await bridge.models.discover(p.name, p.baseUrl, p.key || '', p.protocol, catalogModels)
           .catch(() => ({ ok: false, count: 0 }));
         refresh.disabled = false;
         refresh.textContent = found && found.ok

@@ -150,6 +150,10 @@ function readProviders() {
       hasKey: !!(v.api_key || v.apiKey),
       keyHint: maskKey(v.api_key || v.apiKey || ''),
       protocol: v.protocol || 'openai',
+      // The source travels with the entry, so the refresh button can tell a catalog provider
+      // (re-pull its whole model table from models.dev) from a hand-entered one.
+      known: v.known || '',
+      catalog: v.catalog || '',
     });
   }
   out.sort((a, b) => a.name.localeCompare(b.name));
@@ -191,7 +195,7 @@ async function loadConfigModule(root) {
   return hcodeConfig;
 }
 
-async function saveProvider(root, { name, baseUrl, apiKey, protocol, renameFrom }) {
+async function saveProvider(root, { name, baseUrl, apiKey, protocol, renameFrom, known, catalog }) {
   if (!name) return false;
   try {
     const cfg = await loadConfigModule(root);
@@ -202,6 +206,11 @@ async function saveProvider(root, { name, baseUrl, apiKey, protocol, renameFrom 
       base_url: baseUrl || undefined,
       api_key: apiKey || undefined,
       protocol: protocol || undefined,
+      // THE SOURCE IS PART OF THE ENTRY. `known` marks a provider that came from models.dev and
+      // `catalog` keeps the catalog id, so a renamed provider still maps back to its row — which
+      // is what lets a later refresh re-pull that provider's models, limits and prices.
+      known: known || undefined,
+      catalog: catalog || undefined,
     });
     return true;
   } catch { return false; }

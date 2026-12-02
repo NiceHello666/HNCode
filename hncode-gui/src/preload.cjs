@@ -41,8 +41,11 @@ contextBridge.exposeInMainWorld('hncode', {
     readProviders: () => ipcRenderer.invoke('providers:read'),
     saveProvider: (p) => ipcRenderer.invoke('providers:save', p),
     catalog: () => ipcRenderer.invoke('providers:catalog'),
-    discover: (name, baseUrl, apiKey, protocol) =>
-      ipcRenderer.invoke('providers:discover', name, baseUrl, apiKey, protocol),
+    // FIVE arguments. The catalog's model table is the fifth, and dropping it here silently
+    // turned every install into the bare-id path: no context window, no thinking levels, no
+    // price — the exact failure importing from the catalog exists to prevent.
+    discover: (name, baseUrl, apiKey, protocol, catalogModels) =>
+      ipcRenderer.invoke('providers:discover', name, baseUrl, apiKey, protocol, catalogModels),
     removeProvider: (name) => ipcRenderer.invoke('providers:remove', name),
   },
   prompts: {

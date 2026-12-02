@@ -505,6 +505,8 @@ const ZH = {
   'chat.thinkingNow': "思考中",
   'chat.thought': "思考",
   'chat.thoughtMore': "查看",
+  'stats.profile': "上下文构成",
+  'settings.models': "模型",
 };
 
 const EN = {
@@ -1010,6 +1012,8 @@ const EN = {
   'chat.thinkingNow': "Thinking",
   'chat.thought': "Thought",
   'chat.thoughtMore': "view",
+  'stats.profile': "Context breakdown",
+  'settings.models': "Models",
 };
 
 let lang = 'en';

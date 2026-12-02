@@ -132,7 +132,15 @@ function parseScalar(raw) {
 
 function parseBasicString(t, isKey) {
   t.next(); // opening "
-  if (t.peek() === '"' && t.next() === '"' && t.next() === '"') {
+  // NON-DESTRUCTIVE LOOKAHEAD.
+  //
+  // This used to be a `peek/next/next` chain that CONSUMED the quotes while testing them. For
+  // an EMPTY string `""` it swallowed the closing quote and the character after it — normally
+  // the newline — so the single-line loop below ran on into the next line and threw
+  // "unterminated basic string". A config holding `model = ""` and any [table] after it became
+  // wholly unparseable: every provider and model entry read as "no config at all".
+  if (t.s.startsWith('""', t.pos)) {
+    t.pos += 3;   // consume the three quotes the check just looked at
     // multiline basic """
     // line-ending-trim: skip a newline immediately following the opening """
     if (t.cur() === '\n') t.next();
@@ -145,7 +153,9 @@ function parseBasicString(t, isKey) {
         out += unescapeBasic(e, t);
         continue;
       }
-      if (c === '"' && t.peek() === '"' && t.next() === '"' && t.next() === '"') break;
+      // NON-DESTRUCTIVE, like the opening check: a two-quote sequence inside a multiline
+      // string used to be consumed by the test and then never appended, so the text lost it.
+      if (c === '"' && t.s.startsWith('""', t.pos)) { t.pos += 2; break; }
       if (c === '\r' && t.cur() === '\n') { t.next(); out += '\n'; continue; }
       out += c;
     }
@@ -182,14 +192,18 @@ function readHex(t, count) {
 
 function parseLiteralString(t, isKey) {
   t.next(); // opening '
-  if (t.peek() === "'" && t.next() === "'" && t.next() === "'") {
+  // The same non-destructive test as the basic string above: on two quotes the old chain ate
+  // its own closing quote and the character after it.
+  if (t.s.startsWith("''", t.pos)) {
+    t.pos += 3;   // consume the three quotes the check just looked at
     // multiline literal '''
     if (t.cur() === '\n') t.next();
     else if (t.cur() === '\r') { t.next(); if (t.cur() === '\n') t.next(); }
     let out = '';
     while (!t.eof()) {
       const c = t.next();
-      if (c === "'" && t.peek() === "'" && t.next() === "'" && t.next() === "'") break;
+      // Same as above for the literal form.
+      if (c === "'" && t.s.startsWith("''", t.pos)) { t.pos += 2; break; }
       out += c;
     }
     return out;
