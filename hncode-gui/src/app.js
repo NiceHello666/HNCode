@@ -874,6 +874,9 @@ function renderTool(tool) {
   const status = tool.failed ? 'err' : tool.status;
   const card = el('div', 'tool' + (tool.open ? ' open' : ''));
   if (tool.id) card.dataset.toolId = tool.id;
+  // THE CARD THAT IS WAITING FOR INPUT SAYS SO, the way the terminal marks its row: with more
+  // than one command in the transcript, the composer alone does not say which one gets the line.
+  if (tool.id && state.stdinToolId && tool.id === state.stdinToolId) card.classList.add('waiting-stdin');
   const sum = el('div', 'tool-summary');
   const dot = el('span', 'tool-status' + (status ? ' ' + status : ''));
   const label = toolLabel(tool.name, tool.args);

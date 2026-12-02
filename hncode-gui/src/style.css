@@ -559,6 +559,13 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 .tool-status { width: 6px; height: 6px; border-radius: 50%; background: var(--fg-faint); flex: 0 0 auto; }
 .tool-status.running { background: var(--fg-dim); }
 .tool-status.ok { background: var(--ok); }
+/* THE CARD THAT IS WAITING FOR A LINE. The composer switches to stdin mode, and this says WHICH
+   command the line will reach: with several commands in the transcript, the composer alone does
+   not answer that. A left edge, because the card has no room for another glyph. */
+.tool.waiting-stdin {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+.tool.waiting-stdin .tool-status { background: var(--warn); }
 .tool-status.err { background: var(--err); }
 .tool-detail { display: none; border-top: 1px solid var(--line-soft); padding: 10px 12px; max-height: 320px; overflow: auto; background: var(--bg); }
 .tool.open .tool-detail { display: block; animation: detail-open var(--dur-base) var(--ease-enter) both; }
