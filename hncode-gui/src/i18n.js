@@ -520,6 +520,7 @@ const ZH = {
   'goal.cleared': "目标已取消。",
   'goal.set': "目标已设定：{goal}",
   'goal.saveFailed': "目标没能写入会话记录。",
+  'notice.goalRestart': "目标还没达成，继续第 {n} 轮。",
 };
 
 const EN = {
@@ -1040,6 +1041,7 @@ const EN = {
   'goal.cleared': "Goal cancelled.",
   'goal.set': "Goal set: {goal}",
   'goal.saveFailed': "The goal could not be written to the session.",
+  'notice.goalRestart': "The goal is not met yet — continuing (round {n}).",
 };
 
 let lang = 'en';

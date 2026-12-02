@@ -1088,13 +1088,18 @@ function onTurnEvent({ sessionId, event }) {
       // reload, queue drain); this branch exists so the case is explicit rather than an
       // accidental fall-through, and the coverage test can see it.
       return;
-    case 'goal':
-      // WHAT THE AGENT IS WORKING TOWARDS. The Goal tool reaches the user through the transcript,
-      // but the objective itself is state, not chat: shown here, beside the todos it sits next to
-      // in the terminal.
+    case 'goal': {
+      // WHAT THE AGENT IS WORKING TOWARDS. The objective is state, not chat: shown here, beside
+      // the todos it sits next to in the terminal.
       state.goal = String(event.goal || '');
       state.goalOwner = String(event.owner || 'agent');
+      paintGoalLine();
+      // A restart is announced with `round`, so the transcript says why the turn came back.
+      if (Number(event.round) > 0) {
+        showContextNotice(t('notice.goalRestart', { n: event.round, goal: state.goal }));
+      }
       return;
+    }
     case 'todos':
       // The agent maintains a todo list through its own tool; keep the latest state so the
       // session-status panel can show it without asking the model again.
