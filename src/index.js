@@ -127,6 +127,7 @@ Options:
   --auto                        Auto mode: never ask; everything runs automatically.
   -m, --model <model>           Model alias to use for this invocation.
   -p, --prompt <prompt>         Run one prompt non-interactively and print the reply.
+  --prompt-file <path>          Read the prompt from a file (no command-line length limit).
   --output-format <format>      Prompt mode output: text (default), json, or stream-json.
                                 json prints one result object; stream-json streams events then a result.
                                 Exit code reflects the outcome: 0 ok, 1 failure, 2 config, 3 no answer, 4 interrupted.
