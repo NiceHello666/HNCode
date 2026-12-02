@@ -7,6 +7,10 @@
 // disagree about what was saved.
 
 import { t, setLang, getLang } from './i18n.js';
+// NUMBER AND TIME FORMATTING COMES FROM THE CLI's own module, so a token count cannot read
+// two ways in the terminal and the window. The local copies this replaces disagreed with it:
+// 999999 printed as "1000.0k", which is a unit that does not exist.
+import { fmtTokens } from '../../src/format.js';
 import { createCommandRunner, NATIVE_COMMANDS } from './command-runner.js';
 import { createSessionActions } from './session-actions.js';
 import { createCapture } from './capture.js';
@@ -1031,19 +1035,13 @@ function updateContextRing(tokens, max, breakdown) {
     ring.classList.toggle('warn', frac >= 0.6 && frac < 0.85);
     ring.classList.toggle('hot', frac >= 0.85);
     ring.title = t('ctx.tip', {
-      used: compactTokens(used),
-      max: compactTokens(cap),
+      used: fmtTokens(used),
+      max: fmtTokens(cap),
       pct: Math.round(frac * 100),
     });
   }
 }
 
-/** 12345 -> "12.3k", 1234567 -> "1.23M": the tooltip must stay one line. */
-function compactTokens(n) {
-  if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
-  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'k';
-  return String(n);
-}
 
 /** Replace the text of the last message in place, keeping its node (and its place) stable. */
 // STREAMING UPDATES ARE COALESCED TO ONE PAINT PER FRAME. Chunks can arrive faster than the
@@ -1307,7 +1305,7 @@ function onTurnEvent({ sessionId, event }) {
       // pre-compaction figure until the next provider report, which looked like compaction freed
       // nothing.
       updateContextRing(Number(event.after) || 0, state.ctxMax || 0, null);
-      showContextNotice(t('notice.compacted', { before: compactTokens(event.before), after: compactTokens(event.after) }));
+      showContextNotice(t('notice.compacted', { before: fmtTokens(event.before), after: fmtTokens(event.after) }));
       return;
     case 'results_trimmed':
       // Same rule, same reason: the trim pass reports what is left.
@@ -4149,7 +4147,7 @@ function paintSessionStats() {
     [t('stats.context'), (state.ctxTokens || s.ctxTokens) ? `${state.ctxTokens || s.ctxTokens} / ${state.ctxMax || s.ctxMax || '?'}` : ''],
     [t('stats.todos'), (state.liveTodos || s.todos || []).length],
     [t('stats.tokens'), state.liveUsage
-    ? compactTokens((state.liveUsage.input || 0) + (state.liveUsage.output || 0))
+    ? fmtTokens((state.liveUsage.input || 0) + (state.liveUsage.output || 0))
     : ''],
   ];
   for (const [k, v] of rows) {
@@ -4188,7 +4186,7 @@ function paintSessionStats() {
     if (!Number.isFinite(Number(n)) || !n) continue;
     const row = el('div', 'stats-row stats-sub');
     row.appendChild(el('span', 'stats-k', t(key)));
-    row.appendChild(el('span', 'stats-v', compactTokens(n)));
+    row.appendChild(el('span', 'stats-v', fmtTokens(n)));
     box.appendChild(row);
   }
   // How many requests produced the totals. One enormous call and twenty small ones sum the same

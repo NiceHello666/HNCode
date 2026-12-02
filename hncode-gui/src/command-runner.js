@@ -91,8 +91,14 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
         // A SESSION NEEDS TO EXIST FIRST. The header control returns early without one, so the
         // command appeared to do nothing at all.
         if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
-        // The header's rename control, for the same reason.
-        $('#convoRename')?.click();
+  // THE TITLE IS THE CONTROL now: the pencil was deleted, so the rename command focuses the
+  // name and opens its editor directly. Clicking a button that no longer exists was a command
+  // that silently did nothing.
+  const title = $('#convoTitle');
+  if (title) {
+    title.focus();
+    title.dispatchEvent(new MouseEvent('mouseenter'));
+  }
         return true;
       case 'copy': {
         // The last reply, through the same clipboard call the bubble's button uses.
