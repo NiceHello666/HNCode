@@ -235,3 +235,13 @@ test('the schedule form clamps hour and minute', () => {
   assert.match(fn.slice(0, 600), /clampInt\(parts\[0\], 0, 23, 9\)/);
   assert.match(fn.slice(0, 600), /clampInt\(parts\[1\], 0, 59, 0\)/);
 });
+test('a config-rewriting handler verifies what it wrote', () => {
+  const m = fs.readFileSync(path.join(root, 'hncode-gui/src/main.cjs'), 'utf8');
+  for (const [name, tag] of [['permissions:write', '[permissions:write] rollback'], ['schedule:save', '[schedule:save] rollback']]) {
+    const at = m.indexOf(tag);
+    assert.ok(at > 0, name + ' has no verification block');
+    const before = m.slice(Math.max(0, at - 900), at);
+    assert.match(before, /\.parse\(fs\.readFileSync\(file/, name + ' verifies by parsing the file');
+    assert.doesNotMatch(before, /resolveConfig\(\)/, name + ' must not import the CLI runtime');
+  }
+});
