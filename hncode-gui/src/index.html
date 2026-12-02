@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:">
+        content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' data:">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>HNCode</title>
   <link rel="stylesheet" href="fonts.css">
@@ -240,6 +240,16 @@
               <button class="model-chip" id="modelChip" type="button">
                 <span id="modelName">model</span>
                 <span class="model-effort" id="modelEffort"></span>
+              </button>
+              <!-- DICTATION. Hold Ctrl+Space (or hold this button) to speak; press once to
+                   keep it on. It writes into the field rather than sending, so what was said is
+                   reviewed before it goes anywhere. -->
+              <button class="mic-btn" id="micBtn" type="button" aria-pressed="false"
+                data-i18n-title="voice.title">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M8 2.5a2 2 0 0 1 2 2v3a2 2 0 0 1-4 0v-3a2 2 0 0 1 2-2z"/>
+                  <path d="M4.5 7.5v.5a3.5 3.5 0 0 0 7 0v-.5M8 11.5v2"/>
+                </svg>
               </button>
               <button class="send-round" id="sendBtn" type="submit" data-i18n-title="chat.send" data-i18n-title="chat.send">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5V3.5M4 7.5L8 3.5l4 4"/></svg>

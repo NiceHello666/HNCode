@@ -370,10 +370,13 @@ async function openSession(id, opts = {}) {
   state.stdinMode = false;
   state.stdinToolId = null;
   state.contextBreakdown = null;
-  // THE GAUGE NUMBERS BELONG TO THE SESSION. Left over, the stats panel showed the previous
-  // conversation's context size until this one produced an event of its own.
+  // THE GAUGE NUMBERS BELONG TO THE SESSION, and the record carries them: the CLI saves
+  // ctxTokens/ctxMax when a turn ends. Zeroing them and waiting for the next context event was
+  // why the ring stayed hidden on every conversation that was opened rather than run. The live
+  // values still win once a turn starts; this only seeds the first paint.
   state.ctxTokens = 0;
   state.ctxMax = 0;
+  paintGaugeFromRecord(id);
   // THE OBJECTIVE COMES BACK WITH THE SESSION. The CLI stores it with the conversation, so a
   // resumed session that is mid-goal should say so — otherwise the goal line vanishes until the
   // agent touches the Goal tool again. Clear it here; fill it from the record after the load.
@@ -951,6 +954,26 @@ function currentAssistant() {
  * the unused fraction. The tooltip states the same thing in words, because a ring on its own
  * cannot say how many tokens are left.
  */
+/**
+ * Seed the gauge from the session record when a conversation is opened.
+ *
+ * `sessions:read` returns the tokens and cap the CLI saved with the conversation, so the ring
+ * has something to draw before the first `context` event of a new turn. Uses the same painter,
+ * so the two can never disagree about how a fraction becomes an arc.
+ */
+function paintGaugeFromRecord(id) {
+  window.hncode.sessions.read(id).then((full) => {
+    if (!full || state.currentId !== id) return;
+    const tok = Number(full.ctxTokens);
+    const max = Number(full.ctxMax);
+    if (Number.isFinite(tok) && Number.isFinite(max) && max > 0) {
+      state.ctxTokens = tok;
+      state.ctxMax = max;
+      updateContextRing(tok, max, null);
+    }
+  }).catch(() => { /* an unreadable record leaves the ring hidden */ });
+}
+
 function updateContextRing(tokens, max, breakdown) {
   // The breakdown arrives with every context event; keep it for the ring's panel.
   if (breakdown) state.contextBreakdown = breakdown;
@@ -2328,18 +2351,69 @@ window.hncode.turn.onStderr(({ sessionId, text }) => {
   renderMessages();
 });
 
-// The ring opens the breakdown that arrived on the context event — the same numbers the
-// terminal's /context prints, with no prompt sent and no GUI-only calculation.
+// HOVER OPENS THE BREAKDOWN, and a click pins it.
+//
+// The ring is a readout, not a button with a dialogue: the question it invites ("how full is
+// this?") is answered by looking, so requiring a click made a glance cost a decision. Hovering
+// opens it; leaving closes it; clicking holds it open for as long as you want to read it, which
+// is the one thing a pointer-only gesture cannot do.
+//
+// The numbers are the ones the last `context` event carried — the same set the terminal's
+// /context prints, with no prompt sent and nothing computed here.
+let ctxHoverTimer = null;
+let ctxPinned = false;
+function openContextPanel(anchor) {
+  const panel = $('#ctxPanel');
+  paintContextBreakdown();
+  placePopover(panel, anchor);
+}
+function closeContextPanel() {
+  const panel = $('#ctxPanel');
+  if (panel && !panel.hidden) hidePopover(panel);
+  ctxPinned = false;
+  for (const id of ['#ctxRing', '#newCtxRing']) $(id)?.classList.remove('open');
+}
 for (const id of ['#ctxRing', '#newCtxRing']) {
-  $(id)?.addEventListener('click', (e) => {
+  const ring = $(id);
+  if (!ring) continue;
+  ring.addEventListener('mouseenter', () => {
+    clearTimeout(ctxHoverTimer);
+    // A short delay, so a pointer crossing the composer does not flash the panel.
+    ctxHoverTimer = setTimeout(() => {
+      if (ctxPinned) return;
+      const anchor = ring;
+      ring.classList.add('open');
+      openContextPanel(anchor);
+    }, 120);
+  });
+  ring.addEventListener('mouseleave', () => {
+    clearTimeout(ctxHoverTimer);
+    if (ctxPinned) return;
+    // The panel itself is part of the control: moving into it must not close it.
+    const panel = $('#ctxPanel');
+    setTimeout(() => {
+      if (ctxPinned || (panel && panel.matches(':hover')) || ring.matches(':hover')) return;
+      ring.classList.remove('open');
+      if (panel && !panel.hidden) hidePopover(panel);
+    }, 140);
+  });
+  ring.addEventListener('click', (e) => {
     e.stopPropagation();
     const panel = $('#ctxPanel');
-    if (!panel.hidden) { hidePopover(panel); return; }
-    paintContextBreakdown();
-    const anchor = $('#newPane').hidden ? $('#ctxRing') : $('#newCtxRing');
-    placePopover(panel, anchor);
+    if (ctxPinned) { closeContextPanel(); return; }
+    ctxPinned = true;
+    ring.classList.add('open');
+    if (panel.hidden) openContextPanel(ring);
   });
 }
+// Clicking anywhere else UNPINS and closes, which is the terminal's Q.
+document.addEventListener('pointerdown', (e) => {
+  const panel = $('#ctxPanel');
+  if (!panel || panel.hidden) { ctxPinned = false; return; }
+  if (panel.contains(e.target)) return;
+  if ($('#ctxRing')?.contains(e.target) || $('#newCtxRing')?.contains(e.target)) return;
+  closeContextPanel();
+});
 
 /** Draw the breakdown as labelled proportions, largest first. */
 function paintContextBreakdown() {
@@ -2665,6 +2739,112 @@ for (const id of ['#sendBtn', '#newSendBtn']) {
 }
 
 $('#composer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
+/**
+ * Dictation into the composer.
+ *
+ * Ctrl+Space HELD says something and lets go to stop; Ctrl+Space PRESSED once keeps it running
+ * until the next press. Both gestures are what people already do in push-to-talk, and the
+ * button is the same control for anyone who would rather not use the keyboard.
+ *
+ * Text is APPENDED to the field, never sent: dictation produces something to read before it
+ * goes anywhere, which is the whole reason it writes into the composer instead of submitting.
+ *
+ * Built on the browser's own recogniser — no dependency, and no audio leaves the page through
+ * anything this project wrote.
+ */
+function createDictation({ getInput }) {
+  const mic = $('#micBtn');
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // NO RECOGNISER MEANS NO BUTTON. Showing one that cannot work is worse than not having it.
+  if (!Rec || !mic) {
+    if (mic) mic.hidden = true;
+    return { available: false, toggle() {}, holdStart() {}, holdEnd() {} };
+  }
+  let rec = null;
+  let on = false;
+  let held = false;
+  let base = '';          // what the field held when this utterance began
+  const setOn = (v) => {
+    on = v;
+    mic.classList.toggle('on', v);
+    mic.setAttribute('aria-pressed', v ? 'true' : 'false');
+  };
+  const stop = () => { try { rec && rec.stop(); } catch { /* already stopped */ } };
+  const start = () => {
+    if (on) return;
+    const input = getInput();
+    if (!input) return;
+    base = input.value;
+    rec = new Rec();
+    rec.lang = getLang() === 'zh' ? 'zh-CN' : 'en-US';
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = (e) => {
+      // INTERIM RESULTS REPLACE THE TAIL, so the field is rebuilt from what it held plus the
+      // transcript so far. Appending every result would type the same words several times.
+      let tail = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) tail += e.results[i][0].transcript;
+      const next = base + (base && tail && !/\s$/.test(base) ? ' ' : '') + tail;
+      input.value = next;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.selectionStart = input.selectionEnd = next.length;
+    };
+    rec.onerror = (e) => {
+      if (e.error === 'no-speech' || e.error === 'aborted') return;
+      setOn(false);
+      showContextNotice(t('voice.failed'));
+    };
+    rec.onend = () => {
+      // A recogniser that ends while the mode is still on (silence, a network hiccup) is
+      // restarted: the button still says it is listening, so it must still be listening.
+      if (on && !held) { try { rec.start(); return; } catch { /* fall through to off */ } }
+      setOn(false);
+    };
+    try { rec.start(); setOn(true); }
+    catch { showContextNotice(t('voice.failed')); }
+  };
+  const toggle = () => { if (on) { stop(); } else { start(); } };
+  // HELD: start on press, stop on release. A press that never produced a hold is a toggle,
+  // which the keyboard handler below decides by timing.
+  const holdStart = () => { held = true; if (!on) start(); };
+  const holdEnd = () => { held = false; if (on) stop(); };
+  mic.addEventListener('click', () => toggle());
+  return { available: true, toggle, holdStart, holdEnd, isOn: () => on };
+}
+
+// Dictation, wired to whichever composer is on screen.
+const dictation = createDictation({
+  getInput: () => ($('#newPane').hidden ? $('#prompt') : $('#newPrompt')),
+});
+// CTRL+SPACE. Held it is push-to-talk; tapped it toggles. The threshold is what tells the two
+// apart without a second gesture to learn.
+let voiceHoldTimer = null;
+let voiceHeld = false;
+document.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || !(e.ctrlKey || e.metaKey) || e.repeat) return;
+  e.preventDefault();
+  voiceHeld = false;
+  clearTimeout(voiceHoldTimer);
+  // Only after the key is HELD does it become push-to-talk; a quick tap falls through to the
+  // toggle in keyup.
+  voiceHoldTimer = setTimeout(() => {
+    voiceHeld = true;
+    dictation.holdStart();
+  }, 220);
+}, true);
+document.addEventListener('keyup', (e) => {
+  if (e.code !== 'Space' || !(e.ctrlKey || e.metaKey)) return;
+  if (!voiceHoldTimer && !voiceHeld) return;
+  clearTimeout(voiceHoldTimer);
+  voiceHoldTimer = null;
+  if (voiceHeld) {
+    voiceHeld = false;
+    dictation.holdEnd();
+  } else {
+    dictation.toggle();
+  }
+}, true);
+
   $('#prompt')?.addEventListener('paste', onComposerPaste);
 
   $('#prompt')?.addEventListener('drop', (e) => handleDrop(e)
@@ -2952,6 +3132,16 @@ for (const id of ['#modelChip', '#newModelChip']) {
     if ($('#modelPopover').hidden) openModelPopover(chip);
     else closeModelPopover();
   });
+  // HOVERING THE CHIP OPENS THE MENU: it is a readout of what the next message will use,
+  // so the pointer arriving is already the question. The click still toggles, for the
+  // keyboard and for anyone who expects it.
+  chip.addEventListener('mouseenter', () => {
+    clearTimeout(mmDrillTimer);
+    mmDrillTimer = setTimeout(() => {
+      if ($('#modelPopover').hidden) openModelPopover(chip);
+    }, 140);
+  });
+  chip.addEventListener('mouseleave', () => clearTimeout(mmDrillTimer));
 }
 
 // CLOSING THE PICKER: A CLICK OUTSIDE, OR ESCAPE.
@@ -2991,17 +3181,26 @@ document.addEventListener('keydown', (e) => {
     closeModelPopover();
   }
 }, true);
-// OPENING A PANE IS A CLICK. Resting on a summary row replaced the root under the pointer, so
-// the row being pointed at vanished and the menu flickered through panes as the mouse crossed
-// it. A cascading menu opens a second panel on hover; a single-pane menu destroys the thing the
-// pointer is on.
-// A ROW OPENS ITS LIST ON CLICK. Hovering opened it while the pointer was on its way somewhere
-// else, and a cascading menu that a pointer summons should also be one a pointer can dismiss.
+// RESTING ON A ROW OPENS ITS LIST, AND SO DOES CLICKING IT.
+//
+// The menu is a cascading one: the root stays put and the list opens beside it, so hovering a
+// row never destroys the row being hovered. A pointer that arrives on "Model" expects the list;
+// making that a click asked for a decision before the menu would show its contents.
+//
+// The delay is what keeps a pointer merely crossing the rows on its way to the composer from
+// opening both in turn.
+let mmDrillTimer = null;
+function drillOnHover(row, open) {
+  if (!row) return;
+  row.addEventListener('mouseenter', () => {
+    clearTimeout(mmDrillTimer);
+    mmDrillTimer = setTimeout(open, 140);
+  });
+  row.addEventListener('mouseleave', () => clearTimeout(mmDrillTimer));
+}
+drillOnHover($('#mmModelRow'), () => { renderModelList($('#modelSearch').value); openSub('Model'); });
+drillOnHover($('#mmEffortRow'), () => { renderEffortList(); openSub('Effort'); });
 
-$('#mmModelRow').addEventListener('click', () => {
-  renderModelList($('#modelSearch').value);
-  openSub('Model');
-});
 $('#mmEffortRow').addEventListener('click', () => {
   renderEffortList();
   openSub('Effort');

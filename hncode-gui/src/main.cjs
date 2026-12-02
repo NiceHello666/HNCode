@@ -601,6 +601,14 @@ function createWindow() {
   });
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
+  // THE MICROPHONE IS A PERMISSION, and Electron denies every permission by default. Dictation
+  // without this asks once, is refused, and looks like a button that does nothing.
+  //
+  // Only media is granted, and only for our own page: this window has no business answering a
+  // camera request or a notification prompt.
+  mainWindow.webContents.session.setPermissionRequestHandler((wc, permission, callback) => {
+    callback(permission === 'media' && wc.getURL().startsWith('file://'));
+  });
 
   // THE RENDERER'S VOICE. With no visible screen, a JavaScript error in the page is
   // otherwise invisible, so console output and crashes go to one appendable file.
@@ -616,6 +624,7 @@ function createWindow() {
         if (st.size > LOG_MAX) {
           const text = fs.readFileSync(logPath, "utf8");
           fs.writeFileSync(logPath, text.slice(text.length - (LOG_MAX >> 1)));
+  mainWindow.webContents.session.setPermissionCheckHandler((wc, permission) => permission === 'media');
         }
       } catch { /* no file yet */ }
       fs.appendFileSync(logPath, s + '\n');
@@ -749,6 +758,9 @@ ipcMain.handle('sessions:read', (_e, id) => {
     swarm: !!doc.swarm,
     // THE TODO PANEL READS THIS. `sessions:list` takes only the header of each file — that is
     // what keeps the rail instant — so the rail cannot carry it and the full record must.
+    // THE CONTEXT RING DRAWS FROM THESE before a turn produces its first `context` event.
+    ctxTokens: Number(doc.ctxTokens) || 0,
+    ctxMax: Number(doc.ctxMax) || 0,
     todos: Array.isArray(doc.todos) ? doc.todos : [],
   };
 });
