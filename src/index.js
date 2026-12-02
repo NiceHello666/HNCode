@@ -786,7 +786,6 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
       await agent.run();
     } finally {
       if (timer) clearTimeout(timer);
-      clearInterval(steerTimer);
     }
     const goalNow = String(saved.objective || '').trim();
     const goalApplies = !!goalNow && !saved.goalPaused && !fatal
@@ -808,6 +807,9 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
       ].join('\n'),
     });
   }
+  // THE STEER POLL OUTLIVES A TURN, NOT THE RUN. It stopped with the first turn, so every
+  // later round of the goal loop accepted a steer into an inbox nothing was reading.
+  clearInterval(steerTimer);
   // MCP stdio children were spawned for this run; kill them now it is over.
   try {
     const mcp = await import('./mcp.js');
