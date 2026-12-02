@@ -1862,8 +1862,17 @@ ipcMain.handle('permissions:write', async (_e, rules) => {
     const file = configPath();
     const tmp = file + '.tmp' + process.pid;
     fs.writeFileSync(tmp, clean + '\n\n' + block + '\n');
+    const previous = text;
+    fs.writeFileSync(tmp, clean + '\n\n' + block + '\n');
     fs.renameSync(tmp, file);
-    return true;
+    try {
+      const cfgUrl = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "config.js")).href;
+      (await import(cfgUrl)).resolveConfig();
+    } catch (verifyErr) {
+      try { fs.writeFileSync(file, previous); } catch { /* nothing more to do */ }
+      rendererLog("[permissions:write] rollback: " + ((verifyErr && verifyErr.message) || verifyErr));
+      return false;
+    }
   } catch { return false; }
 });
 
@@ -2032,6 +2041,14 @@ ipcMain.handle('schedule:save', async (_e, entries) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(tmp, body);
     fs.renameSync(tmp, file);
+    try {
+      const cfgUrl2 = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "config.js")).href;
+      (await import(cfgUrl2)).resolveConfig();
+    } catch (verifyErr) {
+      try { fs.writeFileSync(file, text); } catch { /* nothing more to do */ }
+      rendererLog("[schedule:save] rollback: " + ((verifyErr && verifyErr.message) || verifyErr));
+      return { ok: false, error: (verifyErr && verifyErr.message) || String(verifyErr) };
+    }
     return { ok: true };
   } catch (e) {
     rendererLog("[schedule:save] " + ((e && e.message) || e));
