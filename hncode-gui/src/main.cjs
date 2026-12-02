@@ -682,29 +682,22 @@ ipcMain.handle('sessions:read', (_e, id) => {
 /**
  * Set, pause, resume or clear the objective — the terminal's /goal, over the window.
  *
- * The goal lives in the session record and the CLI reads it back on resume, so writing the
- * record is the whole operation for a session that is not running. The Running turn reads the
- * same file at its next save, which is the same guarantee the terminal gives: `/goal` changes
- * the objective the loop restarts against, not the turn in flight.
+ * The goal lives in the session record and the CLI reads it back on resume, so for a session at
+ * rest the record is the whole operation.
+ *
+ * A RUNNING session is different: the child holds its own copy and would overwrite this file at
+ * its next save, so the change also goes to the live agent (see turn:goal). The renderer does
+ * both through one helper, so it cannot do one and forget the other.
  */
 ipcMain.handle('sessions:setGoal', async (_e, id, patch) => {
   if (!id || !patch) return false;
-  try {
-    const sessUrl = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "session.js")).href;
-    const sess = await import(sessUrl);
-    const doc = readSession(id);
-    if (!doc) return false;
-    if (typeof patch.goal === 'string') doc.objective = patch.goal;
-    if (typeof patch.paused === 'boolean') doc.goalPaused = patch.paused;
-    if (typeof patch.owner === 'string') doc.goalOwner = patch.owner;
-    sess.saveSession(doc);
-    // The window holds a parsed copy; drop it so the next read sees the new value.
-    sessionCache.delete(path.join(sessionsDir(), id + '.json'));
-    return true;
-  } catch (e) {
-    rendererLog("[setGoal] " + ((e && e.message) || e));
-    return false;
-  }
+  // Through the same field patch the mode and workspace use: writing the whole document back
+  // would race the child appending messages to it.
+  const fields = {};
+  if (typeof patch.goal === 'string') fields.objective = patch.goal;
+  if (typeof patch.paused === 'boolean') fields.goalPaused = patch.paused;
+  if (typeof patch.owner === 'string') fields.goalOwner = patch.owner;
+  return patchSessionFields(id, fields);
 });
 /**
  * Pass a goal change to the RUNNING turn.
@@ -777,20 +770,50 @@ async function loadHncodeSession() {
   hncodeSessionMod = await import(url);
   return hncodeSessionMod;
 }
+/**
+ * Change a few top-level fields of a session WITHOUT rewriting the file.
+ *
+ * Reading the document and writing it back is a lost-update race: the child process appends
+ * messages between the read and the write, and the write then puts the older transcript back.
+ * Only the named keys are touched, in the raw text, and the result is written through a temp
+ * file and a rename so a crash cannot leave half a session behind.
+ */
+function patchSessionFields(id, patch) {
+  const full = path.join(sessionsDir(), `${id}.json`);
+  try {
+    let text = fs.readFileSync(full, 'utf8');
+    let added = false;
+    for (const [key, value] of Object.entries(patch || {})) {
+      if (value === undefined) continue;
+      const json = JSON.stringify(value);
+      const re = new RegExp('("' + key + '"\\s*:\\s*)(?:"(?:[^"\\\\]|\\\\.)*"|true|false|null|-?[0-9.]+)');
+      if (re.test(text)) {
+        text = text.replace(re, (_m, head) => head + json);
+      } else if (!added) {
+        // A key the file does not carry: it goes first, which keeps `id` and `title` readable.
+        text = text.replace('{', '{\n  "' + key + '": ' + json + ',');
+        added = true;
+      }
+    }
+    const tmp = full + '.tmp' + process.pid;
+    fs.writeFileSync(tmp, text);
+    fs.renameSync(tmp, full);
+    sessionCache.delete(full);
+    return true;
+  } catch (e) {
+    rendererLog('[patchSession] ' + ((e && e.message) || e));
+    return false;
+  }
+}
+
 ipcMain.handle('sessions:setMode', async (_e, id, mode) => {
   if (!['ask', 'yolo', 'auto'].includes(mode)) return false;
-  const doc = readSession(id);
-  if (!doc) return false;
-  doc.mode = mode;
-  try { const sess = await loadHncodeSession(); sess.saveSession(doc); return true; } catch { return false; }
+  return patchSessionFields(id, { mode });
 });
 
 ipcMain.handle('sessions:setWorkspace', async (_e, id, dir) => {
   if (!id || !dir) return false;
-  const doc = readSession(id);
-  if (!doc) return false;
-  doc.workspace = dir;
-  try { const sess = await loadHncodeSession(); sess.saveSession(doc); return true; } catch { return false; }
+  return patchSessionFields(id, { workspace: dir });
 });
 ipcMain.handle('turn:start', (_e, sessionId, text, opts) => startTurn(sessionId, text, opts || {}));
 ipcMain.handle('turn:stop', (_e, sessionId) => stopTurn(sessionId));
