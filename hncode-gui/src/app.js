@@ -544,7 +544,11 @@ async function openSession(id, opts = {}) {
   replayBacklog(id);
   // Redraw in place: resetting here would throw away how far the rail had been scrolled.
   renderSessions(false);
-  requestAnimationFrame(scrollToBottom);
+  // A TURN ENDING ROUTES THROUGH HERE to pick up what the child saved, and this used to jump
+  // to the bottom unconditionally: someone reading an earlier reply was yanked away by a turn
+  // finishing. Only follow the tail when the reader is already at it.
+  if (state.pinnedToBottom !== false) requestAnimationFrame(scrollToBottom);
+  else refreshJumpLatest();
 }
 
 /**
