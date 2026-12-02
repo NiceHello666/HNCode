@@ -12462,7 +12462,7 @@ async function runTurn(deps, text, opts = {}, viewArg) {
     // that exists — truncated, one line, at the same 20 characters the desktop uses so the two
     // front ends show the same name for the same session.
     if (session && cfg.autoTitle === false && !session.title) {
-      const fallback = titleFromPrompt(state.draftInput || '');
+      const fallback = titleFromPrompt(text);
       if (fallback) {
         session.title = fallback;
         try { saveSession(session); } catch { /* cosmetic */ }
