@@ -888,6 +888,8 @@ html.reduced-motion .model-menu, html.reduced-motion .model-menu .mm-sub { anima
 /* The label carries a travelling highlight. `background-clip: text` keeps the opacity of the
    surrounding text, so the sweep reads as light passing over it rather than as a second colour. */
 .working-text {
+/* The numbers sit after the label, dimmer: they are a reading, not a second headline. */
+.working-stat { font-size: 11px; color: var(--fg-faint); font-variant-numeric: tabular-nums; }
   background-image: linear-gradient(105deg,
     transparent 0%, transparent 40%, var(--fg) 50%, transparent 60%, transparent 100%);
   background-size: 250% 100%;

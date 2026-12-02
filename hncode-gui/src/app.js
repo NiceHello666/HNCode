@@ -1911,6 +1911,7 @@ async function openWorkspacePicker(anchor) {
 }
 
 function updateComposer() {
+  syncWorkingTicker();
   for (const id of ['#sendBtn', '#newSendBtn']) {
     const btn = $(id);
     if (!btn) continue;
@@ -2060,6 +2061,7 @@ async function send() {
     input.value = '';
     input.style.height = '';
     state.activeTurn = true;
+  state.turnStartedAt = Date.now();
   state.turnSessionId = state.currentId;
     updateComposer();
     renderMessages();
@@ -2098,6 +2100,7 @@ async function send() {
   input.value = '';
   input.style.height = '';
   state.activeTurn = true;
+  state.turnStartedAt = Date.now();
   state.turnSessionId = state.currentId;
   state.liveSteps = 0;   // a fresh turn counts its own rounds, not the last one's
   updateComposer();
@@ -4808,6 +4811,40 @@ function dropLastPrompt() {
  * line, because that is where the terminal puts it — you should not have to open anything to
  * know what the agent is working on.
  */
+/**
+ * The working row's numbers: how long, and at what cost so far.
+ *
+ * The terminal's row carries both. A spinner alone says something is happening but not whether
+ * it has been going for two seconds or two minutes — which is the question a reader actually has.
+ */
+let workingTicker = null;
+function fmtElapsed(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return s + 's';
+  return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
+}
+function paintWorkingStat() {
+  const el2 = $('#workingStat');
+  if (!el2) return;
+  const mine = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
+  if (!mine || !state.turnStartedAt) { el2.textContent = ''; return; }
+  const parts = [fmtElapsed(Date.now() - state.turnStartedAt)];
+  const u = state.liveUsage;
+  if (u && (u.input || u.output)) parts.push(fmtTokens((u.input || 0) + (u.output || 0)));
+  el2.textContent = parts.join(' \u00b7 ');
+}
+/** One ticker for the whole window: it only runs while a turn does. */
+function syncWorkingTicker() {
+  const mine = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
+  if (mine && !workingTicker) {
+    workingTicker = setInterval(paintWorkingStat, 1000);
+  } else if (!mine && workingTicker) {
+    clearInterval(workingTicker);
+    workingTicker = null;
+  }
+  paintWorkingStat();
+}
+
 function paintWorkingTodos() {
   const box = $('#workingTodos');
   if (!box) return;
