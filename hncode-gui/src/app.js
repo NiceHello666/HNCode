@@ -2381,14 +2381,16 @@ window.hncode.theme.onChange((next) => {
 
 // /reload-config in the CLI is mirrored here: re-read what the CLI owns, in place.
 window.hncode.app.onReloaded(async () => {
-  state.commands = await window.hncode.commands.list();
-  state.models = await window.hncode.models.read();
-  state.selectedModel = state.models.current;
-  state.selectedEffort = state.models.effort || '';
-  renderModelChip();
-  renderPermission();
-  applyTheme((await window.hncode.theme.get()).configured);
-  applyLang(await window.hncode.lang.get());
+  try {
+    state.commands = await window.hncode.commands.list();
+    state.models = await window.hncode.models.read();
+    state.selectedModel = state.models.current;
+    state.selectedEffort = state.models.effort || '';
+    renderModelChip();
+    renderPermission();
+    applyTheme((await window.hncode.theme.get()).configured);
+    applyLang(await window.hncode.lang.get());
+  } catch { /* the window keeps what it had */ }
 });
 
 function readRules() {
