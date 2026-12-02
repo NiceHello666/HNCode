@@ -2141,6 +2141,15 @@ html.reduced-motion .think-dots::after { animation: none; }
   overflow: hidden;
 }
 .plan-card.approved { border-color: var(--line-soft); }
+/* THE HEADER IS THE TOGGLE. One line that names the thing and says how big it is, so a plan
+   costs a row until it is asked for. */
+.plan-head { cursor: pointer; }
+.plan-head .plan-size { margin-left: auto; font-size: 11px; color: var(--fg-faint);
+  font-variant-numeric: tabular-nums; }
+.plan-head .plan-chev { color: var(--fg-faint); transition: transform var(--dur-base) var(--ease-standard); }
+.plan-card.open .plan-chev { transform: rotate(90deg); }
+.plan-card:not(.open) { padding-bottom: 0; }
+html.reduced-motion .plan-chev { transition: none; }
 .plan-head {
   padding: 7px 12px;
   background: var(--panel-2);

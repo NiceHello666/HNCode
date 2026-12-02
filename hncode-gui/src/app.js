@@ -766,36 +766,45 @@ function toolStartsOpen() {
  * the next message is read-only too.
  */
 function renderPlanCard(m, planText) {
-  const card = el('div', 'plan-card');
+  // FOLDED, NOT A WALL. A plan is a document, and rendering it open put five hundred lines of
+  // Markdown between the reply above it and the user's next message below. The header is the
+  // toggle: one line that says what this is and how big it is, with the body under it.
+  const card = el('div', 'plan-card' + (m.planFolded ? '' : ' open'));
   const head = el('div', 'plan-head');
   head.appendChild(el('span', 'plan-label', t('plan.title')));
+  head.appendChild(el('span', 'plan-size', planText.split('\n').length + ' \u00b7 ' + planText.length + ' ch'));
+  head.appendChild(el('span', 'plan-chev', m.planFolded ? '\u203a' : '\u203a'));
+  head.addEventListener('click', () => {
+    m.planFolded = !m.planFolded;
+    renderMessages();
+  });
   card.appendChild(head);
-  const body = el('div', 'plan-body');
-  body.appendChild(cachedMarkdown(planText));
-  card.appendChild(body);
+  if (!m.planFolded) {
+    const body = el('div', 'plan-body');
+    body.appendChild(cachedMarkdown(planText));
+    card.appendChild(body);
 
-  // A PLAN IS ONLY DECIDABLE WHILE THE SESSION IS IN PLAN MODE. A reopened conversation still
-  // has its old plan blocks, and offering Approve there would re-send a plan from a week ago —
-  // so those render as the record they are: the card, no buttons.
-  const actionable = !m.planApproved && sessionPlanMode();
-  if (m.planApproved) card.appendChild(el('div', 'plan-done', t('plan.done')));
-  if (!actionable) {
-    card.classList.add('approved');
-    return card;
+    // A PLAN IS ONLY DECIDABLE WHILE THE SESSION IS IN PLAN MODE. A reopened conversation still
+    // has its old plan blocks, and offering Approve there would re-send a plan from a week ago —
+    // so those render as the record they are: the card, no buttons.
+    const actionable = !m.planApproved && sessionPlanMode();
+    if (m.planApproved) card.appendChild(el('div', 'plan-done', t('plan.done')));
+    if (actionable) {
+      const foot = el('div', 'plan-foot');
+      const keep = el('button', 'btn secondary', t('plan.keep'));
+      keep.type = 'button';
+      keep.addEventListener('click', () => showContextNotice(t('plan.kept')));
+      const go = el('button', 'btn primary', t('plan.approve'));
+      go.type = 'button';
+      go.addEventListener('click', () => { approvePlan(state.currentId, planText); });
+      foot.appendChild(keep);
+      foot.appendChild(go);
+      card.appendChild(foot);
+    } else card.classList.add('approved');
   }
-
-  const foot = el('div', 'plan-foot');
-  const keep = el('button', 'btn secondary', t('plan.keep'));
-  keep.type = 'button';
-  keep.addEventListener('click', () => showContextNotice(t('plan.kept')));
-  const go = el('button', 'btn primary', t('plan.approve'));
-  go.type = 'button';
-  go.addEventListener('click', () => { approvePlan(state.currentId, planText); });
-  foot.appendChild(keep);
-  foot.appendChild(go);
-  card.appendChild(foot);
   return card;
 }
+
 
 
 function renderTool(tool) {
