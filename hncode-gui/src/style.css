@@ -802,7 +802,7 @@ html.reduced-motion .model-menu, html.reduced-motion .model-menu .mm-sub { anima
 .attach-x:hover { background: var(--panel-2); color: var(--fg); }
 
 .composer-wrap { padding: 6px 20px 10px; }
-.composer-wrap .new-card { max-width: 82%; margin: 0 auto; }
+.composer-wrap .new-card { max-width: 880px; margin: 0 auto; }
 
 /* A running turn, said in words.
    Two primitives, both borrowed from mature agent UIs: a quiet ring (a 25%-opacity track with a

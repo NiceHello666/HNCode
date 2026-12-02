@@ -85,6 +85,9 @@ function listSessions(limit = 60) {
         effort: doc.effort || '',
         focus: !!doc.focus,
         swarm: !!doc.swarm,
+    // THE TODO PANEL READS THIS. `sessions:list` takes only the header of each file, which is
+    // what keeps the rail instant, so the list cannot carry it.
+    todos: Array.isArray(doc.todos) ? doc.todos : [],
         ptcMode: !!doc.ptcMode,
         plan: !!doc.plan,
       });
@@ -744,6 +747,9 @@ ipcMain.handle('sessions:read', (_e, id) => {
     plan: !!doc.plan,
     focus: !!doc.focus,
     swarm: !!doc.swarm,
+    // THE TODO PANEL READS THIS. `sessions:list` takes only the header of each file — that is
+    // what keeps the rail instant — so the rail cannot carry it and the full record must.
+    todos: Array.isArray(doc.todos) ? doc.todos : [],
   };
 });
 /**

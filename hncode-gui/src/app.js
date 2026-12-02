@@ -349,11 +349,19 @@ async function openSession(id, opts = {}) {
   $('#questionSheet').hidden = true;
   $('#approvalSheet').hidden = true;
   state.approval = null;
-  // THE TODO LIST IS SESSION STATE. The record keeps it — the terminal restores its panel the
-  // same way — but this only ever read the live event, so reopening a conversation showed an
-  // empty panel for work the agent had already planned.
-  const restoredTodos = (state.sessions.find((x) => x.id === id) || {}).todos;
-  state.liveTodos = Array.isArray(restoredTodos) ? restoredTodos.slice() : [];
+  // THE TODO LIST IS SESSION STATE, and the record has it — the terminal restores its panel the
+  // same way. The rail cannot supply it: `listSessions` reads only each file's header, which is
+  // exactly what makes the rail instant, so the one session being opened is read in full here.
+  // Without this the panel only ever showed the live event, and reopening a conversation showed
+  // an empty plan for work the agent had already laid out.
+  window.hncode.sessions.read(id).then((full) => {
+    if (!full || state.currentId !== id) return;   // switched away while reading
+    const list = full.todos;
+    state.liveTodos = Array.isArray(list) ? list.slice() : [];
+    paintTodos();
+  }).catch(() => { /* an unreadable record leaves the panel empty */ });
+  state.liveTodos = [];
+
   state.liveUsage = null;
   state.liveSteps = 0;
   state.stdinMode = false;
@@ -2627,7 +2635,7 @@ function hidePopover(pop) {
   if (!pop || pop.hidden) return;
   // ALREADY ON ITS WAY OUT. The outside-click handler and the chip both fire on one gesture.
   if (pop.classList.contains('closing')) return;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { pop.hidden = true; return; }
+  if (document.documentElement.classList.contains('reduced-motion')) { pop.hidden = true; return; }
   const done = () => {
     if (pop.hidden) return;
     pop.classList.remove('closing');
