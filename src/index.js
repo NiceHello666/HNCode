@@ -718,6 +718,9 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
       saved.objective = String(goal || '');
       saved.goalOwner = owner === 'user' ? 'user' : 'agent';
       try { sess.saveSession(saved); } catch { /* best-effort */ }
+      // THE DESKTOP CANNOT SEE THE SESSION RECORD DIRECTLY, so the change is announced: the
+      // window shows the objective the agent is working towards the same way it shows todos.
+      process.stdout.write(JSON.stringify({ type: 'goal', goal: saved.objective, owner: saved.goalOwner }) + '\n');
     },
     owner: () => saved.goalOwner || 'agent',
   });

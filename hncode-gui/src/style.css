@@ -2199,3 +2199,19 @@ html.reduced-motion *::after {
   border: 1px solid var(--line-soft); border-radius: var(--r-sm);
   padding: 0 5px;
 }
+
+/* The objective, one line above the working marker. Same column and type size as the todo line,
+   so the two read as one status block: what the agent is doing, and why it keeps going. */
+.goal-line {
+  display: flex; align-items: baseline; gap: 8px;
+  max-width: 82%; margin: 0 0 4px 4px;
+  font-size: 12px;
+  overflow: hidden;
+}
+.goal-line[hidden] { display: none; }
+.goal-k { flex: 0 0 auto; color: var(--fg-faint); }
+.goal-v {
+  flex: 1 1 auto; min-width: 0;
+  color: var(--fg-dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}

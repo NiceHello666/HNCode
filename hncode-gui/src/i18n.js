@@ -509,6 +509,7 @@ const ZH = {
   'settings.models': "模型",
   'queue.otherSession': "属于另一个会话",
   'sessions.stopBeforeDelete': "这个会话正在运行，先停止它再删除。",
+  'goal.label': "目标",
 };
 
 const EN = {
@@ -1018,6 +1019,7 @@ const EN = {
   'settings.models': "Models",
   'queue.otherSession': "other session",
   'sessions.stopBeforeDelete': "This session is running — stop it before deleting.",
+  'goal.label': "Goal",
 };
 
 let lang = 'en';

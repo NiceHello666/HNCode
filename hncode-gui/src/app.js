@@ -25,6 +25,9 @@ const el = (tag, cls, text) => {
 
 const state = {
   sessions: [],
+  // THE OBJECTIVE, as the agent or the user set it. Empty until a goal event arrives.
+  goal: '',
+  goalOwner: 'agent',
   currentId: null,
   messages: [],        // display rows: { role, text, tools:[], streaming }
   activeTurn: false,
@@ -1054,6 +1057,13 @@ function onTurnEvent({ sessionId, event }) {
       // reload, queue drain); this branch exists so the case is explicit rather than an
       // accidental fall-through, and the coverage test can see it.
       return;
+    case 'goal':
+      // WHAT THE AGENT IS WORKING TOWARDS. The Goal tool reaches the user through the transcript,
+      // but the objective itself is state, not chat: shown here, beside the todos it sits next to
+      // in the terminal.
+      state.goal = String(event.goal || '');
+      state.goalOwner = String(event.owner || 'agent');
+      return;
     case 'todos':
       // The agent maintains a todo list through its own tool; keep the latest state so the
       // session-status panel can show it without asking the model again.
@@ -1062,6 +1072,7 @@ function onTurnEvent({ sessionId, event }) {
       // under a visible panel kept showing the state from when it was opened — stale in exactly
       // the moment the reader is looking at it.
       if (!$('#todoPanel').hidden) paintTodos();
+      paintGoalLine();
       paintWorkingTodos();
       return;
     case 'usage':
@@ -1497,6 +1508,7 @@ function updateComposer() {
   const bar = $('#workingBar');
   if (bar) bar.hidden = !mine;
   paintWorkingTodos();
+  paintGoalLine();
   // STDIN MODE ANNOUNCEMENT. Without it the composer looked normal while every keystroke was
   // being routed into a process — a surprise the first time it happens. The placeholder states
   // it where the typing goes, and the card's outline marks the area the keystrokes land in.
@@ -3593,4 +3605,24 @@ function paintWorkingTodos() {
   box.textContent = '';
   box.appendChild(el('span', 'wt-count', `${done}/${todos.length}`));
   if (current) box.appendChild(el('span', 'wt-title', current.title || ''));
+}
+
+/**
+ * The objective, one line above the working marker.
+ *
+ * Visible whenever one is set: the agent restarting against a goal looks like a turn that
+ * never ends, and without this the reader has no idea why.
+ */
+function paintGoalLine() {
+  const box = $('#goalBar');
+  if (!box) return;
+  const goal = String(state.goal || '').trim();
+  if (!goal) { box.hidden = true; box.textContent = ''; return; }
+  const k = box.querySelector('.goal-k');
+  const v = box.querySelector('.goal-v');
+  if (!k || !v) { box.hidden = false; box.textContent = goal; return; }
+  k.textContent = t('goal.label');
+  v.textContent = goal;
+  v.title = goal;
+  box.hidden = false;
 }
