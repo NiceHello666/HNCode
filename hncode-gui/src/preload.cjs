@@ -131,6 +131,7 @@ contextBridge.exposeInMainWorld('hncode', {
     default: () => ipcRenderer.invoke('ws:default'),
     pick: () => ipcRenderer.invoke('ws:pick'),
     use: (dir) => ipcRenderer.invoke('ws:use', dir),
+    pickExtra: () => ipcRenderer.invoke('ws:pickExtra'),
   },
   files: {
     mention: (root, query) => ipcRenderer.invoke('files:mention', root, query),

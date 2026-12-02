@@ -418,6 +418,11 @@ function startTurn(sessionId, text, opts = {}) {
   // changes. Passed per turn because the flag is what makes THIS run read-only; the session
   // record keeps the setting so the next turn behaves the same without the window re-deciding.
   if (opts.plan === true) args.push('--plan');
+  // EXTRA WORKING DIRECTORIES: the window's form of /add-dir. A file outside the folder the
+  // session runs in is unreachable to the read tools until it is named here.
+  for (const d of (Array.isArray(opts.addDirs) ? opts.addDirs : [])) {
+    if (d && typeof d === 'string') args.push('--add-dir', d);
+  }
 
   // PASTED IMAGES GO AS FILES, not as a path typed into the prompt: a screenshot has none, and
   // the CLI turns each one into an image part on the user message. They are removed with the
@@ -1536,6 +1541,21 @@ ipcMain.handle('ws:pick', async () => {
   });
   if (res.canceled || !res.filePaths.length) return null;
   pushRecent(res.filePaths[0]);
+  return res.filePaths[0];
+});
+/**
+ * Pick an EXTRA working directory — the window's /add-dir.
+ *
+ * Deliberately not `ws:pick`: that one is "which folder does this session run in", and adding a
+ * second reachable folder must not repoint the first or reshuffle the recent list.
+ */
+ipcMain.handle('ws:pickExtra', async () => {
+  if (!mainWindow) return null;
+  const res = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openDirectory'],
+    title: i18nValue('dialog.extraDir') || 'Add a directory',
+  });
+  if (res.canceled || !res.filePaths.length) return null;
   return res.filePaths[0];
 });
 ipcMain.handle('ws:use', (_e, dir) => {

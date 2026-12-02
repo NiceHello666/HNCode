@@ -63,6 +63,9 @@ const state = {
   // Queued lines, parked per session: switching away and back must not lose work that was
   // already written. Only an explicit new session discards one.
   queuesBySession: new Map(),
+  // Extra folders the read tools may reach, the window's form of /add-dir. Session-scoped:
+  // the terminal offers to remember one in config.toml, and that is where a permanent list lives.
+  addDirs: [],
   // PUSHED RUNTIME: which sessions are running right now, keyed by id, straight from the
   // process that owns the children. Every panel reads this one object, so none of them can
   // disagree with another about what is in flight.
@@ -225,6 +228,15 @@ function openSessionMenu(e, s) {
     [t('sessions.rename'), async () => {
       if (s.id !== state.currentId) await openSession(s.id);
       renameCurrentSession();
+    }],
+    [t('sessions.addDir'), async () => {
+      // An extra folder the read tools may reach, the window's /add-dir. Session-scoped: the
+      // terminal asks whether to remember one in config.toml, and that question belongs in a
+      // place a window cannot lose — the file itself.
+      const dir = await window.hncode.ws.pickExtra();
+      if (!dir) return;
+      if (!state.addDirs.includes(dir)) state.addDirs.push(dir);
+      showContextNotice(t('sessions.addDirDone', { dir, n: state.addDirs.length }));
     }],
     [t('confirm.delete'), async () => {
       // A RUNNING SESSION OWNS ITS FILE. Deleting one while its turn runs leaves the child
@@ -1966,7 +1978,7 @@ async function send() {
     // over the one cached in the session list.
     const workspace = state.workspace || (state.sessions.find((x) => x.id === state.currentId) || {}).workspace;
     window.hncode.turn.start(state.currentId, commandText,
-      { workspace, permission: state.permission, plan: sessionPlanMode(), images: takeAttachments() });
+      { workspace, permission: state.permission, plan: sessionPlanMode(), images: takeAttachments(), addDirs: state.addDirs.slice() });
     return;
   }
 
@@ -2006,7 +2018,7 @@ async function send() {
   const workspace = state.workspace || (state.sessions.find((x) => x.id === state.currentId) || {}).workspace;
   // Report a failed start IN THE TRANSCRIPT. A button that does nothing when the CLI cannot
   // be launched is indistinguishable from a broken button; the error has to be visible.
-  window.hncode.turn.start(state.currentId, text, { workspace, permission: state.permission, plan: sessionPlanMode(), images: takeAttachments() })
+  window.hncode.turn.start(state.currentId, text, { workspace, permission: state.permission, plan: sessionPlanMode(), images: takeAttachments(), addDirs: state.addDirs.slice() })
     .then((res) => {
       if (res && res.ok === false) {
         state.messages.push({ role: 'assistant', text: t('error.start', { msg: res.error }), tools: [], streaming: false });

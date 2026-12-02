@@ -581,6 +581,9 @@ const ZH = {
   'find.none': "无匹配",
   'keys.find': "在对话中查找",
   'chat.jumpLatest': "回到最新",
+  'sessions.addDir': "添加额外目录",
+  'sessions.addDirDone': "已添加工作目录 {dir}（共 {n} 个）。",
+  'dialog.extraDir': "添加额外工作目录",
 };
 
 const EN = {
@@ -1162,6 +1165,9 @@ const EN = {
   'find.none': "No matches",
   'keys.find': "Find in the conversation",
   'chat.jumpLatest': "Latest",
+  'sessions.addDir': "Add a directory",
+  'sessions.addDirDone': "Added {dir} ({n} extra).",
+  'dialog.extraDir': "Add an extra working directory",
 };
 
 let lang = 'en';
