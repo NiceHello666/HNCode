@@ -3067,6 +3067,7 @@ const KEY_TABLE = [
   ['Ctrl+B', 'keys.stdin'],
   ['Ctrl+Space', 'keys.voice'],
   ['Ctrl+F', 'keys.find'],
+  ['Ctrl+R', 'keys.reload'],
   ['Esc', 'keys.escape'],
   ['\u2191\u2193', 'keys.arrows'],
   ['?', 'keys.help'],
@@ -3831,6 +3832,13 @@ document.addEventListener('keydown', (e) => {
   // Ctrl+K focuses the composer from anywhere. Reaching for the mouse to click into a text box
   // is the slowest part of typing a follow-up, and every editor this borrows the convention from
   // does the same.
+  // Ctrl+R reloads: the window re-reads config and sessions from disk. The chord is the one
+  // a reader reaches for, and the command (/reload) is otherwise undiscoverable here.
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r') {
+    e.preventDefault();
+    window.hncode.app.reload();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     // The visible composer, not "which one exists": a new session keeps a placeholder id, so

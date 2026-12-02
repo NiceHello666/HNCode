@@ -587,6 +587,7 @@ const ZH = {
   'error.openFailed': "打开会话失败：{msg}",
   'error.unexpected': "操作没有完成：{msg}",
   'goal.labelMine': "目标（你）",
+  'keys.reload': "重新加载界面与配置",
 };
 
 const EN = {
@@ -1174,6 +1175,7 @@ const EN = {
   'error.openFailed': "Could not open the session: {msg}",
   'error.unexpected': "That did not complete: {msg}",
   'goal.labelMine': "Goal (yours)",
+  'keys.reload': "Reload the window and its config",
 };
 
 let lang = 'en';
