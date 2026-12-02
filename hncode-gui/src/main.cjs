@@ -1827,28 +1827,36 @@ ipcMain.handle('mcp:servers', async (_e, workspace) => {
   } catch { return { global: null, project: null }; }
 });
 /**
- * The status view /mcp shows, through the CLI's own describer.
+ * The state of every configured MCP server, one record each.
  *
- * It names the servers, their transports and whether each is connected — the same three lines
- * the terminal prints. Read-only: adding and editing is the MCP page's own editor.
+ * This used to return the terminal's `/mcp` text block and the window printed it into a <pre>
+ * behind a "Show status" button: to learn whether one server was configured, you clicked, got a
+ * wall of lines, and read them. The same facts now arrive as data so the list can show them on
+ * the row they belong to.
+ *
+ * `connected` is always false here and says so honestly: a connection belongs to a live CLI
+ * process, and a window reading the file between turns has no connection to report. The terminal
+ * shows the same before it connects one.
  */
 ipcMain.handle('mcp:read', async (_e, workspace) => {
   try {
     const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "mcp.js")).href;
     const mod = await import(url);
-    // THE SAME LOOK THE TERMINAL GIVES /mcp: global AND project scopes, and the config
-    // problems the loader collected. Connections are only known to a live CLI process, so
-    // between turns every server reads "not connected" — which is true, and is what the
-    // terminal shows too before it connects one.
     const cfgMcp = mod.loadMcpConfig(workspace || undefined);
-    const lines = mod.describeServers(cfgMcp, []);
-    if (cfgMcp.errors && cfgMcp.errors.length) {
-      lines.push('', 'Config problems:', ...cfgMcp.errors.map((e) => '  ! ' + e));
-    }
-    return lines.join("\n");
+    const servers = Object.entries(cfgMcp.servers || {}).map(([name, def]) => ({
+      name,
+      // A URL server speaks HTTP; a command server runs over stdio. The list says which, because
+      // the two need different things from the reader.
+      transport: def && def.url ? "http" : "stdio",
+      target: def && def.url ? String(def.url) : [def && def.command, ...((def && def.args) || [])].filter(Boolean).join(" "),
+      // A definition with no command and no URL can never start. Say so on the row rather than
+      // letting the CLI fail to connect it with nothing on screen to explain why.
+      broken: !(def && (def.url || def.command)),
+    }));
+    return { servers, problems: (cfgMcp.errors || []).map(String) };
   } catch (e) {
     rendererLog("[mcp:read] " + ((e && e.message) || e));
-    return 'Could not read the MCP config: ' + ((e && e.message) || e);
+    return { servers: [], problems: [String((e && e.message) || e)] };
   }
 });
 ipcMain.handle('mcp:saveServer', async (_e, scope, workspace, name, def) => {

@@ -45,6 +45,13 @@
 
     <!-- conversation -->
     <main class="convo">
+      <!-- The conversation's name, above the transcript. The strip under the transcript belongs
+           to the composer: which folder it runs in, and what it may do. -->
+      <header class="convo-head">
+        <div class="convo-title" id="convoTitle"></div>
+        <input class="convo-title-input" id="convoTitleInput" hidden spellcheck="false">
+        <div class="convo-meta" id="convoMeta"></div>
+      </header>
       <div class="convo-body" id="chatBody"></div>
 
       <div class="update-bar" id="updateBar" hidden>
@@ -67,11 +74,12 @@
             <button class="btn primary" id="mcpAdd" type="button" data-i18n="settings.mcpAdd">Add</button>
           </div>
         </div>
-        <div class="field">
-          <label data-i18n="settings.mcpStatus">Connection status</label>
-          <p class="hint" data-i18n="settings.mcpStatusHint">What the last session reported for each server.</p>
-          <pre class="hooks-view" id="mcpView" hidden></pre>
-          <button class="btn" id="mcpLoad" type="button" data-i18n="settings.mcpLoad">Show status</button>
+        <!-- The problems a config can have are what the loader collected, said once here
+             instead of behind a button: a server that cannot start is a fact about the list
+             above, and it is worth reading without asking for it. -->
+        <div class="field" id="mcpProblemsField" hidden>
+          <label data-i18n="settings.mcpProblems">Config problems</label>
+          <div class="mcp-problems" id="mcpProblems"></div>
         </div>
         </div>
       </div>
@@ -180,14 +188,6 @@
         </div>
         <div class="new-card">
           <div class="new-strip">
-            <!-- THE TITLE LEADS THE STRIP. It used to sit in a header row above the transcript,
-                 which cost a line and left the strip below it reading as a toolbar with no
-                 subject. Same three elements as before — the rename control and its editor keep
-                 their ids, so the code that drives them does not move. -->
-            <div class="convo-title" id="convoTitle"></div>
-            <input class="convo-title-input" id="convoTitleInput" hidden spellcheck="false">
-            <button class="convo-rename" id="convoRename" type="button" data-i18n-title="session.rename" data-i18n-title="session.rename">✎</button>
-            <div class="convo-meta" id="convoMeta"></div>
             <button class="strip-btn" id="wsChip2" type="button">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 2H14v6.5H2z"/></svg>
               <span id="wsName2"></span>
@@ -269,7 +269,7 @@
   <!-- slash-command palette: appears when the composer starts with "/" -->
   <!-- @ file references and the context breakdown are popovers above the composer. -->
   <div class="popover mention-panel" id="mentionPanel" hidden>
-    <div class="mm-sub-head" data-i18n="mention.title">Files in workspace</div>
+      <div class="mm-sub-head" data-i18n="mention.title">Files in workspace</div>
     <div class="mention-list" id="mentionList"></div>
   <!-- The agent todo list, mirrored from its TodoList tool events. -->
   <div class="popover todo-panel" id="todoPanel" hidden>
@@ -295,12 +295,10 @@
   </div>
 
   <!-- model picker -->
-  <!-- A CASCADING menu, not a drill-through.
-       The left panel is two summary rows — which model, how hard it thinks — and resting on a
-       row opens that row's list in a panel to its RIGHT, leaving the first panel in place so the
-       other row is still one gesture away. Clicking a row also opens it, but the pointer alone
-       is enough; a submenu that requires a decision before it will show you its contents is not
-       how menus work. -->
+  <!-- The model menu: ONE pane at a time. The root lists the two things that can be changed;
+       opening one replaces it with the list to choose from, from the same edge and the same
+       anchor, and the back row at the top of that list returns. Two panels side by side was a
+       cascading menu of different heights, and crossing the gap between them lost the second. -->
   <div class="model-menu" id="modelPopover" hidden>
     <div class="popover mm-root" id="mmRoot">
       <button class="mm-cell" id="mmModelRow" type="button">

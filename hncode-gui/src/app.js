@@ -202,7 +202,7 @@ function openSessionMenu(e, s) {
     // kept its name.
     [t('sessions.rename'), async () => {
       if (s.id !== state.currentId) await openSession(s.id);
-      $('#convoRename')?.click();
+      renameCurrentSession();
     }],
     [t('confirm.delete'), async () => {
       // A RUNNING SESSION OWNS ITS FILE. Deleting one while its turn runs leaves the child
@@ -2027,6 +2027,54 @@ async function attachImage(file, input) {
   return true;
 }
 
+/**
+ * A paste into the composer.
+ *
+ * An image is written into the workspace and its PATH is inserted, because that is the only form
+ * ReadMediaFile will accept. Anything else becomes its own path, which the model can open with
+ * its tools — the same thing the terminal inserts.
+ *
+ * Only images were handled before, so copying a PDF in Explorer and pasting it here did nothing
+ * at all: no path, no message, nothing to tell "clipboard was empty" from "the window ignored
+ * it". A paste that lands nowhere is worse than one that lands wrong, because the second can be
+ * seen.
+ */
+async function onComposerPaste(e) {
+  const dt = e.clipboardData;
+  if (!dt) return;
+  // TEXT WINS. Copying a line of code carries no files; copying a filename in Explorer carries
+  // both a string and a file, and the string is what the person meant.
+  const hasText = (dt.types || []).includes('text/plain') && String(dt.getData('text/plain') || '').trim();
+  if (hasText) return;
+  const files = [...(dt.files || [])];
+  if (!files.length) {
+    for (const item of dt.items || []) if (item.kind === 'file') {
+      const f = item.getAsFile();
+      if (f) files.push(f);
+    }
+  }
+  if (!files.length) return;
+  e.preventDefault();
+  const input = e.currentTarget;
+  const inserted = [];
+  for (const file of files) {
+    if (file.type && file.type.startsWith('image/')) {
+      // attachImage writes the saved path at the caret itself, so nothing to append here.
+      const ok = await attachImage(file, input).catch(() => false);
+      if (!ok) showContextNotice(t('chat.imageFailed', { name: file.name || 'image' }));
+      continue;
+    }
+    // Electron puts the real path on the File; nothing else has one, and a bare name would be a
+    // path that does not resolve.
+    if (file.path) inserted.push(file.path);
+  }
+  if (!inserted.length) return;
+  const pos = input.selectionStart ?? input.value.length;
+  const text = inserted.join(' ') + ' ';
+  input.value = input.value.slice(0, pos) + text + input.value.slice(pos);
+  input.setSelectionRange(pos + text.length, pos + text.length);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
 const mention = createMention({ t, $, state });
 // Session-end actions: copy the last reply, save the conversation as an image.
 const capture = createCapture({
@@ -2324,67 +2372,69 @@ function renderModelRoot() {
 }
 
 /**
- * Open one submenu beside the root, or none.
+ * Open one list beside the root, or none.
  *
- * The root never goes away: this is a cascading menu, so resting on "Thinking" shows the
- * thinking levels while the model row stays visible and one gesture away. `null` closes both.
+ * CASCADING, not drilled: the root does not move — not its anchor, not its height, not its
+ * contents — and the list opens to whichever SIDE has room. Drilling replaced the root, which
+ * meant hovering a row destroyed the row being hovered.
+ *
+ * The side is decided from the space actually available: right of the root first, because that
+ * is the reading direction, and left when the window edge is closer than the list is wide. The
+ * root is never part of that calculation, so opening a list cannot move it.
  */
 function openSub(name) {
   state.modelSub = name;
-  const model = $("#mmModel");
-  const effort = $("#mmEffort");
-  model.hidden = name !== "Model";
-  effort.hidden = name !== "Effort";
-  if (!name) {
-    // A CLOSED SUBMENU TAKES ITS HEIGHT WITH IT: leaving the box at the taller size left an
-    // empty gap above the three rows.
-    $('#modelPopover').style.height = '';
-    return;
+  const root = $('#mmRoot');
+  const model = $('#mmModel');
+  const effort = $('#mmEffort');
+  const menu = $('#modelPopover');
+  const sub = name === 'Model' ? model : (name === 'Effort' ? effort : null);
+  root.hidden = false;
+  model.hidden = name !== 'Model';
+  effort.hidden = name !== 'Effort';
+  if (!name || !sub) return;
+
+  // WHICH SIDE, from the room that actually exists. The root is at its anchor and stays there;
+  // the list goes right when it fits and left otherwise, so it can never run off the edge.
+  const SUB_W = 300;
+  const style = sub.style;
+  // The list is 300px wide and the root never moves, so the room to its right decides the side.
+  const r = root.getBoundingClientRect();
+  const roomRight = window.innerWidth - r.right;
+  const toRight = roomRight >= SUB_W + 8;
+  if (toRight) {
+    style.setProperty('--sub-left', 'calc(100% + 6px)');
+    style.setProperty('--sub-from', '4px');
+  } else {
+    style.setProperty('--sub-left', `-${SUB_W + 6}px`);
+    style.setProperty('--sub-from', '-4px');
   }
-
-  // THE SIDE IS DECIDED BY SPACE, then corrected once layout is real.
-  //
-  // The submenu is a sibling of the root inside the fixed `.model-menu` box, so its `left` is
-  // measured from THAT box. Reading `offsetWidth` in the same tick as `hidden = false` reads the
-  // PREVIOUS layout — on first open that is the empty panel — so the fallback width was used to
-  // choose the right-hand placement, and the panel then rendered 300px wide with its right edge
-  // off the window. The second pass runs after layout, when the width is true.
-  const root = $("#mmRoot");
-  const menu = $("#modelPopover");
-  const sub = name === "Model" ? model : effort;
-  // THE BOX IS AS TALL AS THE TALLER PANEL. Its height used to come from the root alone, so a
-  // tall list overflowed the box and painted DOWN past the chip while the three summary rows
-  // stayed put — the menu and its list read as two panels at different heights instead of one
-  // block growing upward. Measured after layout, because `offsetHeight` in the same tick as
-  // `hidden = false` still reports the previous frame.
-  const fit = () => {
-    const menu2 = $("#modelPopover");
-    const root2 = $("#mmRoot");
-    const sub2 = name === "Model" ? $("#mmModel") : $("#mmEffort");
-    const h = Math.max(root2.offsetHeight || 0, sub2.offsetHeight || 0);
-    if (h > 0) menu2.style.height = h + 'px';
-  };
-  fit();
-  requestAnimationFrame(fit);
-  const place = () => {
-    // THE LIST IS ALWAYS ON THE RIGHT. It used to flip to the root's LEFT whenever the right
-    // edge was short, which put the list where the summary rows were about to be and made the
-    // two swap places mid-open. When there is not enough room, the whole block moves left
-    // instead: the chip is not sacred, the pair reading left-to-right is.
-    const subW = sub.offsetWidth || 300;
-    const rootW = root.offsetWidth || 268;
-    const totalW = rootW + 6 + subW;
-    const anchor = chip.getBoundingClientRect();
-    const want = Math.max(8, Math.min(anchor.left, window.innerWidth - totalW - 8));
-    menu.style.left = want + 'px';
-    sub.style.left = 'calc(100% + 6px)';
-    sub.style.right = 'auto';
-  };
-  place();
-  requestAnimationFrame(place);
-
-  if (name === "Model") requestAnimationFrame(() => $("#modelSearch").focus());
+  // Re-run the entrance so switching between Model and Thinking animates too: a CSS animation
+  // only plays when it is newly applied.
+  sub.style.animation = 'none';
+  void sub.offsetWidth;
+  sub.style.animation = '';
 }
+
+/**
+ * The back row shown at the top of a drilled pane.
+ *
+ * It names where you are and what you came from, so the pane is never an anonymous list — and it
+ * is the only way back with a pointer, since the root is replaced rather than left beside it.
+ */
+function renderMenuHead(name) {
+  for (const [id, pane] of [['#mmModelHead', 'Model'], ['#mmEffortHead', 'Effort']]) {
+    const head = $(id);
+    if (!head) continue;
+    head.textContent = '';
+    if (name !== pane) continue;
+    const back = el('button', 'mm-back', '\u2039 ' + t('model.back'));
+    back.type = 'button';
+    back.addEventListener('click', () => { openSub(null); renderModelRoot(); });
+    head.appendChild(back);
+  }
+}
+
 
 function renderModelList(filter) {
   const list = $('#modelList');
@@ -2481,38 +2531,25 @@ function openModelPopover(anchor) {
   pop.hidden = false;
   pop.classList.remove('closing');
   const r = chip.getBoundingClientRect();
-  // The root panel is 268 wide; the submenu opens to its right and is allowed to overflow the
-  // window edge only as far as the viewport lets it, so the root is placed with that in mind.
-  const ROOT_W = 268;
-  const left = Math.min(window.innerWidth - ROOT_W - 12, Math.max(12, r.left));
-  pop.style.left = left + 'px';
-  // ALWAYS UP, and never taller than the room above the chip.
-  //
-  // The chip sits at the bottom of the window, so the panel has one direction to grow:
-  // upward. The stock code pinned the panel's bottom to the chip and let it be as tall as its
-  // content, so on a short window the top (the search box and the first rows) went off-screen
-  // and the rest was clipped. Capping the height to the space above the chip keeps every row
-  // reachable; the list scrolls when it has to.
+  // ANCHORED ABOVE THE CHIP, LEFT EDGE ALIGNED TO IT and pulled back from the window edge when
+  // there is not enough room. The chip sits at the bottom of the window, so the menu has one
+  // direction to grow, and its bottom edge stays put while a taller pane grows up.
+  const W = 300;
+  pop.style.left = Math.min(window.innerWidth - W - 12, Math.max(12, r.left)) + 'px';
   pop.style.bottom = (window.innerHeight - r.top + 8) + 'px';
   pop.style.top = 'auto';
-  // Cap to the room that actually exists above the chip. The CSS ceiling is viewport-relative
-  // and cannot know where the anchor sits; this one can. It goes on the FIXED box because the
-  // box is what is anchored — putting it on the inner root left the outer box as tall as its
-  // content, so the panel still walked off the top edge.
-  //
-  // NO FLOOR. A `Math.max(180, …)` here kept the panel 180px tall even with 100px of room, so
-  // it grew UP through the top edge and the first rows were unreachable — the exact failure this
-  // cap exists to prevent. The chip is near the bottom of the window, so there is normally
-  // plenty of room; when there is not, a short scrolling panel is correct.
+  // Capped to the room that actually exists above the chip: the CSS ceiling is viewport-relative
+  // and cannot know where the anchor sits, so a tall list walked off the top edge. No floor — a
+  // minimum would push the panel up through the ceiling it is meant to respect.
   pop.style.maxHeight = Math.max(80, r.top - 12) + 'px';
-  pop.style.overflowY = 'visible';
-  // Fill the panel only after it has a height, so the lists inside get a real measure.
+  // VISIBLE, not hidden: the list opens BESIDE the root, so an overflow clip on the box would
+  // cut it to nothing. The panes cap their own heights instead.
+  pop.style.overflow = 'visible';
+  // Fill the panes before the root is shown, so the drilled ones have a real measure.
   renderModelRoot();
   renderModelList('');
   renderEffortList();
   openSub(null);
-  const root = pop.querySelector('.mm-root');
-  if (root) root.style.overflowY = 'auto';
 }
 
 /**
@@ -2524,6 +2561,10 @@ function openModelPopover(anchor) {
  */
 function hidePopover(pop) {
   if (!pop || pop.hidden) return;
+  // ALREADY CLOSING. The pointer test runs on every mousemove, so this is called many times
+  // during one exit; without this each call would add another animationend listener to the same
+  // closing panel.
+  if (pop.classList.contains('closing')) return;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { pop.hidden = true; return; }
   pop.classList.add('closing');
   const done = () => {
@@ -2551,15 +2592,7 @@ for (const id of ['#sendBtn', '#newSendBtn']) {
 }
 
 $('#composer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
-  $('#prompt')?.addEventListener('paste', async (e) => {
-    const items = e.clipboardData && e.clipboardData.items;
-    if (!items) return;
-    for (const item of items) {
-      if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
-      e.preventDefault();
-      if (await attachImage(item.getAsFile(), e.currentTarget)) break;
-    }
-  });
+  $('#prompt')?.addEventListener('paste', onComposerPaste);
 
   $('#prompt')?.addEventListener('drop', (e) => handleDrop(e)
   );
@@ -2788,15 +2821,7 @@ $('#sessionList').addEventListener('scroll', (e) => {
 
 // The new-session composer behaves like the main one.
 $('#newComposer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
-  $('#newPrompt')?.addEventListener('paste', async (e) => {
-    const items = e.clipboardData && e.clipboardData.items;
-    if (!items) return;
-    for (const item of items) {
-      if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
-      e.preventDefault();
-      if (await attachImage(item.getAsFile(), e.currentTarget)) break;
-    }
-  });
+  $('#newPrompt')?.addEventListener('paste', onComposerPaste);
 
   $('#newPrompt')?.addEventListener('drop', (e) => handleDrop(e)
   );
@@ -2835,25 +2860,89 @@ $('#searchInput').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('#searchInput').value = ''; renderSessions(true); $('#searchInput').blur(); }
 });
 
-// Both chips open the same picker, anchored to whichever one was clicked.
+// Both chips open the SAME picker, anchored to whichever one the pointer is on.
+//
+// HOVER OPENS IT. The menu is a thing you look at — which model, how hard it thinks — and a
+// click is a decision you have not made yet. Clicking still toggles, for the keyboard and for
+// anyone who expects it; the small delay is what keeps a pointer crossing the composer from
+// flashing it open.
+let chipHover = null;
 for (const id of ['#modelChip', '#newModelChip']) {
-  $(id)?.addEventListener('click', (e) => {
+  const chip = $(id);
+  if (!chip) continue;
+  chip.addEventListener('mouseenter', () => {
+    clearTimeout(chipHover);
+    chipHover = setTimeout(() => {
+      if ($('#modelPopover').hidden) openModelPopover(chip);
+    }, 140);
+  });
+  chip.addEventListener('mouseleave', () => clearTimeout(chipHover));
+  chip.addEventListener('click', (e) => {
     e.stopPropagation();
-    if ($('#modelPopover').hidden) openModelPopover(e.currentTarget);
+    if ($('#modelPopover').hidden) openModelPopover(chip);
     else closeModelPopover();
   });
 }
-// CLOSING THE PICKER. `click` on the bubble phase was wrong twice over: the chip stops
-// propagation so a second click never reached here, and re-rendering the panel from inside it
-// left `e.target` detached, so `contains` answered false and the menu closed on its own
-// elements. `mousedown` in the CAPTURE phase sees the event before anything can stop or
-// restructure it, which is the only place this decision can be made safely.
+// CLOSING THE PICKER.
+//
+// POINTER DOWN closes it, in the CAPTURE phase: `click` on the bubble phase was wrong twice over
+// — the chip stops propagation so a second click never arrived, and re-rendering the panel from
+// inside it left `e.target` detached, so `contains` answered false and the menu closed on its own
+// elements. Capture sees the event before anything can stop or restructure it.
+//
+// POINTER MOVING AWAY closes it too. Waiting for a click meant the menu stayed open while the
+// pointer went off to the transcript, which reads as a panel that has lost its anchor — the
+// question "why does this not go away" is the whole complaint. The check runs after the pointer
+// has settled, so crossing the 8px gap to the menu does not close it, and it ignores a pointer
+// still over the chip, which is a toggle rather than an outside click.
 document.addEventListener('mousedown', (e) => {
   if ($('#modelPopover').hidden) return;
   const pop = $('#modelPopover');
   const chip = $('#modelChip').contains(e.target) || $('#newModelChip').contains(e.target);
   if (!pop.contains(e.target) && !chip) closeModelPopover();
 }, true);
+
+// POINTER MOVING AWAY CLOSES IT. Waiting for a click left the menu open while the pointer went
+// off to the transcript, which reads as a panel that lost its anchor — "why does this not go
+// away" is the whole complaint. The check is a pause, not the first pixel, so crossing the few
+// pixels between the chip and the menu does not close it.
+// THE MENU CLOSES WHEN THE POINTER IS NO LONGER ON IT.
+//
+// Two mechanisms, because event-driven alone was not reliable: `mousemove` is not delivered for
+// every position — a fast exit, a window that loses the pointer, a move over a native control —
+// and a menu left standing after the pointer has gone reads as a panel that will not close.
+//
+// The authority is CSS `:hover`, which the engine maintains itself: it is true exactly while the
+// pointer is over that box, and false when the pointer leaves the window. The pointer POSITION is
+// kept only to bridge the deliberate six pixels between the root and the list, which belong to
+// neither box.
+let lastPointer = { x: -1, y: -1 };
+document.addEventListener('mousemove', (e) => { lastPointer = { x: e.clientX, y: e.clientY }; }, true);
+const overMenu = (pop) => {
+  if (pop.matches(':hover')) return true;
+  if ($('#modelChip')?.matches(':hover') || $('#newModelChip')?.matches(':hover')) return true;
+  // The gap between two boxes is in neither of them; eight pixels cover it.
+  const GAP = 8;
+  return [pop.querySelector('.mm-root'), pop.querySelector('.mm-sub:not([hidden])')]
+    .filter(Boolean).some((n) => {
+      const r = n.getBoundingClientRect();
+      return lastPointer.x >= r.left - GAP && lastPointer.x <= r.right + GAP
+        && lastPointer.y >= r.top - GAP && lastPointer.y <= r.bottom + GAP;
+    });
+};
+// A slow poll, not a per-frame one: the question is where the pointer IS, and nothing about the
+// menu changes at 60Hz. It costs one `matches()` on a closed menu, which returns immediately.
+setInterval(() => {
+  const pop = $('#modelPopover');
+  if (!pop || pop.hidden) return;
+  if (!overMenu(pop)) closeModelPopover();
+}, 140);
+// A pointer that leaves the window never comes back to a box, so `:hover` alone would leave the
+// menu up until the window was entered again.
+document.documentElement.addEventListener('mouseleave', () => {
+  const pop = $('#modelPopover');
+  if (pop && !pop.hidden) closeModelPopover();
+});
 // Escape is the other way out, and the one a keyboard needs.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('#modelPopover').hidden) {
@@ -2861,26 +2950,37 @@ document.addEventListener('keydown', (e) => {
     closeModelPopover();
   }
 }, true);
-// Drilling: each summary row opens its own pane, and each pane has a back header.
-// Resting on a summary row opens it, so the menu can be read without clicking. The delay is
-// what stops a pointer merely passing over the rows from opening three panes on its way.
+// OPENING A PANE IS A CLICK. Resting on a summary row replaced the root under the pointer, so
+// the row being pointed at vanished and the menu flickered through panes as the mouse crossed
+// it. A cascading menu opens a second panel on hover; a single-pane menu destroys the thing the
+// pointer is on.
+// RESTING ON A ROW OPENS ITS LIST. The delay is what stops a pointer crossing the rows on its
+// way to the compose box from opening both.
 let drillTimer = null;
 function hoverDrill(row, open) {
-  row.addEventListener("mouseenter", () => {
+  if (!row) return;
+  row.addEventListener('mouseenter', () => {
     clearTimeout(drillTimer);
-    drillTimer = setTimeout(open, 220);
+    drillTimer = setTimeout(open, 180);
   });
-  row.addEventListener("mouseleave", () => clearTimeout(drillTimer));
+  row.addEventListener('mouseleave', () => clearTimeout(drillTimer));
 }
-hoverDrill($("#mmModelRow"), () => { renderModelList($("#modelSearch").value); openSub("Model"); });
-hoverDrill($("#mmEffortRow"), () => { renderEffortList(); openSub("Effort"); });
+hoverDrill($('#mmModelRow'), () => { renderModelList($('#modelSearch').value); openSub('Model'); });
+hoverDrill($('#mmEffortRow'), () => { renderEffortList(); openSub('Effort'); });
 
-  $('#mmModelRow').addEventListener('click', () => { renderModelList($('#modelSearch').value); openSub('Model'); });
-  $('#mmEffortRow').addEventListener('click', () => { renderEffortList(); openSub('Effort'); });
-  $('#modelSearch').addEventListener('input', (e) => renderModelList(e.target.value));
-  $('#modelSearch').addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.stopPropagation(); openSub(null); }
-  });
+$('#mmModelRow').addEventListener('click', () => {
+  renderModelList($('#modelSearch').value);
+  openSub('Model');
+});
+$('#mmEffortRow').addEventListener('click', () => {
+  renderEffortList();
+  openSub('Effort');
+});
+$('#modelSearch').addEventListener('input', (e) => renderModelList(e.target.value));
+$('#modelSearch').addEventListener('keydown', (e) => {
+  // Escape in the search box goes BACK to the root, not out of the menu: one step at a time.
+  if (e.key === 'Escape') { e.stopPropagation(); openSub(null); renderModelRoot(); }
+});
 
 $('#configProviders').addEventListener('click', () => {
   closeModelPopover();
@@ -3055,31 +3155,62 @@ $('#providerSheet')?.addEventListener('keydown', (e) => {
 async function renderProviders() { await providerPane.load(); }
 
 // Rename the session from its header, through the same IPC the rail uses.
-$('#convoRename')?.addEventListener('click', () => {
+/**
+ * Rename the session: the title BECOMES the input while the pointer is on it.
+ *
+ * There used to be a pencil button next to the name. It was a second thing to find for an action
+ * the name already invites, and the button only appeared on hover anyway — so the person had to
+ * pass over the title, notice a glyph had appeared, and then hit it. The field is the same place,
+ * and leaving it commits, which is what "edit the name" means.
+ *
+ * Escape restores the old name and leaves; a rename that fails reverts rather than showing a
+ * title the file does not have.
+ */
+function beginTitleEdit() {
   if (!state.currentId) return;
   const label = $('#convoTitle');
   const input = $('#convoTitleInput');
+  if (!label || !input || !input.hidden) return;
   label.hidden = true;
   input.hidden = false;
   input.value = label.textContent || '';
   input.focus();
   input.select();
+  let finished = false;
   const commit = async () => {
+    if (finished) return;
+    finished = true;
+    const before = label.textContent;
     const next = input.value.trim();
-    if (next && next !== label.textContent) {
-      await window.hncode.sessions.rename(state.currentId, next);
-      label.textContent = next;
-      refreshSessions();
-    }
     input.hidden = true;
     label.hidden = false;
+    if (!next || next === before) return;
+    label.textContent = next;
+    try {
+      await window.hncode.sessions.rename(state.currentId, next);
+      refreshSessions();
+    } catch {
+      // THE FILE IS THE TRUTH. Showing a name it refused keeps the header and the rail
+      // disagreeing, which is worse than the rename simply not happening.
+      label.textContent = before;
+      showContextNotice(t('sessions.renameFailed'));
+    }
   };
   input.onblur = commit;
   input.onkeydown = (e) => {
     if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
-    if (e.key === 'Escape') { input.value = label.textContent; input.blur(); }
+    if (e.key === 'Escape') { e.preventDefault(); input.value = label.textContent; input.blur(); }
   };
-});
+}
+
+// THE NAME ITSELF IS THE CONTROL. Entering the field is the edit, so the pointer arriving starts
+// it and the pointer leaving commits — no pencil, no click to enter, no click to leave.
+$('#convoTitle')?.addEventListener('mouseenter', () => beginTitleEdit());
+// The keyboard needs a route in that is not a pointer.
+$('#convoTitle')?.addEventListener('focus', () => beginTitleEdit());
+$('#convoTitle')?.setAttribute('tabindex', '0');
+// The rename command and the rail menu still call this, so they share one implementation.
+function renameCurrentSession() { beginTitleEdit(); }
 
 document.addEventListener('keydown', (e) => {
   // Ctrl+K focuses the composer from anywhere. Reaching for the mouse to click into a text box
@@ -3174,6 +3305,10 @@ $('#hooksLoad')?.addEventListener('click', async () => {
 // what decides the transport.
 //
 let mcpDoc = null;
+// The STATUS half: one record per configured server plus the loader's complaints. Read with the
+// definitions so a row and its problem cannot disagree about the same server.
+let mcpState = { servers: [], problems: [] };
+
 //
 // Scheduled prompts, edited as entries rather than as TOML text. The write replaces the whole
 // `[schedule.*]` region of config.toml (see the main process): removing an entry means
@@ -3229,25 +3364,59 @@ async function saveSchedules() {
 }
 
 async function loadMcpServers() {
-  mcpDoc = await window.hncode.mcp.servers(state.workspace).catch(() => null);
+  // BOTH HALVES IN ONE PASS: what is configured, and what the loader could not make sense of.
+  // The state used to be a separate button that printed a text block; the two reads are now
+  // one call, so a row and its problem cannot disagree about the same server.
+  const [doc, status] = await Promise.all([
+    window.hncode.mcp.servers(state.workspace).catch(() => null),
+    window.hncode.mcp.read(state.workspace || undefined).catch(() => ({ servers: [], problems: [] })),
+  ]);
+  mcpDoc = doc;
+  mcpState = status || { servers: [], problems: [] };
   paintMcpServers();
 }
+
+/**
+ * The server list, with each server's state on its own row.
+ *
+ * The row says what the terminal's `/mcp` says — name, transport, what it runs, and whether it
+ * can start at all — because those are four facts about one thing, and reading them from a
+ * separate text dump meant matching rows to lines by eye.
+ */
 function paintMcpServers() {
   const list = $('#mcpList');
   if (!list) return;
   list.textContent = '';
+  const problems = (mcpState && mcpState.problems) || [];
+  const problemsField = $('#mcpProblemsField');
+  if (problemsField) {
+    const box = $('#mcpProblems');
+    box.textContent = '';
+    for (const p of problems) box.appendChild(el('div', 'mcp-problem', String(p)));
+    problemsField.hidden = !problems.length;
+  }
   if (!mcpDoc || (!mcpDoc.global && !mcpDoc.project)) {
     list.appendChild(el('div', 'catalog-empty', t('settings.hooksNone')));
     return;
   }
+  // Row order is the loader's, so a server listed here is a server the CLI was told about.
+  const byName = new Map(((mcpState && mcpState.servers) || []).map((s) => [s.name, s]));
   for (const scope of ["project", "global"]) {
     const box = mcpDoc[scope];
     if (!box) continue;
     for (const [name, def] of Object.entries(box.servers || {})) {
       const row = el('div', 'mcp-row');
+      const info = byName.get(name) || {};
+      // A BROKEN DEFINITION IS THE ONE STATE WORTH COLOUR. Everything else is normal, and a row
+      // that shouts about being normal is a row nobody reads.
+      if (info.broken) row.classList.add('broken');
       row.appendChild(el('span', 'mcp-name', name));
-      const where = def.url ? def.url : [def.command, ...(def.args || [])].filter(Boolean).join(' ');
-      row.appendChild(el('span', 'mcp-where', where + (scope === 'project' ? ' · ' + t('settings.mcpProject') : '')));
+      row.appendChild(el('span', 'mcp-scope', scope === 'project' ? t('settings.mcpProject') : t('settings.mcpGlobal')));
+      row.appendChild(el('span', 'mcp-transport', info.transport === 'http' ? 'HTTP' : 'stdio'));
+      const where = def.url ? def.url : [def.command, ...((def.args) || [])].filter(Boolean).join(' ');
+      const target = el('span', 'mcp-where', where || t('settings.mcpNoTarget'));
+      target.title = where;
+      row.appendChild(target);
       const del = el('button', 'link-btn danger', t('settings.remove'));
       del.type = 'button';
       del.addEventListener('click', async () => {
@@ -3273,16 +3442,6 @@ function paintMcpServers() {
   }
 }
 
-$('#mcpLoad')?.addEventListener('click', async () => {
-  const view = $('#mcpView');
-  if (!view) return;
-  view.hidden = false;
-  view.textContent = t('settings.hooksLoading');
-  try {
-    const text = await window.hncode.mcp.read(state.workspace || undefined);
-    view.textContent = text || t('settings.hooksNone');
-  } catch { view.textContent = t('settings.hooksNone'); }
-});
 $('#schedAdd')?.addEventListener('click', async () => {
   const id = ($('#schedId').value || '').trim();
   const cron = ($('#schedCron').value || '').trim();

@@ -440,7 +440,6 @@ const ZH = {
   'settings.scheduleHint': "config.toml 里的 cron 驱动提示。此处只读；修改请编辑文件。",
   'settings.mcp': "MCP 服务器",
   'settings.mcpHint': "外部工具服务器。此处只读；修改请编辑配置文件。",
-  'settings.mcpLoad': "查看服务器",
   'error.unreadableSession': "这个会话的记录读不出来，文件可能已损坏。原始文件没有被改动。",
   'stats.noSession': "这个会话还没开始，暂时没有数字。",
   'notice.compactInTerminal': "压缩在终端里执行；这里的自动压缩会自己守住上下文，开关在「设置 → 上下文」。",
@@ -462,8 +461,6 @@ const ZH = {
   'settings.mcpAddTitle': "添加服务器",
   'settings.mcpEdit': "编辑",
   'settings.mcpSave': "保存",
-  'settings.mcpStatus': "连接状态",
-  'settings.mcpStatusHint': "上一次会话对各服务器的报告。",
   'settings.schedAddTitle': "添加定时任务",
   'settings.schedId': "名称",
   'settings.schedCron': "0 9 * * 1-5",
@@ -544,6 +541,12 @@ const ZH = {
   'plan.done': "已批准，正在执行。",
   'plan.approved': "计划已批准，模式已关闭，开始执行。",
   'plan.executePrompt': "用户批准了这份计划。计划模式已关闭，你现在有写入工具。按下面的计划执行，不要再输出新计划，也不要再请求批准；如果某一步做不到，就做完其余部分并如实说明。\n\n",
+  'settings.mcpProblems': "配置问题",
+  'settings.mcpGlobal': "全局",
+  'settings.mcpNoTarget': "没有命令或地址，无法启动",
+  'model.back': "返回",
+  'chat.imageFailed': "图片没能保存：{name}",
+  'sessions.renameFailed': "改名没成功，标题保持原样。",
 };
 
 const EN = {
@@ -984,7 +987,6 @@ const EN = {
   'settings.scheduleHint': "Cron-driven prompts from config.toml. Read here; edit the file to change them.",
   'settings.mcp': "MCP servers",
   'settings.mcpHint': "External tool servers. Read here; edit the config file to change them.",
-  'settings.mcpLoad': "Show servers",
   'error.unreadableSession': "This session's history could not be read — the file may be damaged. It has not been modified.",
   'stats.noSession': "This session has not started yet, so there are no numbers.",
   'notice.compactInTerminal': "Compacting runs in the terminal; here, auto-compact guards the context on its own. The toggle is Settings → context.",
@@ -1006,8 +1008,6 @@ const EN = {
   'settings.mcpAddTitle': "Add a server",
   'settings.mcpEdit': "Edit",
   'settings.mcpSave': "Save",
-  'settings.mcpStatus': "Connection status",
-  'settings.mcpStatusHint': "What the last session reported for each server.",
   'settings.schedAddTitle': "Add a schedule",
   'settings.schedId': "name",
   'settings.schedCron': "0 9 * * 1-5",
@@ -1088,6 +1088,12 @@ const EN = {
   'plan.done': "Approved — running it.",
   'plan.approved': "Plan approved. Plan mode is off; executing.",
   'plan.executePrompt': "The user approved this plan. Plan mode is OFF — you now have the write tools. Execute the plan below. Do not produce another plan and do not ask for approval again; if a step turns out to be impossible, do the rest and report plainly what you could not do.\n\n",
+  'settings.mcpProblems': "Config problems",
+  'settings.mcpGlobal': "global",
+  'settings.mcpNoTarget': "no command or URL — cannot start",
+  'model.back': "Back",
+  'chat.imageFailed': "The image could not be saved: {name}",
+  'sessions.renameFailed': "The rename failed; the title is unchanged.",
 };
 
 let lang = 'en';
