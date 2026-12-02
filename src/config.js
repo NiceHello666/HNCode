@@ -1165,7 +1165,7 @@ export async function importProviderModels(provider, { baseUrl, apiKey, protocol
     const lim = c.limit || {};
     return {
       id,
-      display: base.display || c.name || id,
+      display_name: base.display || c.name || id,
       contextLength: base.contextLength || lim.context || undefined,
       maxOutputTokens: base.maxOutputTokens || lim.output || undefined,
       reasoning: base.reasoning !== undefined ? base.reasoning : c.reasoning,
@@ -1176,25 +1176,30 @@ export async function importProviderModels(provider, { baseUrl, apiKey, protocol
   const merged = live.length
     ? live.map((m) => enrich(m.id, m))
     : Object.entries(cat).map(([id, m]) => enrich(id, { id, display: (m && m.name) || id }));
-  let written = 0;
+  // Thinking levels come ONLY from the catalog's reasoning_options. `effortsFromReasoning`
+  // returns null when there is nothing usable, so a model that does not reason gets no
+  // invented levels.
+  const entries = [];
   for (const m of merged) {
-    // Thinking levels come ONLY from the catalog's reasoning_options. `effortsFromReasoning`
-    // returns null when there is nothing usable, so a model that does not reason gets no
-    // invented levels.
-    const efforts = m.efforts || effortsFromReasoning(m.reasoningOptions);
-    try {
-      addModel(provider, m.id, {
-        display_name: m.display,
-        contextLength: m.contextLength,
-        maxOutputTokens: m.maxOutputTokens,
-        reasoning: m.reasoning === true,
-        efforts,
-        cost: costFromCatalog(m.cost),
-      });
-      written++;
-    } catch { /* one bad id must not stop the rest */ }
+    entries.push({
+      id: m.id,
+      display_name: m.display_name,
+      contextLength: m.contextLength,
+      maxOutputTokens: m.maxOutputTokens,
+      reasoning: m.reasoning === true,
+      efforts: m.efforts || effortsFromReasoning(m.reasoningOptions) || [],
+      cost: costFromCatalog(m.cost),
+    });
   }
-  return { count: written, fromCatalog: live.length ? 'merged' : 'catalog' };
+  // REPLACED, not appended. `addModel` skips an id that is already present, which made a
+  // refresh a no-op: the endpoint's new ids landed, but every model that was already in the
+  // file kept the metadata it was first written with, even when the catalog had corrected it.
+  try {
+    replaceProviderModels(provider, entries);
+    return { count: entries.length, fromCatalog: live.length ? 'merged' : 'catalog' };
+  } catch (e) {
+    return { count: 0, error: (e && e.message) || String(e) };
+  }
 }
 
 export function replaceProviderModels(provider, entries) {
