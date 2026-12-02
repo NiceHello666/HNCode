@@ -1554,7 +1554,9 @@ async function send() {
     // A command typed during a turn waits like any other line; starting a second turn
     // while the first holds the session would interleave two runs.
     if (state.activeTurn) {
-      state.queued.push(text);
+      // Same shape as the ordinary path below: a queued line carries the session it was typed
+      // against, or it would be drained into whichever conversation is opened next.
+      state.queued.push({ text, sessionId: state.turnSessionId || state.currentId });
       input.value = '';
       input.style.height = '';
       renderQueue();
@@ -1597,7 +1599,10 @@ async function send() {
 
   // While a turn is running, hold the line and send it when that turn ends.
   if (state.activeTurn) {
-    state.queued.push(text);
+    // THE LINE IS BOUND TO THE TURN'S SESSION, not to whatever is on screen. A queued line the
+    // user typed against session A must not be steered into session B just because they switched
+    // away while the turn ran — and `turnSessionId` is the only record of which one owns it.
+    state.queued.push({ text, sessionId: state.turnSessionId || state.currentId });
     input.value = '';
     input.style.height = '';
     renderQueue();
@@ -1676,23 +1681,35 @@ function renderQueue() {
   box.textContent = '';
   box.hidden = !state.queued.length;
 
-  state.queued.forEach((text, i) => {
+  state.queued.forEach((item, i) => {
     const row = el('div', 'queue-item');
-    // The stagger index the stylesheet narrows and darkens by. Set here because the padding
+    // The stagger index the stylesheet darkens the background by. Set here because the padding
     // between rows belongs to the layer the rows are built in, not to the sheet.
     row.style.setProperty('--q-i', String(i));
-    row.appendChild(el('span', 'queue-text', text.length > 80 ? text.slice(0, 80) + '…' : text));
+    const line = String(item.text || '');
+    const belongs = !item.sessionId || !state.currentId || item.sessionId === state.currentId;
+    row.appendChild(el('span', 'queue-text', line.length > 80 ? line.slice(0, 80) + '…' : line));
 
-    // The terminal steers with Ctrl-S, which a window has no key for. A small button on
-    // the queued line is the same operation made visible: inject THIS line into the turn
-    // that is running instead of waiting for it to finish.
+    // A LINE QUEUED AGAINST ANOTHER SESSION cannot be steered into this one. Saying which
+    // session it belongs to beats offering a button that would send it to the wrong
+    // conversation, and beats dropping it silently.
+    if (!belongs) {
+      row.classList.add('elsewhere');
+      row.appendChild(el('span', 'queue-elsewhere', t('queue.otherSession')));
+      box.appendChild(row);
+      return;
+    }
+
+    // The terminal steers with Ctrl-S, which a window has no key for. A small button on the
+    // queued line is the same operation made visible: inject THIS line into the turn that is
+    // running instead of waiting for it to finish.
     const steer = el('button', 'queue-steer', t('queue.steer'));
     steer.type = 'button';
     steer.title = t('queue.steerHint');
     steer.addEventListener('click', () => {
-      const [line] = state.queued.splice(i, 1);
+      state.queued.splice(i, 1);
       renderQueue();
-      if (line) window.hncode.turn.steer(state.currentId, line);
+      window.hncode.turn.steer(item.sessionId || state.currentId, line);
     });
     row.appendChild(steer);
     box.appendChild(row);
@@ -1711,9 +1728,16 @@ function drainQueue() {
   // the queued line by overwriting the box threw that draft away; here the queue waits until
   // the composer is free again, which is the same bargain the terminal's queue keeps.
   if (input && input.value.trim()) return;
-  const next = state.queued.shift();
+
+  // A LINE QUEUED FOR ANOTHER SESSION IS NOT THIS ONE'S TO SEND. Skipping it rather than
+  // sending it keeps a message typed against one conversation out of another, and the row
+  // stays visible with its owner named so the user can see where it went.
+  const idx = state.queued.findIndex((q) => !q.sessionId
+    || !state.currentId || q.sessionId === state.currentId);
+  if (idx < 0) return;
+  const [next] = state.queued.splice(idx, 1);
   renderQueue();
-  input.value = next;
+  input.value = String(next.text || '');
   send();
 }
 

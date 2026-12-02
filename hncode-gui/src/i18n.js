@@ -507,6 +507,7 @@ const ZH = {
   'chat.thoughtMore': "查看",
   'stats.profile': "上下文构成",
   'settings.models': "模型",
+  'queue.otherSession': "属于另一个会话",
 };
 
 const EN = {
@@ -1014,6 +1015,7 @@ const EN = {
   'chat.thoughtMore': "view",
   'stats.profile': "Context breakdown",
   'settings.models': "Models",
+  'queue.otherSession': "other session",
 };
 
 let lang = 'en';
