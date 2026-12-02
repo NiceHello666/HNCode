@@ -3728,7 +3728,7 @@ function applyDisplaySettings() {
 
 async function loadSwitches() {
   await loadNumbers();
-  const settings = await window.hncode.settings.read();
+  const settings = await window.hncode.settings.read().catch(() => ({}));
   // Kept, not just poured into the form: a few behaviours (whether a tool card starts open)
   // read the config outside the settings sheet, and a second IPC call to answer that would be
   // a round trip per tool.
@@ -3745,7 +3745,7 @@ async function loadSwitches() {
 }
 
 async function loadNumbers() {
-  const settings = await window.hncode.settings.read();
+  const settings = await window.hncode.settings.read().catch(() => ({}));
   document.querySelectorAll('.range').forEach((r) => {
     const v = settings[r.dataset.key];
     if (v != null && v !== '') r.value = String(v);
