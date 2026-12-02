@@ -2929,38 +2929,38 @@ document.addEventListener('keydown', (e) => {
 });
 $('#keysClose')?.addEventListener('click', () => { $('#keysSheet').hidden = true; });
 
-// Dictation, wired to whichever composer is on screen.
-const dictation = createDictation({
-  getInput: () => ($('#newPane').hidden ? $('#prompt') : $('#newPrompt')),
-});
-// CTRL+SPACE. Held it is push-to-talk; tapped it toggles. The threshold is what tells the two
-// apart without a second gesture to learn.
-let voiceHoldTimer = null;
-let voiceHeld = false;
-document.addEventListener('keydown', (e) => {
-  if (e.code !== 'Space' || !(e.ctrlKey || e.metaKey) || e.repeat) return;
-  e.preventDefault();
-  voiceHeld = false;
-  clearTimeout(voiceHoldTimer);
-  // Only after the key is HELD does it become push-to-talk; a quick tap falls through to the
-  // toggle in keyup.
-  voiceHoldTimer = setTimeout(() => {
-    voiceHeld = true;
-    dictation.holdStart();
-  }, 220);
-}, true);
-document.addEventListener('keyup', (e) => {
-  if (e.code !== 'Space' || !(e.ctrlKey || e.metaKey)) return;
-  if (!voiceHoldTimer && !voiceHeld) return;
-  clearTimeout(voiceHoldTimer);
-  voiceHoldTimer = null;
-  if (voiceHeld) {
-    voiceHeld = false;
-    dictation.holdEnd();
-  } else {
-    dictation.toggle();
-  }
-}, true);
+// Dictation, wired to whichever composer is on screen.
+const dictation = createDictation({
+  getInput: () => ($('#newPane').hidden ? $('#prompt') : $('#newPrompt')),
+});
+// CTRL+SPACE. Held it is push-to-talk; tapped it toggles. The threshold is what tells the two
+// apart without a second gesture to learn.
+let voiceHoldTimer = null;
+let voiceHeld = false;
+document.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || !(e.ctrlKey || e.metaKey) || e.repeat) return;
+  e.preventDefault();
+  voiceHeld = false;
+  clearTimeout(voiceHoldTimer);
+  // Only after the key is HELD does it become push-to-talk; a quick tap falls through to the
+  // toggle in keyup.
+  voiceHoldTimer = setTimeout(() => {
+    voiceHeld = true;
+    dictation.holdStart();
+  }, 220);
+}, true);
+document.addEventListener('keyup', (e) => {
+  if (e.code !== 'Space' || !(e.ctrlKey || e.metaKey)) return;
+  if (!voiceHoldTimer && !voiceHeld) return;
+  clearTimeout(voiceHoldTimer);
+  voiceHoldTimer = null;
+  if (voiceHeld) {
+    voiceHeld = false;
+    dictation.holdEnd();
+  } else {
+    dictation.toggle();
+  }
+}, true);
 
   $('#prompt')?.addEventListener('paste', onComposerPaste);
 
@@ -3936,6 +3936,15 @@ $('#mcpAdd')?.addEventListener('click', async () => {
   await loadMcpServers();
 });
 $('#closeSettings').addEventListener('click', () => { $('#settingsSheet').hidden = true; });
+// THE SETTINGS SHEET IS AN ESCAPE TARGET TOO. Every other overlay in this window answers Escape
+// — approval, question, model menu, keys — and this one silently kept the keyboard out, leaving
+// it covering whatever was underneath until someone found the small ×.
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('#settingsSheet').hidden && !e.defaultPrevented) {
+    e.preventDefault();
+    $('#settingsSheet').hidden = true;
+  }
+});
 $('#settingsSheet').addEventListener('click', (e) => { if (e.target.id === 'settingsSheet') e.currentTarget.hidden = true; });
 
 $('.settings-nav')?.addEventListener('click', (e) => {
