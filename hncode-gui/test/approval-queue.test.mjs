@@ -59,3 +59,12 @@ test('deleting the open session drops every pending decision', () => {
   assert.match(branch, /pendingApprovals\.length = 0;/);
   assert.match(branch, /questionDialog\.cancel\(\)/);
 });
+test('a turn that ends clears the decision it was waiting on', () => {
+  const app2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
+  for (const name of ['async function onTurnDone(', 'function onTurnError(']) {
+    const body = app2.slice(app2.indexOf(name));
+    const head = body.slice(0, 1200);
+    assert.match(head, /state\.approval = null;/, name + ' clears the visible request');
+    assert.match(head, /pendingApprovals\.length = 0;/, name + ' clears the queue');
+  }
+});
