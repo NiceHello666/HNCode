@@ -371,14 +371,14 @@ async function openSession(id, opts = {}) {
 
   const s = state.sessions.find((x) => x.id === id) || {};
   $('#convoTitle').textContent = s.title || '';
-  const mode = s.mode && s.mode !== 'ask' ? t('mode.' + s.mode) : '';
   const badges = [s.plan && 'plan', s.focus && 'focus', s.swarm && 'swarm', s.ptcMode && 'ptc']
     .filter(Boolean).map((k) => t('mode.' + k));
-  // ONLY what the composer does not already say. The model, effort, permission and the folder
-  // are all chips directly above the input, one click from changing them; repeating any of them
-  // here turned the header into a second status line and left no room for the title. What stays
-  // is the one thing with no other home: which non-default modes this session is in.
-  $('#convoMeta').textContent = [mode, ...badges].filter(Boolean).join(' · ');
+  // ONLY what the composer does not already say. The model, effort, PERMISSION and the folder are
+  // all chips directly above the input, one click from changing them. `mode` was the exception
+  // that crept back in: the permission chip already reads "Auto", so the header repeated it in
+  // the one place with no room to spare. What stays is the one thing with no other home: which
+  // non-default modes this session is in.
+  $('#convoMeta').textContent = badges.join(' · ');
 
   // The session persists its mode and effort; a resumed one continues where it was left.
   if (s.mode === 'ask' || s.mode === 'yolo' || s.mode === 'auto') {
@@ -512,20 +512,18 @@ function renderMessageInto(frag, m) {
   // and the user's is right-aligned with one, so the shape already says who spoke; a repeated
   // "HNCode" above every reply was noise that pushed the text down.
   if (m.role === 'user') node.appendChild(el('div', 'msg-role', t('chat.you')));
-  // A reply that thought says so, collapsed: the reasoning is worth having (it explains choices)
-  // but not worth pushing every reply down by a screen. A SAVED reply has finished thinking, so
-  // this is the settled form — the live "Thinking…" card only exists while streaming.
+  // A reply that thought keeps its reasoning as a CARD, open, for the same reason the live one
+  // does: it explains the choices, and folding it by default hides the only part that does.
   if (m.role === 'assistant' && String(m.thinking || '').trim()) {
     const strip = el('div', 'think-strip');
     const head = el('div', 'think-head');
     head.appendChild(el('span', 'think-label', t('chat.thought')));
-    head.appendChild(el('span', 'think-more', t('chat.thoughtMore')));
     const bodyBox = el('div', 'think-body');
     bodyBox.textContent = String(m.thinking);
-    bodyBox.hidden = true;
+    bodyBox.hidden = strip.classList.contains('collapsed');
     head.addEventListener('click', () => {
-      strip.classList.toggle('open');
-      bodyBox.hidden = !strip.classList.contains('open');
+      strip.classList.toggle('collapsed');
+      bodyBox.hidden = strip.classList.contains('collapsed');
     });
     strip.appendChild(head);
     strip.appendChild(bodyBox);
@@ -625,7 +623,11 @@ function renderMessages() {
  * whole config is read once at start and after every save, in `state.cfg`.
  */
 function toolStartsOpen() {
-  return !!(state.cfg && state.cfg.show_tool_details === true);
+  // A STRING "true" is what a hand-edited config holds, and `=== true` read it as off.
+  // Defaulted OFF here, unlike the switches `flagOn` reads: an absent key must keep the
+  // compact transcript the window has always shown.
+  if (!state.cfg || state.cfg.show_tool_details === undefined) return false;
+  return flagOn(state.cfg.show_tool_details);
 }
 
 function renderTool(tool) {
@@ -905,28 +907,26 @@ function paintStreamingTail(m) {
   txt.textContent = m.text;
   txt.appendChild(el('span', 'caret'));
 
-  // THE THINKING CARD. Reasoning arrives on its own stream and can run for a long time with no
-  // reply text, so the window has to say what is happening: while it thinks the card reads
-  // "Thinking…" with a moving indicator, and once the reply starts it settles into a collapsed
-  // summary that opens on click. Rewritten in place per chunk — the same one-node update the
-  // reply gets.
+  // THE THINKING CARD. Reasoning is worth reading, so it is a CARD that stays — the reply
+  // starting does not remove it and does not collapse it. While the answer has not begun it
+  // reads "Thinking…" with a moving indicator; afterwards the label settles to "Thought" and
+  // the text stays in view. A click folds it away for a reader who wants the answer only.
   const prior = last.querySelector('.think-strip');
   if (String(m.thinking || '').trim()) {
     const strip = prior || el('div', 'think-strip');
-    // Live means: this reply is still streaming AND there is no prose yet. Once any reply text
-    // exists the thinking is finished as far as the reader is concerned.
     const live = !!m.streaming && !String(m.text || '').trim();
     strip.classList.toggle('thinking', live);
     const head = el('div', 'think-head');
     head.appendChild(el('span', 'think-label', live ? t('chat.thinkingNow') : t('chat.thought')));
     if (live) head.appendChild(el('span', 'think-dots'));
-    else head.appendChild(el('span', 'think-more', t('chat.thoughtMore')));
     const bodyBox = el('div', 'think-body');
     bodyBox.textContent = String(m.thinking);
-    bodyBox.hidden = !strip.classList.contains('open');
+    // COLLAPSED IS THE ONLY HIDDEN STATE, and the reader chose it. `open` used to mean the
+    // opposite, so a card nobody had touched closed itself as soon as prose arrived.
+    bodyBox.hidden = strip.classList.contains('collapsed');
     head.addEventListener('click', () => {
-      strip.classList.toggle('open');
-      bodyBox.hidden = !strip.classList.contains('open');
+      strip.classList.toggle('collapsed');
+      bodyBox.hidden = strip.classList.contains('collapsed');
     });
     strip.replaceChildren(head, bodyBox);
     if (!prior) last.insertBefore(strip, txt);
@@ -2201,7 +2201,12 @@ function openSub(name) {
   const effort = $("#mmEffort");
   model.hidden = name !== "Model";
   effort.hidden = name !== "Effort";
-  if (!name) return;
+  if (!name) {
+    // A CLOSED SUBMENU TAKES ITS HEIGHT WITH IT: leaving the box at the taller size left an
+    // empty gap above the three rows.
+    $('#modelPopover').style.height = '';
+    return;
+  }
 
   // THE SIDE IS DECIDED BY SPACE, then corrected once layout is real.
   //
@@ -2213,20 +2218,33 @@ function openSub(name) {
   const root = $("#mmRoot");
   const menu = $("#modelPopover");
   const sub = name === "Model" ? model : effort;
+  // THE BOX IS AS TALL AS THE TALLER PANEL. Its height used to come from the root alone, so a
+  // tall list overflowed the box and painted DOWN past the chip while the three summary rows
+  // stayed put — the menu and its list read as two panels at different heights instead of one
+  // block growing upward. Measured after layout, because `offsetHeight` in the same tick as
+  // `hidden = false` still reports the previous frame.
+  const fit = () => {
+    const menu2 = $("#modelPopover");
+    const root2 = $("#mmRoot");
+    const sub2 = name === "Model" ? $("#mmModel") : $("#mmEffort");
+    const h = Math.max(root2.offsetHeight || 0, sub2.offsetHeight || 0);
+    if (h > 0) menu2.style.height = h + 'px';
+  };
+  fit();
+  requestAnimationFrame(fit);
   const place = () => {
-    const w = sub.offsetWidth || 300;
-    const mr = menu.getBoundingClientRect();
-    const rootR = root.getBoundingClientRect();
-    const fitsRight = rootR.right + 6 + w <= window.innerWidth - 8;
-    sub.style.left = fitsRight ? 'calc(100% + 6px)' : `-${w + 6}px`;
+    // THE LIST IS ALWAYS ON THE RIGHT. It used to flip to the root's LEFT whenever the right
+    // edge was short, which put the list where the summary rows were about to be and made the
+    // two swap places mid-open. When there is not enough room, the whole block moves left
+    // instead: the chip is not sacred, the pair reading left-to-right is.
+    const subW = sub.offsetWidth || 300;
+    const rootW = root.offsetWidth || 268;
+    const totalW = rootW + 6 + subW;
+    const anchor = chip.getBoundingClientRect();
+    const want = Math.max(8, Math.min(anchor.left, window.innerWidth - totalW - 8));
+    menu.style.left = want + 'px';
+    sub.style.left = 'calc(100% + 6px)';
     sub.style.right = 'auto';
-    // Clamp whatever the flip decided. A window narrower than root + submenu cannot show both
-    // side by side, and a panel overlapping its parent beats one that is entirely off-screen.
-    const after = sub.getBoundingClientRect();
-    if (after.left < 4) sub.style.left = `${Math.max(4, 4 - mr.left)}px`;
-    else if (after.right > window.innerWidth - 4) {
-      sub.style.left = `${window.innerWidth - 4 - w - mr.left}px`;
-    }
   };
   place();
   requestAnimationFrame(place);
@@ -2781,6 +2799,22 @@ async function showPane(name) {
 
 /** Fill every switch from the real config the CLI reads. */
 /**
+ * Read a config switch the way the CLI does.
+ *
+ * Settings arrive as whatever the TOML writer produced: a real boolean from the settings sheet,
+ * or the STRING "false" from a value typed by hand or written by an older build. `=== false`
+ * missed the string, so `title_display = "false"` was read as ON and the title was hidden —
+ * the exact opposite of what the file asked for.
+ *
+ * Absent means the key's own default, which for every switch this window reads is on.
+ */
+function flagOn(value) {
+  if (value === undefined || value === null) return true;
+  if (typeof value === 'string') return !/^(false|0|off|no)$/i.test(value.trim());
+  return !!value;
+}
+
+/**
  * Settings that change what is DRAWN, applied outside the settings sheet.
  *
  * `title_display` is the TUI's "print the name above the conversation": it takes no rows
@@ -2789,11 +2823,11 @@ async function showPane(name) {
  */
 function applyDisplaySettings() {
   const title = $('#convoTitle');
-  if (title) title.hidden = !!(state.cfg && state.cfg.title_display === false);
+  if (title) title.hidden = !flagOn(state.cfg && state.cfg.title_display);
   // REDUCED MOTION FROM THE CONFIG, not only from the OS. The terminal reads the same key; a
   // person who turned it on there expects the window to stop animating too, and the media query
   // alone only covers the system preference.
-  document.documentElement.classList.toggle('reduced-motion', !!(state.cfg && state.cfg.reduced_motion === true));
+  document.documentElement.classList.toggle('reduced-motion', flagOn(state.cfg && state.cfg.reduced_motion));
 }
 
 async function loadSwitches() {

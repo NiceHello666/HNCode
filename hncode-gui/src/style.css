@@ -426,11 +426,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   overflow: hidden;
 }
 
-.convo-head {
-  display: flex; align-items: baseline; gap: 10px;
-  padding: 14px 20px;
-  min-height: 48px;
-}
 .convo-title { font-size: 14px; font-weight: 500; color: var(--fg); }
 .convo-meta {
   font-size: 12px; color: var(--fg-faint); font-variant-numeric: tabular-nums;
@@ -582,6 +577,26 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   border-bottom: 1px solid var(--line-soft);
 }
 
+/* The conversation's name, at the head of the strip it belongs to. It takes the leftover
+   width so the two chips stay at the right edge, and truncates rather than wrapping: a long
+   title pushes the controls off the strip otherwise. */
+.new-strip .convo-title {
+  flex: 1 1 auto; min-width: 0;
+  font-size: 13px; font-weight: 500; color: var(--fg);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.new-strip .convo-title[hidden] { display: none; }
+.new-strip .convo-title-input {
+  flex: 1 1 auto; min-width: 0;
+  font-size: 13px; font-weight: 500;
+  border: 0; background: none; color: var(--fg); padding: 0; outline: none;
+}
+.new-strip .convo-rename { margin-left: 0; flex: 0 0 auto; }
+/* Badges sit next to the title, not after the chips: they describe the conversation. */
+.new-strip .convo-meta { flex: 0 0 auto; font-size: 11px; }
+/* The strip was built for the composer; the title makes it taller than a chip row. */
+.new-strip { min-height: 34px; }
+
 /* A strip control has to READ as a control. Left flat, it looked like a caption sitting in the
    corner and nobody tried clicking it — so it carries its own background, one shade deeper than
    the strip it sits on, and a border to separate the two. */
@@ -679,10 +694,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 }
 .mm-root {
   position: relative; width: 268px; padding: 4px;
-  /* The ROOT is the scroll container, not the fixed box: a scroll container on .model-menu
-     would also clip the submenu that opens to its right. `flex: 1 1 auto; min-height: 0`
-     is what lets it shrink inside a height-capped flex parent instead of overflowing it. */
-  overflow-y: auto; flex: 1 1 auto; min-height: 0;
+  /* THE ROOT SITS AT THE TOP, not stretched to fill the box. With `flex: 1 1 auto` it grew to
+     whatever height the open submenu gave the container, so the three summary rows floated at
+     the bottom while the list beside them started at the top — two panels at different
+     heights. The box height is set from the taller panel in openSub, and both align to its top. */
+  overflow-y: auto; flex: 0 1 auto; min-height: 0; align-self: flex-start;
+  max-height: 100%;
 }
 /* `.popover` is itself `position: fixed`; without this the submenu kept that and measured
    against the viewport, so the offset from the root was meaningless. */
@@ -690,16 +707,15 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   position: absolute;
   left: calc(100% + 6px);
   right: auto;
-  /* ANCHORED AT THE BOTTOM, not the top. The root sits just above the composer, so a submenu
-     that started at the root's top grew DOWN past the window edge and only its first rows were
-     visible. Growing upward from the same bottom edge keeps it on screen. */
-  bottom: 0;
-  top: auto;
+  /* THE TWO PANELS SHARE A TOP EDGE. `bottom: 0` pinned the list to the root's bottom, so a
+     tall list put its own top far above the summary rows and the two read as panels at
+     different heights. `top: 0` makes the popover one block that grows upward from the chip. */
+  top: 0;
+  bottom: auto;
   width: 300px;
   padding: 4px;
-  /* A VIEWPORT ceiling, not 100% of the parent. The parent is the root panel, which is itself
-     capped to the space above the chip — so a submenu measuring 100% of it was cut to whatever
-     the two summary rows happened to need, and the model list showed two entries. */
+  /* A VIEWPORT ceiling, not 100% of the parent: the parent is the root panel, itself capped to
+     the room above the chip — measuring 100% of it cut the list to the height of three rows. */
   max-height: min(420px, calc(100vh - 120px));
   overflow-y: auto;
 }
@@ -1598,7 +1614,7 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
  * The pencil is only a affordance on hover — a session title is read, not edited, most of the
  * time. Clicking swaps the label for a plain field so the rename happens in place.
  */
-.convo-head { position: relative; }
+.new-strip { position: relative; }
 .convo-rename {
   margin-left: -4px;
   width: 20px; height: 20px;
@@ -1607,7 +1623,7 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
   opacity: 0;
   transition: opacity var(--dur-base) var(--ease-standard), background var(--dur-base) var(--ease-standard);
 }
-.convo-head:hover .convo-rename, .convo-rename:focus-visible { opacity: 1; }
+.new-strip:hover .convo-rename, .convo-rename:focus-visible { opacity: 1; }
 .convo-rename:hover { background: var(--panel-2); color: var(--fg); }
 .convo-title-input {
   flex: 0 1 320px;
@@ -2015,9 +2031,13 @@ input[type=checkbox]:not(.switch):checked::after {
   user-select: none;
 }
 .think-head:hover { color: var(--fg-dim); }
+/* A folded card shows only its label, so the head reads as a summary line rather than as the
+   panel it is. The caret is the affordance. */
+.think-strip.collapsed .think-head { color: var(--fg-faint); }
+.think-strip:not(.collapsed) .think-head { border-bottom: 1px solid var(--line-soft); }
+
 .think-label { font-weight: 500; }
 .think-strip.thinking .think-label { color: var(--accent-on, var(--fg-dim)); }
-.think-more { font-size: 10px; color: var(--fg-faint); }
 .think-dots::after {
   content: '…';
   display: inline-block;

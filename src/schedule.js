@@ -125,17 +125,154 @@ export function parseCron(expr) {
   };
 }
 
-/** `0 9 * * 1-5` -> `weekdays at 09:00`. A readable gloss when the shape is known. */
-export function describeCron(expr) {
-  const text = String(expr || '').trim();
-  const named = {
-    '0 9 * * 1-5': 'weekdays at 09:00',
-    '0 18 * * 1-5': 'weekdays at 18:00',
-    '*/30 * * * *': 'every 30 minutes',
-    '0 * * * *': 'every hour, on the hour',
-    '0 0 * * *': 'daily at midnight',
-  };
-  return named[text] || text;
+const DOW_NAMES = {
+  en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+  zh: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'],
+};
+
+/**
+ * The step of a set that walks the whole span evenly (an `0/15` spec -> 15), or 0.
+ *
+ * `list` must already be sorted. A set that covers every value is not a step: that is the
+ * wildcard, and the caller says so in its own words.
+ */
+function stepOf(list, span) {
+  if (list.length < 2) return 0;
+  const step = list[1] - list[0];
+  if (step < 2) return 0;
+  if (list[0] % step !== 0) return 0;
+  for (let i = 2; i < list.length; i++) if (list[i] - list[i - 1] !== step) return 0;
+  // `list.length * step > span` is what tells `0/30` (two entries, 60 span) from the
+  // wildcard (60 entries, 60 span). Equal is a real step; covering the span is the wildcard.
+  return list.length * step > span ? step : 0;
+}
+
+/**
+ * Say what a cron expression does, in either language.
+ *
+ * The old version knew five expressions and echoed everything else, so a schedule written by
+ * hand read back as its own syntax — which is exactly the thing a reader wanted translated.
+ * This describes the SETS the parser produced, so every shape gets an answer and the answer
+ * cannot disagree with what the scheduler will do.
+ */
+const MONTH_NAMES = {
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+    'September', 'October', 'November', 'December'],
+  zh: ['1 月', '2 月', '3 月', '4 月', '5 月', '6 月', '7 月', '8 月',
+    '9 月', '10 月', '11 月', '12 月'],
+};
+
+/** `1st`, `2nd`, `3rd`, `11th`. */
+function ordinal(n) {
+  const suffix = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return `${n}${suffix[(v - 20) % 10] || suffix[v] || suffix[0]}`;
+}
+
+/** True when the sorted list is 1, 2, 3, … with no gap. */
+function contiguous(list) {
+  if (list.length < 2) return false;
+  for (let i = 1; i < list.length; i++) if (list[i] !== list[i - 1] + 1) return false;
+  return true;
+}
+
+/**
+ * Say what a cron expression does, in either language.
+ *
+ * The old version knew five expressions and echoed everything else, so a schedule written by
+ * hand read back as its own syntax — the one thing a reader wanted translated. This describes
+ * the SETS the parser produced, so every shape gets an answer and the answer cannot disagree
+ * with what the scheduler will do.
+ */
+export function describeCron(expr, lang = 'en') {
+  const zh = lang === 'zh';
+  let p;
+  try { p = parseCron(expr); } catch { return String(expr == null ? '' : expr).trim(); }
+  const f = p.fields;
+  const pad = (n) => String(n).padStart(2, '0');
+  const minutes = [...f.minute].sort((x, y) => x - y);
+  const hours = [...f.hour].sort((x, y) => x - y);
+  const dows = [...f.dow].sort((x, y) => x - y);
+  const doms = [...f.dom].sort((x, y) => x - y);
+  const months = [...f.month].sort((x, y) => x - y);
+  const everyMinute = minutes.length === 60;
+  const everyHour = hours.length === 24;
+  const anyMonth = months.length === 12;
+  const dowNames = DOW_NAMES[zh ? 'zh' : 'en'];
+  const monthNames = MONTH_NAMES[zh ? 'zh' : 'en'];
+
+  // THE CLOCK.
+  const m0 = minutes.length === 1 ? pad(minutes[0]) : null;
+  let clock;
+  if (everyMinute) {
+    clock = zh ? '每分钟' : 'every minute';
+  } else if (everyHour) {
+    const step = stepOf(minutes, 60);
+    if (step) clock = zh ? `每 ${step} 分钟` : `every ${step} minutes`;
+    else if (m0 === '00') clock = zh ? '整点' : 'on the hour';
+    else if (m0) clock = zh ? `每小时的 ${m0} 分` : `hourly at :${m0}`;
+    else clock = zh ? `每小时 ${minutes.map(pad).join('、')} 分` : `hourly at :${minutes.map(pad).join(', :')}`;
+  } else if (hours.length === 1) {
+    // One hour, possibly several minutes: 09:00, or 09:00 and 09:30.
+    const h = pad(hours[0]);
+    clock = zh ? `${h}:${minutes.map(pad).join('、')}` : `at ${h}:${minutes.map(pad).join(' / ')}`;
+  } else if (m0 && contiguous(hours)) {
+    // A WINDOW, not a list: `9-17` is a range and printing nine clock times is not.
+    const from = pad(hours[0]);
+    const to = pad(hours[hours.length - 1]);
+    clock = zh ? `${from}:${m0} 至 ${to}:${m0}` : `hourly from ${from}:${m0} to ${to}:${m0}`;
+  } else {
+    const step = stepOf(hours, 24);
+    const tail = m0 ? `:${m0}` : ':00';
+    clock = step ? (zh ? `每 ${step} 小时${tail}` : `every ${step} hours${tail}`)
+      : (zh ? `${hours.map(pad).join('、')} 点${tail}` : `at ${hours.map(pad).join(', ')}${tail}`);
+  }
+
+  // THE DAY AND THE MONTH.
+  let day = '';
+  if (p.restricted.dow) {
+    const weekend = dows.length === 2 && dows[0] === 0 && dows[1] === 6;
+    const weekdays = dows.length === 5 && dows[0] === 1 && dows[4] === 5;
+    if (weekend) day = zh ? '周末' : 'weekends';
+    else if (weekdays) day = zh ? '工作日' : 'weekdays';
+    else if (dows.length === 1) day = zh ? `每${dowNames[dows[0]]}` : `${dowNames[dows[0]]}s`;
+    else day = (zh ? '每' : '') + dows.map((d) => dowNames[d]).join(zh ? '、' : ', ');
+  }
+  if (p.restricted.dom) {
+    const which = zh ? doms.join('、') : doms.map(ordinal).join(', ');
+    if (!anyMonth) {
+      const m = monthNames[months.length - 1];
+      day = zh ? `${m} ${which} 日` : `on ${which} ${monthNames[months.map((x) => x - 1)[0]]}`;
+    } else {
+      day = zh ? `每月 ${which} 日` : `the ${which} of each month`;
+    }
+  } else if (!anyMonth) {
+    const m = months.map((x) => monthNames[x - 1]).join(zh ? '、' : ', ');
+    day = day ? `${day}, ${m}` : m;
+  }
+
+  if (!day) return clock;
+  return zh ? `${day} ${clock}` : `${day} ${clock}`;
+}
+
+/**
+ * When this expression next fires, as a timestamp, or null if it never does.
+ *
+ * Walks minute by minute against the same `matches` the scheduler uses, so a preview cannot
+ * promise a time the scheduler would not honour. Four years covers a leap-day rule.
+ */
+export function nextRun(expr, from = Date.now()) {
+  let p;
+  try { p = parseCron(expr); } catch { return null; }
+  const d = new Date(from);
+  d.setSeconds(0, 0);
+  d.setMinutes(d.getMinutes() + 1);
+  const limit = 366 * 4 * 24 * 60;
+  for (let i = 0; i < limit; i++) {
+    if (p.matches(d)) return d.getTime();
+    d.setMinutes(d.getMinutes() + 1);
+  }
+  return null;
 }
 
 /** Validate a schedule entry's fields. Returns { ok, error }. */

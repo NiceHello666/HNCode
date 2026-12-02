@@ -45,12 +45,6 @@
 
     <!-- conversation -->
     <main class="convo">
-      <header class="convo-head">
-        <div class="convo-title" id="convoTitle"></div>
-        <input class="convo-title-input" id="convoTitleInput" hidden spellcheck="false">
-        <button class="convo-rename" id="convoRename" type="button" data-i18n-title="session.rename" data-i18n-title="session.rename">✎</button>
-        <div class="convo-meta" id="convoMeta"></div>
-      </header>
       <div class="convo-body" id="chatBody"></div>
 
       <div class="update-bar" id="updateBar" hidden>
@@ -186,6 +180,14 @@
         </div>
         <div class="new-card">
           <div class="new-strip">
+            <!-- THE TITLE LEADS THE STRIP. It used to sit in a header row above the transcript,
+                 which cost a line and left the strip below it reading as a toolbar with no
+                 subject. Same three elements as before — the rename control and its editor keep
+                 their ids, so the code that drives them does not move. -->
+            <div class="convo-title" id="convoTitle"></div>
+            <input class="convo-title-input" id="convoTitleInput" hidden spellcheck="false">
+            <button class="convo-rename" id="convoRename" type="button" data-i18n-title="session.rename" data-i18n-title="session.rename">✎</button>
+            <div class="convo-meta" id="convoMeta"></div>
             <button class="strip-btn" id="wsChip2" type="button">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 2H14v6.5H2z"/></svg>
               <span id="wsName2"></span>
