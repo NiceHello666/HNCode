@@ -1431,7 +1431,10 @@ export function rememberModel(model) {
     // Once a table header appears, subsequent `model =` lines are table keys,
     // not the active model.
     if (isModelLine && !seenTableHeader && !replaced) {
-      out.push(`model = "${String(model).replace(/"/g, '\\"')}"`);
+      // SAME ESCAPING AS `q()` ELSEWHERE IN THIS FILE. This escaped only quotes, so a model id
+      // holding a backslash produced `model = "a\b"` — an invalid escape, and the whole config
+      // then failed to parse. Backslashes are doubled FIRST, or the quote escape gets doubled too.
+      out.push(`model = "${String(model).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`);
       replaced = true;
       continue;
     }
