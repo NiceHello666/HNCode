@@ -4131,11 +4131,18 @@ function paintMcpServers() {
  *
  * A weekly rule with no day ticked means every day, not an expression that never fires.
  */
+/** A field from the form as an integer inside its cron range, or the fallback. */
+function clampInt(value, min, max, fallback) {
+  const n = parseInt(String(value), 10);
+  if (!Number.isInteger(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
 function composeCron() {
   const freq = $('#schedFreq').value;
   const parts = String($('#schedTime').value || '09:00').split(':');
-  const hour = Number.isInteger(parseInt(parts[0], 10)) ? parseInt(parts[0], 10) : 9;
-  const minute = Number.isInteger(parseInt(parts[1], 10)) ? parseInt(parts[1], 10) : 0;
+  const hour = clampInt(parts[0], 0, 23, 9);
+  const minute = clampInt(parts[1], 0, 59, 0);
   if (freq === 'hourly') return `${minute} * * * *`;
   if (freq === 'minutes') {
     const every = Math.min(59, Math.max(1, Number($('#schedEvery').value) || 30));
