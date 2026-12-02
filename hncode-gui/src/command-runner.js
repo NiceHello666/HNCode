@@ -189,6 +189,7 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
           const paused = lower === 'pause';
           state.goalPaused = paused;
           write({ paused }, t(paused ? 'goal.pausedNow' : 'goal.resumedNow'));
+          paintGoalLine();
           return true;
         }
         if (lower === 'cancel' || lower === 'clear') {
