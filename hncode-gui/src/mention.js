@@ -113,7 +113,7 @@ export function createMention({ t, $, state }) {
       paint();
       return true;
     }
-    if (e.key === 'Enter' || e.key === 'Tab') {
+    if ((e.key === 'Enter' && !e.isComposing) || e.key === 'Tab') {
       e.preventDefault();
       return accept();
     }
