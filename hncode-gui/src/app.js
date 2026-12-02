@@ -198,6 +198,10 @@ function openSessionMenu(e, s) {
       }
       if (!await askConfirm(t('sessions.confirmDelete'), t('confirm.delete'), t('settings.cancel'))) return;
       await window.hncode.sessions.remove(s.id);
+      // THE DELETED SESSION TAKES ITS PROMPT HISTORY WITH IT. It lives in localStorage under the
+      // session id, and nothing else would ever remove it: the terminal prunes orphan history
+      // files at startup, but the window has no such pass.
+      forgetPromptHistory(s.id);
       refreshSessions();
     }],
   ];
@@ -2443,6 +2447,17 @@ function movePromptHistory(from, to) {
     localStorage.removeItem(fromKey);
   } catch { /* a quota or a corrupt entry: the history is a nicety */ }
   state.historyIdx = -1;
+}
+
+/**
+ * Drop a deleted session's prompt history.
+ *
+ * Stored in localStorage under the session id, so nothing else would ever remove it. The
+ * terminal prunes orphan history files at startup; the window has no such pass.
+ */
+function forgetPromptHistory(id) {
+  if (!id) return;
+  try { localStorage.removeItem('hncode.history.' + id); } catch { /* nothing to remove */ }
 }
 
 $('#prompt').addEventListener('input', (e) => {
