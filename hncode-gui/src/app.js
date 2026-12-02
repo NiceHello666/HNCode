@@ -1854,6 +1854,8 @@ function renderPermission() {
 
 /** Open a popover above the control that asked for it. */
 function placePopover(pop, anchor) {
+  // Remembered so a resize can put the panel back beside the same control.
+  pop.__anchor = anchor;
   pop.hidden = false;
   const r = anchor.getBoundingClientRect();
   const w = pop.offsetWidth || 300;
@@ -1867,6 +1869,17 @@ function placePopover(pop, anchor) {
   pop.style.maxHeight = Math.max(120, (goUp ? above : below) - 4) + 'px';
   pop.style.overflowY = 'auto';
 }
+
+// A RESIZE MOVES THE ANCHOR, NOT THE PANEL. An open menu was left at coordinates its anchor
+// had moved away from — often half outside the window — because nothing repositioned it.
+window.addEventListener('resize', () => {
+  for (const pop of document.querySelectorAll('.popover, .model-menu, .ctx-panel, .stats-panel, .todo-panel, .command-panel, .mention-panel, .perm-popover')) {
+    if (pop.hidden || pop.classList.contains('closing')) continue;
+    const anchor = pop.__anchor;
+    if (!anchor || !anchor.isConnected) continue;
+    placePopover(pop, anchor);
+  }
+});
 
 async function openWorkspacePicker(anchor) {
   const recent = await window.hncode.ws.recent();
@@ -2851,6 +2864,9 @@ function renderEffortList() {
 function openModelPopover(anchor) {
   const chip = anchor || $('#modelChip');
   const pop = $('#modelPopover');
+  // Remembered so the resize handler can put it back beside the same chip: this menu does its
+  // own positioning rather than going through `placePopover`.
+  pop.__anchor = chip;
   pop.hidden = false;
   pop.classList.remove('closing');
   const r = chip.getBoundingClientRect();
@@ -2874,6 +2890,14 @@ function openModelPopover(anchor) {
   renderEffortList();
   openSub(null);
 }
+
+// THE MODEL MENU HAS ITS OWN GEOMETRY, so it needs its own reposition. Growing upward from a
+// chip that moved means the cached left/bottom are both stale after a resize.
+window.addEventListener('resize', () => {
+  const pop = $('#modelPopover');
+  if (!pop || pop.hidden || !pop.__anchor || !pop.__anchor.isConnected) return;
+  openModelPopover(pop.__anchor);
+});
 
 /**
  * Close a popover with an exit animation.
