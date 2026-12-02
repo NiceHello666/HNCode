@@ -51,3 +51,11 @@ test('the question dialog keeps its delivery across questions', () => {
   const cancel = q.slice(q.indexOf('function cancel('));
   assert.doesNotMatch(cancel.slice(0, 400), /onDone = null/);
 });
+test('deleting the open session drops every pending decision', () => {
+  const app2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
+  const del = app2.slice(app2.indexOf("t('confirm.delete')"));
+  const branch = del.slice(del.indexOf('state.currentId = null;'), del.indexOf('state.currentId = null;') + 700);
+  assert.match(branch, /state\.approval = null;/);
+  assert.match(branch, /pendingApprovals\.length = 0;/);
+  assert.match(branch, /questionDialog\.cancel\(\)/);
+});
