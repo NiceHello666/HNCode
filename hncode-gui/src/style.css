@@ -1048,6 +1048,19 @@ html.reduced-motion .mic-btn.on { animation: none; }
 .pane[hidden] { display: none; }
 .pane-lead { margin: 0 0 14px; }
 
+/* THE SHORTCUT REFERENCE. Two columns per row — the keys, then what they do — because a grid
+   of keys alone answers nothing about which one does what. */
+.keys-card { width: 420px; }
+.keys-list { padding: 6px 4px; max-height: 60vh; overflow-y: auto; }
+.keys-row { display: flex; align-items: baseline; gap: 14px; padding: 6px 10px; border-radius: var(--r-sm); }
+.keys-row:hover { background: var(--panel-2); }
+.keys-kbd {
+  flex: 0 0 110px;
+  font-family: var(--mono); font-size: 11.5px;
+  background: var(--panel-3); border-radius: var(--r-sm); padding: 3px 8px;
+  text-align: center; white-space: nowrap;
+}
+.keys-desc { flex: 1; font-size: 12.5px; color: var(--fg-dim); }
 .sheet-card { width: 400px; max-width: calc(100vw - 40px); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 12px; border-bottom: 1px solid var(--line-soft); }
 .sheet-head h2 { margin: 0; font-size: 14px; font-weight: 500; }

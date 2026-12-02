@@ -8856,6 +8856,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         [tr('tui.help.groupWork', 'Work'), ['plan', 'focus', 'swarm', 'goal', 'team', 'btw', 'tasks']],
         [tr('tui.help.groupExtend', 'Extend'), ['skills', 'plugins', 'import-skill', 'plugin-manager']],
         [tr('tui.help.groupDiagnostics', 'Diagnostics'), ['doctor', 'status', 'version', 'raw', 'reduced-motion', 'help']],
+        [tr('tui.help.groupKeys', 'Keys'), ['keybindings']],
       ];
       const byName = new Map(localizedCommands().map((c) => [c.name, c]));
       const shown = new Set();
@@ -10234,8 +10235,6 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     }
 
-    case 'keybindings': {
-    }
     case 'keybindings': {
       // Bindings live in ~/.hncode/keybindings.json; this is the editing entry point.
       // A binding names a target the key dispatcher ALREADY understands (another key) or

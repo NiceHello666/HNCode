@@ -563,6 +563,15 @@ const ZH = {
   'voice.title': "语音输入（按住 Ctrl+空格，或点一下）",
   'voice.failed': "语音输入没能启动。检查麦克风权限，或者试试再按一次。",
   'sessions.running': "正在运行",
+  'keys.title': "键盘快捷键",
+  'keys.new': "新建会话",
+  'keys.search': "搜索会话",
+  'keys.goal': "目标面板",
+  'keys.stdin': "向运行中的命令发送输入",
+  'keys.voice': "语音输入（长按说话，单击切换）",
+  'keys.escape': "关闭面板 / 停止",
+  'keys.history': "切换到上一个/下一个会话",
+  'keys.help': "打开此参考",
 };
 
 const EN = {
@@ -1126,6 +1135,15 @@ const EN = {
   'voice.title': "Dictate (hold Ctrl+Space, or click)",
   'voice.failed': "Dictation could not start. Check the microphone permission, or try again.",
   'sessions.running': "Running",
+  'keys.title': "Keyboard shortcuts",
+  'keys.new': "New session",
+  'keys.search': "Search sessions",
+  'keys.goal': "Goal panel",
+  'keys.stdin': "Send input to a running command",
+  'keys.voice': "Dictate (hold to speak, tap to toggle)",
+  'keys.escape': "Close panel / stop",
+  'keys.history': "Previous / next session",
+  'keys.help': "Open this reference",
 };
 
 let lang = 'en';

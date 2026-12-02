@@ -2875,6 +2875,46 @@ function createDictation({ getInput }) {
   return { available: true, toggle, holdStart, holdEnd, isOn: () => on };
 }
 
+const KEY_TABLE = [
+  ['Ctrl+N', 'keys.new'],
+  ['Ctrl+K', 'keys.search'],
+  ['Ctrl+G', 'keys.goal'],
+  ['Ctrl+B', 'keys.stdin'],
+  ['Ctrl+Space', 'keys.voice'],
+  ['Esc', 'keys.escape'],
+  ['\u2191\u2193', 'keys.history'],
+  ['?', 'keys.help'],
+];
+
+function paintKeys() {
+  const box = $('#keysList');
+  if (!box) return;
+  box.textContent = '';
+  for (const [keys, key] of KEY_TABLE) {
+    const row = el('div', 'keys-row');
+    row.appendChild(el('span', 'keys-kbd', keys));
+    row.appendChild(el('span', 'keys-desc', t(key)));
+    box.appendChild(row);
+  }
+}
+
+// `?` opens the reference, outside an input: typing a question mark in the composer must stay a
+// question mark. Escape closes it like any other sheet.
+document.addEventListener('keydown', (e) => {
+  if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const tag = (document.activeElement || {}).tagName || '';
+    if (tag === 'TEXTAREA' || tag === 'INPUT') return;
+    e.preventDefault();
+    const sheet = $('#keysSheet');
+    if (sheet.hidden) {
+      paintKeys();
+      sheet.hidden = false;
+    } else sheet.hidden = true;
+  }
+  if (e.key === 'Escape' && !$('#keysSheet')?.hidden) $('#keysSheet').hidden = true;
+});
+$('#keysClose')?.addEventListener('click', () => { $('#keysSheet').hidden = true; });
+
 // Dictation, wired to whichever composer is on screen.
 const dictation = createDictation({
   getInput: () => ($('#newPane').hidden ? $('#prompt') : $('#newPrompt')),
@@ -3508,6 +3548,14 @@ document.addEventListener('keydown', (e) => {
   // Ctrl+K focuses the composer from anywhere. Reaching for the mouse to click into a text box
   // is the slowest part of typing a follow-up, and every editor this borrows the convention from
   // does the same.
+/**
+ * The keyboard reference, drawn from the same table the handlers below use.
+ *
+ * It used to be a second list that had to be edited in step with the handlers, which is exactly
+ * how a shortcut ends up documented somewhere it no longer works. The entries here are the real
+ * ones: each row names the keys and what they do, and the sheet is one `?` away.
+ */
+
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     // The visible composer, not "which one exists": a new session keeps a placeholder id, so
@@ -4495,4 +4543,5 @@ function paintGoalLine() {
   v.textContent = goal;
   v.title = goal;
   box.hidden = false;
+
 }

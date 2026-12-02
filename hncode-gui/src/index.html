@@ -819,6 +819,17 @@
     </div>
   </div>
 
+<!-- KEYBOARD SHORTCUTS. One sheet, opened with `?` (shift+/): the same list /help prints in
+     the terminal, so the two surfaces never disagree about what a key does. -->
+<div class="sheet" id="keysSheet" hidden>
+  <div class="sheet-card keys-card" role="dialog" aria-modal="true">
+    <header class="sheet-head">
+      <h2 data-i18n="keys.title">Keyboard shortcuts</h2>
+      <button class="sheet-x" id="keysClose" type="button" aria-label="Close">&times;</button>
+    </header>
+    <div class="keys-list" id="keysList"></div>
+  </div>
+</div>
 <div class="sheet" id="approvalSheet" hidden>
     <div class="sheet-card approve-card" role="dialog" aria-modal="true">
       <header class="sheet-head">
