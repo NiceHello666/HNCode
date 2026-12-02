@@ -1443,10 +1443,14 @@ function onTurnEvent({ sessionId, event }) {
       break;
     case 'approval-request':
       // Reuse a grant already given this session instead of asking again.
-      window.hncode.approvals.check(sessionId, event.name, event.args).then((already) => {
-        if (already) window.hncode.turn.approve(sessionId, event.id, true);
-        else showApproval(sessionId, event);
-      });
+      window.hncode.approvals.check(sessionId, event.name, event.args)
+        .then((already) => {
+          if (already) window.hncode.turn.approve(sessionId, event.id, true);
+          else showApproval(sessionId, event);
+        })
+        // A FAILED LOOKUP MUST NOT SWALLOW THE REQUEST: falling through to the dialog asks the
+        // reader, which is the safe direction.
+        .catch(() => showApproval(sessionId, event));
       return;
     case 'question-request':
       questionDialog.open({ sessionId, id: event.id, questions: event.questions });
@@ -2388,7 +2392,7 @@ window.hncode.prompts.list().then((list) => {
   };
   fam.addEventListener('change', fillTasks);
   fillTasks();
-});
+}).catch(() => { /* no presets: the fields stay manual */ });
 $('#presetLoad')?.addEventListener('click', async () => {
   const fam = $('#presetFamily');
   const task = $('#presetTask');
@@ -3597,7 +3601,7 @@ document.querySelectorAll('.range').forEach((r) => {
         if (out) out.textContent = r.value;
         r.title = t('settings.saveFailed');
       }
-    });
+    }).catch(() => { if (r.dataset.saved) r.value = r.dataset.saved; r.title = t('settings.saveFailed'); });
   });
 });
 
@@ -3612,7 +3616,7 @@ document.querySelectorAll('[data-enum]').forEach((seg) => {
         seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === previous));
         b.title = t('settings.saveFailed');
       }
-    });
+    }).catch(() => { b.title = t('settings.saveFailed'); });
   });
 });
 
@@ -4093,16 +4097,23 @@ $('.settings-nav')?.addEventListener('click', (e) => {
 document.querySelectorAll('.switch').forEach((el2) => {
   el2.addEventListener('change', () => {
     const was = !el2.checked;
-    window.hncode.settings.save(el2.dataset.key, el2.checked).then((ok) => {
-      if (ok === false) {
+    window.hncode.settings.save(el2.dataset.key, el2.checked)
+      .then((ok) => {
+        if (ok === false) {
+          el2.checked = was;
+          el2.title = t('settings.saveFailed');
+          return;
+        }
+        // The cached config drives behaviour outside this sheet (a tool card's initial state), so
+        // it has to follow the write rather than wait for the next start.
+        if (state.cfg) state.cfg[el2.dataset.key] = el2.checked;
+      })
+      // A REJECTED WRITE IS A FAILED WRITE. Reverting only inside `then` left a switch that had
+      // already moved, and nothing said the file was never touched.
+      .catch(() => {
         el2.checked = was;
         el2.title = t('settings.saveFailed');
-        return;
-      }
-      // The cached config drives behaviour outside this sheet (a tool card's initial state), so
-      // it has to follow the write rather than wait for the next start.
-      if (state.cfg) state.cfg[el2.dataset.key] = el2.checked;
-    });
+      });
   });
 });
 $('#themeSegment').addEventListener('click', (e) => {
