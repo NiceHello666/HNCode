@@ -728,7 +728,6 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
   --sub-left: calc(100% + 6px);
   --sub-from: 4px;
   /* Set by openSub: which side the list takes from the root, and which way it slides in. */
-  --sub-from: 4px;
   position: fixed; z-index: 20; width: 268px;
   /* The panel is ANCHORED at its bottom (above the model chip), so it grows upward. Without a
      height ceiling it grew past the top of a short window and the search box and first rows
