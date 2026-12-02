@@ -4693,6 +4693,13 @@ $('#themeNext').addEventListener('click', async () => {
 
 // ---- boot --------------------------------------------------------------------
 
+// THE FILES CAN CHANGE WHILE THE WINDOW IS IN THE BACKGROUND — a rename or a delete in the
+// terminal. Refreshing when the window comes forward is the one moment it matters and the one
+// moment a read is free.
+window.addEventListener('focus', () => {
+  refreshSessions().catch(() => { /* the rail keeps what it has */ });
+});
+
 async function startApp() {
   // The config decides what is drawn before the first frame, not when Settings is opened.
   try { state.cfg = await window.hncode.settings.read(); applyDisplaySettings(); } catch { /* defaults */ }
