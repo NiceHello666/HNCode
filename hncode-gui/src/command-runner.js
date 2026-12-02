@@ -33,6 +33,19 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
   // consumed here or should be left as a prompt for the model. An async function would always
   // return a truthy Promise and swallow every command.
   return function run(name, arg) {
+    // THE CLI'S ALIASES, honoured here too.
+    //
+    // `commands.js` declares them for the terminal, and the composer menu lists them because it
+    // reads that same table. Typing one reached this switch under a name it did not know, so
+    // `/objective` or `/h` was sent to the MODEL as a prompt — a command that existed, was
+    // offered, and did nothing.
+    const ALIASES = {
+      yes: 'yolo', config: 'settings', manual: 'ask', thinking: 'effort',
+      providers: 'provider', h: 'help', clear: 'new', objective: 'goal',
+      autotrim: 'auto-trim', summary: 'stats', ctx: 'context', bug: 'feedback',
+      autocompact: 'auto-compact',
+    };
+    name = ALIASES[name] || name;
     switch (name) {
       case 'new':
         // The rail's own button, clicked rather than re-implemented: two code paths for starting
