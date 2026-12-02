@@ -104,6 +104,11 @@ function saveModelChoice({ model, effort }) {
   try { text = fs.readFileSync(file, 'utf8'); } catch { /* new file */ }
   if (model) text = setRootKey(text, 'model', model);
   if (effort) text = setRootKey(text, 'effort', effort);
+  // AN EFFORT THE NEW MODEL DOES NOT OFFER IS NOT A PREFERENCE, IT IS NOISE. Switching to a
+  // model whose levels are off/on while `effort = "high"` was left behind sends a level the
+  // endpoint rejects, or silently no-ops. A selected effort travels with its model; an unset
+  // one clears the key.
+  else text = text.replace(/^\s*effort\s*=.*\r?\n?/m, '');
   return writeConfigAtomic(file, text);
 }
 
