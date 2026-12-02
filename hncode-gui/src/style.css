@@ -1994,10 +1994,17 @@ input[type=checkbox]:not(.switch):checked::after {
    above the reply says what is happening and holds the text, without pushing the conversation
    down a screen for content most people skim past. */
 .think-strip {
+  /* A CARD, not a bare line: reasoning can run for a long time, and a strip that looked like
+     ordinary text made a working turn look like a stalled one. Dashed edge while it thinks,
+     quiet border once it is a collapsed summary of a finished thought. */
   margin: 0 0 8px;
   border: 1px solid var(--line-soft); border-radius: var(--r-sm);
   background: var(--panel-2);
   overflow: hidden;
+}
+.think-strip.thinking {
+  border-style: dashed;
+  border-color: var(--accent-on, var(--line));
 }
 .think-head {
   display: flex; align-items: center; gap: 8px;
@@ -2007,7 +2014,36 @@ input[type=checkbox]:not(.switch):checked::after {
 }
 .think-head:hover { color: var(--fg-dim); }
 .think-label { font-weight: 500; }
-.think-caret { font-style: italic; animation: blink 1s steps(2) infinite; }
+.think-strip.thinking .think-label { color: var(--accent-on, var(--fg-dim)); }
+.think-more { font-size: 10px; color: var(--fg-faint); }
+.think-dots::after {
+  content: '…';
+  display: inline-block;
+  animation: think-dots 1.2s steps(4, end) infinite;
+}
+@keyframes think-dots {
+  0% { content: ''; }
+  25% { content: '·'; }
+  50% { content: '··'; }
+  75% { content: '···'; }
+}
+html.reduced-motion .think-dots::after { animation: none; }
+.think-body {
+  padding: 8px 10px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12px; line-height: 1.6; color: var(--fg-dim);
+  white-space: pre-wrap; word-break: break-word;
+  max-height: 300px; overflow-y: auto;
+}
+.think-body[hidden] { display: none; }
+.think-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px; cursor: pointer;
+  font-size: 11px; color: var(--fg-faint);
+  user-select: none;
+}
+.think-head:hover { color: var(--fg-dim); }
+.think-label { font-weight: 500; }
 .think-body {
   padding: 8px 10px;
   border-top: 1px solid var(--line-soft);

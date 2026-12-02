@@ -502,6 +502,9 @@ const ZH = {
   'settings.modelNone': "还没有任何模型。先在供应商页添加一个。",
   'settings.modelSaved': "模型 {id} 已保存。",
   'settings.modelSaveFailed': "没有保存：{error}",
+  'chat.thinkingNow': "思考中",
+  'chat.thought': "思考",
+  'chat.thoughtMore': "查看",
 };
 
 const EN = {
@@ -1004,6 +1007,9 @@ const EN = {
   'settings.modelNone': "No models yet. Add a provider first.",
   'settings.modelSaved': "Model {id} saved.",
   'settings.modelSaveFailed': "Not saved: {error}",
+  'chat.thinkingNow': "Thinking",
+  'chat.thought': "Thought",
+  'chat.thoughtMore': "view",
 };
 
 let lang = 'en';

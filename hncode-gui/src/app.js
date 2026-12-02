@@ -456,11 +456,13 @@ function renderMessageInto(frag, m) {
   // "HNCode" above every reply was noise that pushed the text down.
   if (m.role === 'user') node.appendChild(el('div', 'msg-role', t('chat.you')));
   // A reply that thought says so, collapsed: the reasoning is worth having (it explains choices)
-  // but not worth pushing every reply down by a screen.
+  // but not worth pushing every reply down by a screen. A SAVED reply has finished thinking, so
+  // this is the settled form — the live "Thinking…" card only exists while streaming.
   if (m.role === 'assistant' && String(m.thinking || '').trim()) {
     const strip = el('div', 'think-strip');
     const head = el('div', 'think-head');
-    head.appendChild(el('span', 'think-label', t('chat.thinking')));
+    head.appendChild(el('span', 'think-label', t('chat.thought')));
+    head.appendChild(el('span', 'think-more', t('chat.thoughtMore')));
     const bodyBox = el('div', 'think-body');
     bodyBox.textContent = String(m.thinking);
     bodyBox.hidden = true;
@@ -841,15 +843,22 @@ function paintStreamingTail(m) {
   txt.textContent = m.text;
   txt.appendChild(el('span', 'caret'));
 
-  // THE THINKING STRIP. Reasoning arrives as its own stream and can run for a while with no
-  // reply text; a silent window reads as a hang. The strip is a summary line that opens on
-  // click, and it is REWRITTEN IN PLACE per chunk — the same one-node update the reply gets.
+  // THE THINKING CARD. Reasoning arrives on its own stream and can run for a long time with no
+  // reply text, so the window has to say what is happening: while it thinks the card reads
+  // "Thinking…" with a moving indicator, and once the reply starts it settles into a collapsed
+  // summary that opens on click. Rewritten in place per chunk — the same one-node update the
+  // reply gets.
   const prior = last.querySelector('.think-strip');
   if (String(m.thinking || '').trim()) {
     const strip = prior || el('div', 'think-strip');
+    // Live means: this reply is still streaming AND there is no prose yet. Once any reply text
+    // exists the thinking is finished as far as the reader is concerned.
+    const live = !!m.streaming && !String(m.text || '').trim();
+    strip.classList.toggle('thinking', live);
     const head = el('div', 'think-head');
-    head.appendChild(el('span', 'think-label', t('chat.thinking')));
-    head.appendChild(el('span', 'think-caret', m.text ? '' : '…'));
+    head.appendChild(el('span', 'think-label', live ? t('chat.thinkingNow') : t('chat.thought')));
+    if (live) head.appendChild(el('span', 'think-dots'));
+    else head.appendChild(el('span', 'think-more', t('chat.thoughtMore')));
     const bodyBox = el('div', 'think-body');
     bodyBox.textContent = String(m.thinking);
     bodyBox.hidden = !strip.classList.contains('open');
