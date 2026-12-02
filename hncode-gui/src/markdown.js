@@ -64,6 +64,12 @@ function inlineInto(parent, text) {
         a.href = m[7];
         a.target = '_blank';
         a.rel = 'noreferrer noopener';
+        // Opened by the system browser, not by this window: `target=_blank` asks Electron for
+        // a new window it does not grant, so the click used to do nothing at all.
+        a.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          try { window.hncode?.openExternal(a.href); } catch { /* no bridge */ }
+        });
         parent.appendChild(a);
       } else {
         parent.appendChild(document.createTextNode(m[6]));
