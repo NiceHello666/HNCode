@@ -2375,5 +2375,12 @@ html.reduced-motion *::after {
   color: var(--fg-dim);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* The one action a goal needs in the moment: hold it, or let it keep going. */
+.goal-toggle {
+  flex: 0 0 auto; margin-left: 8px;
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: none;
+  color: var(--fg-dim); font-size: 11.5px; padding: 2px 9px; cursor: pointer;
+}
+.goal-toggle:hover { background: var(--panel-2); color: var(--fg); }
 
 .goal-line.paused { opacity: .55; }

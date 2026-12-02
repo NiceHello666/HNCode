@@ -4562,5 +4562,23 @@ function paintGoalLine() {
   v.textContent = goal;
   v.title = goal;
   box.hidden = false;
-
-}
+  // PAUSE AND RESUME ARE ACTIONS, not decorations: the CLI supports both and the terminal runs
+  // them from /goal, but a goal that keeps re-opening the turn loop with no way to hold it from
+  // the window is a state the reader cannot control. One button, named by the state it will
+  // produce.
+  let btn = box.querySelector('.goal-toggle');
+  if (!btn) {
+    btn = el('button', 'goal-toggle');
+    btn.type = 'button';
+    box.appendChild(btn);
+  }
+  btn.textContent = t(state.goalPaused ? 'goal.resume' : 'goal.pause');
+  btn.onclick = async () => {
+    const id = state.currentId;
+    if (!id || String(id).startsWith('new-')) return;
+    const paused = !state.goalPaused;
+    await window.hncode.sessions.setGoal(id, { paused });
+    state.goalPaused = paused;
+    paintGoalLine();
+  };
+}
