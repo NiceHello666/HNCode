@@ -848,7 +848,9 @@ ipcMain.handle('sessions:list', async () => {
     const items = sess.listSessions();
     // The rail wants a short preview; the CLI metadata has only a title. Keep the shape the
     // renderer already understands.
-    return items.map((s) => ({
+    // A header with no id is not a session: it cannot be opened, and a row for it does nothing.
+    const usable = items.filter((s) => s && s.id);
+    return usable.map((s) => ({
       // The CLI metadata has no preview; the title is the closest thing to one.
       preview: s.title || '',
       id: s.id,
