@@ -119,6 +119,7 @@ export function createQuestionDialog({ t, $ }) {
     if (!Array.isArray(questions) || !questions.length) {
       // Nothing to ask: answer with an empty map rather than leave the model blocked.
       if (onDone) onDone({ sessionId, id, answers: {} });
+      showNextQuestion();
       return;
     }
     session = { sessionId, id, questions, index: 0, answers: {} };
