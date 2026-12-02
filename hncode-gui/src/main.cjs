@@ -838,7 +838,13 @@ function patchSessionFields(id, patch) {
       if (re.test(text)) text = text.replace(re, (_m, head) => head + json);
       else missing.push(`"${key}": ${json}`);
     }
-    if (missing.length) text = text.replace('{', '{\n  ' + missing.join(',\n  ') + ',');
+    if (missing.length) {
+      // A TRAILING COMMA IS NOT JSON. An empty document would get `{"k": v,}` and fail to
+      // parse on the next read — a session no longer openable, caused by a rename.
+      const hasMember = /^\s*\{\s*[^}\s]/.test(text);
+      const body = missing.join(',\n  ');
+      text = text.replace('{', '{\n  ' + body + (hasMember ? ',' : ''));
+    }
     const tmp = full + '.tmp' + process.pid;
     fs.writeFileSync(tmp, text);
     fs.renameSync(tmp, full);
