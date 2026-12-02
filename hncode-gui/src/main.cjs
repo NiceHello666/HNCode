@@ -304,6 +304,17 @@ function setRuntime(id, patch) {
   const prev = runtime.get(id) || {};
   runtime.set(id, { ...prev, ...patch });
   broadcastRuntime();
+  // A FINISHED SESSION IS DROPPED, after the push that says it finished. Without the sweep the
+  // map kept one entry per conversation this process ever ran — the window is left open for days
+  // and nothing else ever removed them. The delay is what lets the active:false frame land
+  // before the id disappears from the snapshot entirely.
+  if (patch && patch.active === false) {
+    const timer = setTimeout(() => {
+      const st = runtime.get(id);
+      if (st && st.active === false) runtime.delete(id);
+    }, 5000);
+    if (timer.unref) timer.unref();
+  }
 }
 
 const running = new Map();   // sessionId -> { child, rl }
