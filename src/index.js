@@ -755,20 +755,24 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     }
   }, 120);
   if (steerTimer.unref) steerTimer.unref();
-  // `--timeout <seconds>`: hard wall-clock cap on the whole run, so an unattended
-  // scripted prompt cannot hang forever on a stuck model or a wedged tool. The
-  // timer calls the SAME interrupt() the TUI's Esc uses — it aborts the in-flight
-  // request and kills the tool's AbortSignal — rather than process.exit, so the
-  // session is still saved and any final output is emitted.
+  // `--timeout <seconds>`: a wall-clock cap on each turn, so an unattended scripted prompt
+  // cannot hang forever on a stuck model or a wedged tool. The timer calls the SAME
+  // interrupt() the TUI's Esc uses — it aborts the in-flight request and kills the tool's
+  // AbortSignal — rather than process.exit, so the session is still saved and the output is
+  // emitted.
   let timedOut = false;
   let timer = null;
-  if (timeoutSeconds > 0) {
+  // ARMED PER ROUND, not once for the run. The timer was cleared in the per-turn finally, so after
+  // the first round nothing could stop the run — and a goal that keeps restarting would then spend
+  // quota with no ceiling at all.
+  const armTimeout = () => {
+    if (!(timeoutSeconds > 0)) return;
     timer = setTimeout(() => {
       timedOut = true;
       try { agent.interrupt(); } catch { /* best-effort */ }
     }, timeoutSeconds * 1000);
     if (timer.unref) timer.unref();
-  }
+  };
   // THE GOAL LOOP, headless too.
   //
   // The terminal restarts a turn while an objective is set and unmet; this run did not, so a
@@ -782,6 +786,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   const GOAL_RESTART_CAP = 25;
   let goalTurns = 0;
   for (;;) {
+    armTimeout();
     try {
       await agent.run();
     } finally {
