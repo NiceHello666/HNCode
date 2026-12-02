@@ -586,6 +586,9 @@ function stopTurn(sessionId, graceful = true) {
     // in this process; a window left open for days grew it without bound, and a grant that
     // outlives the turn it was given to is a policy nobody is looking at.
     sessionApprovals.delete(String(sessionId));
+    // ...AND UNDER THE ID THE CLI NAMED. Approvals asked for after the turn was remapped are
+    // stored against the real id, which this closure does not otherwise mention.
+    if (rec.finalSessionId) sessionApprovals.delete(String(rec.finalSessionId));
   });
   } else finish();
   return true;
