@@ -551,6 +551,7 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 .tool-summary:hover { background: var(--panel-2); }
 .tool-kind { color: var(--fg-dim); white-space: nowrap; }
 .tool-name { color: var(--fg); font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.tool-counts.tool-time { color: var(--fg-faint); font-variant-numeric: tabular-nums; }
 .tool-counts { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
 .tool-add { color: var(--ok); }
 .tool-del { color: var(--err); }

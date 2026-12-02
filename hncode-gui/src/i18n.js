@@ -606,6 +606,8 @@ const ZH = {
   'tool.copy': "复制输出",
   'settings.modelUse': "设为默认模型",
   'settings.modelNow': "默认模型已切换为 {id}",
+  'tool.secondsShort': "秒",
+  'tool.minutesShort': " 分",
 };
 
 const EN = {
@@ -1212,6 +1214,8 @@ const EN = {
   'tool.copy': "Copy output",
   'settings.modelUse': "Use as default",
   'settings.modelNow': "Default model is now {id}",
+  'tool.secondsShort': "s",
+  'tool.minutesShort': "m",
 };
 
 let lang = 'en';

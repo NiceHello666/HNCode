@@ -930,6 +930,15 @@ function renderTool(tool) {
   sum.appendChild(el('span', 'tool-name', label.target || tool.name));
   if (counts.add) sum.appendChild(el('span', 'tool-counts tool-add', t('tool.added', { n: counts.add })));
   if (counts.del) sum.appendChild(el('span', 'tool-counts tool-del', t('tool.removed', { n: counts.del })));
+  // ONLY A SLOW CALL EARNS A LABEL. Most finish in milliseconds, and a column of "0.01s" on every
+  // row is noise that makes the one which took a minute harder to find.
+  const ms = Number(tool.elapsedMs) || 0;
+  if (ms >= 1000) {
+    const took = ms >= 60000
+      ? Math.round(ms / 60000) + t('tool.minutesShort')
+      : (ms / 1000).toFixed(1) + t('tool.secondsShort');
+    sum.appendChild(el('span', 'tool-counts tool-time', took));
+  }
 
   // COPYING A CARD'S OUTPUT IS THE ONE THING A TERMINAL DOES BETTER — select and copy is a drag
   // there, and the card had no way at all. The button sits on the summary row and stops the click
@@ -1368,7 +1377,7 @@ function onTurnEvent({ sessionId, event }) {
     }
     case 'tool_start': {
       const m = currentAssistant();
-      m.tools.push({ id: event.id, name: event.name, args: {}, output: '', status: 'running', open: toolStartsOpen() });
+      m.tools.push({ id: event.id, name: event.name, args: {}, output: '', status: 'running', open: toolStartsOpen(), startedAt: Date.now() });
       renderMessages();
       break;
     }
@@ -1390,8 +1399,9 @@ function onTurnEvent({ sessionId, event }) {
     case 'tool_use': {
       const m = currentAssistant();
       let tool = m.tools.find((x) => x.id === event.id);
-      if (!tool) { tool = { id: event.id, name: event.name, args: event.args, output: '', status: 'running', open: toolStartsOpen() }; m.tools.push(tool); }
+      if (!tool) { tool = { id: event.id, name: event.name, args: event.args, output: '', status: 'running', open: toolStartsOpen(), startedAt: Date.now() }; m.tools.push(tool); }
       tool.args = event.args || tool.args;
+      if (!tool.startedAt) tool.startedAt = Date.now();
       break;
     }
     case 'tool_result': {
@@ -1405,6 +1415,10 @@ function onTurnEvent({ sessionId, event }) {
         if (event.editDiff) tool.diff = event.editDiff;
         if (event.media) { tool.media = event.media; tool.open = true; }
         tool.failed = event.failed === true;
+        // HOW LONG IT TOOK, measured here. The stream carries no duration and the window already
+        // sees both ends of the call: a slow command is the first thing anyone asks about when a
+        // turn drags, and the alternative is a second field on the wire.
+        if (tool.startedAt) tool.elapsedMs = Math.max(0, Date.now() - tool.startedAt);
         if (tool.failed) tool.status = 'err';
         else if (!tool.status || tool.status === 'running') tool.status = 'ok';
       }
