@@ -1324,6 +1324,12 @@ function showNewPane(on) {
   // session is reopened — clearing here would discard every line the user typed while that
   // turn was running, just before drainQueue could send them. Only the explicit New Session
   // action clears the queue.
+  // A NEW SESSION STARTS WITH NO GAUGE. The ring kept the size of the conversation that was
+  // just left, so an empty new-session pane showed a partly full context bar.
+  if (on) {
+    const ring = $('#newCtxRing');
+    if (ring) ring.hidden = true;
+  }
   renderQueue();
   if (on) {
     requestAnimationFrame(() => {
