@@ -5,7 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { resolveConfig, effectiveSnapshot, saveConfig, resolveModelArg, readPersonalPrompt } from './config.js';
 import * as sess from './session.js';
-import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, canSplitAfter } from './agent.js';
+import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, PLAN_MODE_INSTRUCTION, needsThinkingTags, canSplitAfter } from './agent.js';
 import { installGoalStore } from './tools/goal.js';
 import { llmTools } from './tools/index.js';
 import { isFailureResult } from './tool-status.js';
@@ -592,6 +592,19 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   // The inline-reasoning instruction, only for a model with no reasoning channel of its
   // own — the same rule the TUI applies (see needsThinkingTags).
   if (needsThinkingTags(cfg)) sysText += '\n\n' + THINKING_TAGS_INSTRUCTION;
+  // PLAN MODE: the SAME two halves the terminal applies — the instruction that asks for a plan
+  // block, and the tool filter that removes the ability to make the changes first. The filter
+  // alone leaves the model writing prose about a plan nobody can approve; the instruction alone
+  // leaves it free to edit.
+  if (cfg.plan) {
+    sysText += '\n\n' + PLAN_MODE_INSTRUCTION;
+    if (cfg.planInstructions && String(cfg.planInstructions).trim()) {
+      sysText += '\n\n' + String(cfg.planInstructions).trim();
+    }
+    // Read-only tools only. `undefined` would mean "every tool", so an empty filter is not
+    // an option here.
+    cfg.toolFilter = ['Read', 'Grep', 'Glob'];
+  }
   const personal = readPersonalPrompt(cfg.workspace);
   if (personal) sysText += '\n\n' + personal;
   messages.push({ role: 'system', content: sysText });
@@ -971,6 +984,10 @@ export async function main(argv) {
 
   const baseCfg = resolveConfig();
   const cfg = resolveModelArg(baseCfg, args.model);
+  // THE SESSION RECORD DECIDES, and the flag can turn it on. A window that set plan mode on the
+  // session and then sent a turn must get a read-only run; `--plan` is how it says so, and the
+  // record keeps the answer for the next turn without the flag being repeated.
+  cfg.plan = !!(args.plan || (session && session.plan));
 
   // Plugins are normally loaded by bootstrap (bin/hncode) BEFORE this module is
   // imported, because symbol patching has to register targets before the patched

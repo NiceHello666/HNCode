@@ -531,9 +531,17 @@ function renderMessageInto(frag, m) {
   }
   const txt = el('div', 'msg-text');
   if (m.role === 'user') txt.textContent = m.text;
-  else txt.appendChild(cachedMarkdown(m.text));
+  else txt.appendChild(cachedMarkdown(replyWithoutPlan(m.text)));
   if (m.streaming) txt.appendChild(el('span', 'caret'));
   node.appendChild(txt);
+  // THE PLAN CARD. A reply from Plan mode ends with a <|plan|> block, and that block IS the
+  // deliverable — a wall of Markdown in the prose is not something a reader can approve. Drawn
+  // between the prose and the copy button, because it is what the reader acts on.
+  const planText = m.role === 'assistant' ? extractPlanBlock(m.text) : null;
+  if (planText) {
+    m.planText = planText;
+    node.appendChild(renderPlanCard(m, planText));
+  }
   // Copy on the bubble itself, so "copy this reply" needs no command or selection.
   if (m.role === 'assistant') {
     const copy = el('button', 'msg-copy', t('chat.copy'));
@@ -616,6 +624,69 @@ function renderMessages() {
 }
 
 /**
+ * The LAST <|plan|> block in a reply, or null.
+ *
+ * Same delimiters the terminal uses, and the same rule that a later block wins: a model that
+ * revises its plan prints two, and the second is the one it means. The bars matter — `<plan>` is
+ * a bare word in angle brackets, so prose or an HTML sample could match it by accident.
+ */
+function extractPlanBlock(text) {
+  const s = String(text || '');
+  const open = /<\|plan\|>\s*/gi;
+  let last = null, m;
+  while ((m = open.exec(s)) !== null) last = m;
+  if (!last) return null;
+  const start = last.index + last[0].length;
+  // The close is matched case-insensitively too: a model that capitalises the opening tag
+  // capitalises the closing one, and a case-sensitive search then ran to the end of the reply.
+  const close = /<\/\|plan\|>/i.exec(s.slice(start));
+  const body = (close ? s.slice(start, start + close.index) : s.slice(start)).trim();
+  return body || null;
+}
+
+/**
+ * What a plan-mode reply says OUTSIDE its plan block.
+ *
+ * The block is drawn as a card, so leaving it in the prose shows the plan twice. The terminal
+ * strips it for the same reason.
+ */
+function replyWithoutPlan(text) {
+  const s = String(text || '');
+  const start = s.search(/<\|plan\|>/i);
+  if (start < 0) return s;
+  const close = /<\/\|plan\|>/i.exec(s.slice(start));
+  const end = close ? start + close.index + close[0].length : s.length;
+  return (s.slice(0, start) + s.slice(end)).replace(/<\/?\|?plan\|?>/gi, '').trim();
+}
+
+/**
+ * Approve a plan: turn the mode off, then execute it.
+ *
+ * This is the terminal's flow, not an invention: `/plan` is committed to the session so the
+ * next run gets its write tools back, and the plan text goes back to the model framed as an
+ * instruction rather than as another question. Without the framing the model re-plans, which is
+ * the one thing an approval is meant to stop.
+ */
+async function approvePlan(id, planText) {
+  if (!id || !planText) return;
+  await window.hncode.sessions.setFlag(id, 'plan', false).catch(() => {});
+  await refreshSessions();
+  const m = state.messages.find((x) => x.planText === planText);
+  if (m) m.planApproved = true;
+  // A DECISION CHANGED, NOT THE ROW COUNT. The append-only fast path would see the same number
+  // of rows and return, leaving the two buttons on a plan that has already been approved.
+  state._paintedCount = 0;
+  renderMessages();
+  showContextNotice(t('plan.approved'));
+  // Through the composer, so the whole send path is reused: queueing, the new-session id, the
+  // history. A second send implementation is how one of them ends up missing a step.
+  const input = $('#prompt');
+  input.value = t('plan.executePrompt') + '\n\n' + planText;
+  await send();
+}
+
+
+/**
  * Whether a tool card starts expanded.
  *
  * `show_tool_details` is a real setting both front ends read; the window ignored it and always
@@ -629,6 +700,46 @@ function toolStartsOpen() {
   if (!state.cfg || state.cfg.show_tool_details === undefined) return false;
   return flagOn(state.cfg.show_tool_details);
 }
+
+/**
+ * The plan a Plan-mode reply produced, as a card with a decision on it.
+ *
+ * Approving is not a display change: it writes the mode off on the session and sends the plan
+ * back as an instruction, which is the terminal's flow. Keeping the plan leaves the mode on, so
+ * the next message is read-only too.
+ */
+function renderPlanCard(m, planText) {
+  const card = el('div', 'plan-card');
+  const head = el('div', 'plan-head');
+  head.appendChild(el('span', 'plan-label', t('plan.title')));
+  card.appendChild(head);
+  const body = el('div', 'plan-body');
+  body.appendChild(cachedMarkdown(planText));
+  card.appendChild(body);
+
+  // A PLAN IS ONLY DECIDABLE WHILE THE SESSION IS IN PLAN MODE. A reopened conversation still
+  // has its old plan blocks, and offering Approve there would re-send a plan from a week ago —
+  // so those render as the record they are: the card, no buttons.
+  const actionable = !m.planApproved && sessionPlanMode();
+  if (m.planApproved) card.appendChild(el('div', 'plan-done', t('plan.done')));
+  if (!actionable) {
+    card.classList.add('approved');
+    return card;
+  }
+
+  const foot = el('div', 'plan-foot');
+  const keep = el('button', 'btn secondary', t('plan.keep'));
+  keep.type = 'button';
+  keep.addEventListener('click', () => showContextNotice(t('plan.kept')));
+  const go = el('button', 'btn primary', t('plan.approve'));
+  go.type = 'button';
+  go.addEventListener('click', () => { approvePlan(state.currentId, planText); });
+  foot.appendChild(keep);
+  foot.appendChild(go);
+  card.appendChild(foot);
+  return card;
+}
+
 
 function renderTool(tool) {
   // The CLI decides failure with the same predicate the terminal uses and puts the answer on
@@ -1646,6 +1757,19 @@ function updateComposer() {
  * and the old behaviour — stopping on every Enter — made the second line cancel the first.
  * Steering a running turn is its own gesture, because it changes what the model is doing.
  */
+/**
+ * Is THIS session in plan mode?
+ *
+ * The record is the answer: `/plan` and the CLI both write it there, and a turn started from the
+ * window has to honour it or the model gets the write tools back on the next message. Read from
+ * the session list rather than a copy on `state`, so a toggle is not something that can go stale.
+ */
+function sessionPlanMode() {
+  const s = state.sessions.find((x) => x.id === state.currentId);
+  return !!(s && s.plan);
+}
+
+
 async function send() {
   const isNew = !state.currentId;
   const input = isNew ? $('#newPrompt') : $('#prompt');
@@ -1719,7 +1843,7 @@ async function send() {
     // over the one cached in the session list.
     const workspace = state.workspace || (state.sessions.find((x) => x.id === state.currentId) || {}).workspace;
     window.hncode.turn.start(state.currentId, commandText,
-      { workspace, permission: state.permission });
+      { workspace, permission: state.permission, plan: sessionPlanMode() });
     return;
   }
 
@@ -1759,7 +1883,7 @@ async function send() {
   const workspace = state.workspace || (state.sessions.find((x) => x.id === state.currentId) || {}).workspace;
   // Report a failed start IN THE TRANSCRIPT. A button that does nothing when the CLI cannot
   // be launched is indistinguishable from a broken button; the error has to be visible.
-  window.hncode.turn.start(state.currentId, text, { workspace, permission: state.permission })
+  window.hncode.turn.start(state.currentId, text, { workspace, permission: state.permission, plan: sessionPlanMode() })
     .then((res) => {
       if (res && res.ok === false) {
         state.messages.push({ role: 'assistant', text: t('error.start', { msg: res.error }), tools: [], streaming: false });

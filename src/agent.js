@@ -391,6 +391,38 @@ Finishing:
 // It is kept OUT of SYSTEM_PROMPT so that the prompt stays static — a static prefix is what
 // providers cache, and a suffix that changes with the model would break that caching for
 // every request that follows it.
+/**
+ * Plan mode: what the model is asked to PRODUCE.
+ *
+ * The tool filter alone only removes its write tools. Without this the model investigates and
+ * then answers in prose — a plan nobody can approve, because it is not a block. Both front ends
+ * run the same words, so a plan drafted from the window and one drafted in the terminal read
+ * the same and are parsed by the same code.
+ */
+export const PLAN_MODE_INSTRUCTION =
+  'PLAN MODE is ON. You are in a read-only planning phase.\n'
+  + '- The write tools (Write, Edit, Bash, ...) are NOT available. Investigate with\n'
+  + '  the read-only tools you do have, then produce a PLAN.\n'
+  + '- Do NOT try to make the changes. Your job this turn is the plan, not the code.\n'
+  + '- End your reply with the plan wrapped in <|plan|> and </|plan|> tags, on their\n'
+  + '  own lines. Everything between them is shown to the user verbatim and is what\n'
+  + '  they approve. Only the LAST such block is used.\n'
+  + '- Inside the block, use short Markdown: a heading per step, and bullets for the\n'
+  + '  files to touch and why. Be concrete enough that the plan can be executed as\n'
+  + '  written — name files, functions and commands.\n'
+  + '- Keep any text OUTSIDE the tags to a one-line summary of what you found.\n'
+  + '- Once the plan is approved the mode turns off and you get the write tools, so\n'
+  + '  the plan must stand on its own.\n'
+  + '\n'
+  + 'Example shape:\n'
+  + '<|plan|>\n'
+  + '## Add the /personal command\n'
+  + '- `src/config.js`: add readPersonalPrompt() merging global + project files.\n'
+  + '- `src/tui.js`: register /personal, inject the text each turn.\n'
+  + '## Verify\n'
+  + '- Write a temp workspace, check both scopes merge in order.\n'
+  + '</|plan|>';
+
 export const THINKING_TAGS_INSTRUCTION = `Reasoning:
 - Put ALL of your internal reasoning inside <|thinking|>...<|/thinking|> tags, and always emit BOTH the
   opening and the closing tag. Do not omit the tags, do not abbreviate them, and do not leave the block

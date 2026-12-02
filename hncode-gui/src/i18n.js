@@ -537,6 +537,13 @@ const ZH = {
   'stats.goal': "目标",
   'approval.always': "此会话都允许",
   'approval.remembered': "已允许整个会话：{what}",
+  'plan.title': "计划",
+  'plan.approve': "批准并执行",
+  'plan.keep': "先不执行",
+  'plan.kept': "计划保留，下一步仍然是只读。",
+  'plan.done': "已批准，正在执行。",
+  'plan.approved': "计划已批准，模式已关闭，开始执行。",
+  'plan.executePrompt': "用户批准了这份计划。计划模式已关闭，你现在有写入工具。按下面的计划执行，不要再输出新计划，也不要再请求批准；如果某一步做不到，就做完其余部分并如实说明。\n\n",
 };
 
 const EN = {
@@ -1074,6 +1081,13 @@ const EN = {
   'stats.goal': "Goal",
   'approval.always': "Allow for this session",
   'approval.remembered': "Allowed for the rest of the session: {what}",
+  'plan.title': "Plan",
+  'plan.approve': "Approve and run",
+  'plan.keep': "Not yet",
+  'plan.kept': "Plan kept. The next step is still read-only.",
+  'plan.done': "Approved — running it.",
+  'plan.approved': "Plan approved. Plan mode is off; executing.",
+  'plan.executePrompt': "The user approved this plan. Plan mode is OFF — you now have the write tools. Execute the plan below. Do not produce another plan and do not ask for approval again; if a step turns out to be impossible, do the rest and report plainly what you could not do.\n\n",
 };
 
 let lang = 'en';

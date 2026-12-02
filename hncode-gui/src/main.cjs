@@ -316,6 +316,10 @@ function startTurn(sessionId, text, opts = {}) {
   // the CLI's own flags, so the GUI never invents a policy of its own.
   if (opts.permission === 'yolo') args.push('-y');
   else if (opts.permission === 'auto') args.push('--auto');
+  // PLAN MODE IS READ-ONLY: the CLI drops the write tools and asks for a plan block instead of
+  // changes. Passed per turn because the flag is what makes THIS run read-only; the session
+  // record keeps the setting so the next turn behaves the same without the window re-deciding.
+  if (opts.plan === true) args.push('--plan');
 
   // Launching the CLI's own shim, not Electron: `process.execPath` is electron.exe, and the
   // Node inside Electron 22 refuses the extensionless ESM bin. `hncode.cmd` is

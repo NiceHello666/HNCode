@@ -166,7 +166,7 @@ import { buildTree, visibleRows, allDirs, renderTree, moveSel } from './file-tre
 import { walkFiles } from './tools/ignore.js';
 
 
-import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, addUsage } from './agent.js';
+import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, addUsage, PLAN_MODE_INSTRUCTION } from './agent.js';
 import { LLM } from './llm.js';
 import * as sess from './session.js';
 import { convRowFor } from './session.js';
@@ -463,29 +463,6 @@ export const SWARM_MODE_INSTRUCTION =
   + '  subagents unprompted still applies everywhere else.\n'
   + '- If after exploring you conclude no subagent is needed, say why and stop.';
 
-export const PLAN_MODE_INSTRUCTION =
-  'PLAN MODE is ON. You are in a read-only planning phase.\n'
-  + '- The write tools (Write, Edit, Bash, ...) are NOT available. Investigate with\n'
-  + '  the read-only tools you do have, then produce a PLAN.\n'
-  + '- Do NOT try to make the changes. Your job this turn is the plan, not the code.\n'
-  + '- End your reply with the plan wrapped in <|plan|> and </|plan|> tags, on their\n'
-  + '  own lines. Everything between them is shown to the user verbatim and is what\n'
-  + '  they approve. Only the LAST such block is used.\n'
-  + '- Inside the block, use short Markdown: a heading per step, and bullets for the\n'
-  + '  files to touch and why. Be concrete enough that the plan can be executed as\n'
-  + '  written — name files, functions and commands.\n'
-  + '- Keep any text OUTSIDE the tags to a one-line summary of what you found.\n'
-  + '- Once the plan is approved the mode turns off and you get the write tools, so\n'
-  + '  the plan must stand on its own.\n'
-  + '\n'
-  + 'Example shape:\n'
-  + '<|plan|>\n'
-  + '## Add the /personal command\n'
-  + '- `src/config.js`: add readPersonalPrompt() merging global + project files.\n'
-  + '- `src/tui.js`: register /personal, inject the text each turn.\n'
-  + '## Verify\n'
-  + '- Write a temp workspace, check both scopes merge in order.\n'
-  + '</|plan|>';
 
 // Sent back to the model once the user approves a plan. Plan mode is off by then,
 // so it has the write tools; this frames the approved text as an instruction

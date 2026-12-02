@@ -2057,6 +2057,37 @@ html.reduced-motion .think-dots::after { animation: none; }
   white-space: pre-wrap; word-break: break-word;
   max-height: 300px; overflow-y: auto;
 }
+
+/* The plan a Plan-mode reply produced. Bordered like a decision, not like prose: the reader has
+   to do something with it, and a bold paragraph is not something a reader can approve. */
+.plan-card {
+  margin-top: 10px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.plan-card.approved { border-color: var(--line-soft); }
+.plan-head {
+  padding: 7px 12px;
+  background: var(--panel-2);
+  font-size: 11px; font-weight: 500; letter-spacing: .02em;
+  color: var(--fg-dim);
+  border-bottom: 1px solid var(--line-soft);
+}
+.plan-body { padding: 10px 12px; font-size: 13px; line-height: 1.6; }
+/* A plan is longer than a chat message by nature; scrolling keeps the buttons reachable. */
+.plan-body { max-height: 420px; overflow-y: auto; }
+.plan-foot {
+  display: flex; gap: 8px; justify-content: flex-end;
+  padding: 9px 12px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--panel-2);
+}
+.plan-foot .btn { padding: 5px 12px; }
+.plan-done {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12px; color: var(--fg-faint);
+}
 .think-body[hidden] { display: none; }
 .think-head {
   display: flex; align-items: center; gap: 8px;
