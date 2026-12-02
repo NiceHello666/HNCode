@@ -118,7 +118,7 @@ export function writeMemoryRaw(scope, workspace, text) {
     return file;
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, value.replace(/\s+$/, '') + '\n', 'utf8');
+  writeConfigFile(file, value.replace(/\s+$/, '') + '\n', 'utf8');
   return file;
 }
 
@@ -192,7 +192,7 @@ export function writePersonalPrompt(scope, workspace, text) {
     return file;
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, value.replace(/\s+$/, '') + '\n', 'utf8');
+  writeConfigFile(file, value.replace(/\s+$/, '') + '\n', 'utf8');
   return file;
 }
 
@@ -683,6 +683,27 @@ export function saveConfig(overlay) {
 // BASIC STRING ("""…"""), which keeps newlines readable and means the editor can
 // round-trip a prompt that contains them. An empty value REMOVES the key, so the
 // built-in prompt takes over again.
+/**
+ * Write config.toml atomically.
+ *
+ * Every writer in this file used to call `fs.writeFileSync` directly, and this file holds the
+ * user's providers, model table and permission rules. A process that dies between open and
+ * close leaves a truncated file — and a truncated file reads as "no config at all", so the next
+ * start silently has none of it. A temp file plus a rename is atomic on both platforms this
+ * ships on: a reader sees either the old file or the new one.
+ */
+function writeConfigFile(file, text) {
+  const tmp = file + '.tmp' + process.pid;
+  try {
+    fs.writeFileSync(tmp, text);
+    fs.renameSync(tmp, file);
+    return file;
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch { /* never created */ }
+    throw e;
+  }
+}
+
 export function setConfigString(key, value) {
   const file = hncodeConfigFile();
   let text = '';
@@ -730,7 +751,7 @@ export function setConfigString(key, value) {
     }
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, out.join('\n') + (out.length ? '\n' : ''), 'utf8');
+  writeConfigFile(file, out.join('\n') + (out.length ? '\n' : ''), 'utf8');
   return file;
   return file;
 }
@@ -768,7 +789,7 @@ export function setConfigBool(key, value) {
   const re = new RegExp('^\\s*' + escapeRe(key) + '\\s*=\\s*.*$', 'm');
   if (re.test(text)) text = text.replace(re, wanted);
   else text = wanted + '\n' + text;
-  fs.writeFileSync(file, text, 'utf8');
+  writeConfigFile(file, text, 'utf8');
   return file;
 }
 
@@ -837,7 +858,7 @@ export function addProvider(name, { base_url, api_key, protocol, known, catalog 
   // meaningful when `known` is true.
   if (catalog) out.push(`catalog = ${q(catalog)}`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, out.join('\n') + '\n', 'utf8');
+  writeConfigFile(file, out.join('\n') + '\n', 'utf8');
   return file;
 }
 
@@ -878,7 +899,7 @@ export function removeProvider(name) {
     if (!skipping) out.push(ln);
   }
   while (out.length && out[out.length - 1].trim() === '') out.pop();
-  fs.writeFileSync(file, out.join('\n') + (out.length ? '\n' : ''), 'utf8');
+  writeConfigFile(file, out.join('\n') + (out.length ? '\n' : ''), 'utf8');
   return file;
 }
 
@@ -1130,7 +1151,7 @@ export function upsertModel(provider, modelId, opts = {}) {
   out.push(...costLines(cost));
 
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, out.join('\n') + '\n', 'utf8');
+  writeConfigFile(file, out.join('\n') + '\n', 'utf8');
   return file;
 }
 
@@ -1237,7 +1258,7 @@ export function replaceProviderModels(provider, entries) {
     out.push(...costLines(e.cost));
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, out.join('\n') + (out.length ? '\n' : ''), 'utf8');
+  writeConfigFile(file, out.join('\n') + (out.length ? '\n' : ''), 'utf8');
   return file;
 }
 
@@ -1489,7 +1510,7 @@ export function rememberModel(model) {
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const joined = out.join('\n').replace(/^\n+/, '');
-  fs.writeFileSync(file, joined + (joined.endsWith('\n') ? '' : '\n'), 'utf8');
+  writeConfigFile(file, joined + (joined.endsWith('\n') ? '' : '\n'), 'utf8');
   return file;
 }
 
