@@ -1262,8 +1262,12 @@ ipcMain.handle('session:exportMd', async (_e, payload) => {
   }
 });
 
+// A thousand rows in one image is unreadable and the hidden window that draws them is sized to
+// the content, so an unbounded list is a stall rather than a picture.
+const CAPTURE_MAX_ROWS = 400;
 ipcMain.handle('session:capture', async (_e, payload) => {
-  const rows = Array.isArray(payload && payload.rows) ? payload.rows : [];
+  const all = Array.isArray(payload && payload.rows) ? payload.rows : [];
+  const rows = all.slice(-CAPTURE_MAX_ROWS);
   if (!rows.length || !mainWindow) return false;
   const res = await dialog.showSaveDialog(mainWindow, {
     title: i18nValue('dialog.saveImage'),
