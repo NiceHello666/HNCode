@@ -321,6 +321,22 @@ function startTurn(sessionId, text, opts = {}) {
   // record keeps the setting so the next turn behaves the same without the window re-deciding.
   if (opts.plan === true) args.push('--plan');
 
+  // PASTED IMAGES GO AS FILES, not as a path typed into the prompt: a screenshot has none, and
+  // the CLI turns each one into an image part on the user message. They are removed with the
+  // prompt file.
+  const imageFiles = [];
+  if (Array.isArray(opts.images)) {
+    for (const [i, img] of opts.images.entries()) {
+      if (!img || !img.data) continue;
+      const ext = /jpeg|jpg/.test(img.mimeType || '') ? 'jpg'
+        : /gif/.test(img.mimeType || '') ? 'gif'
+        : /webp/.test(img.mimeType || '') ? 'webp' : 'png';
+      const file = path.join(os.tmpdir(), `hncode-image-${process.pid}-${Date.now().toString(36)}-${i}.${ext}`);
+      try { fs.writeFileSync(file, Buffer.from(img.data, 'base64')); args.push('--image', file); imageFiles.push(file); }
+      catch { /* a write that failed means no image, not a broken turn */ }
+    }
+  }
+
   // Launching the CLI's own shim, not Electron: `process.execPath` is electron.exe, and the
   // Node inside Electron 22 refuses the extensionless ESM bin. `hncode.cmd` is
   // `node "%~dp0\hncode" %*`, so this runs the CLI under the system Node — the same
@@ -393,6 +409,7 @@ function startTurn(sessionId, text, opts = {}) {
     // the spawn returning.
     if (havePromptFile) {
       try { fs.unlinkSync(promptFile); } catch { /* the temp dir gets cleaned eventually */ }
+    for (const f of imageFiles) { try { fs.unlinkSync(f); } catch { /* gone */ } }
     }
     // The child was remapped to its real session id when the result event arrived. Clean up
     // under that key, and tell the renderer both ids: the child exits under the transient one,

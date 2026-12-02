@@ -547,6 +547,7 @@ const ZH = {
   'model.back': "返回",
   'chat.imageFailed': "图片没能保存：{name}",
   'sessions.renameFailed': "改名没成功，标题保持原样。",
+  'chat.imageN': "图片 {n}",
 };
 
 const EN = {
@@ -1094,6 +1095,7 @@ const EN = {
   'model.back': "Back",
   'chat.imageFailed': "The image could not be saved: {name}",
   'sessions.renameFailed': "The rename failed; the title is unchanged.",
+  'chat.imageN': "Image {n}",
 };
 
 let lang = 'en';

@@ -128,6 +128,7 @@ Options:
   -m, --model <model>           Model alias to use for this invocation.
   -p, --prompt <prompt>         Run one prompt non-interactively and print the reply.
   --prompt-file <path>          Read the prompt from a file (no command-line length limit).
+  --image <path>                Attach an image to the prompt; repeatable.
   --output-format <format>      Prompt mode output: text (default), json, or stream-json.
                                 json prints one result object; stream-json streams events then a result.
                                 Exit code reflects the outcome: 0 ok, 1 failure, 2 config, 3 no answer, 4 interrupted.
@@ -174,7 +175,7 @@ export function parseArgs(argv) {
       // FLAGS THAT TAKE A VALUE. `--workspace` and `--index` are here for `hncode restore`: without them the path was
       // left in `positional` and the flag itself became `true`, so the restore would have repointed every session at the
       // string "true".
-else if (key === 'model' || key === 'prompt' || key === 'prompt-file' || key === 'output-format' || key === 'add-dir' || key === 'timeout' || key === 'retries' || key === 'workspace' || key === 'index') {
+else if (key === 'model' || key === 'prompt' || key === 'image' || key === 'prompt-file' || key === 'output-format' || key === 'add-dir' || key === 'timeout' || key === 'retries' || key === 'workspace' || key === 'index') {
         if (val === null) {
           const nx = argv[i + 1];
           // Only consume the next token if it is a real value, not another flag
@@ -182,7 +183,7 @@ else if (key === 'model' || key === 'prompt' || key === 'prompt-file' || key ===
           // swallowed or mangled the value, breaking the real flag.
           val = (nx !== undefined && !nx.startsWith('-')) ? argv[++i] : undefined;
         }
-out[key] = (key === 'add-dir' && val !== undefined)
+        out[key] = ((key === 'add-dir' || key === 'image') && val !== undefined)
         ? (out[key] || []).concat([val])
         : val;
       } else if (val !== null) { out[key] = val === 'true' ? true : val === 'false' ? false : val; }
@@ -578,7 +579,7 @@ async function cmdControl(sub, arg) {
 }
 
 // ---- headless prompt mode ----
-async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSeconds, maxRetries, frontEnd = false }) {
+async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSeconds, maxRetries, images, frontEnd = false }) {
   cfg = resolveModelArg(cfg, modelArg);
   if (maxRetries !== undefined) cfg.maxRetries = maxRetries;
   if (!cfg.apiKey) {
@@ -626,7 +627,21 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   // THE PROMPT ITSELF. This used to never be pushed: -p sent only the resumed
   // history and the system message, so a fresh session answered nothing the
   // user asked and a resumed one answered nothing new.
-  messages.push({ role: 'user', content: prompt });
+  // IMAGES TRAVEL AS STRUCTURED PARTS, not as paths in the text. A pasted screenshot has no path
+  // the model can open, and a path to a PNG only helps if the model thinks to call ReadMediaFile;
+  // an attachment is what the provider expects and what the window means by pasting one.
+  const imageParts = Array.isArray(images) ? images : [];
+  if (imageParts.length) {
+    messages.push({
+      role: 'user',
+      content: [
+        { type: 'text', text: prompt },
+        ...imageParts.map((m) => ({ type: 'image', mimeType: m.mimeType || 'image/png', data: m.data })),
+      ],
+    });
+  } else {
+    messages.push({ role: 'user', content: prompt });
+  }
   if (session && session._unrecoverable) {
     process.stderr.write(
       `hncode: session ${session.id} has no readable history (its file is damaged). `
@@ -984,10 +999,6 @@ export async function main(argv) {
 
   const baseCfg = resolveConfig();
   const cfg = resolveModelArg(baseCfg, args.model);
-  // THE SESSION RECORD DECIDES, and the flag can turn it on. A window that set plan mode on the
-  // session and then sent a turn must get a read-only run; `--plan` is how it says so, and the
-  // record keeps the answer for the next turn without the flag being repeated.
-  cfg.plan = !!(args.plan || (session && session.plan));
 
   // Plugins are normally loaded by bootstrap (bin/hncode) BEFORE this module is
   // imported, because symbol patching has to register targets before the patched
@@ -1050,6 +1061,23 @@ export async function main(argv) {
       return EXIT.CONFIG;
     }
   }
+  // --image <path>, repeatable. Read here so a bad path fails with its name, before a turn is
+  // spent on a request that would have gone out without the picture.
+  const promptImages = [];
+  for (const p of (Array.isArray(args.image) ? args.image : (args.image ? [args.image] : []))) {
+    try {
+      const buf = fs.readFileSync(p);
+      const ext = path.extname(p).toLowerCase();
+      const mime = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg'
+        : ext === '.gif' ? 'image/gif'
+        : ext === '.webp' ? 'image/webp'
+        : 'image/png';
+      promptImages.push({ mimeType: mime, data: buf.toString('base64') });
+    } catch (e) {
+      process.stderr.write(`hncode: cannot read --image ${p}: ${e.message}\n`);
+      return EXIT.CONFIG;
+    }
+  }
   if (args.prompt) {
     // headless prompt: MCP must be live BEFORE the request goes out.
     const format = args['output-format'];
@@ -1061,6 +1089,10 @@ export async function main(argv) {
     let session = null;
     if (args.session) session = typeof args.session === 'string' ? sess.loadSession(args.session) : sess.latestSession(undefined, undefined, { skipEmpty: true });
     else if (args.continue) session = sess.latestSession(undefined, undefined, { skipEmpty: true });
+    // PLAN MODE COMES FROM THE SESSION RECORD, and --plan can turn it on. A window that set it
+    // on the session and then sent a turn must get a read-only run; the record keeps the answer
+    // for the next turn without the flag being repeated.
+    cfg.plan = !!(args.plan || (session && session.plan));
     // --timeout / --retries are validated here so a typo fails loudly instead of
     // being parsed as NaN and silently ignored.
     const timeoutSeconds = args.timeout !== undefined ? Number.parseInt(String(args.timeout), 10) : 0;
@@ -1074,7 +1106,7 @@ export async function main(argv) {
       return EXIT.CONFIG;
     }
     return runPrompt({
-      cfg, prompt: args.prompt, format, session, modelArg: args.model, timeoutSeconds, maxRetries,
+      cfg, prompt: args.prompt, format, session, modelArg: args.model, timeoutSeconds, maxRetries, images: promptImages,
       // `--approval` is the switch a front end passes when it can answer: it turns on the
       // approval dialog, the AskUserQuestion dialog and the steer channel together, because a
       // program that can answer one of them can answer all three.

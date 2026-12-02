@@ -121,6 +121,9 @@
               <button class="strip-btn" id="permChip" type="button"></button>
             </div>
 
+          <!-- Pasted images, waiting for the next message. They go as image parts, not as
+               paths: a screenshot has no path the model could open. -->
+          <div class="attach-strip" id="attachStrip" hidden></div>
             <form class="new-composer" id="newComposer">
               <textarea id="newPrompt" rows="2" placeholder="Message hncode…" data-i18n-ph="chat.placeholder"></textarea>
               <div class="composer-row">
@@ -194,6 +197,9 @@
             </button>
             <button class="strip-btn" id="permChip2" type="button"></button>
           </div>
+          <!-- Pasted images, waiting for the next message. They go as image parts, not as
+               paths: a screenshot has no path the model could open. -->
+          <div class="attach-strip" id="attachStrip2" hidden></div>
           <form class="composer" id="composer">
             <textarea id="prompt" rows="1" placeholder="Message hncode…" data-i18n-ph="chat.placeholder"></textarea>
             <div class="composer-row">

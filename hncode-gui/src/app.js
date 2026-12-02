@@ -53,6 +53,8 @@ const state = {
   sessionShown: 0,     // how many rail rows have been drawn, for paging
   modelSub: null,      // which submenu is open beside the model root: 'Model' | 'Effort' | null
   queued: [],          // lines typed while a turn runs, sent when it ends
+  // Pasted images waiting for the next message. Bytes, not paths: see attachImage.
+  attachments: [],
 };
 
 /** How each permission level is described. The chip shows the name; the popover shows both. */
@@ -1843,7 +1845,7 @@ async function send() {
     // over the one cached in the session list.
     const workspace = state.workspace || (state.sessions.find((x) => x.id === state.currentId) || {}).workspace;
     window.hncode.turn.start(state.currentId, commandText,
-      { workspace, permission: state.permission, plan: sessionPlanMode() });
+      { workspace, permission: state.permission, plan: sessionPlanMode(), images: takeAttachments() });
     return;
   }
 
@@ -1883,7 +1885,7 @@ async function send() {
   const workspace = state.workspace || (state.sessions.find((x) => x.id === state.currentId) || {}).workspace;
   // Report a failed start IN THE TRANSCRIPT. A button that does nothing when the CLI cannot
   // be launched is indistinguishable from a broken button; the error has to be visible.
-  window.hncode.turn.start(state.currentId, text, { workspace, permission: state.permission, plan: sessionPlanMode() })
+  window.hncode.turn.start(state.currentId, text, { workspace, permission: state.permission, plan: sessionPlanMode(), images: takeAttachments() })
     .then((res) => {
       if (res && res.ok === false) {
         state.messages.push({ role: 'assistant', text: t('error.start', { msg: res.error }), tools: [], streaming: false });
@@ -2011,6 +2013,17 @@ async function handleDrop(e) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+/**
+ * Attach a pasted image to the next message.
+ *
+ * It used to be SAVED into the workspace and its PATH typed into the composer, which made the
+ * model open a file with a tool before it could see the picture — and left a PNG in the user's
+ * project. The bytes go to the CLI as an image part instead, which is what the provider expects
+ * and what pasting a screenshot means.
+ *
+ * `state.attachments` holds them until `send()` takes them, so the transcript can show what is
+ * about to be sent.
+ */
 async function attachImage(file, input) {
   if (!file || !file.type || !file.type.startsWith('image/')) return false;
   const dataUrl = await new Promise((resolve) => {
@@ -2018,13 +2031,40 @@ async function attachImage(file, input) {
     r.onload = () => resolve(r.result);
     r.readAsDataURL(file);
   });
-  const saved = await window.hncode.media.save(dataUrl, file.name, state.workspace);
-  if (!saved) return false;
-  const pos = input.selectionStart ?? input.value.length;
-  const next = input.value.slice(0, pos) + saved + ' ' + input.value.slice(pos);
-  input.value = next;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const m = /^data:([^;,]+);base64,(.*)$/s.exec(String(dataUrl || ''));
+  if (!m) return false;
+  state.attachments.push({ mimeType: m[1], data: m[2], name: file.name || '' });
+  paintAttachments();
   return true;
+}
+
+/** The pending images, as chips above whichever composer is on screen. */
+function paintAttachments() {
+  // BOTH COMPOSERS. The new-session pane has its own card, and a paste made there has to be
+  // visible in it — one of the two would otherwise show no sign that anything was attached.
+  for (const id of ['#attachStrip', '#attachStrip2']) {
+    const box = $(id);
+    if (!box) continue;
+    box.textContent = '';
+    box.hidden = !state.attachments.length;
+    state.attachments.forEach((a, i) => {
+      const chip = el('span', 'attach-chip');
+      chip.appendChild(el('span', 'attach-name', a.name || t('chat.imageN', { n: i + 1 })));
+      const x = el('button', 'attach-x', '\u00d7');
+      x.type = 'button';
+      x.addEventListener('click', () => { state.attachments.splice(i, 1); paintAttachments(); });
+      chip.appendChild(x);
+      box.appendChild(chip);
+    });
+  }
+}
+
+/** Take the pending images, leaving nothing behind for the next message. */
+function takeAttachments() {
+  const taken = state.attachments.slice();
+  state.attachments = [];
+  paintAttachments();
+  return taken;
 }
 
 /**
@@ -2059,7 +2099,7 @@ async function onComposerPaste(e) {
   const inserted = [];
   for (const file of files) {
     if (file.type && file.type.startsWith('image/')) {
-      // attachImage writes the saved path at the caret itself, so nothing to append here.
+      // The bytes are held for the next message; the composer text is untouched.
       const ok = await attachImage(file, input).catch(() => false);
       if (!ok) showContextNotice(t('chat.imageFailed', { name: file.name || 'image' }));
       continue;
@@ -2559,22 +2599,38 @@ function openModelPopover(anchor) {
  * instantly — it opened with a scale and fade and closed with a snap, which reads as a glitch.
  * The element gets a `closing` class, and `hidden` follows when the animation ends.
  */
+/**
+ * Hide a popover.
+ *
+ * `hidden` is set NOW, not when an animation ends. Waiting on `animationend` made closing depend
+ * on an event that might not arrive — a `prefers-reduced-motion` window, a panel whose entrance
+ * animation was still holding the property, a class removed mid-flight — and a menu that will
+ * not close is the worst thing a menu can do. The exit animation is decoration on top of a
+ * state that has already changed.
+ */
+/**
+ * Hide a popover, with its exit animation when there is one.
+ *
+ * The close is driven by a TIMER, not by `animationend`. An event that may never arrive — no
+ * rule for this element, reduced motion, a class removed mid-flight — would leave the panel on
+ * screen forever, and a menu that will not close is the worst thing a menu can do. 160ms is
+ * longer than every exit in the sheet, so the animation finishes and then the class comes off.
+ * the common case finish a few milliseconds sooner.
+ */
 function hidePopover(pop) {
   if (!pop || pop.hidden) return;
-  // ALREADY CLOSING. The pointer test runs on every mousemove, so this is called many times
-  // during one exit; without this each call would add another animationend listener to the same
-  // closing panel.
+  // ALREADY ON ITS WAY OUT. The outside-click handler and the chip both fire on one gesture.
   if (pop.classList.contains('closing')) return;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { pop.hidden = true; return; }
-  pop.classList.add('closing');
   const done = () => {
+    if (pop.hidden) return;
     pop.classList.remove('closing');
     pop.hidden = true;
-    pop.removeEventListener('animationend', done);
   };
-  pop.addEventListener('animationend', done);
-  // A belt: if the animation never fires, the popover must still close.
-  setTimeout(done, 200);
+  pop.classList.add('closing');
+  // Shorter than every exit animation in the sheet (90-120ms): if the event has not arrived, the
+  // element is not animating and waiting longer only delays the close.
+  setTimeout(done, 160);
 }
 
 function closeModelPopover() { hidePopover($('#modelPopover')); }
@@ -2734,6 +2790,8 @@ $('#newSession').addEventListener('click', () => {
   state.liveTodos = [];
   state.contextBreakdown = null;
   state.liveUsage = null;
+  state.attachments = [];
+  paintAttachments();
   // AND THE GAUGE: a new session has no context history yet.
   state.ctxTokens = 0;
   state.ctxMax = 0;
@@ -2862,88 +2920,52 @@ $('#searchInput').addEventListener('keydown', (e) => {
 
 // Both chips open the SAME picker, anchored to whichever one the pointer is on.
 //
-// HOVER OPENS IT. The menu is a thing you look at — which model, how hard it thinks — and a
-// click is a decision you have not made yet. Clicking still toggles, for the keyboard and for
-// anyone who expects it; the small delay is what keeps a pointer crossing the composer from
-// flashing it open.
-let chipHover = null;
+// The chip opens the menu, and clicking it again closes it.
+//
+// HOVER WAS WRONG HERE. A menu that appears because the pointer crossed it needs a dismissal
+// rule as subtle as the appearance rule, and "it will not go away" is the thing people hit.
+// A click is unambiguous in both directions.
 for (const id of ['#modelChip', '#newModelChip']) {
   const chip = $(id);
   if (!chip) continue;
-  chip.addEventListener('mouseenter', () => {
-    clearTimeout(chipHover);
-    chipHover = setTimeout(() => {
-      if ($('#modelPopover').hidden) openModelPopover(chip);
-    }, 140);
-  });
-  chip.addEventListener('mouseleave', () => clearTimeout(chipHover));
   chip.addEventListener('click', (e) => {
     e.stopPropagation();
     if ($('#modelPopover').hidden) openModelPopover(chip);
     else closeModelPopover();
   });
 }
-// CLOSING THE PICKER.
-//
-// POINTER DOWN closes it, in the CAPTURE phase: `click` on the bubble phase was wrong twice over
-// — the chip stops propagation so a second click never arrived, and re-rendering the panel from
-// inside it left `e.target` detached, so `contains` answered false and the menu closed on its own
-// elements. Capture sees the event before anything can stop or restructure it.
-//
-// POINTER MOVING AWAY closes it too. Waiting for a click meant the menu stayed open while the
-// pointer went off to the transcript, which reads as a panel that has lost its anchor — the
-// question "why does this not go away" is the whole complaint. The check runs after the pointer
-// has settled, so crossing the 8px gap to the menu does not close it, and it ignores a pointer
-// still over the chip, which is a toggle rather than an outside click.
-document.addEventListener('mousedown', (e) => {
-  if ($('#modelPopover').hidden) return;
-  const pop = $('#modelPopover');
-  const chip = $('#modelChip').contains(e.target) || $('#newModelChip').contains(e.target);
-  if (!pop.contains(e.target) && !chip) closeModelPopover();
-}, true);
 
-// POINTER MOVING AWAY CLOSES IT. Waiting for a click left the menu open while the pointer went
-// off to the transcript, which reads as a panel that lost its anchor — "why does this not go
-// away" is the whole complaint. The check is a pause, not the first pixel, so crossing the few
-// pixels between the chip and the menu does not close it.
-// THE MENU CLOSES WHEN THE POINTER IS NO LONGER ON IT.
+// CLOSING THE PICKER: A CLICK OUTSIDE, OR ESCAPE.
 //
-// Two mechanisms, because event-driven alone was not reliable: `mousemove` is not delivered for
-// every position — a fast exit, a window that loses the pointer, a move over a native control —
-// and a menu left standing after the pointer has gone reads as a panel that will not close.
+// BOTH `pointerdown` AND `mousedown`, which is what dsh does and for a reason: a tap on a
+// non-clickable area of a WebKit window dispatches pointerdown with no mousedown behind it, so
+// one of the two alone leaves a hole where the menu does not close.
 //
-// The authority is CSS `:hover`, which the engine maintains itself: it is true exactly while the
-// pointer is over that box, and false when the pointer leaves the window. The pointer POSITION is
-// kept only to bridge the deliberate six pixels between the root and the list, which belong to
-// neither box.
-let lastPointer = { x: -1, y: -1 };
-document.addEventListener('mousemove', (e) => { lastPointer = { x: e.clientX, y: e.clientY }; }, true);
-const overMenu = (pop) => {
-  if (pop.matches(':hover')) return true;
-  if ($('#modelChip')?.matches(':hover') || $('#newModelChip')?.matches(':hover')) return true;
-  // The gap between two boxes is in neither of them; eight pixels cover it.
-  const GAP = 8;
-  return [pop.querySelector('.mm-root'), pop.querySelector('.mm-sub:not([hidden])')]
-    .filter(Boolean).some((n) => {
-      const r = n.getBoundingClientRect();
-      return lastPointer.x >= r.left - GAP && lastPointer.x <= r.right + GAP
-        && lastPointer.y >= r.top - GAP && lastPointer.y <= r.bottom + GAP;
-    });
+// NOT a capture listener: `contains(e.target)` is the whole test, and capture would run our
+// handler before the click had a chance to reach a control that legitimately lives outside —
+// the rail, the composer — which then still has to receive its own click.
+//
+// The chips are excluded by the same `contains` check they need: clicking the chip toggles the
+// menu, and closing it here first made that click a no-op.
+const mmRootNode = () => $('#mmRoot');
+const mmMenuNode = () => $('#modelPopover');
+const mmInside = (target) => {
+  if (!target) return true;
+  const root = mmRootNode(); const menu = mmMenuNode();
+  // The root holds the three summary rows; the menu is the fixed box that also holds the lists.
+  if (root?.contains(target) || menu?.contains(target)) return true;
+  if ($('#modelChip')?.contains(target) || $('#newModelChip')?.contains(target)) return true;
+  return false;
 };
-// A slow poll, not a per-frame one: the question is where the pointer IS, and nothing about the
-// menu changes at 60Hz. It costs one `matches()` on a closed menu, which returns immediately.
-setInterval(() => {
-  const pop = $('#modelPopover');
-  if (!pop || pop.hidden) return;
-  if (!overMenu(pop)) closeModelPopover();
-}, 140);
-// A pointer that leaves the window never comes back to a box, so `:hover` alone would leave the
-// menu up until the window was entered again.
-document.documentElement.addEventListener('mouseleave', () => {
-  const pop = $('#modelPopover');
-  if (pop && !pop.hidden) closeModelPopover();
-});
-// Escape is the other way out, and the one a keyboard needs.
+const closeOutsideModelMenu = (e) => {
+  const menu = mmMenuNode();
+  if (!menu || menu.hidden) return;
+  if (mmInside(e.target)) return;
+  closeModelPopover();
+};
+document.addEventListener('pointerdown', closeOutsideModelMenu);
+document.addEventListener('mousedown', closeOutsideModelMenu);
+// Escape is the way out for a keyboard.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('#modelPopover').hidden) {
     e.preventDefault();
@@ -2954,19 +2976,8 @@ document.addEventListener('keydown', (e) => {
 // the row being pointed at vanished and the menu flickered through panes as the mouse crossed
 // it. A cascading menu opens a second panel on hover; a single-pane menu destroys the thing the
 // pointer is on.
-// RESTING ON A ROW OPENS ITS LIST. The delay is what stops a pointer crossing the rows on its
-// way to the compose box from opening both.
-let drillTimer = null;
-function hoverDrill(row, open) {
-  if (!row) return;
-  row.addEventListener('mouseenter', () => {
-    clearTimeout(drillTimer);
-    drillTimer = setTimeout(open, 180);
-  });
-  row.addEventListener('mouseleave', () => clearTimeout(drillTimer));
-}
-hoverDrill($('#mmModelRow'), () => { renderModelList($('#modelSearch').value); openSub('Model'); });
-hoverDrill($('#mmEffortRow'), () => { renderEffortList(); openSub('Effort'); });
+// A ROW OPENS ITS LIST ON CLICK. Hovering opened it while the pointer was on its way somewhere
+// else, and a cascading menu that a pointer summons should also be one a pointer can dismiss.
 
 $('#mmModelRow').addEventListener('click', () => {
   renderModelList($('#modelSearch').value);
