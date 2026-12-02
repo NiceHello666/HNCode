@@ -901,7 +901,12 @@ function renderTool(tool) {
   // the event as `failed`; a local regex here would be a second, subtly different list. The old
   // one missed "Edit rejected:", so a refused edit wore a green dot over text saying it refused.
   const status = tool.failed ? 'err' : tool.status;
-  const card = el('div', 'tool' + (tool.open ? ' open' : ''));
+  // A FAILED CALL OPENS ITSELF. The reason is the only thing worth reading on that row, and a
+  // folded card means noticing a red dot and clicking to learn what went wrong — which is not
+  // what anyone does while a turn is still streaming. An explicit `open: false` still wins, so a
+  // reader who collapsed it keeps it collapsed on the next repaint.
+  const open = tool.open === false ? false : (tool.open || !!tool.failed);
+  const card = el('div', 'tool' + (open ? ' open' : ''));
   if (tool.id) card.dataset.toolId = tool.id;
   const sum = el('div', 'tool-summary');
   const dot = el('span', 'tool-status' + (status ? ' ' + status : ''));
@@ -944,7 +949,12 @@ function renderTool(tool) {
   }
 
   sum.appendChild(el('span', 'tool-chevron', '▶'));
-  sum.addEventListener('click', () => { tool.open = !tool.open; card.classList.toggle('open', tool.open); });
+  // The toggle starts from what is ON SCREEN, not from the stored flag: a failed card renders open
+  // while `tool.open` is still undefined, so `!tool.open` would keep it open on the first click.
+  sum.addEventListener('click', () => {
+    tool.open = !card.classList.contains('open');
+    card.classList.toggle('open', tool.open);
+  });
   card.appendChild(sum);
 
   const detail = el('div', 'tool-detail');
@@ -1280,7 +1290,10 @@ const toolCardCache = new WeakMap();
 const toolPaintQueued = new WeakSet();
 
 function updateToolOutput(tool) {
-  if (!tool.open) return;
+  // THE SAME OPEN RULE THE RENDER USES. A failed card is painted open while `tool.open` is still
+  // undefined, so testing the flag alone skipped every streaming update to exactly the cards
+  // whose output matters most.
+  if (!(tool.open || (tool.failed && tool.open !== false))) return;
   let card = toolCardCache.get(tool);
   if (!card || !card.isConnected) {
     card = [...document.querySelectorAll('.tool')].find((n) => n.dataset.toolId === tool.id);
