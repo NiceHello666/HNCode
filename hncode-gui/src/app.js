@@ -3600,6 +3600,11 @@ const providerPane = createProviderPane({ bridge: window.hncode, t, state, $, as
 
 async function openSettings(pane = 'appearance') {
   $('#settingsSheet').hidden = false;
+  // Re-read before showing: the sheet displays the file, and the copy from boot may be stale.
+  try {
+    state.cfg = await window.hncode.settings.read();
+    applyDisplaySettings();
+  } catch { /* the sheet still opens with what it has */ }
   await showPane(pane);
 }
 
