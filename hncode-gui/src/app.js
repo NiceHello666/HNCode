@@ -186,6 +186,13 @@ function openSessionMenu(e, s) {
     }],
     [t('sessions.rename'), () => $('#convoRename')?.click()],
     [t('confirm.delete'), async () => {
+      // A RUNNING SESSION OWNS ITS FILE. Deleting one while its turn runs leaves the child
+      // writing to a path that no longer exists, so the session reappears as a fragment —
+      // or the write fails and the work is lost with nothing said. Stop it first.
+      if (state.activeTurn && state.turnSessionId === s.id) {
+        showContextNotice(t('sessions.stopBeforeDelete'));
+        return;
+      }
       if (!await askConfirm(t('sessions.confirmDelete'), t('confirm.delete'), t('settings.cancel'))) return;
       await window.hncode.sessions.remove(s.id);
       refreshSessions();
