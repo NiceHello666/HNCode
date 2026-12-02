@@ -265,6 +265,26 @@ let dataLogStarted = false;
  * contract. `--approval` makes tool use emit an `approval-request` event that the renderer
  * answers through `answerApproval` below.
  */
+/**
+ * Remove prompt files a previous window left behind.
+ *
+ * One is written per turn and deleted when its child exits. A window that was killed, or a
+ * machine that lost power, never reached that handler, so a few can accumulate in the temp
+ * directory. Only this process naming scheme is swept, and only files old enough that no
+ * live turn can still own one.
+ */
+function sweepPromptFiles() {
+  try {
+    const dir = os.tmpdir();
+    const cutoff = Date.now() - 60 * 60 * 1000;
+    for (const name of fs.readdirSync(dir)) {
+      if (!name.startsWith('hncode-prompt-')) continue;
+      const full = path.join(dir, name);
+      try { if (fs.statSync(full).mtimeMs < cutoff) fs.unlinkSync(full); } catch { /* gone */ }
+    }
+  } catch { /* the temp directory is not ours to tidy */ }
+}
+
 function startTurn(sessionId, text, opts = {}) {
   stopTurn(sessionId, false);
   const bin = hncodePath();
@@ -614,6 +634,7 @@ function createWindow() {
 
 
 app.whenReady().then(() => {
+  sweepPromptFiles();
   loadLang();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
