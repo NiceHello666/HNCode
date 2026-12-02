@@ -66,11 +66,11 @@ function ensureFrontEndReader() {
     // THE GOAL OF A RUNNING TURN. The window writes the session record, but the child holds its
     // own copy and would overwrite the file at its next save — so a /goal typed mid-turn would
     // survive the window and vanish from the run. This reaches the live copy instead.
-    if (msg && msg.type === 'goal' && typeof msg.goal === 'string') {
+  const isGoalMsg = msg && msg.type === 'goal' && (typeof msg.goal === 'string' || typeof msg.paused === 'boolean');  if (isGoalMsg) {
       try {
         if (saved) {
-          saved.objective = msg.goal;
-          saved.goalOwner = msg.owner === 'user' ? 'user' : 'agent';
+          if (typeof msg.goal === 'string') saved.objective = msg.goal;
+          if (typeof msg.owner === 'string') saved.goalOwner = msg.owner === 'user' ? 'user' : 'agent';
           if (typeof msg.paused === 'boolean') saved.goalPaused = msg.paused;
         }
       } catch { /* a goal that cannot be stored must not stop the turn */ }
