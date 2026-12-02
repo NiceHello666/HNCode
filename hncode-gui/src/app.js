@@ -4633,6 +4633,11 @@ function paintGoalLine() {
     if (!id || String(id).startsWith('new-')) return;
     const paused = !state.goalPaused;
     await window.hncode.sessions.setGoal(id, { paused });
+    // A RUNNING TURN HOLDS ITS OWN COPY of the objective, so the record alone would leave it
+    // working towards a goal the reader just paused. The live child takes the same patch.
+    if (state.activeTurn && state.turnSessionId === id) {
+      window.hncode.turn.goal(id, { paused }).catch(() => { /* child gone */ });
+    }
     state.goalPaused = paused;
     paintGoalLine();
   };
