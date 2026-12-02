@@ -2896,7 +2896,7 @@ const KEY_TABLE = [
   ['Ctrl+B', 'keys.stdin'],
   ['Ctrl+Space', 'keys.voice'],
   ['Esc', 'keys.escape'],
-  ['\u2191\u2193', 'keys.history'],
+  ['\u2191\u2193', 'keys.arrows'],
   ['?', 'keys.help'],
 ];
 
