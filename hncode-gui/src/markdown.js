@@ -103,7 +103,10 @@ function codeBlock(source, lang) {
       await navigator.clipboard.writeText(source);
       copy.textContent = 'Copied';
       setTimeout(() => { copy.textContent = 'Copy'; }, 1400);
-    } catch { copy.textContent = 'Copy failed'; }
+    } catch {
+      copy.textContent = 'Copy failed';
+      setTimeout(() => { copy.textContent = 'Copy'; }, 1400);
+    }
   });
   bar.appendChild(copy);
   wrap.appendChild(bar);
