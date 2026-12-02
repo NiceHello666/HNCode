@@ -563,6 +563,10 @@ function stopTurn(sessionId, graceful = true) {
     running.delete(sessionId);
     setRuntime(sessionId, { active: false, pid: null });
     setTimeout(finish, 400).unref();
+    // SESSION GRANTS DIE WITH THE SESSION. The map holds one entry per conversation ever approved
+    // in this process; a window left open for days grew it without bound, and a grant that
+    // outlives the turn it was given to is a policy nobody is looking at.
+    sessionApprovals.delete(String(sessionId));
   });
   } else finish();
   return true;
