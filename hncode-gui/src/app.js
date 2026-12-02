@@ -192,7 +192,7 @@ function sessionRow(s) {
   const sub = s.preview && s.preview !== s.title ? s.preview : '';
   if (sub) row.appendChild(el('div', 'session-preview', sub));
   row.appendChild(el('div', 'session-meta', relativeTime(s.updatedAt) + (s.turns ? ' \u00b7 ' + t('sessions.turns', { n: s.turns }) : '')));
-  row.addEventListener('click', () => openSession(s.id));
+  row.addEventListener('click', () => { openSession(s.id).catch((e) => showContextNotice(t('error.openFailed', { msg: (e && e.message) || e }))); });
   // RIGHT-CLICK OPENS A MENU, it does not delete. A context menu whose only action was an
   // immediate confirm dialog made deletion the cheapest thing to trigger, and gave fork the
   // action a long conversation actually needs no home at all.

@@ -584,6 +584,7 @@ const ZH = {
   'sessions.addDir': "添加额外目录",
   'sessions.addDirDone': "已添加工作目录 {dir}（共 {n} 个）。",
   'dialog.extraDir': "添加额外工作目录",
+  'error.openFailed': "打开会话失败：{msg}",
 };
 
 const EN = {
@@ -1168,6 +1169,7 @@ const EN = {
   'sessions.addDir': "Add a directory",
   'sessions.addDirDone': "Added {dir} ({n} extra).",
   'dialog.extraDir': "Add an extra working directory",
+  'error.openFailed': "Could not open the session: {msg}",
 };
 
 let lang = 'en';
