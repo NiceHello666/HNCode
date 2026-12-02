@@ -1773,8 +1773,11 @@ function renderQueue() {
     // The stagger index the stylesheet darkens the background by. Set here because the padding
     // between rows belongs to the layer the rows are built in, not to the sheet.
     row.style.setProperty('--q-i', String(i));
-    const line = String(item.text || '');
-    const belongs = !item.sessionId || !state.currentId || item.sessionId === state.currentId;
+    // A string entry is the shape the queue used before it carried its session; a row that
+    // rendered as an empty box is worse than one that shows the text without an owner.
+    const line = String(typeof item === 'string' ? item : (item.text || ''));
+    const ownsId = typeof item === 'string' ? '' : (item.sessionId || '');
+    const belongs = !ownsId || !state.currentId || ownsId === state.currentId;
     row.appendChild(el('span', 'queue-text', line.length > 80 ? line.slice(0, 80) + '…' : line));
 
     // A LINE QUEUED AGAINST ANOTHER SESSION cannot be steered into this one. Saying which
@@ -1819,12 +1822,12 @@ function drainQueue() {
   // A LINE QUEUED FOR ANOTHER SESSION IS NOT THIS ONE'S TO SEND. Skipping it rather than
   // sending it keeps a message typed against one conversation out of another, and the row
   // stays visible with its owner named so the user can see where it went.
-  const idx = state.queued.findIndex((q) => !q.sessionId
-    || !state.currentId || q.sessionId === state.currentId);
+  const qid = (q) => (typeof q === 'string' ? '' : (q.sessionId || ''));
+  const idx = state.queued.findIndex((q) => !qid(q) || !state.currentId || qid(q) === state.currentId);
   if (idx < 0) return;
   const [next] = state.queued.splice(idx, 1);
   renderQueue();
-  input.value = String(next.text || '');
+  input.value = String(typeof next === 'string' ? next : (next.text || ''));
   send();
 }
 
