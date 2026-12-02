@@ -10920,6 +10920,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           state.modelLabel = modelLabel(cfg) || cfg.model || '';
           state.reasoning = !!cfg.reasoning;
           cfg.effort = state.reasoning ? state.effort : '';
+          // The level restored from config belongs to the model restored with it: if that
+          // model does not offer it, drop it rather than sending it on the first request.
+          dropUnsupportedEffort(state, cfg);
           if (cfg.raw && cfg.raw.theme) { state.theme = cfg.raw.theme; setTheme(state.theme); }
           const beforeMax = state.ctxMax;
           state.ctxMax = cfg.maxContextTokens || state.ctxMax;
@@ -10948,6 +10951,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           state.modelLabel = modelLabel(cfg) || cfg.model || '';
           state.reasoning = !!cfg.reasoning;
           cfg.effort = state.reasoning ? state.effort : '';
+          // A reload can change the model, so the level needs the same check a switch gets.
+          dropUnsupportedEffort(state, cfg);
           if (cfg.raw && cfg.raw.theme) { state.theme = cfg.raw.theme; setTheme(state.theme); }
           const beforeMax = state.ctxMax;
           state.ctxMax = cfg.maxContextTokens || state.ctxMax;
@@ -11835,6 +11840,27 @@ function commandPathsAreInside(state, cmd, cwd) {
   }
   return true;
 }
+/**
+ * Drop an effort level the CURRENT model does not offer.
+ *
+ * A level belongs to its model. After any path that changes the model — a switch, a config
+ * reload — the level that was set may no longer exist, and sending it means a request the
+ * endpoint rejects or silently ignores while the picker still shows the grade. Three copies of
+ * this check would drift; one is called from each.
+ */
+function dropUnsupportedEffort(state, cfg) {
+  const keep = String(state.effort || '');
+  if (!keep || keep === 'off') return;
+  let levels = null;
+  try { levels = effortOptions(cfg, cfg.model); } catch { return; }
+  // No declared levels means the model has no opinion, so the level stands.
+  if (!Array.isArray(levels) || !levels.length) return;
+  if (levels.includes(keep)) return;
+  state.effort = 'off';
+  state.reasoning = false;
+  cfg.effort = '';
+}
+
 function applyModel(state, cfg, next) {
   cfg.model = next.model; cfg.innerModel = next.innerModel; cfg.provider = next.provider;
   cfg.baseUrl = next.baseUrl; cfg.endpoint = next.endpoint; cfg.apiKey = next.apiKey; cfg.protocol = next.protocol;
@@ -11855,20 +11881,9 @@ function applyModel(state, cfg, next) {
   // Accumulating dollars per event instead would price every earlier request at
   // whatever model happened to be active at the time — which is not what the
   // session total means.
-  // AN EFFORT THE NEW MODEL DOES NOT OFFER IS NOT A PREFERENCE. A switch from a model with a
-  // `max` grade to one whose only levels are off/on left `cfg.effort = "max"` in place, so the
-  // request carried a level that model never advertised — rejected, or silently ignored, with
-  // the picker still showing the grade. The level travels with its model; a level the new one
-  // does not offer is dropped back to off.
-  try {
-    const levels = effortOptions(cfg, cfg.model);
-    const keep = String(state.effort || '') || '';
-    if (keep && keep !== 'off' && Array.isArray(levels) && levels.length && !levels.includes(keep)) {
-      state.effort = 'off';
-      state.reasoning = false;
-      cfg.effort = '';
-    }
-  } catch { /* a model with no entry: leave the level alone */ }
+  // The level belongs to its model, so a switch can invalidate it (see dropUnsupportedEffort).
+  dropUnsupportedEffort(state, cfg);
+
   refreshCost(state, cfg);
   try { if (cfg.model) rememberModel(cfg.model); } catch {}
 }
@@ -14088,6 +14103,8 @@ export async function startTUI(opts) {
   state._ensureVoice = ensureVoice;
 
   cfg.effort = state.reasoning ? state.effort : '';
+          // A reload can change the model, so the level needs the same check a switch gets.
+          dropUnsupportedEffort(state, cfg);
   // Price the session's restored tokens against the model it is about to use, so
   // /cost and the status badge are right before the first new request.
   refreshCost(state, cfg);
