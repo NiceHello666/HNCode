@@ -23,7 +23,7 @@ export const NATIVE_COMMANDS = new Set([
   'new', 'rename', 'title', 'copy',
   'theme', 'trim', 'auto-trim', 'auto-compact', 'feedback', 'compact', 'goal',
   // A lookup, not a turn: the list is already here.
-  'help', 'sessions', 'exit',
+  'help', 'sessions', 'exit', 'plan', 'focus', 'swarm',
 ]);
 
 
@@ -47,6 +47,26 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
     };
     name = ALIASES[name] || name;
     switch (name) {
+      case 'plan':
+      case 'focus':
+      case 'swarm':
+        // A SESSION FLAG the terminal owns, written through the same record patch the mode and
+        // the goal use. `plan` changes which tools the model is offered, so it is saved with the
+        // session and travels with a resume — the same guarantee the terminal gives.
+        //
+        // Synchronous: the toggle is decided and announced here, and the write follows.
+        if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
+        (async () => {
+          const full = await window.hncode.sessions.read(state.currentId).catch(() => null);
+          if (!full) return;
+          const next = !full[name];
+          await window.hncode.sessions.setFlag(state.currentId, name, next);
+          notice(t('mode.toggled', {
+            name: t('mode.' + name),
+            state: next ? t('mode.on') : t('mode.off'),
+          }));
+        })().catch(() => notice(t('goal.saveFailed')));
+        return true;
       case 'sessions':
         // The rail IS the session browser, and it is always on screen. A command that opened a
         // second one would be a second way to do the same thing.

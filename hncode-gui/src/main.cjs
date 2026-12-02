@@ -856,6 +856,16 @@ ipcMain.handle('sessions:setWorkspace', async (_e, id, dir) => {
   if (!id || !dir) return false;
   return patchSessionFields(id, { workspace: dir });
 });
+/**
+ * Toggle a per-session flag the terminal owns: plan, focus, swarm.
+ *
+ * They change which tools the model is offered, so they belong to the session record and
+ * travel with a resume. Only these three names are accepted: this is not a general writer.
+ */
+ipcMain.handle('sessions:setFlag', (_e, id, flag, value) => {
+  if (!id || !['plan', 'focus', 'swarm'].includes(flag)) return false;
+  return patchSessionFields(id, { [flag]: !!value });
+});
 ipcMain.handle('turn:start', (_e, sessionId, text, opts) => startTurn(sessionId, text, opts || {}));
 ipcMain.handle('turn:stop', (_e, sessionId) => stopTurn(sessionId));
 // A first turn was started under a transient `new-…` key, because the CLI only knows its

@@ -526,6 +526,9 @@ const ZH = {
   'chat.copyNothing': "还没有可以复制的回复。",
   'sessions.useRail': "会话就在左边的列表里。",
   'app.closeHint': "关掉窗口就能退出。",
+  'mode.toggled': "{name}：{state}",
+  'mode.on': "已开启",
+  'mode.off': "已关闭",
 };
 
 const EN = {
@@ -1052,6 +1055,9 @@ const EN = {
   'chat.copyNothing': "No reply to copy yet.",
   'sessions.useRail': "Sessions are in the list on the left.",
   'app.closeHint': "Close the window to quit.",
+  'mode.toggled': "{name}: {state}",
+  'mode.on': "on",
+  'mode.off': "off",
 };
 
 let lang = 'en';
