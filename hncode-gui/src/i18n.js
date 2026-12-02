@@ -604,6 +604,8 @@ const ZH = {
   'voice.error.language-not-supported': "当前界面语言没有可用的识别模型。",
   'sessions.rounds': "{n} 轮",
   'tool.copy': "复制输出",
+  'settings.modelUse': "设为默认模型",
+  'settings.modelNow': "默认模型已切换为 {id}",
 };
 
 const EN = {
@@ -1208,6 +1210,8 @@ const EN = {
   'voice.error.language-not-supported': "No recogniser for the current interface language.",
   'sessions.rounds': "{n} turn(s)",
   'tool.copy': "Copy output",
+  'settings.modelUse': "Use as default",
+  'settings.modelNow': "Default model is now {id}",
 };
 
 let lang = 'en';

@@ -4664,6 +4664,25 @@ async function openModelEditor(id) {
   $('#modelDisplayName').value = d.displayName || '';
   $('#modelContext').value = d.contextLength ? String(d.contextLength) : '';
   $('#modelOutput').value = d.maxOutputTokens ? String(d.maxOutputTokens) : '';
+
+  // SETTING IT AS THE DEFAULT IS WHAT A READER COMES HERE FOR, and the editor only offered the
+  // three storage fields — choosing it meant leaving for the composer's menu and finding the same
+  // id in a longer list. The button is absent on the model that is already current.
+  const isCurrent = !!(state.models && state.models.current === id);
+  if (!isCurrent) {
+    const use = el('button', 'btn secondary', t('settings.modelUse'));
+    use.type = 'button';
+    use.addEventListener('click', async () => {
+      await window.hncode.models.save({ model: id }).catch(() => {});
+      state.selectedModel = id;
+      state.selectedEffort = '';
+      state.models = (await window.hncode.models.read().catch(() => null)) || state.models;
+      renderModelChip();
+      paintModelList();
+      showContextNotice(t('settings.modelNow', { id }));
+    });
+    facts.appendChild(use);
+  }
 }
 /**
  * Write the three editable fields back.
