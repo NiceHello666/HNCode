@@ -772,7 +772,7 @@ function renderPlanCard(m, planText) {
   const card = el('div', 'plan-card' + (m.planFolded ? '' : ' open'));
   const head = el('div', 'plan-head');
   head.appendChild(el('span', 'plan-label', t('plan.title')));
-  head.appendChild(el('span', 'plan-size', planText.split('\n').length + ' \u00b7 ' + planText.length + ' ch'));
+  head.appendChild(el('span', 'plan-size', planText.split('\n').length + ' ' + t('plan.size')));
   head.appendChild(el('span', 'plan-chev', m.planFolded ? '\u203a' : '\u203a'));
   head.addEventListener('click', () => {
     m.planFolded = !m.planFolded;
