@@ -1108,7 +1108,15 @@ function paintGaugeFromRecord(id) {
     if (Number.isFinite(tok) && Number.isFinite(max) && max > 0) {
       state.ctxTokens = tok;
       state.ctxMax = max;
-      updateContextRing(tok, max, null);
+      // THE BREAKDOWN COMES BACK WITH THE RECORD. A `context` event only exists mid-turn, so a
+      // conversation reopened from the rail had an empty panel: the ring could say how full it
+      // was and nothing about what filled it.
+      const bd = full.ctxBreakdown && typeof full.ctxBreakdown === 'object' ? full.ctxBreakdown : null;
+      updateContextRing(tok, max, bd);
+      // A panel that is already open shows the figures it was opened with; without this it kept
+      // an empty breakdown until it was closed and opened again.
+      const panel = $('#ctxPanel');
+      if (panel && !panel.hidden) paintContextBreakdown();
     }
   }).catch(() => { /* an unreadable record leaves the ring hidden */ });
 }
@@ -1562,6 +1570,14 @@ async function onTurnDone({ sessionId, finalId, code }) {
     // Await the refresh: openSession reads state.sessions for the title and mode.
     await refreshSessions();
     await openSession(finalId || sessionId, { keepQueue: true });
+    // THE RECORD IS WRITTEN AFTER THE CHILD EXITS, so the read inside `openSession` can land
+    // before the file has the turn's context figures. One short re-read after everything has
+    // settled is what makes the gauge and its breakdown describe the turn that just finished.
+    setTimeout(() => {
+      const id = state.currentId;
+      if (!id || String(id).startsWith('new-')) return;
+      paintGaugeFromRecord(id);
+    }, 600);
     setTimeout(drainQueue, 60);
   } catch (err) {
     const msg = String(err && err.message ? err.message : err);
@@ -1609,7 +1625,8 @@ function onTurnError({ sessionId, finalId, error }) {
 // A SECOND REQUEST MUST NOT REPLACE THE FIRST. Two sessions can reach a prompt at the same
 // time; the older code assigned `state.approval` outright, so the earlier dialog vanished and
 // its turn waited out the five-minute timeout as a denial. Requests wait here instead.
-const pendingApprovals = [];
+const pendingApprovals = [];
+
 function showApproval(sessionId, event) {
   const req = { sessionId, id: event.id, name: event.name, args: event.args };
   // A DIALOG IS ALREADY UP: queue rather than replace it. The request it would have hidden
@@ -2708,21 +2725,39 @@ function paintContextBreakdown() {
   const box = $('#ctxBreakdown');
   box.textContent = '';
   const b = state.contextBreakdown;
+
+  // THE TOTALS COME FIRST, the way the terminal's /context opens with them: "how full" and "of
+  // what" are two questions, and a set of shares without the figures they are shares OF is
+  // unreadable on its own.
+  const used = Number(state.ctxTokens) || 0;
+  const cap = Number(state.ctxMax) || 0;
+  const head = el('div', 'ctx-head');
+  head.appendChild(el('span', 'ctx-head-k', t('ctx.used')));
+  head.appendChild(el('span', 'ctx-head-v', fmtTokens(used) + (cap ? ' / ' + fmtTokens(cap) : '')));
+  if (cap > 0) head.appendChild(el('span', 'ctx-head-p', Math.round(used / cap * 100) + '%'));
+  box.appendChild(head);
+
   if (!b) { box.appendChild(el('div', 'mm-empty', t('ctx.unavailable'))); return; }
 
   const labels = [
-    [t('ctx.system'), b.byRole.system, b.countByRole.system],
+    [t('ctx.system'), b.byRole?.system, b.countByRole?.system],
     [t('ctx.tools'), b.toolDefTokens, b.toolCount],
-    [t('ctx.user'), b.byRole.user, b.countByRole.user],
-    [t('ctx.assistant'), b.byRole.assistant, b.countByRole.assistant],
-    [t('ctx.toolResults'), b.byRole.tool, b.countByRole.tool],
-  ];
-  const total = labels.reduce((n, r) => n + r[1], 0) || 1;
+    [t('ctx.user'), b.byRole?.user, b.countByRole?.user],
+    [t('ctx.assistant'), b.byRole?.assistant, b.countByRole?.assistant],
+    [t('ctx.toolResults'), b.byRole?.tool, b.countByRole?.tool],
+    [t('ctx.other'), b.byRole?.other, b.countByRole?.other],
+  ].filter(([, tokens]) => Number(tokens) > 0);
+
+  const total = labels.reduce((n, r) => n + Number(r[1] || 0), 0) || 1;
   for (const [label, tokens, count] of labels.sort((a, b2) => b2[1] - a[1])) {
     const row = el('div', 'ctx-row');
     const top = el('div', 'ctx-row-top');
     top.appendChild(el('span', 'ctx-name', label));
-    top.appendChild(el('span', 'ctx-num', Math.round(tokens / total * 100) + '% · ' + count));
+    // Tokens AND the item count: a share tells you its weight, the count tells you whether one
+    // huge tool result or forty small ones are behind it.
+    const num = fmtTokens(Number(tokens) || 0) + '  ' + Math.round(tokens / total * 100) + '%'
+      + (count ? ' · ' + count : '');
+    top.appendChild(el('span', 'ctx-num', num));
     row.appendChild(top);
     const bar = el('div', 'ctx-bar');
     const fill = el('div', 'ctx-fill-bar');
@@ -2731,22 +2766,39 @@ function paintContextBreakdown() {
     row.appendChild(bar);
     box.appendChild(row);
   }
+
+  // ADVICE, in the same three cases the terminal prints it for. Silent otherwise: a tip that
+  // always appears is a tip nobody reads.
+  const tips = [];
+  if (Number(b.byRole?.tool) > total * 0.4) tips.push(t('ctx.tipTools'));
+  if (Number(b.byRole?.system) > total * 0.3) tips.push(t('ctx.tipSystem'));
+  if (cap > 0 && used / cap > 0.8) tips.push(t('ctx.tipFull'));
+  if (tips.length) {
+    const tipBox = el('div', 'ctx-tips');
+    for (const tip of tips) tipBox.appendChild(el('div', 'ctx-tip', tip));
+    box.appendChild(tipBox);
+  }
 }
 
 
 // ---- model picker -----------------------------------------------------------
 
 /**
- * The model chip exists twice — once in the new-session pane and once in the composer — and
- * both must show the same choice. Only the main one was wired, so a new session displayed the
- * literal placeholder "model" and its chip did nothing when clicked.
+ * The model chip exists three times — the composer, the new-session pane, and the model pane in
+ * Settings — and all of them must show the same choice. Only the first was wired originally, so a
+ * new session displayed the literal placeholder "model", and the Settings pane had no control at
+ * all: it told the reader to go and find the menu above the composer.
  */
 function renderModelChip() {
   const m = state.selectedModel || state.models.current || 'model';
   const rawEffort = state.selectedEffort && state.selectedEffort !== 'off' ? state.selectedEffort : '';
   // The TUI prints a readable level, not the config key; the menu uses the same labels.
   const effort = rawEffort && EFFORT_LABEL[rawEffort] ? t(EFFORT_LABEL[rawEffort]) : rawEffort;
-  for (const [nameId, effortId] of [['#modelName', '#modelEffort'], ['#newModelName', '#newModelEffort']]) {
+  for (const [nameId, effortId] of [
+    ['#modelName', '#modelEffort'],
+    ['#newModelName', '#newModelEffort'],
+    ['#settingsModelName', '#settingsModelEffort'],
+  ]) {
     const n = $(nameId);
     const e = $(effortId);
     if (n) n.textContent = m;
@@ -2929,17 +2981,28 @@ function renderEffortList() {
 function placeModelPopover(pop, chip) {
   if (!pop || !chip) return;
   const r = chip.getBoundingClientRect();
-  const W = 300;
-  pop.style.left = Math.min(window.innerWidth - W - 12, Math.max(12, r.left)) + 'px';
-  pop.style.bottom = (window.innerHeight - r.top + 8) + 'px';
-  pop.style.top = 'auto';
-  // Capped to the room that actually exists above the chip: the CSS ceiling is viewport-relative
-  // and cannot know where the anchor sits, so a tall list walked off the top edge. No floor — a
-  // minimum would push the panel up through the ceiling it is meant to respect.
-  pop.style.maxHeight = Math.max(80, r.top - 12) + 'px';
-  // VISIBLE, not hidden: the list opens BESIDE the root, so an overflow clip on the box would
-  // cut it to nothing. The panes cap their own heights instead.
-  pop.style.overflow = 'visible';
+  const W = 300;
+
+  pop.style.left = Math.min(window.innerWidth - W - 12, Math.max(12, r.left)) + 'px';
+
+  pop.style.bottom = (window.innerHeight - r.top + 8) + 'px';
+
+  pop.style.top = 'auto';
+
+  // Capped to the room that actually exists above the chip: the CSS ceiling is viewport-relative
+
+  // and cannot know where the anchor sits, so a tall list walked off the top edge. No floor — a
+
+  // minimum would push the panel up through the ceiling it is meant to respect.
+
+  pop.style.maxHeight = Math.max(80, r.top - 12) + 'px';
+
+  // VISIBLE, not hidden: the list opens BESIDE the root, so an overflow clip on the box would
+
+  // cut it to nothing. The panes cap their own heights instead.
+
+  pop.style.overflow = 'visible';
+
 }
 
 function openModelPopover(anchor) {
@@ -3061,10 +3124,36 @@ function createDictation({ getInput }) {
   let on = false;
   let held = false;
   let base = '';          // what the field held when this utterance began
+  // WHY THE LAST ATTEMPT DID NOT WORK, said next to the button. The failure used to arrive as a
+  // transcript row far from the thing that was clicked, so a button that lit up for 300ms and went
+  // dark again looked like it had done nothing at all.
+  const note = $('#micNote');
+  let sayTimer = null;
+  const paintNote = (msg, bad) => {
+    if (!note) return;
+    note.textContent = msg || '';
+    note.hidden = !msg;
+    note.classList.toggle('failed', !!bad);
+  };
+  const say = (msg) => {
+    mic.title = msg || t('voice.hint');
+    if (!msg) return;
+    paintNote(msg, true);
+    mic.classList.add('failed');
+    clearTimeout(sayTimer);
+    sayTimer = setTimeout(() => {
+      mic.classList.remove('failed');
+      mic.title = t('voice.hint');
+      paintNote('', false);
+    }, 8000);
+  };
   const setOn = (v) => {
     on = v;
     mic.classList.toggle('on', v);
     mic.setAttribute('aria-pressed', v ? 'true' : 'false');
+    mic.title = v ? t('voice.listening') : t('voice.hint');
+    if (v) { clearTimeout(sayTimer); paintNote(t('voice.listening'), false); }
+    else if (note && !note.classList.contains('failed')) paintNote('', false);
   };
   const stop = () => { try { rec && rec.stop(); } catch { /* already stopped */ } };
   const start = () => {
@@ -3087,9 +3176,16 @@ function createDictation({ getInput }) {
       input.selectionStart = input.selectionEnd = next.length;
     };
     rec.onerror = (e) => {
+      // A PAUSE IS NOT A FAILURE. `no-speech` and `aborted` are the recogniser's normal silence and
+      // stop; reporting them filled the transcript with an error every time the reader thought for
+      // a second. Everything else is a real reason and it is NAMED, so the reader can act on it.
       if (e.error === 'no-speech' || e.error === 'aborted') return;
       setOn(false);
-      showContextNotice(t('voice.failed'));
+      // A NAMED REASON when the interface has one, the generic line when it does not: `t()` falls
+      // back to the key itself, so a missing entry would print "voice.error.not-allowed".
+      const key = 'voice.error.' + e.error;
+      const named = t(key);
+      say(named && named !== key ? named : t('voice.failed'));
     };
     rec.onend = () => {
       // A recogniser that ends while the mode is still on (silence, a network hiccup) is
@@ -3098,7 +3194,10 @@ function createDictation({ getInput }) {
       setOn(false);
     };
     try { rec.start(); setOn(true); }
-    catch { showContextNotice(t('voice.failed')); }
+    catch (err) {
+      setOn(false);
+      say(String((err && err.message) || t('voice.failed')));
+    }
   };
   const toggle = () => { if (on) { stop(); } else { start(); } };
   // HELD: start on press, stop on release. A press that never produced a hold is a toggle,
@@ -3114,7 +3213,7 @@ const KEY_TABLE = [
   ['Ctrl+K', 'keys.search'],
   ['Ctrl+G', 'keys.goal'],
   ['Ctrl+B', 'keys.stdin'],
-  ['Ctrl+Space', 'keys.voice'],
+  ['Ctrl+M', 'keys.voice'],
   ['Ctrl+F', 'keys.find'],
   ['Ctrl+R', 'keys.reload'],
   ['Esc', 'keys.escape'],
@@ -3216,12 +3315,14 @@ $('#findClose')?.addEventListener('click', () => closeFind());
 const dictation = createDictation({
   getInput: () => ($('#newPane').hidden ? $('#prompt') : $('#newPrompt')),
 });
-// CTRL+SPACE. Held it is push-to-talk; tapped it toggles. The threshold is what tells the two
-// apart without a second gesture to learn.
+// CTRL+M. Held it is push-to-talk; tapped it toggles. The threshold is what tells the two apart
+// without a second gesture to learn. It was Ctrl+Space, which is the IME's "switch input method"
+// chord on Windows — a reader typing Chinese never reached the window at all.
 let voiceHoldTimer = null;
 let voiceHeld = false;
+const isVoiceKey = (e) => (e.key === 'm' || e.key === 'M' || e.code === 'KeyM') && (e.ctrlKey || e.metaKey);
 document.addEventListener('keydown', (e) => {
-  if (e.code !== 'Space' || !(e.ctrlKey || e.metaKey) || e.repeat) return;
+  if (!isVoiceKey(e) || e.repeat) return;
   e.preventDefault();
   voiceHeld = false;
   clearTimeout(voiceHoldTimer);
@@ -3233,7 +3334,7 @@ document.addEventListener('keydown', (e) => {
   }, 220);
 }, true);
 document.addEventListener('keyup', (e) => {
-  if (e.code !== 'Space' || !(e.ctrlKey || e.metaKey)) return;
+  if (!isVoiceKey(e)) return;
   if (!voiceHoldTimer && !voiceHeld) return;
   clearTimeout(voiceHoldTimer);
   voiceHoldTimer = null;
@@ -3543,7 +3644,8 @@ $('#searchInput').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('#searchInput').value = ''; renderSessions(true); $('#searchInput').blur(); }
 });
 
-// Both chips open the SAME picker, anchored to whichever one the pointer is on.
+// All three chips open the SAME picker, anchored to whichever one the pointer is on. The third is
+// the one in Settings, which used to have no control at all.
 //
 // THE CHIP OPENS ON HOVER AND TOGGLES ON CLICK.
 //
@@ -3555,7 +3657,7 @@ $('#searchInput').addEventListener('keydown', (e) => {
 // that vanishes when the pointer strays needs a closing rule as subtle as its opening one, and
 // "it will not go away" and "it closed while I was reading" are both versions of that problem.
 // A click is unambiguous in both directions.
-for (const id of ['#modelChip', '#newModelChip']) {
+for (const id of ['#modelChip', '#newModelChip', '#settingsModelChip']) {
   const chip = $(id);
   if (!chip) continue;
   chip.addEventListener('click', (e) => {
@@ -3592,6 +3694,8 @@ const mmInside = (target) => {
   // The root holds the three summary rows; the menu is the fixed box that also holds the lists.
   if (root?.contains(target) || menu?.contains(target)) return true;
   if ($('#modelChip')?.contains(target) || $('#newModelChip')?.contains(target)) return true;
+  // The settings pane opens the SAME menu, so its chip is part of it too.
+  if ($('#settingsModelChip')?.contains(target)) return true;
   return false;
 };
 const closeOutsideModelMenu = (e) => {
@@ -3666,6 +3770,9 @@ async function showPane(name) {
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('on', b.dataset.pane === name));
   document.querySelectorAll('.pane').forEach((p) => { p.hidden = p.id !== 'pane-' + name; });
   $('#settingsTitle').textContent = t('settings.' + name);
+  // The model pane's chip shows the same choice as the composer's, so it is repainted from the
+  // same state whenever the pane is opened rather than only when the choice changes.
+  if (name === 'model') renderModelChip();
   if (name === 'providers') await renderProviders();
   if (name === 'permissions' && $('#rulesAllow')) {
     const rules = (await window.hncode.permissions.read().catch(() => ({}))) || {};
@@ -4999,4 +5106,4 @@ function paintGoalLine() {
       }
     }
   };
-}
+}

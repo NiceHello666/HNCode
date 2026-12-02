@@ -266,6 +266,7 @@
                   <path d="M4.5 7.5v.5a3.5 3.5 0 0 0 7 0v-.5M8 11.5v2"/>
                 </svg>
               </button>
+              <span class="mic-note" id="micNote" hidden></span>
               <button class="send-round" id="sendBtn" type="submit" data-i18n-title="chat.send" data-i18n-title="chat.send">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5V3.5M4 7.5L8 3.5l4 4"/></svg>
               </button>
@@ -679,7 +680,12 @@
           <section class="pane" id="pane-model" hidden>
             <div class="field">
               <label data-i18n="prompt.model">Default model</label>
-              <p class="hint" data-i18n="prompt.modelHint">The model and provider are chosen from the model menu above the composer.</p>
+              <!-- The same chooser the composer uses, opening the same menu. -->
+              <button class="model-chip settings-model-chip" id="settingsModelChip" type="button">
+                <span id="settingsModelName">model</span>
+                <span class="chip-effort" id="settingsModelEffort"></span>
+              </button>
+              <p class="hint" data-i18n="prompt.modelHint">Click to choose the model; the same menu the composer uses.</p>
             </div>
             <div class="field">
               <label data-i18n="prompt.subagent">Subagent model</label>

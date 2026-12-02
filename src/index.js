@@ -66,7 +66,8 @@ function ensureFrontEndReader() {
     // THE GOAL OF A RUNNING TURN. The window writes the session record, but the child holds its
     // own copy and would overwrite the file at its next save — so a /goal typed mid-turn would
     // survive the window and vanish from the run. This reaches the live copy instead.
-  const isGoalMsg = msg && msg.type === 'goal' && (typeof msg.goal === 'string' || typeof msg.paused === 'boolean');  if (isGoalMsg) {
+  const isGoalMsg = msg && msg.type === 'goal' && (typeof msg.goal === 'string' || typeof msg.paused === 'boolean');
+  if (isGoalMsg) {
     try {
       if (saved) {
         if (typeof msg.goal === 'string') saved.objective = msg.goal;
@@ -862,10 +863,19 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   // discarded. This is written once, after the loop, so a goal that continued counts as ONE
   // round of the conversation — which is what the user started.
   if (agent.usage && typeof agent.usage === 'object') saved.usage = agent.usage;
+  // THE LIMIT TOO, not just the count. `ctxTokens` alone is a numerator with no denominator: the
+  // window's ring hides itself when the cap is 0, so every session opened from the rail had no
+  // gauge at all — the one figure that makes the count mean anything was never stored.
+  const storedMax = Number(cfg.maxContextTokens) || Number(saved.ctxMax) || 0;
+  if (storedMax > 0) saved.ctxMax = storedMax;
   if (Number.isFinite(agent.ctxReportedTokens) && agent.ctxReportedTokens > 0) {
     saved.ctxTokens = agent.ctxReportedTokens;
     saved.ctxReportedOnce = true;
   }
+  // THE BREAKDOWN TRAVELS WITH THE SESSION TOO. Without it the window's context panel had nothing
+  // to draw for any conversation that was not mid-turn — the numbers were computed at every step
+  // and dropped when the process exited.
+  if (agent.ctxBreakdown && typeof agent.ctxBreakdown === 'object') saved.ctxBreakdown = agent.ctxBreakdown;
   saved.rounds = (Number(saved.rounds) || 0) + 1;
   saved.lastTurnMs = Date.now() - startedAt;
   // AUTOMATIC NAMING, headless too. The terminal asks the model for a 3-7 word title after the

@@ -1048,6 +1048,8 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
         // Drop it: the next turn falls back to the local estimate until the provider reports again, instead of
         // reading a stale figure and compacting a history that was just compacted.
         this.ctxReportedTokens = 0;
+        // The breakdown describes the same old history, so it goes with the figure.
+        this.ctxBreakdown = null;
         this.onEvent({
           type: 'compacted', before, after: usedNow, kept,
           dropped: droppedCount, summary,
@@ -1101,7 +1103,12 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
       // Live context gauge: report the estimated size of the request about to be
       // sent, so the TUI's context readout is refreshed at every step rather than
       // only once the whole turn ends.
-      this.onEvent({ type: 'context', tokens: usedNow, max: maxCtx, breakdown: contextBreakdown({ messages: this.messages }, this.ctx) });
+      const breakdown = contextBreakdown({ messages: this.messages }, this.ctx);
+      // KEPT FOR THE SESSION RECORD. The window shows the breakdown when a panel is opened, and
+      // a conversation reopened from the rail has no live event to read it from — the numbers
+      // were computed on every step and then thrown away with the process.
+      this.ctxBreakdown = breakdown;
+      this.onEvent({ type: 'context', tokens: usedNow, max: maxCtx, breakdown });
 
       // Inject any user steering messages typed during the previous step.
       // They are appended right after the last assistant/tool round so the

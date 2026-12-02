@@ -960,6 +960,17 @@ html.reduced-motion .model-menu, html.reduced-motion .model-menu .mm-sub { anima
 
 /* DICTATION. Same slot and height as the model chip beside it, because it is one more thing the
    next message carries — not a separate toolbar. The `on` state is the only colour it takes. */
+.mic-note {
+  max-width: 260px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--fg-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mic-note.failed { color: var(--err); white-space: normal; }
+.mic-btn.failed { color: var(--err); }
 .mic-btn {
   display: flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; padding: 0; flex: 0 0 auto;
@@ -1106,6 +1117,8 @@ html.reduced-motion .mic-btn.on { animation: none; }
 .sheet-body { padding: 16px 18px; }
 .sheet-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px 16px; }
 
+.settings-model-chip { max-width: 100%; margin-top: 4px; }
+.settings-model-chip span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .field { margin-bottom: 18px; }
 .field:last-child { margin-bottom: 0; }
 .field > label { display: block; font-size: 13px; color: var(--fg); margin-bottom: 8px; }
@@ -1740,6 +1753,13 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
  * this panel is "what is filling it". Counts still appear beside each label for precision.
  */
 .ctx-panel { width: 300px; padding: 4px 10px 10px; }
+/* The totals sit above the shares: a set of percentages without the figure they are shares   OF cannot be read on its own. */
+.ctx-head { display: flex; align-items: baseline; gap: 6px; padding: 4px 0 8px; border-bottom: 1px solid var(--line-soft); margin-bottom: 4px; }
+.ctx-head-k { font-size: 11px; color: var(--fg-faint); }
+.ctx-head-v { font-size: 12px; color: var(--fg); font-variant-numeric: tabular-nums; }
+.ctx-head-p { font-size: 11px; color: var(--fg-faint); margin-left: auto; font-variant-numeric: tabular-nums; }
+.ctx-tips { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line-soft); }
+.ctx-tip { font-size: 11px; color: var(--warn); line-height: 1.5; }
 .ctx-row { padding: 6px 0; }
 .ctx-row-top { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .ctx-name { font-size: 12px; color: var(--fg); }

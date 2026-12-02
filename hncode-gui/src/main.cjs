@@ -16,7 +16,11 @@
 // avoids modern-only CSS deliberately.
 
 const { app, BrowserWindow, ipcMain, dialog, nativeTheme } = require('electron');
-    // THE STATS PANEL READS THIS so a resumed conversation counts from what was already spent.
+// EVERY TURN IS A CHILD PROCESS. This line was replaced by a comment in an earlier edit, and the
+// absence is silent until the first send: `spawn is not defined`, reported as "could not start
+// hncode" — which reads like a missing install rather than a missing import.
+const { spawn } = require('node:child_process');
+// THE STATS PANEL READS THIS so a resumed conversation counts from what was already spent.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -922,6 +926,10 @@ ipcMain.handle('sessions:read', (_e, id) => {
     // THE CONTEXT RING DRAWS FROM THESE before a turn produces its first `context` event.
     ctxTokens: Number(doc.ctxTokens) || 0,
     ctxMax: Number(doc.ctxMax) || 0,
+    // THIS PROJECTION IS A WHITELIST, so a field it omits never reaches the window at all — the
+    // breakdown sat in the file and was dropped here, which is why the panel had nothing to draw
+    // for any conversation that was not mid-turn.
+    ctxBreakdown: doc.ctxBreakdown && typeof doc.ctxBreakdown === 'object' ? doc.ctxBreakdown : null,
     // THE STATS PANEL READS THIS so a resumed conversation counts from what was already spent.
     usage: doc.usage && typeof doc.usage === "object" ? doc.usage : null,
     todos: Array.isArray(doc.todos) ? doc.todos : [],
@@ -1663,7 +1671,8 @@ ipcMain.handle('usage:cost', async (_e, modelId, usage) => {
     if (usd == null) return null;
     const currency = fx.costCurrency(cfg);
     if (currency === "USD") return { usd, text: fmt.formatCost(usd), currency };
-    const configured = (cfg.raw && cfg.raw.cny_per_usd) !== undefined ? cfg.raw.cny_per_usd : cfg.cnyPerUsd;    
+    const configured = (cfg.raw && cfg.raw.cny_per_usd) !== undefined ? cfg.raw.cny_per_usd : cfg.cnyPerUsd;
+    
     const rate = await fx.usdRate(currency, { override: configured });
     const local = fx.convert(usd, currency, rate && rate.rate);
     // NO GUESSED RATE. When the rate cannot be had, the honest answer is the USD figure and a

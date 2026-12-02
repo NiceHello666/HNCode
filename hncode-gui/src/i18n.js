@@ -590,6 +590,18 @@ const ZH = {
   'keys.reload': "重新加载界面与配置",
   'chat.reloadDiscardsDraft': "输入框里还有未发送的内容，重新加载会丢掉它。确定继续？",
   'chat.reload': "重新加载",
+  'ctx.used': "已用",
+  'ctx.other': "其他",
+  'ctx.tipTools': "工具结果占了大头，可以 /compact 或缩小搜索范围。",
+  'ctx.tipSystem': "系统提示词偏大，精简一下 AGENTS.md 或人设。",
+  'ctx.tipFull': "已超过 80%，自动压缩快触发了。现在 /compact 能保住控制权。",
+  'voice.hint': "语音输入（Ctrl+M 长按说话，单击切换）",
+  'voice.listening': "正在听… 再按 Ctrl+M 停下",
+  'voice.error.not-allowed': "麦克风被拒绝：在系统设置里允许本程序使用麦克风。",
+  'voice.error.service-not-allowed': "语音识别服务被浏览器禁用。",
+  'voice.error.audio-capture': "找不到麦克风设备。",
+  'voice.error.network': "语音识别需要联网，网络不通。",
+  'voice.error.language-not-supported': "当前界面语言没有可用的识别模型。",
 };
 
 const EN = {
@@ -1180,6 +1192,18 @@ const EN = {
   'keys.reload': "Reload the window and its config",
   'chat.reloadDiscardsDraft': "The composer still has unsent text. Reloading discards it. Continue?",
   'chat.reload': "Reload",
+  'ctx.used': "Used",
+  'ctx.other': "Other",
+  'ctx.tipTools': "Tool results dominate — /compact or a narrower search would help.",
+  'ctx.tipSystem': "The system prompt is large — trim AGENTS.md or the persona.",
+  'ctx.tipFull': "Over 80% — auto-compaction is close. /compact now to keep control.",
+  'voice.hint': "Dictate (Ctrl+M to hold, click to toggle)",
+  'voice.listening': "Listening… press Ctrl+M to stop",
+  'voice.error.not-allowed': "Microphone blocked — allow this app in system settings.",
+  'voice.error.service-not-allowed': "Speech service is disabled for this page.",
+  'voice.error.audio-capture': "No microphone was found.",
+  'voice.error.network': "Speech recognition needs the network and it is unreachable.",
+  'voice.error.language-not-supported': "No recogniser for the current interface language.",
 };
 
 let lang = 'en';
