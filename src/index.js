@@ -173,7 +173,7 @@ export function parseArgs(argv) {
       // FLAGS THAT TAKE A VALUE. `--workspace` and `--index` are here for `hncode restore`: without them the path was
       // left in `positional` and the flag itself became `true`, so the restore would have repointed every session at the
       // string "true".
-else if (key === 'model' || key === 'prompt' || key === 'output-format' || key === 'add-dir' || key === 'timeout' || key === 'retries' || key === 'workspace' || key === 'index') {
+else if (key === 'model' || key === 'prompt' || key === 'prompt-file' || key === 'output-format' || key === 'add-dir' || key === 'timeout' || key === 'retries' || key === 'workspace' || key === 'index') {
         if (val === null) {
           const nx = argv[i + 1];
           // Only consume the next token if it is a real value, not another flag
@@ -981,8 +981,21 @@ export async function main(argv) {
     }
   };
 
-  // headless prompt: MCP must be live BEFORE the request goes out.
+  // A PROMPT FROM A FILE, for a caller that cannot pass one on the command line.
+  //
+  // Windows caps a command line at about 32k characters, and the desktop passes the message as
+  // an argv entry: a long paste was refused by the shell or silently truncated. Reading a file
+  // sidesteps the limit and every quoting rule with it.
+  if (!args.prompt && typeof args['prompt-file'] === 'string' && args['prompt-file']) {
+    try {
+      args.prompt = fs.readFileSync(args['prompt-file'], 'utf8');
+    } catch (e) {
+      process.stderr.write(`hncode: cannot read --prompt-file: ${e.message}\n`);
+      return EXIT.CONFIG;
+    }
+  }
   if (args.prompt) {
+    // headless prompt: MCP must be live BEFORE the request goes out.
     const format = args['output-format'];
     if (!isValidFormat(format)) {
       console.error(`hncode: unknown --output-format "${format}". Use one of: ${FORMATS.join(', ')}.`);

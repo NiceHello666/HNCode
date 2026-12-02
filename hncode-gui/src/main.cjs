@@ -279,7 +279,17 @@ function startTurn(sessionId, text, opts = {}) {
   // would never match again. `new-…` is the renderer's placeholder for exactly that case.
   const isNew = !sessionId || String(sessionId).startsWith('new-');
   if (!isNew) args.push('-S', sessionId);
-  args.push('-p', String(text), '--output-format', 'stream-json', '--approval');
+  // THE MESSAGE GOES IN A FILE, NOT ON THE COMMAND LINE.
+  //
+  // Windows caps a command line at about 32k characters, and a message carrying a pasted file
+  // reaches that: the spawn was refused, or the text arrived truncated with no error anybody
+  // could see. A temp file has no limit and no quoting rules; the CLI deletes nothing, so this
+  // removes it once the child has been spawned.
+  const promptFile = path.join(os.tmpdir(), `hncode-prompt-${process.pid}-${Date.now().toString(36)}.txt`);
+  try { fs.writeFileSync(promptFile, String(text), "utf8"); } catch { /* fall back to argv */ }
+  const havePromptFile = fs.existsSync(promptFile);
+  if (havePromptFile) args.push('--prompt-file', promptFile, '--output-format', 'stream-json', '--approval');
+  else args.push('-p', String(text), '--output-format', 'stream-json', '--approval');
   // The workspace is the child's cwd. --workspace is a restore-only flag in the CLI and
   // would be ignored here, so it is deliberately not passed.
   // How much runs without asking. `ask` is the default the CLI already uses; the other two are
@@ -354,16 +364,26 @@ function startTurn(sessionId, text, opts = {}) {
     }
   });
   child.on('exit', (code) => {
-  // The child was remapped to its real session id when the result event arrived. Clean up
-  // under that key, and tell the renderer both ids: the child exits under the transient one,
-  // while the renderer has already switched to the real one. Losing either half left a dead
-  // record in `running` or a turn marked running forever.
-  const finalId = rec.finalSessionId || sessionId;
-  rendererLog('[turn] exit code=' + code + ' sid=' + sessionId + ' final=' + finalId);
-  if (running.get(finalId) === rec) running.delete(finalId);
-  mainWindow?.webContents.send('turn-done', { sessionId, finalId, code });
+    // THE PROMPT FILE IS SPENT ONCE THE CHILD HAS EXITED. Deleting it right after spawn raced
+    // the CLI opening it: reading it is the child's first act, and that is not synchronous with
+    // the spawn returning.
+    if (havePromptFile) {
+      try { fs.unlinkSync(promptFile); } catch { /* the temp dir gets cleaned eventually */ }
+    }
+    // The child was remapped to its real session id when the result event arrived. Clean up
+    // under that key, and tell the renderer both ids: the child exits under the transient one,
+    // while the renderer has already switched to the real one. Losing either half left a dead
+    // record in `running` or a turn marked running forever.
+    const finalId = rec.finalSessionId || sessionId;
+    rendererLog('[turn] exit code=' + code + ' sid=' + sessionId + ' final=' + finalId);
+    if (running.get(finalId) === rec) running.delete(finalId);
+    mainWindow?.webContents.send('turn-done', { sessionId, finalId, code });
   });
   child.on('error', (e) => {
+    // A SPAWN THAT FAILED NEVER READ THE FILE.
+    if (havePromptFile) {
+      try { fs.unlinkSync(promptFile); } catch { /* already gone */ }
+    }
     rendererLog('[turn] spawn error: ' + e.message);
     mainWindow?.webContents.send('turn-error', { sessionId, finalId: rec.finalSessionId, error: e.message });
   });
