@@ -408,6 +408,16 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 }
 .session:hover { background: var(--panel-2); }
 .session.active { background: var(--panel-3); }
+/* A RUNNING SESSION, on its own row. One small mark rather than a moving bar: several turns
+   can run at once, and a rail of spinners is noise. */
+.session.running .session-title::after {
+  content: '';
+  display: inline-block; vertical-align: middle;
+  width: 5px; height: 5px; margin-left: 6px; border-radius: 50%;
+  background: var(--ok);
+  animation: breathe 1.4s ease-in-out infinite;
+}
+html.reduced-motion .session.running .session-title::after { animation: none; }
 .session-title { font-size: 14px; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .session-preview { font-size: 12px; color: var(--fg-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .session-meta { font-size: 11px; color: var(--fg-faint); font-variant-numeric: tabular-nums; }

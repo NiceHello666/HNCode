@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('hncode', {
     goal: (id, patch) => ipcRenderer.invoke('turn:goal', id, patch),
     onStart: (fn) => ipcRenderer.on('turn-start', (_e, p) => fn(p)),
     onEvent: (fn) => ipcRenderer.on('turn-event', (_e, p) => fn(p)),
+    // The state of every session this process owns, pushed whenever it changes.
+    onRuntime: (fn) => ipcRenderer.on('runtime:changed', (_e, p) => fn(p)),
     onDone: (fn) => ipcRenderer.on('turn-done', (_e, p) => fn(p)),
     onError: (fn) => ipcRenderer.on('turn-error', (_e, p) => fn(p)),
     onStderr: (fn) => ipcRenderer.on('turn-stderr', (_e, p) => fn(p)),

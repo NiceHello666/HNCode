@@ -562,6 +562,7 @@ const ZH = {
   'sched.dayNames': "一,二,三,四,五,六,日",
   'voice.title': "语音输入（按住 Ctrl+空格，或点一下）",
   'voice.failed': "语音输入没能启动。检查麦克风权限，或者试试再按一次。",
+  'sessions.running': "正在运行",
 };
 
 const EN = {
@@ -1124,6 +1125,7 @@ const EN = {
   'sched.dayNames': "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
   'voice.title': "Dictate (hold Ctrl+Space, or click)",
   'voice.failed': "Dictation could not start. Check the microphone permission, or try again.",
+  'sessions.running': "Running",
 };
 
 let lang = 'en';

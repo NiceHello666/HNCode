@@ -256,6 +256,57 @@ function hncodePath() {
 
 // ---- one running turn --------------------------------------------------------
 
+
+// ---- runtime state, pushed ---------------------------------------------------
+//
+// The window used to learn what was running by ASKING, one `invoke` per panel, and every ask
+// landed at a different moment — a rail row could say "idle" while the composer showed a turn in
+// flight, because the two had read the state seconds apart. There is one authority here: the
+// `running` map. Whenever it changes, everything that depends on it is recomputed and pushed as a
+// single snapshot, so every panel draws from the same instant.
+//
+// PER SESSION, because more than one turn can run at once and a row for session B must not be
+// painted with session A's state. The payload is keyed by id; the renderer decides what to show.
+const runtime = new Map();   // sessionId -> { active, startedAt, text, pid }
+
+/**
+ * The state of every session this process knows anything about.
+ *
+ * Only what the PROCESS owns: which turns are running and since when. Everything else — todos,
+ * the todo plan, the context numbers — belongs to the session FILE and is read from the record,
+ * because the CLI is the one that writes it and a copy here would be a second truth.
+ */
+function runtimeSnapshot() {
+  const out = {};
+  for (const [id, rec] of running) {
+    const st = runtime.get(id) || {};
+    out[id] = {
+      active: true,
+      startedAt: st.startedAt || 0,
+      text: st.text || "",
+      pid: (rec.child && rec.child.pid) || null,
+    };
+  }
+  // A session that just stopped is still worth one push with active:false, so a panel showing
+  // "working" hears that it is over even if the turn produced no other event.
+  for (const [id, st] of runtime) {
+    if (!out[id]) out[id] = { active: false, startedAt: st.startedAt || 0, text: st.text || "", pid: null };
+  }
+  return out;
+}
+
+/** Push the snapshot to the window. Safe to call often: it is one small object per session. */
+function broadcastRuntime() {
+  try { mainWindow?.webContents.send("runtime:changed", runtimeSnapshot()); } catch { /* window gone */ }
+}
+
+/** Mark a session as running (or not) and tell the window. */
+function setRuntime(id, patch) {
+  const prev = runtime.get(id) || {};
+  runtime.set(id, { ...prev, ...patch });
+  broadcastRuntime();
+}
+
 const running = new Map();   // sessionId -> { child, rl }
 // Coalesced logging for the token stream; see the data branch in startTurn.
 let dataLogCount = 0;
@@ -371,6 +422,7 @@ function startTurn(sessionId, text, opts = {}) {
   const err = readline.createInterface({ input: child.stderr, terminal: false });
   const rec = { child, rl, err };
   running.set(sessionId, rec);
+  setRuntime(sessionId, { startedAt: Date.now(), text: String(text || "").slice(0, 200) });
 
   mainWindow?.webContents.send('turn-start', { sessionId, text });
 
@@ -421,6 +473,7 @@ function startTurn(sessionId, text, opts = {}) {
     const finalId = rec.finalSessionId || sessionId;
     rendererLog('[turn] exit code=' + code + ' sid=' + sessionId + ' final=' + finalId);
     if (running.get(finalId) === rec) running.delete(finalId);
+  setRuntime(finalId, { active: false, pid: null });
     mainWindow?.webContents.send('turn-done', { sessionId, finalId, code });
   });
   child.on('error', (e) => {
@@ -454,12 +507,19 @@ function stopTurn(sessionId, graceful = true) {
       }
     } catch { /* already gone */ }
     if (running.get(sessionId) === rec) running.delete(sessionId);
+  setRuntime(sessionId, { active: false, pid: null });
   };
   if (graceful) {
     // Give the CLI a moment to save its session, but never wait on a wedged child: the
     // terminal's Esc has the same bargain, and a stop that takes seconds reads as broken.
-    rec.child.once('exit', () => { if (running.get(sessionId) === rec) running.delete(sessionId); });
+  rec.child.once('exit', () => {
+    if (running.get(sessionId) !== rec) return;
+    // THE STATE CHANGE LIVES INSIDE THE GUARD: only the turn that is still the current one
+    // ends, because a stopped child can exit after its replacement has already started.
+    running.delete(sessionId);
+    setRuntime(sessionId, { active: false, pid: null });
     setTimeout(finish, 400).unref();
+  });
   } else finish();
   return true;
 }
@@ -928,7 +988,14 @@ ipcMain.handle('turn:remap', (_e, from, to) => {
   const rec = running.get(from);
   if (!rec || !to) return false;
   running.delete(from);
+  setRuntime(from, { active: false, pid: null });
   running.set(to, rec); rec.finalSessionId = to;
+  // THE ROW MOVES WITH THE ID. The child was started under a transient id; everything the
+  // window asks for from here on uses the real one.
+  const moved = runtime.get(from) || {};
+  runtime.delete(from);
+  runtime.set(to, { ...moved, active: true });
+  broadcastRuntime();
   return true;
 });
 ipcMain.handle('turn:approve', (_e, sessionId, id, approved) => answerApproval(sessionId, id, approved));

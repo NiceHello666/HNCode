@@ -56,6 +56,10 @@ const state = {
   // Queued lines, parked per session: switching away and back must not lose work that was
   // already written. Only an explicit new session discards one.
   queuesBySession: new Map(),
+  // PUSHED RUNTIME: which sessions are running right now, keyed by id, straight from the
+  // process that owns the children. Every panel reads this one object, so none of them can
+  // disagree with another about what is in flight.
+  runtime: {},
   // Pasted images waiting for the next message. Bytes, not paths: see attachImage.
   attachments: [],
 };
@@ -162,16 +166,22 @@ function parseDiff(text) {
 const SESSIONS_PER_PAGE = 50;
 
 function sessionRow(s) {
-  const row = el('div', 'session' + (s.id === state.currentId ? ' active' : ''));
+  // A RUNNING SESSION SAYS SO ON ITS ROW, from the pushed snapshot rather than from anything
+  // this row asks for. That is what makes two turns running at once legible: each row reports
+  // its own state, and none of them has to be the current session to do it.
+  const live = state.runtime[s.id];
+  const row = el('div', 'session' + (s.id === state.currentId ? ' active' : '')
+    + (live && live.active ? ' running' : ''));
   row.setAttribute('role', 'option');
+  if (live && live.active) row.title = t('sessions.running');
   row.appendChild(el('div', 'session-title', s.title));
   const sub = s.preview && s.preview !== s.title ? s.preview : '';
   if (sub) row.appendChild(el('div', 'session-preview', sub));
-  row.appendChild(el('div', 'session-meta', `${relativeTime(s.updatedAt)}${s.turns ? ' · ' + t('sessions.turns', { n: s.turns }) : ''}`));
+  row.appendChild(el('div', 'session-meta', relativeTime(s.updatedAt) + (s.turns ? ' \u00b7 ' + t('sessions.turns', { n: s.turns }) : '')));
   row.addEventListener('click', () => openSession(s.id));
   // RIGHT-CLICK OPENS A MENU, it does not delete. A context menu whose only action was an
-  // immediate confirm dialog made deletion the cheapest thing to trigger, and gave fork — the
-  // action a long conversation actually needs — no home at all.
+  // immediate confirm dialog made deletion the cheapest thing to trigger, and gave fork the
+  // action a long conversation actually needs no home at all.
   row.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     openSessionMenu(e, s);
@@ -2326,6 +2336,21 @@ $('#runDoctor')?.addEventListener('click', async () => {
   out.textContent = text || t('settings.doctorFailed');
 });
 
+// ONE SOURCE FOR "WHAT IS RUNNING". The rail, the composer and the queue all draw from this;
+// asking for it per panel is what let a row say idle while a turn was in flight.
+window.hncode.turn.onRuntime((snapshot) => {
+  state.runtime = snapshot || {};
+  const me = state.runtime[state.currentId];
+  // The composer follows the CURRENT session only: another session running must not put this
+  // one into a working state.
+  const active = !!(me && me.active);
+  if (active !== state.activeTurn) {
+    state.activeTurn = active;
+    updateComposer();
+  }
+  // The rail shows a mark on every running session, not just this one.
+  renderSessions();
+});
 window.hncode.turn.onEvent(onTurnEvent);
 window.hncode.turn.onDone(onTurnDone);
 window.hncode.turn.onError(onTurnError);
