@@ -3735,13 +3735,13 @@ document.addEventListener('keydown', (e) => {
       .flatMap((m) => m.tools || [])
       .some((tool) => tool.status === 'running' && /^(Bash|Shell)$/.test(tool.name || ''));
     if (!runningBash) {
-      notice(t('chat.nothingWaiting'), 'info');
+      showContextNotice(t('chat.nothingWaiting'));
       return;
     }
     e.preventDefault();
     state.stdinMode = !state.stdinMode;
     updateComposer();
-    notice(state.stdinMode ? t('chat.stdinOn') : t('chat.stdinOff'), 'info');
+    showContextNotice(state.stdinMode ? t('chat.stdinOn') : t('chat.stdinOff'));
     return;
   }
 
