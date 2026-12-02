@@ -1535,6 +1535,11 @@ async function onTurnDone({ sessionId, finalId, code }) {
     state.activeTurn = false;
     state.turnSessionId = null;
     updateComposer();
+    // A turn that has ended owns no pending decision, whether it ended cleanly or not.
+    clearTimeout(state.approvalTimer);
+    state.approval = null;
+    pendingApprovals.length = 0;
+    $('#approvalSheet').hidden = true;
     if (!wasThisTurn) {
       // Not the visible session: refresh the rail and stop here, the transcript is untouched.
       await refreshSessions();
@@ -1591,6 +1596,11 @@ function onTurnError({ sessionId, finalId, error }) {
   renderMessages();
   refreshSessions();
   setTimeout(drainQueue, 60);
+  // The child that would have read the answer is gone; its dialog cannot be answered.
+  clearTimeout(state.approvalTimer);
+  state.approval = null;
+  pendingApprovals.length = 0;
+  $('#approvalSheet').hidden = true;
 }
 
 // ---- approval ----------------------------------------------------------------
