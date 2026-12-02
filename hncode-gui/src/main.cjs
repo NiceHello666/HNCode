@@ -24,6 +24,7 @@ const path = require('node:path');
 const os = require('node:os');
 const readline = require('node:readline');
 const { readModels, saveModelChoice, listProviders, readTheme, saveTheme, readProviders, saveProvider, readSettings, saveSetting } = require('./config-read.cjs');
+const configRead = require('./config-read.cjs');
 const { pathToFileURL } = require('node:url');
 
 const isDev = !app.isPackaged;
@@ -211,7 +212,7 @@ function hncodeRoot() {
   return path.dirname(path.dirname(bin));   // <root>/bin/hncode -> <root>
 }
 
-let rendererLog = () => {};
+let rendererLog = (s) => { try { process.stderr.write('[hncode-gui] ' + s + '\n'); } catch { /* nowhere */ } };
 /**
  * Where the CLI lives, in priority order.
  *
@@ -327,6 +328,51 @@ let dataLogStarted = false;
  * directory. Only this process naming scheme is swept, and only files old enough that no
  * live turn can still own one.
  */
+/**
+ * Give this process a `fetch`, because Electron 22 ships Node 16 and Node 16 has none.
+ *
+ * The CLI modules the window reuses were written for a runtime with `fetch` — `fx.js` calls the
+ * reference-rate APIs with it. Without this the window reports "no rate available" on a machine
+ * that has one, while the terminal shows the converted figure: the same readout disagreeing
+ * with itself, which is the drift this file has been removing.
+ *
+ * Only what those callers use: `ok`, `json()` and a signal to abort on. `https` is part of Node,
+ * so this is not a dependency — it is the platform primitive the newer runtime wraps.
+ */
+function installFetchShim() {
+  if (typeof globalThis.fetch === 'function') return;
+  const https = require('node:https');
+  const http = require('node:http');
+  globalThis.fetch = (url, opts = {}) => new Promise((resolve, reject) => {
+    let u;
+    try { u = new URL(String(url)); } catch (e) { reject(e); return; }
+    // REDIRECTS ARE PART OF THE CONTRACT. `fetch` follows them; the first rate API answers 301,
+    // so a shim that stops there reports 'no rate' on a machine that has one.
+    const get = (target, hops) => {
+      const u2 = new URL(String(target));
+      const lib2 = u2.protocol === 'http:' ? http : https;
+      const req = lib2.get(u2, { headers: opts.headers || {} }, (res) => {
+        const loc = res.headers && res.headers.location;
+        if (loc && hops < 5) { res.resume(); get(new URL(loc, u2).href, hops + 1); return; }
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const body = Buffer.concat(chunks).toString('utf8');
+          resolve({
+            ok: res.statusCode >= 200 && res.statusCode < 300,
+            status: res.statusCode,
+            text: async () => body,
+            json: async () => JSON.parse(body),
+          });
+        });
+      });
+      req.on('error', reject);
+      if (opts.signal) opts.signal.addEventListener('abort', () => req.destroy(new Error('aborted')));
+    };
+    get(u, 0);
+  });
+}
+
 function sweepPromptFiles() {
   try {
     const dir = os.tmpdir();
@@ -669,6 +715,7 @@ function createWindow() {
   mainWindow.webContents.session.setPermissionRequestHandler((wc, permission, callback) => {
     callback(permission === 'media' && wc.getURL().startsWith('file://'));
   });
+  mainWindow.webContents.session.setPermissionCheckHandler((wc, permission) => permission === 'media');
 
   // THE RENDERER'S VOICE. With no visible screen, a JavaScript error in the page is
   // otherwise invisible, so console output and crashes go to one appendable file.
@@ -684,7 +731,6 @@ function createWindow() {
         if (st.size > LOG_MAX) {
           const text = fs.readFileSync(logPath, "utf8");
           fs.writeFileSync(logPath, text.slice(text.length - (LOG_MAX >> 1)));
-  mainWindow.webContents.session.setPermissionCheckHandler((wc, permission) => permission === 'media');
         }
       } catch { /* no file yet */ }
       fs.appendFileSync(logPath, s + '\n');
@@ -726,7 +772,12 @@ function createWindow() {
 }
 
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  // THE CONFIG PARSER IS AN ES MODULE and this process is CJS on Node 16, where `require()` of
+  // one does not exist. It is loaded here, once, before the window can ask for the model list;
+  // a copy in this directory is what drifted from the CLI in the first place.
+  installFetchShim();
+  configRead.setTomlModule(await import(pathToFileURL(path.join(hncodeRoot(), "src", "toml.js")).href));
   sweepPromptFiles();
   loadLang();
   createWindow();
@@ -1518,19 +1569,39 @@ ipcMain.handle('providers:save', (_e, p) => saveProvider(hncodeRoot(), p || {}))
  * in the catalog, and the arithmetic (cache reads billed at the plain input rate, cache writes at
  * their own) is `usageCost` — repeating either here would drift.
  */
+/**
+ * The cost of one session, priced AND formatted the way the terminal does it.
+ *
+ * This used to return `{ usd }` and let the window convert, with a hardcoded 7.2 rate and four
+ * decimals. Three things were wrong with that: the rate ignored `cny_per_usd` and
+ * `HNCODE_COST_CURRENCY`, it guessed when it could not know (exactly what the terminal refuses to
+ * do), and `$0.00` printed as `$0.0000`. The CLI owns all of it now — `formatCost` for the
+ * number, `usdRate` for the rate — so the two readouts cannot disagree.
+ */
 ipcMain.handle('usage:cost', async (_e, modelId, usage) => {
   if (!modelId || !usage) return null;
   try {
-    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'config.js')).href;
-    const cfgMod = await import(url);
-    // `modelCost` takes the whole resolved config, not a name: the price lives on the
-    // `[models."…"]` entry, and it reads the user's own override before the catalog.
+    const cfgMod = await import(require("node:url").pathToFileURL(
+      path.join(hncodeRoot(), "src", "config.js")).href);
+    const fx = await import(require("node:url").pathToFileURL(
+      path.join(hncodeRoot(), "src", "fx.js")).href);
+    const fmt = await import(require("node:url").pathToFileURL(
+      path.join(hncodeRoot(), "src", "format.js")).href);
     const cfg = cfgMod.resolveConfig();
-    const cost = cfgMod.modelCost(cfg, modelId);
-    const amount = cfgMod.usageCost(usage, cost);
-    return amount == null ? null : { usd: amount };
+    const usd = cfgMod.usageCost(usage, cfgMod.modelCost(cfg, modelId));
+    if (usd == null) return null;
+    const currency = fx.costCurrency(cfg);
+    if (currency === "USD") return { usd, text: fmt.formatCost(usd), currency };
+    const configured = (cfg.raw && cfg.raw.cny_per_usd) !== undefined ? cfg.raw.cny_per_usd : cfg.cnyPerUsd;    
+    const rate = await fx.usdRate(currency, { override: configured });
+    rendererLog('[cost] rate ' + JSON.stringify(rate) + ' for ' + currency);
+    const local = fx.convert(usd, currency, rate && rate.rate);
+    // NO GUESSED RATE. When the rate cannot be had, the honest answer is the USD figure and a
+    // flag, which is what the terminal shows and explains.
+    if (local == null) return { usd, text: fmt.formatCost(usd), currency: "USD", rateUnavailable: currency };
+    return { usd, text: fmt.formatCost(local, currency), currency, rate: rate.rate };
   } catch (e) {
-    rendererLog('[cost] ' + ((e && e.message) || e));
+    rendererLog("[cost] " + ((e && e.message) || e));
     return null;
   }
 });

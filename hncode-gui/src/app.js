@@ -4263,10 +4263,15 @@ function paintSessionStats() {
     window.hncode.models.cost(s.model || state.selectedModel, state.liveUsage)
       .then((r) => {
         if (!r || r.usd == null) { row.remove(); return; }
-        const currency = (state.cfg && state.cfg.cost_currency) || 'usd';
-        val.textContent = currency === 'cny'
-          ? '¥' + (r.usd * Number((state.cfg && state.cfg.cny_per_usd) || 7.2)).toFixed(4)
-          : '$' + r.usd.toFixed(4);
+        // THE ENDPOINT FORMATS IT. It has the currency, the rate and the precision rules from
+        // the same helpers `/cost` prints with, so the two numbers are the same number.
+        val.textContent = r.text || '';
+        if (r.rateUnavailable) {
+          // Said out loud rather than converted at a guessed rate: a wrong ￥ figure the reader
+          // cannot check is worse than a $ one they can.
+          val.title = t('stats.noRate', { cur: r.rateUnavailable });
+          val.classList.add('stats-warn');
+        }
       })
       .catch(() => row.remove());
   }

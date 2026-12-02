@@ -2764,12 +2764,8 @@ export function refreshCost(state, cfg) {
 // The currency the cost readouts use, from config.toml (`cost_currency`), the
 // environment, or USD. Persisted by `/cost usd|cny`, so the switch survives a
 // restart and the status row follows it.
-export function costCurrency(cfg) {
-  const fromEnv = normalizeCurrency(process.env.HNCODE_COST_CURRENCY);
-  if (fromEnv) return fromEnv;
-  const raw = cfg && ((cfg.raw && cfg.raw.cost_currency) ?? cfg.costCurrency);
-  return normalizeCurrency(raw) || 'USD';
-}
+// ONE IMPLEMENTATION, in fx.js: the window and the cost endpoint ask the same question.
+export { costCurrency } from './fx.js';
 
 // (Number, money and time formatting live in src/format.js.)
 

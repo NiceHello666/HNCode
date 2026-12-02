@@ -572,6 +572,7 @@ const ZH = {
   'keys.escape': "关闭面板 / 停止",
   'keys.history': "切换到上一个/下一个会话",
   'keys.help': "打开此参考",
+  'stats.noRate': "拿不到 {cur} 汇率，先显示美元。可在 config.toml 里设 cny_per_usd。",
 };
 
 const EN = {
@@ -1144,6 +1145,7 @@ const EN = {
   'keys.escape': "Close panel / stop",
   'keys.history': "Previous / next session",
   'keys.help': "Open this reference",
+  'stats.noRate': "No {cur} rate available; showing USD. Set cny_per_usd in config.toml.",
 };
 
 let lang = 'en';

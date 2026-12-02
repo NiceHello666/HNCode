@@ -6,15 +6,41 @@ const os = require('node:os');
 const path = require('node:path');
 
 let cliToml = null;
+
+/**
+ * Hand the CLI's TOML parser to this module.
+ *
+ * The window runs Electron 22, whose Node is 16 — `require()` of an ES module does not exist
+ * there, and a hand-written copy of the parser is what drifted from the CLI in the first place.
+ * So the one module is loaded once at startup with `import()` and injected here; every helper
+ * below stays synchronous.
+ *
+ * Throws when called before the preload: silently parsing an empty document is how the model
+ * list went missing while every caller looked fine.
+ */
+function setTomlModule(mod) {
+  if (!mod || typeof mod.parse !== "function") throw new Error("toml module has no parse()");
+  cliToml = mod;
+}
+
 function tomlMod() {
-  if (cliToml) return cliToml;
-  // Node 26 loads ESM through require(), so the CLI's parser is a plain synchronous require.
-  // Its path is the repo root two levels up from this file.
-  cliToml = require(path.join(__dirname, "..", "..", "src", "toml.js"));
+  if (!cliToml) throw new Error("toml module not preloaded (see setTomlModule)");
   return cliToml;
 }
+
+/** Swallow only "the file is not there"; rethrow everything else. */
+function readConfigDocCatch(e) {
+  const code = e && e.code;
+  // ENOENT/EACCES: no config, or one this process cannot read — an empty document is the right
+  // answer and the caller decides what to do about it.
+  if (code === 'ENOENT' || code === 'EACCES' || code === 'EISDIR') return;
+  if (e && /toml module not preloaded/.test(String(e.message))) throw e;
+  // A syntax error in a hand-edited config is also not fatal here: the CLI reports it, and
+  // settings still needs to open so the file can be fixed.
+}
+
 function parseToml(text) {
-  return tomlMod().parse(String(text || '')) || {};
+  return tomlMod().parse(String(text || "")) || {};
 }
 
 // Models come from the SAME config the CLI reads, not a GUI-local copy. The main process
@@ -23,7 +49,7 @@ function parseToml(text) {
 function readModels() {
   const cfgPath = process.env.HNCODE_CONFIG || path.join(process.env.HNCODE_HOME || path.join(os.homedir(), '.hncode'), 'config.toml');
   let doc = {};
-  try { doc = parseToml(fs.readFileSync(cfgPath, 'utf8')) || {}; } catch { /* no config yet */ }
+  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.  try { doc = parseToml(fs.readFileSync(cfgPath, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
 
   const providers = doc.providers || {};
   const models = doc.models || {};
@@ -129,7 +155,7 @@ function saveModelChoice({ model, effort }) {
 function listProviders() {
   const file = configPath();
   let doc = {};
-  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch { /* none */ }
+  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
   return Object.keys(doc.providers || {});
 }
 
@@ -137,7 +163,7 @@ function listProviders() {
 function readTheme() {
   const file = configPath();
   let doc = {};
-  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch { /* none */ }
+  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
   const v = String(doc.theme || 'auto').toLowerCase();
   return v === 'light' || v === 'dark' ? v : 'auto';
 }
@@ -157,7 +183,7 @@ function saveTheme(theme) {
 function readProviders() {
   const file = configPath();
   let doc = {};
-  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch { /* none */ }
+  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
   const providers = doc.providers || {};
   const out = [];
   for (const [name, p] of Object.entries(providers)) {
@@ -257,7 +283,7 @@ const SETTING_KEYS = [
 function readSettings() {
   const file = configPath();
   let doc = {};
-  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch { /* none */ }
+  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
   const out = {};
   for (const k of SETTING_KEYS) if (doc[k] !== undefined) out[k] = doc[k];
   return out;
@@ -272,6 +298,7 @@ function saveSetting(key, value) {
   return writeConfigAtomic(file, text);
 }
 
-module.exports = { readModels, saveModelChoice, listProviders, readTheme, saveTheme, readProviders, saveProvider, readSettings, saveSetting, SETTING_KEYS };
+module.exports = {
+  setTomlModule, readModels, saveModelChoice, listProviders, readTheme, saveTheme, readProviders, saveProvider, readSettings, saveSetting, SETTING_KEYS };
 
 
