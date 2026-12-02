@@ -1,7 +1,21 @@
+// THE PARSER IS THE CLI's OWN. `toml.cjs` was a hand copy that never received the fix for the
+// triple-quote lookahead, so `model = ""` followed by a [table] made the whole config unreadable
+// here while the CLI read it fine — settings wrote what the terminal could not load.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const TOML = require('./toml.cjs');
+
+let cliToml = null;
+function tomlMod() {
+  if (cliToml) return cliToml;
+  // Node 26 loads ESM through require(), so the CLI's parser is a plain synchronous require.
+  // Its path is the repo root two levels up from this file.
+  cliToml = require(path.join(__dirname, "..", "..", "src", "toml.js"));
+  return cliToml;
+}
+function parseToml(text) {
+  return tomlMod().parse(String(text || '')) || {};
+}
 
 // Models come from the SAME config the CLI reads, not a GUI-local copy. The main process
 // has Node, so it can parse hncode's config.toml directly; a second, GUI-invented model list
@@ -9,7 +23,7 @@ const TOML = require('./toml.cjs');
 function readModels() {
   const cfgPath = process.env.HNCODE_CONFIG || path.join(process.env.HNCODE_HOME || path.join(os.homedir(), '.hncode'), 'config.toml');
   let doc = {};
-  try { doc = TOML.parse(fs.readFileSync(cfgPath, 'utf8')) || {}; } catch { /* no config yet */ }
+  try { doc = parseToml(fs.readFileSync(cfgPath, 'utf8')) || {}; } catch { /* no config yet */ }
 
   const providers = doc.providers || {};
   const models = doc.models || {};
@@ -115,7 +129,7 @@ function saveModelChoice({ model, effort }) {
 function listProviders() {
   const file = configPath();
   let doc = {};
-  try { doc = TOML.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { /* none */ }
+  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch { /* none */ }
   return Object.keys(doc.providers || {});
 }
 
@@ -123,7 +137,7 @@ function listProviders() {
 function readTheme() {
   const file = configPath();
   let doc = {};
-  try { doc = TOML.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { /* none */ }
+  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch { /* none */ }
   const v = String(doc.theme || 'auto').toLowerCase();
   return v === 'light' || v === 'dark' ? v : 'auto';
 }
@@ -143,7 +157,7 @@ function saveTheme(theme) {
 function readProviders() {
   const file = configPath();
   let doc = {};
-  try { doc = TOML.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { /* none */ }
+  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch { /* none */ }
   const providers = doc.providers || {};
   const out = [];
   for (const [name, p] of Object.entries(providers)) {
@@ -243,7 +257,7 @@ const SETTING_KEYS = [
 function readSettings() {
   const file = configPath();
   let doc = {};
-  try { doc = TOML.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { /* none */ }
+  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch { /* none */ }
   const out = {};
   for (const k of SETTING_KEYS) if (doc[k] !== undefined) out[k] = doc[k];
   return out;
