@@ -1645,7 +1645,6 @@ ipcMain.handle('usage:cost', async (_e, modelId, usage) => {
     if (currency === "USD") return { usd, text: fmt.formatCost(usd), currency };
     const configured = (cfg.raw && cfg.raw.cny_per_usd) !== undefined ? cfg.raw.cny_per_usd : cfg.cnyPerUsd;    
     const rate = await fx.usdRate(currency, { override: configured });
-    rendererLog('[cost] rate ' + JSON.stringify(rate) + ' for ' + currency);
     const local = fx.convert(usd, currency, rate && rate.rate);
     // NO GUESSED RATE. When the rate cannot be had, the honest answer is the USD figure and a
     // flag, which is what the terminal shows and explains.
