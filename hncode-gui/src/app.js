@@ -2686,24 +2686,6 @@ function openSub(name) {
   sub.style.animation = '';
 }
 
-/**
- * The back row shown at the top of a drilled pane.
- *
- * It names where you are and what you came from, so the pane is never an anonymous list — and it
- * is the only way back with a pointer, since the root is replaced rather than left beside it.
- */
-function renderMenuHead(name) {
-  for (const [id, pane] of [['#mmModelHead', 'Model'], ['#mmEffortHead', 'Effort']]) {
-    const head = $(id);
-    if (!head) continue;
-    head.textContent = '';
-    if (name !== pane) continue;
-    const back = el('button', 'mm-back', '\u2039 ' + t('model.back'));
-    back.type = 'button';
-    back.addEventListener('click', () => { openSub(null); renderModelRoot(); });
-    head.appendChild(back);
-  }
-}
 
 
 function renderModelList(filter) {
