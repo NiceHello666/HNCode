@@ -774,7 +774,11 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   // goal set from the desktop never continued past the first reply. The rules match the
   // terminal's, for the same reasons: never after a failure (that re-spends quota on a request
   // the endpoint refused), never after the user stopped it, never when a message is already
-  // queued (that IS the next turn), and at most once so a model that never clears cannot spin.
+  // queued (that IS the next turn).
+  // A CAP, because nobody is watching a headless run. The terminal's loop is bounded only by
+  // the user clearing the goal; here a model that never clears would spend quota unattended,
+  // so the run stops after this many restarts and leaves the objective set for inspection.
+  const GOAL_RESTART_CAP = 25;
   let goalTurns = 0;
   for (;;) {
     try {
@@ -785,7 +789,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     }
     const goalNow = String(saved.objective || '').trim();
     const goalApplies = !!goalNow && !saved.goalPaused && !fatal
-      && !agent.stopRequested && !timedOut && !steerInbox.length && goalTurns < 1;
+      && !agent.stopRequested && !timedOut && !steerInbox.length && goalTurns < GOAL_RESTART_CAP;
     if (!goalApplies) break;
     goalTurns++;
     // Said out loud: a turn that restarts looks like one that never ended.
