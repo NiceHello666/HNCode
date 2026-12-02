@@ -2861,6 +2861,22 @@ function renderEffortList() {
   if (!levels.length) list.appendChild(el('div', 'mm-empty', t('model.noEffort')));
 }
 
+function placeModelPopover(pop, chip) {
+  if (!pop || !chip) return;
+  const r = chip.getBoundingClientRect();
+  const W = 300;
+  pop.style.left = Math.min(window.innerWidth - W - 12, Math.max(12, r.left)) + 'px';
+  pop.style.bottom = (window.innerHeight - r.top + 8) + 'px';
+  pop.style.top = 'auto';
+  // Capped to the room that actually exists above the chip: the CSS ceiling is viewport-relative
+  // and cannot know where the anchor sits, so a tall list walked off the top edge. No floor — a
+  // minimum would push the panel up through the ceiling it is meant to respect.
+  pop.style.maxHeight = Math.max(80, r.top - 12) + 'px';
+  // VISIBLE, not hidden: the list opens BESIDE the root, so an overflow clip on the box would
+  // cut it to nothing. The panes cap their own heights instead.
+  pop.style.overflow = 'visible';
+}
+
 function openModelPopover(anchor) {
   const chip = anchor || $('#modelChip');
   const pop = $('#modelPopover');
@@ -2869,21 +2885,12 @@ function openModelPopover(anchor) {
   pop.__anchor = chip;
   pop.hidden = false;
   pop.classList.remove('closing');
-  const r = chip.getBoundingClientRect();
   // ANCHORED ABOVE THE CHIP, LEFT EDGE ALIGNED TO IT and pulled back from the window edge when
   // there is not enough room. The chip sits at the bottom of the window, so the menu has one
   // direction to grow, and its bottom edge stays put while a taller pane grows up.
-  const W = 300;
-  pop.style.left = Math.min(window.innerWidth - W - 12, Math.max(12, r.left)) + 'px';
-  pop.style.bottom = (window.innerHeight - r.top + 8) + 'px';
-  pop.style.top = 'auto';
-  // Capped to the room that actually exists above the chip: the CSS ceiling is viewport-relative
-  // and cannot know where the anchor sits, so a tall list walked off the top edge. No floor — a
-  // minimum would push the panel up through the ceiling it is meant to respect.
-  pop.style.maxHeight = Math.max(80, r.top - 12) + 'px';
-  // VISIBLE, not hidden: the list opens BESIDE the root, so an overflow clip on the box would
-  // cut it to nothing. The panes cap their own heights instead.
-  pop.style.overflow = 'visible';
+  // Its geometry lives in its own function so a resize can re-run it without rebuilding the
+  // panes: re-opening would reset the drilled view the reader was in the middle of.
+  placeModelPopover(pop, chip);
   // Fill the panes before the root is shown, so the drilled ones have a real measure.
   renderModelRoot();
   renderModelList('');
@@ -2896,7 +2903,7 @@ function openModelPopover(anchor) {
 window.addEventListener('resize', () => {
   const pop = $('#modelPopover');
   if (!pop || pop.hidden || !pop.__anchor || !pop.__anchor.isConnected) return;
-  openModelPopover(pop.__anchor);
+  placeModelPopover(pop, pop.__anchor);
 });
 
 /**
