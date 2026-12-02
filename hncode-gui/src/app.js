@@ -316,6 +316,20 @@ async function refreshSessions() {
 
 // ---- conversation ------------------------------------------------------------
 
+/**
+ * Replay the events a session gathered while it was in the background.
+ *
+ * The buffer is drained through the same `onTurnEvent` switch that would have handled them live,
+ * so a replayed turn draws exactly what a watched one would have. Clearing first means a re-entrant
+ * event during the replay cannot double it.
+ */
+function replayBacklog(id) {
+  const b = backlogs.get(id);
+  if (!b || !b.length) return;
+  backlogs.delete(id);
+  for (const item of b) onTurnEvent(item);
+}
+
 /** Stopping a turn must also close the dialogs that only that turn could answer. */
 function stopTurnAndCloseDialogs() {
   clearTimeout(state.approvalTimer);
@@ -461,6 +475,8 @@ async function openSession(id, opts = {}) {
   state._paintedCount = 0;
 
   renderMessages();
+  // Whatever this turn produced while nobody was looking is already part of the transcript.
+  replayBacklog(id);
   // Redraw in place: resetting here would throw away how far the rail had been scrolled.
   renderSessions(false);
   requestAnimationFrame(scrollToBottom);
@@ -1140,8 +1156,32 @@ function updateToolOutput(tool) {
   });
 }
 
+// EVENTS FOR A SESSION YOU ARE NOT LOOKING AT ARE KEPT, NOT DROPPED.
+//
+// A turn running in the background still produces everything the transcript needs, and the old
+// guard threw all of it away: switching back meant the transcript was whatever had been saved
+// when you left, with the rest of the turn invisible. The events are buffered per session and
+// replayed on open — the same reason the runtime snapshot is pushed per session.
+//
+// The buffer is bounded: a very long turn replays from the FILE when it ends anyway, since
+// turn-done re-reads the record. This only covers the turn you switched away from mid-flight.
+const backlogs = new Map();   // sessionId -> [{ sessionId, event }]
+const BACKLOG_MAX = 400;
+function backlogFor(id) {
+  let b = backlogs.get(id);
+  if (!b) { b = []; backlogs.set(id, b); }
+  return b;
+}
+
 function onTurnEvent({ sessionId, event }) {
-  if (sessionId !== state.currentId) return;
+  // NOT THE SESSION ON SCREEN: park it. Dropping the turn you left was why coming back showed
+  // only the part that had been saved before you switched away.
+  if (sessionId !== state.currentId) {
+    const b = backlogFor(sessionId);
+    b.push({ sessionId, event });
+    if (b.length > BACKLOG_MAX) b.splice(0, b.length - BACKLOG_MAX);
+    return;
+  }
   // `currentAssistant()` is deliberately NOT called here: gauge and lifecycle events must
   // not create a message row.
   switch (event.type) {
