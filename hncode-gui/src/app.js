@@ -298,6 +298,11 @@ function openSessionMenu(e, s) {
       if (state.currentId === s.id) {
         state.currentId = null;
         state.messages = [];
+        // The deleted session owns its pending decision: answering it would write to a dead id.
+        clearTimeout(state.approvalTimer);
+        state.approval = null;
+        pendingApprovals.length = 0;
+        $('#approvalSheet').hidden = true;
         renderMessages();
         $('#convoTitle').textContent = '';
   document.title = 'HNCode';
