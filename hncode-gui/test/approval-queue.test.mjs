@@ -44,3 +44,10 @@ test('finishing a question advances the queue, and so does an empty one', () => 
   const empty = q.slice(q.indexOf('if (!Array.isArray(questions)'));
   assert.match(empty.slice(0, 300), /showNextQuestion\(\)/);
 });
+test('the question dialog keeps its delivery across questions', () => {
+  const q = fs.readFileSync(path.join(root, 'hncode-gui/src/questions.js'), 'utf8');
+  const finish = q.slice(q.indexOf('function finish('));
+  assert.doesNotMatch(finish.slice(0, 400), /onDone = null/);
+  const cancel = q.slice(q.indexOf('function cancel('));
+  assert.doesNotMatch(cancel.slice(0, 400), /onDone = null/);
+});
