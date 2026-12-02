@@ -588,6 +588,7 @@ const ZH = {
   'error.unexpected': "操作没有完成：{msg}",
   'goal.labelMine': "目标（你）",
   'keys.reload': "重新加载界面与配置",
+  'chat.reloadDiscardsDraft': "输入框里还有未发送的内容，重新加载会丢掉它。确定继续？",
 };
 
 const EN = {
@@ -1176,6 +1177,7 @@ const EN = {
   'error.unexpected': "That did not complete: {msg}",
   'goal.labelMine': "Goal (yours)",
   'keys.reload': "Reload the window and its config",
+  'chat.reloadDiscardsDraft': "The composer still has unsent text. Reloading discards it. Continue?",
 };
 
 let lang = 'en';

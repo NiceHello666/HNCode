@@ -3836,6 +3836,10 @@ document.addEventListener('keydown', (e) => {
   // a reader reaches for, and the command (/reload) is otherwise undiscoverable here.
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r') {
     e.preventDefault();
+    // A RELOAD THROWS AWAY A DRAFT. The chord is easy to hit by reflex, so a composer with text
+    // in it asks first rather than losing what was written.
+    const draft = ['#prompt', '#newPrompt'].some((id) => ($(id) && $(id).value.trim()));
+    if (draft && !confirm(t('chat.reloadDiscardsDraft'))) return;
     window.hncode.app.reload();
     return;
   }
