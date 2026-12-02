@@ -94,6 +94,12 @@ const state = {
   // ArrowDown at the newest entry returns what was being typed.
   historyIdx: -1,
   historyDraft: '',
+  // Read before anything writes them; declared so their meaning does not depend on what
+  // `undefined` happens to do in each comparison.
+  approvalTimer: null,
+  pinnedToBottom: true,
+  _paintedSession: null,
+  cfg: null,
   // PUSHED RUNTIME: which sessions are running right now, keyed by id, straight from the
   // process that owns the children. Every panel reads this one object, so none of them can
   // disagree with another about what is in flight.
