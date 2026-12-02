@@ -522,7 +522,7 @@ async function openSession(id, opts = {}) {
   renderWorkspace();
 
 
-  const page = await window.hncode.sessions.messages(id);
+  const page = (await window.hncode.sessions.messages(id)) || { rows: [], total: 0, start: 0 };
   // A LATER CLICK MAY HAVE WON THE RACE. The read is async and the rail is not; without this an
   // earlier conversation finishing last painted its transcript over the one on screen.
   if (state.currentId !== id) return;
