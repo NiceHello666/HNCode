@@ -659,6 +659,26 @@ ipcMain.handle('sessions:list', async () => {
 ipcMain.handle('sessions:messages', (_e, id, limit, before) => sessionMessages(id, limit, before));
 ipcMain.handle('sessions:delete', (_e, id) => deleteSession(id));
 ipcMain.handle('sessions:rename', (_e, id, title) => renameSession(id, title));
+/**
+ * A session's small metadata, for state the window cannot see any other way.
+ *
+ * The objective is the one that matters today: the CLI stores it with the session, and the
+ * desktop only learns about it from a `goal` EVENT — which arrives when the agent changes it,
+ * not on resume. Reading the record back is the only way a resumed session can show the goal
+ * it is still working towards.
+ */
+ipcMain.handle('sessions:read', (_e, id) => {
+  if (!id) return null;
+  const doc = readSession(id);
+  if (!doc) return null;
+  return {
+    id: doc.id,
+    title: doc.title || '',
+    objective: doc.objective || '',
+    goalOwner: doc.goalOwner || 'agent',
+    goalPaused: !!doc.goalPaused,
+  };
+});
 
 /**
  * /memory-profile for ONE session: bytes by what they are.

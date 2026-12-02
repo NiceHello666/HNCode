@@ -322,6 +322,11 @@ async function openSession(id, opts = {}) {
   state.stdinMode = false;
   state.stdinToolId = null;
   state.contextBreakdown = null;
+  // THE OBJECTIVE COMES BACK WITH THE SESSION. The CLI stores it with the conversation, so a
+  // resumed session that is mid-goal should say so — otherwise the goal line vanishes until the
+  // agent touches the Goal tool again. Clear it here; fill it from the record after the load.
+  state.goal = '';
+  state.goalOwner = 'agent';
   // Any status popover belongs to the previous session; leave it closed until asked again.
   for (const pid of ['#statsPanel', '#todoPanel']) {
     const p = $(pid);
@@ -358,6 +363,14 @@ async function openSession(id, opts = {}) {
   // left the strip reading "choose a folder" on a session that had always had one.
   // Do not carry the previous session's folder into one that has none recorded.
   state.workspace = s.workspace || '';
+  // THE OBJECTIVE, read back from the record. A `goal` event only fires when the agent changes
+  // it, so a resumed session that is mid-goal has nothing on screen otherwise.
+  window.hncode.sessions.read(id).then((full) => {
+    if (!full || state.currentId !== id) return;   // switched away while reading
+    state.goal = String(full.objective || '');
+    state.goalOwner = String(full.goalOwner || 'agent');
+    paintGoalLine();
+  }).catch(() => { /* the goal line simply stays empty */ });
   renderWorkspace();
 
 
