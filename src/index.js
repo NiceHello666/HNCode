@@ -840,6 +840,29 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   }
   saved.rounds = (Number(saved.rounds) || 0) + 1;
   saved.lastTurnMs = Date.now() - startedAt;
+  // AUTOMATIC NAMING, headless too. The terminal asks the model for a 3-7 word title after the
+  // first turn; the desktop never did, so every session it drove stayed on the 20-character cut
+  // of the first prompt. Same prompt, same budget escalation, same guard: the user's own rename
+  // always wins, and a naming failure is cosmetic.
+  if (cfg.autoTitle !== false && !saved.title) {
+    try {
+      const asked = String(prompt || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+      if (asked) {
+        const { LLM } = await import('./llm.js');
+        const TITLE_PROMPT = 'You name coding-agent sessions. Reply with ONLY the title: one line, 3 to 7 words, sentence case (capitalize only the first word and proper nouns), at most 50 characters. No quotes, no trailing punctuation, no "Title:" label, no explanation.';
+        for (const budget of [64, 256]) {
+          const llm = new LLM({ ...cfg, temperature: 0.2, maxOutputTokens: budget });
+          const got = await llm.requestText([
+            { role: 'system', content: TITLE_PROMPT },
+            { role: 'user', content: 'The entry message is:\n' + asked },
+          ], { noReasoning: true, noTools: true });
+          const title = String(got || '').replace(/\s+/g, ' ').trim().replace(/^["']|["']$/g, '').slice(0, 50);
+          if (title) { saved.title = title; break; }
+          if (got === null) break;
+        }
+      }
+    } catch { /* a failed naming request is cosmetic */ }
+  }
   sess.saveSession(saved);
 
   const reply = finalReply(messages, tracker.text);
