@@ -3789,13 +3789,17 @@ function beginTitleEdit() {
     label.hidden = false;
     if (!next || next === before) return;
     label.textContent = next;
+    // The window title names the session too, so a rename that the file refused must not
+    // leave the old name in the taskbar — it is set again in both outcomes below.
     try {
+      document.title = next + ' \u2014 HNCode';
       await window.hncode.sessions.rename(state.currentId, next);
       refreshSessions();
     } catch {
       // THE FILE IS THE TRUTH. Showing a name it refused keeps the header and the rail
       // disagreeing, which is worse than the rename simply not happening.
       label.textContent = before;
+      document.title = before ? before + ' \u2014 HNCode' : 'HNCode';
       showContextNotice(t('sessions.renameFailed'));
     }
   };
