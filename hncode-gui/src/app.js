@@ -2195,6 +2195,14 @@ function renderModelList(filter) {
       state.selectedModel = id;
       state.selectedEffort = '';
       window.hncode.models.save({ model: id });
+      // THE MODEL PAGE HAS TO SEE IT. `models.save` only sets the root `model` key; an id that
+      // was never written as a `[models."…"]` entry existed nowhere else, so the models page
+      // did not list it and there was nowhere to edit its context window. The provider/model
+      // split is the same one every writer uses.
+      const slash = id.indexOf('/');
+      const provider = slash > 0 ? id.slice(0, slash) : id;
+      const modelId = slash > 0 ? id.slice(slash + 1) : id;
+      window.hncode.models.saveModelEntry(provider, modelId);
       renderModelList('');
       renderModelRoot();
       renderModelChip();

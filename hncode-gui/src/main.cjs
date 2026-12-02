@@ -1090,6 +1090,23 @@ ipcMain.handle('models:edit', async (_e, id, fields) => {
       contextLength: num(fields.contextLength),
       maxOutputTokens: num(fields.maxOutputTokens),
     });
+/**
+ * Give a hand-typed id its own entry, so the models page can see and edit it.
+ *
+ * `models:save` sets the root `model` key only. A typed id existed nowhere else, so it never
+ * appeared on the models page and had no editable fields. `addModel` creates exactly that
+ * entry; an id with no slash is treated as both provider and model, which is how a bare
+ * gateway model name reads.
+ */
+ipcMain.handle('models:saveModelEntry', async (_e, provider, modelId) => {
+  if (!provider || !modelId) return false;
+  try {
+    const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "config.js")).href;
+    const cfg = await import(url);
+    cfg.addModel(provider, modelId, {});
+    return true;
+  } catch { return false; }
+});
     return { ok: true };
   } catch (err) {
     rendererLog("[models:edit] " + ((err && err.message) || err));
