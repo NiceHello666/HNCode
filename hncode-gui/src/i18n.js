@@ -510,6 +510,16 @@ const ZH = {
   'queue.otherSession': "属于另一个会话",
   'sessions.stopBeforeDelete': "这个会话正在运行，先停止它再删除。",
   'goal.label': "目标",
+  'goal.status': "目标：{goal}（{state}）",
+  'goal.active': "进行中",
+  'goal.paused': "已暂停",
+  'goal.none': "还没有设定目标。用 /goal <目标> 开始。",
+  'goal.needSession': "先开始一个会话，目标要存在会话里。",
+  'goal.pausedNow': "目标已暂停。",
+  'goal.resumedNow': "目标已恢复。",
+  'goal.cleared': "目标已取消。",
+  'goal.set': "目标已设定：{goal}",
+  'goal.saveFailed': "目标没能写入会话记录。",
 };
 
 const EN = {
@@ -1020,6 +1030,16 @@ const EN = {
   'queue.otherSession': "other session",
   'sessions.stopBeforeDelete': "This session is running — stop it before deleting.",
   'goal.label': "Goal",
+  'goal.status': "Goal: {goal} ({state})",
+  'goal.active': "active",
+  'goal.paused': "paused",
+  'goal.none': "No goal set. Start one with /goal <objective>.",
+  'goal.needSession': "Start a session first — the goal is stored with it.",
+  'goal.pausedNow': "Goal paused.",
+  'goal.resumedNow': "Goal resumed.",
+  'goal.cleared': "Goal cancelled.",
+  'goal.set': "Goal set: {goal}",
+  'goal.saveFailed': "The goal could not be written to the session.",
 };
 
 let lang = 'en';

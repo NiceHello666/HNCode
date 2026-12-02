@@ -679,6 +679,33 @@ ipcMain.handle('sessions:read', (_e, id) => {
     goalPaused: !!doc.goalPaused,
   };
 });
+/**
+ * Set, pause, resume or clear the objective — the terminal's /goal, over the window.
+ *
+ * The goal lives in the session record and the CLI reads it back on resume, so writing the
+ * record is the whole operation for a session that is not running. The Running turn reads the
+ * same file at its next save, which is the same guarantee the terminal gives: `/goal` changes
+ * the objective the loop restarts against, not the turn in flight.
+ */
+ipcMain.handle('sessions:setGoal', async (_e, id, patch) => {
+  if (!id || !patch) return false;
+  try {
+    const sessUrl = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "session.js")).href;
+    const sess = await import(sessUrl);
+    const doc = readSession(id);
+    if (!doc) return false;
+    if (typeof patch.goal === 'string') doc.objective = patch.goal;
+    if (typeof patch.paused === 'boolean') doc.goalPaused = patch.paused;
+    if (typeof patch.owner === 'string') doc.goalOwner = patch.owner;
+    sess.saveSession(doc);
+    // The window holds a parsed copy; drop it so the next read sees the new value.
+    sessionCache.delete(path.join(sessionsDir(), id + '.json'));
+    return true;
+  } catch (e) {
+    rendererLog("[setGoal] " + ((e && e.message) || e));
+    return false;
+  }
+});
 
 /**
  * /memory-profile for ONE session: bytes by what they are.

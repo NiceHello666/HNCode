@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('hncode', {
     list: () => ipcRenderer.invoke('sessions:list'),
     messages: (id, limit, before) => ipcRenderer.invoke('sessions:messages', id, limit, before),
     read: (id) => ipcRenderer.invoke('sessions:read', id),
+    setGoal: (id, patch) => ipcRenderer.invoke('sessions:setGoal', id, patch),
     remove: (id) => ipcRenderer.invoke('sessions:delete', id),
     fork: (id) => ipcRenderer.invoke('sessions:fork', id),
     memoryProfile: (id) => ipcRenderer.invoke('sessions:memoryProfile', id),

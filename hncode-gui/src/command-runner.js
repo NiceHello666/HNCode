@@ -21,7 +21,7 @@ export const NATIVE_COMMANDS = new Set([
   // Session-level actions that already have a control; the command is a second way in, not a
   // second implementation.
   'new', 'rename', 'title', 'copy',
-  'theme', 'trim', 'auto-trim', 'auto-compact', 'feedback', 'compact',
+  'theme', 'trim', 'auto-trim', 'auto-compact', 'feedback', 'compact', 'goal',
   // A lookup, not a turn: the list is already here.
   'help',
 ]);
@@ -104,6 +104,52 @@ export function createCommandRunner({ $, el, t, state, notice, openSettings, ren
         // Same panel the ring opens; the data arrived on the context event.
         $('#ctxRing').click();
         return true;
+      case 'goal': {
+        // The terminal's /goal, over the window. The objective lives in the session record and
+        // the CLI reads it back on resume, so writing that record is the whole operation.
+        //
+        // `runCommand` is SYNCHRONOUS — its return value decides whether the command was
+        // consumed here — so every write is fire-and-forget and the UI updates immediately.
+        const sub = String(arg || '').trim();
+        const lower = sub.toLowerCase();
+        const id = state.currentId;
+        if (!sub || lower === 'status') {
+          const goal = String(state.goal || '');
+          notice(goal
+            ? t('goal.status', { goal, state: state.goalPaused ? t('goal.paused') : t('goal.active') })
+            : t('goal.none'));
+          return true;
+        }
+        if (!id) { notice(t('goal.needSession')); return true; }
+        if (lower === 'pause' || lower === 'resume') {
+          const paused = lower === 'pause';
+          state.goalPaused = paused;
+          window.hncode.sessions.setGoal(id, { paused })
+            .then(() => notice(t(paused ? 'goal.pausedNow' : 'goal.resumedNow')))
+            .catch(() => notice(t('goal.saveFailed')));
+          return true;
+        }
+        if (lower === 'cancel' || lower === 'clear') {
+          window.hncode.sessions.setGoal(id, { goal: '', paused: false, owner: 'agent' })
+            .catch(() => notice(t('goal.saveFailed')));
+          state.goal = '';
+          state.goalOwner = 'agent';
+          paintGoalLine();
+          notice(t('goal.cleared'));
+          return true;
+        }
+        // A bare objective, or `replace <text>`.
+        const text = lower.startsWith('replace ') ? sub.slice(8).trim() : sub;
+        if (!text) return true;
+        window.hncode.sessions.setGoal(id, { goal: text, paused: false, owner: 'user' })
+          .catch(() => notice(t('goal.saveFailed')));
+        state.goal = text;
+        state.goalOwner = 'user';
+        paintGoalLine();
+        notice(t('goal.set', { goal: text }));
+        return true;
+      }
+
       case 'theme':
         // The appearance page owns the eleven palettes; a typed /theme is a second way in.
         closeModelPopover();
