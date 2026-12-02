@@ -4741,8 +4741,10 @@ async function startApp() {
   if (!state.workspace) {
     try { state.workspace = await window.hncode.ws.default(); } catch { /* picker stays available */ }
   }
-  state.commands = await window.hncode.commands.list();
-  state.models = await window.hncode.models.read();
+  try {
+    state.commands = await window.hncode.commands.list();
+    state.models = await window.hncode.models.read();
+  } catch { /* the palette and the chip show what they can */ }
   state.selectedModel = state.models.current;
   state.selectedEffort = state.models.effort;
   renderModelChip();
