@@ -589,6 +589,7 @@ const ZH = {
   'goal.labelMine': "目标（你）",
   'keys.reload': "重新加载界面与配置",
   'chat.reloadDiscardsDraft': "输入框里还有未发送的内容，重新加载会丢掉它。确定继续？",
+  'chat.reload': "重新加载",
 };
 
 const EN = {
@@ -1178,6 +1179,7 @@ const EN = {
   'goal.labelMine': "Goal (yours)",
   'keys.reload': "Reload the window and its config",
   'chat.reloadDiscardsDraft': "The composer still has unsent text. Reloading discards it. Continue?",
+  'chat.reload': "Reload",
 };
 
 let lang = 'en';
