@@ -28,7 +28,7 @@ export const NATIVE_COMMANDS = new Set([
 
 
 export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, openSettings, renderPermission,
-  closeModelPopover, openSub, openModelPopover, openStatsPanel }) {
+  closeModelPopover, openSub, openModelPopover, openStatsPanel, refreshSessions }) {
   // Synchronous on purpose: the caller uses the return value to decide whether the command was
   // consumed here or should be left as a prompt for the model. An async function would always
   // return a truthy Promise and swallow every command.
@@ -61,6 +61,12 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
           if (!full) return;
           const next = !full[name];
           await window.hncode.sessions.setFlag(state.currentId, name, next);
+          // THE BADGES READ THE SESSION LIST. Without this the header and the rail kept the
+          // state from before the toggle, which reads as the command having failed.
+          if (typeof refreshSessions === 'function') await refreshSessions();
+          // THE BADGES READ THE SESSION LIST. Without this the header and the rail kept the
+          // state from before the toggle, which reads as the command having failed.
+          if (typeof refreshSessions === 'function') await refreshSessions();
           notice(t('mode.toggled', {
             name: t('mode.' + name),
             state: next ? t('mode.on') : t('mode.off'),

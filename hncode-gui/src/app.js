@@ -3525,6 +3525,7 @@ function openStatsPanel() {
 const runCommand = createCommandRunner({
   $, el, t, state, notice: showContextNotice, paintGoalLine, openSettings, renderPermission, closeModelPopover, openSub, openModelPopover,
   openStatsPanel,
+  refreshSessions,
 });
 
 function applyCommand(name) {
