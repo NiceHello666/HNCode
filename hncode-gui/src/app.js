@@ -1873,7 +1873,7 @@ function placePopover(pop, anchor) {
 // A RESIZE MOVES THE ANCHOR, NOT THE PANEL. An open menu was left at coordinates its anchor
 // had moved away from — often half outside the window — because nothing repositioned it.
 window.addEventListener('resize', () => {
-  for (const pop of document.querySelectorAll('.popover, .model-menu, .ctx-panel, .stats-panel, .todo-panel, .command-panel, .mention-panel, .perm-popover')) {
+  for (const pop of document.querySelectorAll('.popover, .ctx-panel, .stats-panel, .todo-panel, .command-panel, .mention-panel, .perm-popover')) {
     if (pop.hidden || pop.classList.contains('closing')) continue;
     const anchor = pop.__anchor;
     if (!anchor || !anchor.isConnected) continue;
