@@ -828,19 +828,17 @@ function patchSessionFields(id, patch) {
   const full = path.join(sessionsDir(), `${id}.json`);
   try {
     let text = fs.readFileSync(full, 'utf8');
-    let added = false;
+    // Missing keys are COLLECTED and inserted together: the old loop allowed one insertion
+    // per call, so a patch naming three absent fields wrote only the first.
+    const missing = [];
     for (const [key, value] of Object.entries(patch || {})) {
       if (value === undefined) continue;
       const json = JSON.stringify(value);
       const re = new RegExp('("' + key + '"\\s*:\\s*)(?:"(?:[^"\\\\]|\\\\.)*"|true|false|null|-?[0-9.]+)');
-      if (re.test(text)) {
-        text = text.replace(re, (_m, head) => head + json);
-      } else if (!added) {
-        // A key the file does not carry: it goes first, which keeps `id` and `title` readable.
-        text = text.replace('{', '{\n  "' + key + '": ' + json + ',');
-        added = true;
-      }
+      if (re.test(text)) text = text.replace(re, (_m, head) => head + json);
+      else missing.push(`"${key}": ${json}`);
     }
+    if (missing.length) text = text.replace('{', '{\n  ' + missing.join(',\n  ') + ',');
     const tmp = full + '.tmp' + process.pid;
     fs.writeFileSync(tmp, text);
     fs.renameSync(tmp, full);
