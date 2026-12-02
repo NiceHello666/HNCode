@@ -3828,7 +3828,7 @@ $('#convoTitle')?.setAttribute('tabindex', '0');
 // The rename command and the rail menu still call this, so they share one implementation.
 function renameCurrentSession() { beginTitleEdit(); }
 
-document.addEventListener('keydown', (e) => {
+document.addEventListener('keydown', async (e) => {
   // Ctrl+K focuses the composer from anywhere. Reaching for the mouse to click into a text box
   // is the slowest part of typing a follow-up, and every editor this borrows the convention from
   // does the same.
@@ -3839,7 +3839,9 @@ document.addEventListener('keydown', (e) => {
     // A RELOAD THROWS AWAY A DRAFT. The chord is easy to hit by reflex, so a composer with text
     // in it asks first rather than losing what was written.
     const draft = ['#prompt', '#newPrompt'].some((id) => ($(id) && $(id).value.trim()));
-    if (draft && !confirm(t('chat.reloadDiscardsDraft'))) return;
+    if (draft) {
+      if (!(await askConfirm(t('chat.reloadDiscardsDraft'), t('chat.reload'), t('settings.cancel')))) return;
+    }
     window.hncode.app.reload();
     return;
   }
