@@ -2,10 +2,34 @@
 
 import fs from 'node:fs';
 import { resolvePath, ensureDir, truncateBuf, checkpointBeforeWrite } from './utils.js';
+import { uiText } from '../i18n.js';
 
 export const spec = {
   name: 'Write',
-  description: 'Create or overwrite a file (prefer Edit for existing files). mode: overwrite (default) | append.',
+  // THE DESCRIPTION IS WHERE THIS TOOL STATES ITS OWN DANGER: it is the text the model reads
+  // when deciding whether to call it. A warning kept only in the system prompt is read once at
+  // the start of a long turn and is easy to drift from by the end of it.
+  //
+  // Written through `uiText` so a reader whose interface is Chinese gets the same rules in
+  // Chinese: the tool's own contract is not a place to leave someone guessing.
+  description: uiText([
+    'Create a file, or REPLACE a whole one.',
+    '',
+    'OVERWRITE IS DESTRUCTIVE: every byte in the target is replaced by `content`. Before calling',
+    'this with the default mode on a file that already exists:',
+    '  1. Read it first. Never write over a file you have not read this turn.',
+    '  2. Prefer Edit for changing part of a file. Edit leaves the rest alone and its diff is',
+    '     reviewable; Write replaces the whole thing, which is how a file loses the parts nobody',
+    '     asked about.',
+    '  3. Stay inside the workspace. Do not write to config, credential, lock or history files',
+    '     unless the user asked for exactly that file.',
+    '',
+    'Writing over an existing file from memory is the usual way this tool destroys work: the',
+    'model is sure of the contents from earlier in the turn, the file has moved on, and the',
+    'write says nothing about it.',
+    '',
+    'mode: overwrite (default) | append.',
+  ].join('\n')),
   parameters: {
     type: 'object',
     properties: {

@@ -28,7 +28,8 @@ import { hashRegion as hashLines } from './read.js';
 
 export const spec = {
   name: 'Edit',
-  description: `Edit a file. Three shapes: LINE-RANGE (path + start_line + end_line + new_string),
+  description: `READ THE FILE FIRST. Never edit what you have not read this turn — the contents move, and an edit against a remembered version fails or lands in the wrong place. Read a file again after anything else has changed it.
+Edit a file. Three shapes: LINE-RANGE (path + start_line + end_line + new_string),
 SUBSTRING (path + old_string + new_string, unique unless replace_all), RANGED SUBSTRING (the same plus
 start_line + end_line, which narrows where old_string is searched).
 
