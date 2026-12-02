@@ -8426,7 +8426,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       saveSession(session);
       // Same formula as everywhere else: messages PLUS the tool schemas.
       state.tokens = estimateMessagesTokens(session.messages, cfg) + (cfg.toolDefTokens || 0);
-      noteCtxAfterShrink(state.tokens);
+      sessHost.noteCtxAfterShrink(state.tokens);
       // Same rule as everywhere else: the percentage comes from the number the row prints, not from the
       // estimate. Using `state.tokens` here made a compacted session show `696k/1M` beside 57%.
       state.ctxPercent = usagePercent(state.ctxTokens, state.ctxMax || maxCtx);
@@ -9966,7 +9966,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       //
       // Plus the tool schemas, like every other writer: `/trim` counts messages, and the request also
       // carries the tools, so leaving them out dropped the gauge by that much more than was freed.
-      noteCtxAfterShrink(after + (cfg.toolDefTokens || 0));
+      sessHost.noteCtxAfterShrink(after + (cfg.toolDefTokens || 0));
       state.ctxPercent = usagePercent(state.ctxTokens, state.ctxMax || cfg.maxContextTokens || 1);
       if (session) {
         try {
@@ -13066,7 +13066,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // sat on one stale number for as long as the conversation continued. The agent has
           // already dropped its own reported figure at this point (it describes the request that
           // was just replaced), so both sides restart from the same measurement.
-          noteCtxAfterShrink(e.after);
+          sessHost.noteCtxAfterShrink(e.after);
           // Compaction is over, so the Working row goes back to a rotating phrase.
           //
           // RE-ROLLED, not restored: an automatic compaction happens MID-TURN — the agent hit
@@ -13560,7 +13560,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // history it describes no longer exists in its old form — the same reason compaction
           // resets. Without this the row kept the pre-trim number until the next reply, so a
           // trim that freed 200k looked like it freed nothing.
-          noteCtxAfterShrink(e.after);
+          sessHost.noteCtxAfterShrink(e.after);
         }
         else if (e.type === 'todos') {
           // A FINISHED list is dropped outright, not stored and hidden.
@@ -15317,6 +15317,11 @@ export async function startTUI(opts) {
   // `runTurn` receives the SessionHost instance), so the call threw `setCtxTokens is not defined` — the same
   // mistake the `makeTitle` note above describes, made again.
   sessHost.setCtxTokens = setCtxTokens;
+  // AND THE SHRINK NOTICE, for the same reason: `dispatch` and `runTurn` are module-level and
+  // call it after a compaction or a trim, while it needs this scope's `state`, `session` and
+  // `setCtxTokens`. Reached directly it threw `noteCtxAfterShrink is not defined` — the exact
+  // mistake the note above describes, made once more.
+  sessHost.noteCtxAfterShrink = noteCtxAfterShrink;
   // The Goal tool writes the SAME objective field /goal does, so the status panel and the turn loop cannot
   // disagree about what the agent is working towards. `runTurn` reaches both through `sessHost`, which is why
   // the store is installed here rather than inside the tool.
