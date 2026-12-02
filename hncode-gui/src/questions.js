@@ -98,7 +98,6 @@ export function createQuestionDialog({ t, $ }) {
     const done = onDone;
     const { sessionId, id } = session;
     session = null;
-    onDone = null;
     if (done) done({ sessionId, id, answers: payload });
     showNextQuestion();
   }
@@ -157,7 +156,6 @@ export function createQuestionDialog({ t, $ }) {
     const box = document.querySelector('#questionSheet');
     if (box) box.hidden = true;
     session = null;
-    onDone = null;
     queuedQuestions.length = 0;
   }
 
