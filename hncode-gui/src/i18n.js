@@ -580,6 +580,7 @@ const ZH = {
   'find.placeholder': "在对话中查找",
   'find.none': "无匹配",
   'keys.find': "在对话中查找",
+  'chat.jumpLatest': "回到最新",
 };
 
 const EN = {
@@ -1160,6 +1161,7 @@ const EN = {
   'find.placeholder': "Find in conversation",
   'find.none': "No matches",
   'keys.find': "Find in the conversation",
+  'chat.jumpLatest': "Latest",
 };
 
 let lang = 'en';

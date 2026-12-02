@@ -3294,7 +3294,26 @@ document.addEventListener('click', (e) => {
   // Streaming follows the tail only while the reader is AT the tail. Without this, scrolling up
   // to read an earlier reply was undone by the next token.
   state.pinnedToBottom = n.scrollHeight - n.scrollTop - n.clientHeight < 48;
+    refreshJumpLatest();
   if (n.scrollTop < 80) loadEarlierMessages();
+});
+
+/**
+ * The "back to the latest" pill.
+ *
+ * Visible only when the reader is not at the bottom — that is the one case where the transcript
+ * keeps growing somewhere they cannot see. Nothing else about it is conditional: it is a fact
+ * about where they are, not a notification to be dismissed.
+ */
+function refreshJumpLatest() {
+  const pill = $('#jumpLatest');
+  if (!pill) return;
+  pill.hidden = state.pinnedToBottom !== false;
+}
+$('#jumpLatest')?.addEventListener('click', () => {
+  state.pinnedToBottom = true;
+  scrollToBottom();
+  refreshJumpLatest();
 });
 $('#sessionList').addEventListener('scroll', (e) => {
   const n = e.currentTarget;
