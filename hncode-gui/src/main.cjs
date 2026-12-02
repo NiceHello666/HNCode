@@ -869,7 +869,12 @@ ipcMain.handle('sessions:setWorkspace', async (_e, id, dir) => {
  */
 ipcMain.handle('sessions:setFlag', (_e, id, flag, value) => {
   if (!id || !['plan', 'focus', 'swarm'].includes(flag)) return false;
-  return patchSessionFields(id, { [flag]: !!value });
+  const patch = { [flag]: !!value };
+  // THE THREE ARE MUTUALLY EXCLUSIVE, exactly as in the terminal: turning one on turns the
+  // other two off. They change which tools the model is offered, and two at once is a tool set
+  // neither mode describes.
+  if (value) for (const other of ['plan', 'focus', 'swarm']) if (other !== flag) patch[other] = false;
+  return patchSessionFields(id, patch);
 });
 ipcMain.handle('turn:start', (_e, sessionId, text, opts) => startTurn(sessionId, text, opts || {}));
 ipcMain.handle('turn:stop', (_e, sessionId) => stopTurn(sessionId));
