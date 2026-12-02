@@ -316,7 +316,16 @@ function stopTurnAndCloseDialogs() {
   state.stdinToolId = null;
   state.approval = null;
   questionDialog.cancel();
+  // THE COMPOSER BELONGED TO THAT TURN. `turn:stop` kills the child, but the flags saying a
+  // turn is running were left standing: the composer stayed a stop button and the working
+  // marker kept spinning over a session with nothing left to stop.
+  state.activeTurn = false;
+  state.turnSessionId = null;
+  paintWorkingTodos();
+  paintGoalLine();
+  updateComposer();
 }
+
 
 async function openSession(id, opts = {}) {
   if (state.activeTurn) stopTurnAndCloseDialogs();
