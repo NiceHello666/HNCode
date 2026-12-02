@@ -2077,6 +2077,18 @@ async function send() {
         updateComposer();
         renderMessages();
       }
+    })
+    // A REJECTED START IS A FAILED START, with the same release as the ok:false path — a
+    // composer stuck in "working" over a turn that never spawned cannot be stopped.
+    .catch((e) => {
+      const msg = (e && e.message) || String(e || '');
+      state.messages.push({ role: 'assistant', text: t('error.start', { msg }), tools: [], streaming: false });
+      state.activeTurn = false;
+      state.turnSessionId = null;
+      state.stdinMode = false;
+      state.stdinToolId = null;
+      updateComposer();
+      renderMessages();
     });
 }
 
