@@ -524,6 +524,8 @@ const ZH = {
   'sessions.stopBeforeFork': "这一轮还在运行，先停下来再分支，否则副本里少了刚才这轮。",
   'sessions.renameNeedsSession': "还没有会话可以改名，先发一条消息。",
   'chat.copyNothing': "还没有可以复制的回复。",
+  'sessions.useRail': "会话就在左边的列表里。",
+  'app.closeHint': "关掉窗口就能退出。",
 };
 
 const EN = {
@@ -1048,6 +1050,8 @@ const EN = {
   'sessions.stopBeforeFork': "This session is mid-turn — stop it before forking, or the copy misses the current turn.",
   'sessions.renameNeedsSession': "No session to rename yet — send a message first.",
   'chat.copyNothing': "No reply to copy yet.",
+  'sessions.useRail': "Sessions are in the list on the left.",
+  'app.closeHint': "Close the window to quit.",
 };
 
 let lang = 'en';

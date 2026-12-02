@@ -23,7 +23,7 @@ export const NATIVE_COMMANDS = new Set([
   'new', 'rename', 'title', 'copy',
   'theme', 'trim', 'auto-trim', 'auto-compact', 'feedback', 'compact', 'goal',
   // A lookup, not a turn: the list is already here.
-  'help',
+  'help', 'sessions', 'exit',
 ]);
 
 
@@ -47,6 +47,16 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
     };
     name = ALIASES[name] || name;
     switch (name) {
+      case 'sessions':
+        // The rail IS the session browser, and it is always on screen. A command that opened a
+        // second one would be a second way to do the same thing.
+        notice(t('sessions.useRail'));
+        return true;
+      case 'exit':
+        // There is no terminal to quit. Saying so beats letting the model answer a command the
+        // user thought would close the window.
+        notice(t('app.closeHint'));
+        return true;
       case 'new':
         // The rail's own button, clicked rather than re-implemented: two code paths for starting
         // a session is how one of them ends up not clearing something.
