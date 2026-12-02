@@ -4774,11 +4774,20 @@ function paintGoalLine() {
   const box = $('#goalBar');
   if (!box) return;
   const goal = String(state.goal || '').trim();
-  if (!goal) { box.hidden = true; box.textContent = ''; return; }
+  if (!goal) {
+    box.hidden = true;
+    // Wiping textContent removed the spans every line below writes into, so the next paint
+    // found no .goal-k and fell back to a bare text node permanently. Clear their text instead.
+    for (const n of box.querySelectorAll('.goal-k, .goal-v')) n.textContent = '';
+    box.querySelector('.goal-toggle')?.remove();
+    return;
+  }
   const k = box.querySelector('.goal-k');
   const v = box.querySelector('.goal-v');
   if (!k || !v) { box.hidden = false; box.textContent = goal; return; }
-  k.textContent = t('goal.label');
+  // WHOSE GOAL THIS IS. The Goal tool will not replace or clear one the user wrote, so the
+  // label says so — otherwise "the agent ignored my request to change it" has no explanation.
+  k.textContent = state.goalOwner === 'user' ? t('goal.labelMine') : t('goal.label');
   v.textContent = goal;
   v.title = goal;
   box.hidden = false;

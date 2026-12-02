@@ -586,6 +586,7 @@ const ZH = {
   'dialog.extraDir': "添加额外工作目录",
   'error.openFailed': "打开会话失败：{msg}",
   'error.unexpected': "操作没有完成：{msg}",
+  'goal.labelMine': "目标（你）",
 };
 
 const EN = {
@@ -1172,6 +1173,7 @@ const EN = {
   'dialog.extraDir': "Add an extra working directory",
   'error.openFailed': "Could not open the session: {msg}",
   'error.unexpected': "That did not complete: {msg}",
+  'goal.labelMine': "Goal (yours)",
 };
 
 let lang = 'en';
