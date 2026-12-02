@@ -19740,20 +19740,11 @@ function wheelStep(state, family) {
   //   * it ran exactly once. `needsTitle` only held on the very first turn, so a
   //     failure (offline, aborted, empty reply) left the session nameless forever.
   //     state.titleAttempts now allows a few retries on later turns.
-/**
- * A session name made from the first thing the user typed.
- *
- * Used when automatic naming is OFF: without it the session stays untitled forever and the
- * list shows a row nobody can recognise. One line, twenty characters — the same rule the
- * desktop applies, so a session named here and one named there carry the same string.
- */
+/** The shared naming rule lives in session.js — see `titleFromPrompt` there. */
 function titleFromPrompt(text) {
-  const line = String(text || '').replace(/\s+/g, ' ').trim();
-  if (!line) return '';
-  // Count by CODE POINTS: `slice(0, 20)` on a string of emoji splits one in half and leaves a
-  // lone surrogate, which renders as a replacement glyph in the title.
-  const chars = Array.from(line);
-  return chars.length <= 20 ? line : chars.slice(0, 20).join('') + '…';
+  // One implementation, in session.js: the headless CLI names its sessions by the same rule,
+  // so a row in the terminal and a row in the window read the same for the same conversation.
+  return sess.titleFromPrompt(text);
 }
 
   async function generateTitle(userText) {

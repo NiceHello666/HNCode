@@ -54,6 +54,21 @@ export function newId() {
   return Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex');
 }
 
+/**
+ * A session name made from the first thing the user typed.
+ *
+ * Used when automatic naming is OFF, and always by the headless CLI (which never runs the
+ * naming request). One line, twenty characters — one rule for both front ends, so a session
+ * named in the terminal and one named from the window carry the same string.
+ */
+export function titleFromPrompt(text) {
+  const line = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!line) return '';
+  // Count by CODE POINTS: slice(0, 20) on a string of emoji splits one in half and leaves a
+  // lone surrogate, which renders as a replacement glyph in the title.
+  const chars = Array.from(line);
+  return chars.length <= 20 ? line : chars.slice(0, 20).join('') + '…';
+}
 export function sessionFile(id, storeDir) {
   return path.join(dir(storeDir), `${id}.json`);
 }

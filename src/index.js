@@ -620,7 +620,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     );
     session = null;
   }
-  const saved = session || { id: sess.newId(), title: prompt.slice(0, 60), workspace: path.resolve(process.cwd()), model: cfg.model, createdAt: Date.now(), messages: [] };
+  const saved = session || { id: sess.newId(), title: sess.titleFromPrompt(prompt), workspace: path.resolve(process.cwd()), model: cfg.model, createdAt: Date.now(), messages: [] };
   // THE ARRAY THE SESSION SAVES IS THE ONE THE AGENT APPENDS TO.
   //
   // `saved.messages` used to keep whatever the session file held, because nothing ever pointed
