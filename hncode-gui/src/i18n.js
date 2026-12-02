@@ -529,6 +529,7 @@ const ZH = {
   'mode.toggled': "{name}：{state}",
   'mode.on': "已开启",
   'mode.off': "已关闭",
+  'goal.labelPaused': "目标（已暂停）",
 };
 
 const EN = {
@@ -1058,6 +1059,7 @@ const EN = {
   'mode.toggled': "{name}: {state}",
   'mode.on': "on",
   'mode.off': "off",
+  'goal.labelPaused': "Goal (paused)",
 };
 
 let lang = 'en';

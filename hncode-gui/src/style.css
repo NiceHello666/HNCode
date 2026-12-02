@@ -2217,3 +2217,5 @@ html.reduced-motion *::after {
   color: var(--fg-dim);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+.goal-line.paused { opacity: .55; }
