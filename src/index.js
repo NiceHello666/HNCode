@@ -761,19 +761,46 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     }, timeoutSeconds * 1000);
     if (timer.unref) timer.unref();
   }
-  try {
-    await agent.run();
-  } finally {
-    if (timer) clearTimeout(timer);
-    clearInterval(steerTimer);
-    // MCP stdio children were spawned for this run; most die on stdin EOF at
-    // process exit, but one that ignores EOF would linger. Kill them outright —
-    // best-effort, the result has already been produced.
+  // THE GOAL LOOP, headless too.
+  //
+  // The terminal restarts a turn while an objective is set and unmet; this run did not, so a
+  // goal set from the desktop never continued past the first reply. The rules match the
+  // terminal's, for the same reasons: never after a failure (that re-spends quota on a request
+  // the endpoint refused), never after the user stopped it, never when a message is already
+  // queued (that IS the next turn), and at most once so a model that never clears cannot spin.
+  let goalTurns = 0;
+  for (;;) {
     try {
-      const mcp = await import('./mcp.js');
-      mcp.disconnectAll(mcp.getLiveConnections());
-    } catch { /* best-effort */ }
+      await agent.run();
+    } finally {
+      if (timer) clearTimeout(timer);
+      clearInterval(steerTimer);
+    }
+    const goalNow = String(saved.objective || '').trim();
+    const goalApplies = !!goalNow && !saved.goalPaused && !fatal
+      && !agent.stopRequested && !timedOut && !steerInbox.length && goalTurns < 1;
+    if (!goalApplies) break;
+    goalTurns++;
+    // Said out loud: a turn that restarts looks like one that never ended.
+    if (format === 'stream-json') {
+      process.stdout.write(JSON.stringify({ type: 'goal', goal: goalNow, owner: saved.goalOwner || 'agent', round: goalTurns }) + '\n');
+    }
+    // `agent.messages` IS this array, so the next model call sees the new message.
+    messages.push({
+      role: 'user',
+      content: [
+        'You have an active goal and the turn ended before it was reached.',
+        `Goal: ${goalNow}`,
+        '',
+        'Continue working on it. When the goal is fully met, call the Goal tool with action "clear" so the loop stops; if it is still not met, keep going.',
+      ].join('\n'),
+    });
   }
+  // MCP stdio children were spawned for this run; kill them now it is over.
+  try {
+    const mcp = await import('./mcp.js');
+    mcp.disconnectAll(mcp.getLiveConnections());
+  } catch { /* best-effort */ }
   sess.saveSession(saved);
 
   const reply = finalReply(messages, tracker.text);
