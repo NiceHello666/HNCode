@@ -2997,16 +2997,6 @@ $('#hooksLoad')?.addEventListener('click', async () => {
 });
 // /schedule, read-only, for the same reason /hooks is: firing one is the agent's job, and
 // the config file is where an entry changes.
-$('#scheduleLoad')?.addEventListener('click', async () => {
-  const view = $('#scheduleView');
-  if (!view) return;
-  view.hidden = false;
-  view.textContent = t('settings.hooksLoading');
-  try {
-    const text = await window.hncode.schedule.read();
-    view.textContent = text || t('settings.hooksNone');
-  } catch { view.textContent = t('settings.hooksNone'); }
-});
 // /mcp, read-only, for the same reason /hooks and /schedule are.
 //
 // The MCP server list, read from the same `~/.hncode/mcp.json` the terminal edits. Adding a
