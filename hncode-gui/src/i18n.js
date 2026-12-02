@@ -522,6 +522,7 @@ const ZH = {
   'goal.saveFailed': "目标没能写入会话记录。",
   'notice.goalRestart': "目标还没达成，继续第 {n} 轮。",
   'sessions.stopBeforeFork': "这一轮还在运行，先停下来再分支，否则副本里少了刚才这轮。",
+  'sessions.renameNeedsSession': "还没有会话可以改名，先发一条消息。",
 };
 
 const EN = {
@@ -1044,6 +1045,7 @@ const EN = {
   'goal.saveFailed': "The goal could not be written to the session.",
   'notice.goalRestart': "The goal is not met yet — continuing (round {n}).",
   'sessions.stopBeforeFork': "This session is mid-turn — stop it before forking, or the copy misses the current turn.",
+  'sessions.renameNeedsSession': "No session to rename yet — send a message first.",
 };
 
 let lang = 'en';

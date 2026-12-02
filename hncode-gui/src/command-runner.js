@@ -41,6 +41,9 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
         return true;
       case 'rename':
       case 'title':
+        // A SESSION NEEDS TO EXIST FIRST. The header control returns early without one, so the
+        // command appeared to do nothing at all.
+        if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
         // The header's rename control, for the same reason.
         $('#convoRename')?.click();
         return true;
