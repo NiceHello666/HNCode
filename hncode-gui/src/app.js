@@ -3722,14 +3722,6 @@ document.addEventListener('keydown', (e) => {
   // Ctrl+K focuses the composer from anywhere. Reaching for the mouse to click into a text box
   // is the slowest part of typing a follow-up, and every editor this borrows the convention from
   // does the same.
-/**
- * The keyboard reference, drawn from the same table the handlers below use.
- *
- * It used to be a second list that had to be edited in step with the handlers, which is exactly
- * how a shortcut ends up documented somewhere it no longer works. The entries here are the real
- * ones: each row names the keys and what they do, and the sheet is one `?` away.
- */
-
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     // The visible composer, not "which one exists": a new session keeps a placeholder id, so
