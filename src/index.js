@@ -819,7 +819,8 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   //
   // The agent accumulates them for the run and nothing wrote them down, so the window's stats
   // panel and cost row read zeros for every headless session — the numbers existed and were
-  // discarded. One turn per run here, so the counters are the session's counters.
+  // discarded. This is written once, after the loop, so a goal that continued counts as ONE
+  // round of the conversation — which is what the user started.
   if (agent.usage && typeof agent.usage === 'object') saved.usage = agent.usage;
   if (Number.isFinite(agent.ctxReportedTokens) && agent.ctxReportedTokens > 0) {
     saved.ctxTokens = agent.ctxReportedTokens;
