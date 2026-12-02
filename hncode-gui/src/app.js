@@ -816,7 +816,7 @@ function updateContextRing(tokens, max, breakdown) {
   // KEPT FOR THE STATS PANEL. The ring draws the same numbers, but the panel read the session
   // record — which only gains them when the turn ends, so its context row was blank for the
   // whole turn that produced them.
-  if (Number.isFinite(Number(tokens)) && Number(tokens) > 0) state.ctxTokens = Number(tokens);
+  if (Number.isFinite(Number(tokens)) && Number(tokens) >= 0) state.ctxTokens = Number(tokens);
   if (Number.isFinite(Number(max)) && Number(max) > 0) state.ctxMax = Number(max);
   const used = Number(tokens) || 0;
   const cap = Number(max) || 0;
