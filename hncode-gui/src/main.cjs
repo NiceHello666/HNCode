@@ -769,6 +769,11 @@ function createWindow() {
   });
   mainWindow.webContents.on('render-process-gone', (_e, details) => {
     logLine('[render-gone] ' + JSON.stringify(details));
+    // A CRASHED RENDERER IS RELOADED. The children keep running — they belong to this process, not
+    // the page — and the window replays its state from the pushed runtime on the way back up.
+    if (details && details.reason !== 'clean-exit') {
+      setTimeout(() => { try { mainWindow?.webContents.reload(); } catch { /* window gone */ } }, 400);
+    }
   });
   mainWindow.webContents.on('did-finish-load', async () => {
     if (!process.env.HNCODE_GUI_SHOT) return;
