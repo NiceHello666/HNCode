@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { resolveConfig, effectiveSnapshot, saveConfig, resolveModelArg, readPersonalPrompt } from './config.js';
 import * as sess from './session.js';
 import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, canSplitAfter } from './agent.js';
+import { installGoalStore } from './tools/goal.js';
 import { llmTools } from './tools/index.js';
 import { isFailureResult } from './tool-status.js';
 import { editDiffRows } from './diff.js';
@@ -706,8 +707,20 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     },
   });
   activeAgent = agent;
-  saved.messages = messages;
-
+  // THE GOAL TOOL HAS TO WORK HEADLESS. Its store lives in the TUI, so without an install here
+  // the desktop's Goal calls read and wrote an empty default: `status` always answered "No goal
+  // is set", `set` looked like it worked and nothing was stored, and the desktop could never see
+  // an objective the agent gave itself. The session record owns the field — it is what a resume
+  // reads back — and a set or clear is saved immediately so the value outlives this process.
+  installGoalStore({
+    get: () => String(saved.objective || ''),
+    set: (goal, owner) => {
+      saved.objective = String(goal || '');
+      saved.goalOwner = owner === 'user' ? 'user' : 'agent';
+      try { sess.saveSession(saved); } catch { /* best-effort */ }
+    },
+    owner: () => saved.goalOwner || 'agent',
+  });
   // STEERING. A line typed while the turn runs lands here instead of stopping the run, and is
   // handed to the agent before its next model call. The poll is what makes it work at all in a
   // headless run: nothing else is reading stdin once a tool is executing.
