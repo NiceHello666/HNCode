@@ -8876,7 +8876,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         [tr('tui.help.groupEveryday', 'Everyday'), ['settings', 'set', 'model', 'provider', 'permission', 'yolo', 'lang']],
         [tr('tui.help.groupSession', 'Session'), ['new', 'sessions', 'all-sessions', 'resume', 'save', 'export', 'compact', 'goal', 'init', 'jump']],
         [tr('tui.help.groupContext', 'Context'), ['context', 'tokens', 'usage', 'cost', 'memory', 'personal', 'output-style']],
-        [tr('tui.help.groupWork', 'Work'), ['plan', 'focus', 'swarm', 'team', 'btw', 'tasks']],
+        [tr('tui.help.groupWork', 'Work'), ['plan', 'focus', 'swarm', 'goal', 'team', 'btw', 'tasks']],
         [tr('tui.help.groupExtend', 'Extend'), ['skills', 'plugins', 'import-skill', 'plugin-manager']],
         [tr('tui.help.groupDiagnostics', 'Diagnostics'), ['doctor', 'status', 'version', 'raw', 'reduced-motion', 'help']],
       ];
