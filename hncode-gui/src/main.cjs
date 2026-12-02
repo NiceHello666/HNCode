@@ -529,6 +529,9 @@ function startTurn(sessionId, text, opts = {}) {
     // A SPAWN THAT FAILED NEVER READ THE FILE.
     if (havePromptFile) {
       try { fs.unlinkSync(promptFile); } catch { /* already gone */ }
+      // THE IMAGES TOO. A failed spawn leaves the base64 copies in the temp directory, and
+      // nothing else would ever name them again.
+      for (const img of imageFiles) { try { fs.unlinkSync(img); } catch { /* gone */ } }
     }
     rendererLog('[turn] spawn error: ' + e.message);
     mainWindow?.webContents.send('turn-error', { sessionId, finalId: rec.finalSessionId, error: e.message });
