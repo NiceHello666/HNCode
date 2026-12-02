@@ -120,7 +120,9 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
             : t('goal.none'));
           return true;
         }
-        if (!id) { notice(t('goal.needSession')); return true; }
+        // A TRANSIENT id has no record yet: the CLI only names a session when its first run
+        // finishes. A goal written against it fails silently while the UI claims success.
+        if (!id || String(id).startsWith('new-')) { notice(t('goal.needSession')); return true; }
         if (lower === 'pause' || lower === 'resume') {
           const paused = lower === 'pause';
           state.goalPaused = paused;
