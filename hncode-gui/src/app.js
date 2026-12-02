@@ -66,6 +66,10 @@ const state = {
   // Extra folders the read tools may reach, the window's form of /add-dir. Session-scoped:
   // the terminal offers to remember one in config.toml, and that is where a permanent list lives.
   addDirs: [],
+  // Composer history position: -1 means "not browsing", and the draft is stashed beside it so
+  // ArrowDown at the newest entry returns what was being typed.
+  historyIdx: -1,
+  historyDraft: '',
   // PUSHED RUNTIME: which sessions are running right now, keyed by id, straight from the
   // process that owns the children. Every panel reads this one object, so none of them can
   // disagree with another about what is in flight.
@@ -3126,7 +3130,7 @@ $('#prompt').addEventListener('keydown', (e) => {
     const hist = promptHistory();
     if (!hist.length) return;
     e.preventDefault();
-    if (state.historyIdx === -1 && e.key === 'ArrowUp') {
+    if (!Number.isInteger(state.historyIdx) || (state.historyIdx === -1 && e.key === 'ArrowUp')) {
       // First ↑ stashes the draft, the way the terminal does, so ↓ comes back to it.
       state.historyDraft = n.value;
       state.historyIdx = hist.length;
