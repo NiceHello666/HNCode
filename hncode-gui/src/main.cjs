@@ -1832,13 +1832,16 @@ ipcMain.handle('mcp:read', async (_e, workspace) => {
   try {
     const url = require("node:url").pathToFileURL(path.join(hncodeRoot(), "src", "mcp.js")).href;
     const mod = await import(url);
-    const load = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return { mcpServers: {} }; } };
-    const globalDoc = load(mod.globalMcpFile());
-    const cfg = { servers: globalDoc.mcpServers || {} };
-    // Connected servers are only known to a live CLI process, so a window that reads the file
-    // between turns sees every server as "not connected" — which is true, and is what the
+    // THE SAME LOOK THE TERMINAL GIVES /mcp: global AND project scopes, and the config
+    // problems the loader collected. Connections are only known to a live CLI process, so
+    // between turns every server reads "not connected" — which is true, and is what the
     // terminal shows too before it connects one.
-    return mod.describeServers(cfg, []).join("\n");
+    const cfgMcp = mod.loadMcpConfig(workspace || undefined);
+    const lines = mod.describeServers(cfgMcp, []);
+    if (cfgMcp.errors && cfgMcp.errors.length) {
+      lines.push('', 'Config problems:', ...cfgMcp.errors.map((e) => '  ! ' + e));
+    }
+    return lines.join("\n");
   } catch (e) {
     rendererLog("[mcp:read] " + ((e && e.message) || e));
     return 'Could not read the MCP config: ' + ((e && e.message) || e);
