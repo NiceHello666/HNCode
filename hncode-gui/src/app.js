@@ -300,6 +300,7 @@ function openSessionMenu(e, s) {
         state.messages = [];
         renderMessages();
         $('#convoTitle').textContent = '';
+  document.title = 'HNCode';
       }
       refreshSessions();
     }],
@@ -488,6 +489,9 @@ async function openSession(id, opts = {}) {
 
   const s = state.sessions.find((x) => x.id === id) || {};
   $('#convoTitle').textContent = s.title || '';
+  // The terminal writes the session title into its window title; the window is the surface that
+  // did not, so a taskbar or alt-tab list could not say which conversation was open.
+  document.title = s.title ? s.title + ' \u2014 HNCode' : 'HNCode';
   const badges = [s.plan && 'plan', s.focus && 'focus', s.swarm && 'swarm', s.ptcMode && 'ptc']
     .filter(Boolean).map((k) => t('mode.' + k));
   // ONLY what the composer does not already say. The model, effort, PERMISSION and the folder are
@@ -3357,6 +3361,7 @@ $('#newSession').addEventListener('click', () => {
   state.messages = [];
   state.approval = null;
   $('#convoTitle').textContent = '';
+  document.title = 'HNCode';
   $('#convoMeta').textContent = '';
   renderMessages();
   renderSessions();
