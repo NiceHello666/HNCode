@@ -621,6 +621,13 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     session = null;
   }
   const saved = session || { id: sess.newId(), title: prompt.slice(0, 60), workspace: path.resolve(process.cwd()), model: cfg.model, createdAt: Date.now(), messages: [] };
+  // THE ARRAY THE SESSION SAVES IS THE ONE THE AGENT APPENDS TO.
+  //
+  // `saved.messages` used to keep whatever the session file held, because nothing ever pointed
+  // it at the array this run builds. Every headless turn therefore wrote the OLD transcript back
+  // over the file at the end: the reply was printed and then lost, and the next `--continue`
+  // resumed a conversation that never contained it.
+  saved.messages = messages;
   const tracker = createRunTracker();
   const startedAt = Date.now();
   let fatal = null;
