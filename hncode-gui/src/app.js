@@ -416,6 +416,10 @@ function openSessionMenu(e, s) {
     item.addEventListener('click', () => { menu.remove(); void fn(); });
     menu.appendChild(item);
   }
+  // WHAT THIS CONVERSATION COST, at the top of its own menu. The rail row has one line and cannot
+  // hold it, and opening the conversation to find out means losing the one you were reading. Read
+  // from the record rather than the list projection: the list is metadata only by design.
+  menu.insertBefore(sessionContextBlock(s), menu.firstChild);
   menu.style.left = Math.min(e.clientX, window.innerWidth - 180) + 'px';
   menu.style.top = Math.min(e.clientY, window.innerHeight - 120) + 'px';
   document.body.appendChild(menu);
@@ -426,6 +430,66 @@ function openSessionMenu(e, s) {
     document.addEventListener('mousedown', onDoc, true);
     document.addEventListener('keydown', onKey);
   }, 0);
+}
+
+/**
+ * The context bar for one session, for the rail's menu.
+ *
+ * A bar plus the figures it is a share of, in the same order `paintContextBreakdown` uses: the
+ * total first, then the buckets largest-first. It fills in when the record arrives; a session
+ * whose record carries no breakdown says so rather than drawing an empty bar.
+ */
+function sessionContextBlock(s) {
+  const box = el('div', 'ctx-menu-ctx');
+  const used = Number(s.ctxTokens) || 0;
+  const cap = Number(s.ctxMax) || 0;
+  const head = el('div', 'cmc-head');
+  head.appendChild(el('span', 'cmc-k', t('ctx.used')));
+  head.appendChild(el('span', 'cmc-v', fmtTokens(used) + (cap ? ' / ' + fmtTokens(cap) : '')));
+  if (cap > 0) head.appendChild(el('span', 'cmc-p', Math.round(used / cap * 100) + '%'));
+  box.appendChild(head);
+
+  const bar = el('div', 'cmc-bar');
+  const fill = el('div', 'cmc-fill');
+  fill.style.width = cap > 0 ? Math.min(100, Math.max(0, used / cap * 100)) + '%' : '0%';
+  bar.appendChild(fill);
+  box.appendChild(bar);
+
+  if (cap > 0) {
+    bar.classList.toggle('warn', used / cap >= 0.6 && used / cap < 0.85);
+    bar.classList.toggle('hot', used / cap >= 0.85);
+  }
+
+  // The composition is one read away; the row above is already useful without it.
+  window.hncode.sessions.read(s.id).then((full) => {
+    if (!full || !full.ctxBreakdown) {
+      // SAID, not silently skipped: an empty space under the bar reads as a rendering fault, and
+      // the reason is worth knowing — this record predates the breakdown being stored.
+      box.appendChild(el('div', 'cmc-empty', t('ctx.unavailable')));
+      return;
+    }
+    const b = full.ctxBreakdown;
+    const rows = [
+      [t('ctx.system'), b.byRole?.system, b.countByRole?.system],
+      [t('ctx.tools'), b.toolDefTokens, b.toolCount],
+      [t('ctx.user'), b.byRole?.user, b.countByRole?.user],
+      [t('ctx.assistant'), b.byRole?.assistant, b.countByRole?.assistant],
+      [t('ctx.toolResults'), b.byRole?.tool, b.countByRole?.tool],
+      [t('ctx.other'), b.byRole?.other, b.countByRole?.other],
+    ].filter(([, tokens]) => Number(tokens) > 0).sort((a, b2) => b2[1] - a[1]);
+    if (!rows.length) return;
+    const total = rows.reduce((n, r) => n + Number(r[1] || 0), 0) || 1;
+    for (const [label, tokens, count] of rows) {
+      const row = el('div', 'cmc-row');
+      row.appendChild(el('span', 'cmc-k', label));
+      row.appendChild(el('span', 'cmc-v', fmtTokens(tokens)));
+      row.appendChild(el('span', 'cmc-p', Math.round(Number(tokens) / total * 100) + '%'));
+      if (count) row.appendChild(el('span', 'cmc-n', String(count)));
+      box.appendChild(row);
+    }
+  }).catch(() => { /* the bar above still answers the first question */ });
+
+  return box;
 }
 function filteredSessions() {
   const q = ($('#searchInput').value || '').trim().toLowerCase();
