@@ -709,7 +709,7 @@ export function listSessions(storeDir) {
     meta.hasMessages = !!hasMessages;
     out.push(meta);
   }
-  out.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  out.sort((a, b) => ((b.updatedAt || 0) - (a.updatedAt || 0)) || String(a.id).localeCompare(String(b.id)));
   return out;
 }
 
