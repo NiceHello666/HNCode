@@ -187,22 +187,13 @@ function deleteSession(id) {
  * the turn's newest messages were lost. Replacing the one `"title"` value in the raw text
  * touches nothing else.
  */
-function renameSession(id, title) {
-  const full = path.join(sessionsDir(), `${id}.json`);
-  try {
-    const text = fs.readFileSync(full, 'utf8');
-    const clean = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-    const json = JSON.stringify(clean);
-    // The title is a TOP-LEVEL key, so the first `"title":` in the file is the one. Matching
-    // only `"title"\s*:` avoids the word appearing inside a message body.
-    const re = /("title"\s*:\s*)"(?:[^"\\]|\\.)*"/;
-    if (!re.test(text)) return false;
-    const next = text.replace(re, (_m, head) => head + json);
-    const tmp = full + '.tmp' + process.pid;
-    fs.writeFileSync(tmp, next);
-    fs.renameSync(tmp, full);
-    return true;
-  } catch { return false; }
+async function renameSession(id, title) {
+  await loadHncodeSession();
+  // THROUGH THE SAME WRITER AS EVERY OTHER FIELD. Reading the document and writing it back is a
+  // lost-update race — the child appends messages between the two, and the write put the older
+  // transcript back. `patchSessionFields` touches only the named key in the raw text.
+  const clean = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  return patchSessionFields(id, { title: clean });
 }
 
 // ---- locating the hncode executable -----------------------------------------
@@ -906,7 +897,7 @@ ipcMain.handle('sessions:list', async () => {
 });
 ipcMain.handle('sessions:messages', (_e, id, limit, before) => sessionMessages(id, limit, before));
 ipcMain.handle('sessions:delete', (_e, id) => deleteSession(id));
-ipcMain.handle('sessions:rename', (_e, id, title) => renameSession(id, title));
+ipcMain.handle('sessions:rename', async (_e, id, title) => renameSession(id, title));
 /**
  * A session's small metadata, for state the window cannot see any other way.
  *
@@ -1068,6 +1059,13 @@ function patchSessionFields(id, patch) {
     fs.writeFileSync(tmp, text);
     fs.renameSync(tmp, full);
     sessionCache.delete(full);
+    // AND THE CLI'S OWN METADATA CACHE. `listSessions` reads each file's head through a cache
+    // keyed on the directory, so a rename landed in the file while the rail kept showing the old
+    // title until the window restarted. The CLI exports the invalidation for exactly this.
+    try {
+      const sess = hncodeSessionMod;
+      if (sess && typeof sess.invalidateSessionCache === 'function') sess.invalidateSessionCache();
+    } catch { /* the next full reload clears it anyway */ }
     return true;
   } catch (e) {
     rendererLog('[patchSession] ' + ((e && e.message) || e));
@@ -1076,11 +1074,15 @@ function patchSessionFields(id, patch) {
 }
 
 ipcMain.handle('sessions:setMode', async (_e, id, mode) => {
+  // Loaded before writing, so the patch can invalidate the CLI's metadata cache.
+  await loadHncodeSession();
   if (!['ask', 'yolo', 'auto'].includes(mode)) return false;
   return patchSessionFields(id, { mode });
 });
 
 ipcMain.handle('sessions:setWorkspace', async (_e, id, dir) => {
+  // Loaded before writing, so the patch can invalidate the CLI's metadata cache.
+  await loadHncodeSession();
   if (!id || !dir) return false;
   return patchSessionFields(id, { workspace: dir });
 });
@@ -1090,7 +1092,8 @@ ipcMain.handle('sessions:setWorkspace', async (_e, id, dir) => {
  * They change which tools the model is offered, so they belong to the session record and
  * travel with a resume. Only these three names are accepted: this is not a general writer.
  */
-ipcMain.handle('sessions:setFlag', (_e, id, flag, value) => {
+ipcMain.handle('sessions:setFlag', async (_e, id, flag, value) => {
+  await loadHncodeSession();
   if (!id || !['plan', 'focus', 'swarm', 'ptcMode'].includes(flag)) return false;
   const patch = { [flag]: !!value };
   // THE THREE ARE MUTUALLY EXCLUSIVE, exactly as in the terminal: turning one on turns the
