@@ -3931,8 +3931,10 @@ for (const id of ['#wsChip', '#wsChip2']) {
 }
 
 $('#wsBrowse').addEventListener('click', async () => {
-  const dir = await window.hncode.ws.pick();
-    if (dir) setWorkspace(dir);
+  // THE PICKER CLOSES WHETHER OR NOT THE CHOICE STICKS. An awaited call that rejects used to
+  // leave the popover open with nothing said, which reads as a click that did nothing.
+  const dir = await window.hncode.ws.pick().catch(() => null);
+  if (dir) setWorkspace(dir);
   hidePopover($('#wsPopover'));
 });
 
@@ -3947,8 +3949,8 @@ dropZone.addEventListener('drop', async (e) => {
   const f = e.dataTransfer.files && e.dataTransfer.files[0];
   const dir = f && f.path;
   if (!dir) return;
-  const ok = await window.hncode.ws.use(dir);
-    if (ok) { setWorkspace(ok); hidePopover($('#wsPopover')); }
+  const ok = await window.hncode.ws.use(dir).catch(() => false);
+  if (ok) { setWorkspace(ok); hidePopover($('#wsPopover')); }
 });
 
 for (const id of ['#permChip', '#permChip2']) {
