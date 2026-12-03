@@ -3145,9 +3145,15 @@ function openSub(name) {
 
 
 
+// The keyboard cursor in the model list. Declared before the renderer that resets it: a `let`
+// read earlier than its declaration is a temporal-dead-zone error, not `undefined`.
+let modelCursor = 0;
 function renderModelList(filter) {
   const list = $('#modelList');
   list.textContent = '';
+  // A NEW FILTER MEANS DIFFERENT ROWS, so the cursor starts at the top of them: keeping the index
+  // would land on an unrelated model after a keystroke.
+  modelCursor = 0;
   const q = String(filter || '').trim().toLowerCase();
   const shown = state.models.models.filter((m) => !q || m.id.toLowerCase().includes(q)).slice(0, 200);
 
@@ -3209,6 +3215,36 @@ function renderModelList(filter) {
     list.appendChild(row);
   }
   if (!shown.length) list.appendChild(el('div', 'mm-empty', t('model.noMatch')));
+  paintModelCursor();
+}
+
+/**
+ * The keyboard cursor in the model list.
+ *
+ * Index into the list's own rows rather than into `state.models`, so the cursor follows what is
+ * actually drawn after a filter — a match on the filtered list is what the reader is looking at.
+ */
+function modelListRows() {
+  return [...document.querySelectorAll('#modelList .model-item')];
+}
+function paintModelCursor() {
+  const rows = modelListRows();
+  if (modelCursor >= rows.length) modelCursor = Math.max(0, rows.length - 1);
+  rows.forEach((r, i) => r.classList.toggle('cursor', i === modelCursor));
+  const at = rows[modelCursor];
+  // Only when the input has focus: a hovered menu with a highlighted row would suggest a
+  // selection the keyboard does not own at that moment.
+  if (at && document.activeElement === $('#modelSearch')) at.scrollIntoView({ block: 'nearest' });
+}
+function moveModelCursor(delta) {
+  const rows = modelListRows();
+  if (!rows.length) return;
+  modelCursor = (modelCursor + delta + rows.length) % rows.length;
+  paintModelCursor();
+}
+function takeModelCursor() {
+  const row = modelListRows()[modelCursor];
+  if (row) row.click();
 }
 
 function renderEffortList() {
@@ -4035,7 +4071,15 @@ $('#mmEffortRow').addEventListener('click', () => {
 $('#modelSearch').addEventListener('input', (e) => renderModelList(e.target.value));
 $('#modelSearch').addEventListener('keydown', (e) => {
   // Escape in the search box goes BACK to the root, not out of the menu: one step at a time.
-  if (e.key === 'Escape') { e.stopPropagation(); openSub(null); renderModelRoot(); }
+  if (e.key === 'Escape') { e.stopPropagation(); openSub(null); renderModelRoot(); return; }
+  // THE LIST HAS HUNDREDS OF ROWS. Typing narrows it and the arrows pick from what is left;
+  // without them the only way to choose one was to find it with the pointer in a scrolled box.
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    moveModelCursor(e.key === 'ArrowDown' ? 1 : -1);
+    return;
+  }
+  if (e.key === 'Enter') { e.preventDefault(); takeModelCursor(); }
 });
 
 $('#configProviders').addEventListener('click', () => {

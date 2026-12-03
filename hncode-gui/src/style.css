@@ -1054,6 +1054,8 @@ html.reduced-motion .mic-btn.on { animation: none; }
 .popover[hidden] { display: none; }
 .popover-head { padding: 11px 14px 8px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; color: var(--fg-faint); text-transform: uppercase; }
 .model-list { max-height: 250px; overflow-y: auto; padding: 0 6px 6px; }
+.model-item.cursor { background: var(--panel-3); }
+.model-item.cursor .mi-name { color: var(--fg); }
 .model-item { display: flex; align-items: center; gap: 8px; padding: 8px 9px; border-radius: var(--r-sm); cursor: pointer; font-size: 12px; }
 .model-item:hover { background: var(--panel-2); }
 .model-item.on { background: var(--accent-soft); color: var(--accent); }
