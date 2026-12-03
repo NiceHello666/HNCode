@@ -620,6 +620,7 @@ const ZH = {
   'action.exportMd': "导出为 Markdown",
   'settings.search': "搜索设置…",
   'settings.searchNone': "没有匹配的分类",
+  'find.loadedOnly': "（仅已加载）",
 };
 
 const EN = {
@@ -1240,6 +1241,7 @@ const EN = {
   'action.exportMd': "Export as Markdown",
   'settings.search': "Search settings…",
   'settings.searchNone': "No matching section",
+  'find.loadedOnly': " (loaded only)",
 };
 
 let lang = 'en';

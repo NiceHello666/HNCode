@@ -3454,7 +3454,6 @@ let findHits = [];
 let findIndex = 0;
 function runFind(scroll) {
   const input = $('#findInput');
-  const count = $('#findCount');
   const q = String((input && input.value) || '').trim().toLowerCase();
   for (const row of document.querySelectorAll('#chatBody .find-hit, #chatBody .find-on')) {
     row.classList.remove('find-hit');
@@ -3469,11 +3468,21 @@ function runFind(scroll) {
       findHits.push(row);
     }
   }
-  if (count) count.textContent = findHits.length ? (findIndex + 1) + '/' + findHits.length : t('find.none');
+  paintFindCount();
   if (findHits.length && scroll) {
     findHits[0].classList.add('find-on');
     findHits[0].scrollIntoView({ block: 'center' });
   }
+}
+/**
+ * The counter, in one place: both the first search and every step through the hits write it, and
+ * they disagreeing is how one of them ends up dropping the "loaded only" note.
+ */
+function paintFindCount() {
+  const count = $('#findCount');
+  if (!count) return;
+  const partial = Number(state.historyStart) > 0 ? t('find.loadedOnly') : '';
+  count.textContent = (findHits.length ? (findIndex + 1) + '/' + findHits.length : t('find.none')) + partial;
 }
 function stepFind(delta) {
   if (!findHits.length) return;
@@ -3481,8 +3490,7 @@ function stepFind(delta) {
   findIndex = (findIndex + delta + findHits.length) % findHits.length;
   findHits[findIndex].classList.add('find-on');
   findHits[findIndex].scrollIntoView({ block: 'center' });
-  const count = $('#findCount');
-  if (count) count.textContent = (findIndex + 1) + '/' + findHits.length;
+  paintFindCount();
 }
 function closeFind() {
   const bar = $('#findBar');
