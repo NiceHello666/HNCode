@@ -342,6 +342,7 @@ function openSessionMenu(e, s) {
         state.approval = null;
         pendingApprovals.length = 0;
         $('#approvalSheet').hidden = true;
+        paintWaitingTitle(false);
         questionDialog.cancel();
         // The box held a message for a conversation that no longer exists; leaving it there would
         // send it to whatever is opened next.
@@ -515,6 +516,7 @@ async function openSession(id, opts = {}) {
   if (!state.activeTurn && !$('#approvalSheet').hidden) state.approval = null;
   $('#questionSheet').hidden = true;
   $('#approvalSheet').hidden = true;
+  paintWaitingTitle(false);
   state.approval = null;
   pendingApprovals.length = 0;
   // THE TODO LIST IS SESSION STATE, and the record has it — the terminal restores its panel the
@@ -1721,6 +1723,7 @@ async function onTurnDone({ sessionId, finalId, code }) {
     state.approval = null;
     pendingApprovals.length = 0;
     $('#approvalSheet').hidden = true;
+    paintWaitingTitle(false);
     if (!wasThisTurn) {
       // Not the visible session: refresh the rail and stop here, the transcript is untouched.
       await refreshSessions();
@@ -1790,6 +1793,7 @@ function onTurnError({ sessionId, finalId, error }) {
   state.approval = null;
   pendingApprovals.length = 0;
   $('#approvalSheet').hidden = true;
+  paintWaitingTitle(false);
 }
 
 // ---- approval ----------------------------------------------------------------
@@ -1808,6 +1812,18 @@ function showApproval(sessionId, event) {
 }
 
 /** Put one request on screen, with its own expiry. */
+/**
+ * Put the waiting state in the window title.
+ *
+ * The sheet is the only sign that a turn is blocked on an answer, and a window behind another
+ * application shows none of it while the CLI counts down five minutes to a denial.
+ */
+let titleBase = null;
+function paintWaitingTitle(waiting) {
+  if (titleBase === null) titleBase = document.title;
+  const mark = t('approval.waiting');
+  document.title = waiting ? mark + ' ' + titleBase : titleBase;
+}
 function paintApproval(req) {
   state.approval = req;
   // The question names the action, not just the tool: "Bash: rm -rf build" is answerable,
@@ -1824,6 +1840,10 @@ function paintApproval(req) {
   detail.textContent = JSON.stringify(req.args || {}, null, 2);
   detail.hidden = true;
   $('#approvalSheet').hidden = false;
+  // A WINDOW IN THE BACKGROUND CANNOT ASK. The sheet is the only sign that a turn is blocked on an
+  // answer, and the CLI gives up after five minutes — so the title says it too, which is the one
+  // part of the window a taskbar or an alt-tab list still shows.
+  paintWaitingTitle(true);
   // The terminal answers an approval with one key; a window should not require a mouse.
   requestAnimationFrame(() => $('#approvalAllow').focus());
   // The CLI waits five minutes for an answer, then treats it as a denial. Do not leave a
@@ -1831,6 +1851,7 @@ function paintApproval(req) {
   clearTimeout(state.approvalTimer);
   state.approvalTimer = setTimeout(() => {
     $('#approvalSheet').hidden = true;
+    paintWaitingTitle(false);
     // THE DECISION EXPIRES WITH THE DIALOG: the CLI has already treated the silence as a
     // denial, so keeping it here would let a stray click answer a turn that is over.
     state.approval = null;
@@ -1865,6 +1886,7 @@ function answerApproval(approved, remember) {
   }
   state.approval = null;
   $('#approvalSheet').hidden = true;
+  paintWaitingTitle(false);
   showNextApproval();
 }
 

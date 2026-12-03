@@ -624,6 +624,7 @@ const ZH = {
   'ctx.paneNow': "当前 {used} / {max}（{pct}%）",
   'model.pick': "选择模型和思考强度",
   'model.recordedDiffers': "这个会话记录时用的是 {recorded}，当前选择与之不同",
+  'approval.waiting': "【待确认】",
 };
 
 const EN = {
@@ -1248,6 +1249,7 @@ const EN = {
   'ctx.paneNow': "Now at {used} / {max} ({pct}%)",
   'model.pick': "Choose the model and thinking effort",
   'model.recordedDiffers': "This conversation was recorded with {recorded}; the current choice differs",
+  'approval.waiting': "[waiting]",
 };
 
 let lang = 'en';
