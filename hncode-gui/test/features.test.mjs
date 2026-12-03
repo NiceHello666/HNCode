@@ -272,3 +272,17 @@ test('the rail can be walked from the keyboard', () => {
   assert.match(body, /scrollIntoView\(\{ block: 'nearest' \}\)/, 'the row must be brought into view');
   assert.match(body, /e\.key === 'Enter'/, 'Enter must open the focused row');
 });
+
+test('a multi-line value is replaced whole', () => {
+  // The bug this pins: setRootKey replaced only line one of a value and left the rest behind as
+  // bare text, which is not valid TOML — the next start read "no config" and every setting was
+  // effectively gone.
+  const src = fs.readFileSync(path.join(root, 'hncode-gui/src/config-read.cjs'), 'utf8');
+  const from = src.indexOf('function setRootKey(');
+  const to = src.indexOf('function writeConfigAtomic(');
+  assert.ok(from >= 0 && to > from, 'the writer is where expected');
+  const fn = src.slice(from, to);
+  assert.match(fn, /let last = at;/, 'the block end must be found, not assumed');
+  assert.match(fn, /lines\.splice\(at, last - at \+ 1,/, 'the whole block is removed in one splice');
+  assert.doesNotMatch(fn, /^\s*lines\[at\] = /m, 'rewriting the first line alone is what broke the file');
+});
