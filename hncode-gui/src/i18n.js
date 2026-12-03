@@ -617,6 +617,7 @@ const ZH = {
   'ctx.adviceFull': "快满了，现在 /compact 比自动压缩更可控",
   'tool.onlyErrors': "只看错误",
   'tool.allLines': "显示全部",
+  'action.exportMd': "导出为 Markdown",
 };
 
 const EN = {
@@ -1234,6 +1235,7 @@ const EN = {
   'ctx.adviceFull': "nearly full — /compact now is more controllable than the automatic trim",
   'tool.onlyErrors': "Errors only",
   'tool.allLines': "Show all",
+  'action.exportMd': "Export as Markdown",
 };
 
 let lang = 'en';

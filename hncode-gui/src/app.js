@@ -2551,13 +2551,19 @@ async function onComposerPaste(e) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 const mention = createMention({ t, $, state });
-// Session-end actions: copy the last reply, save the conversation as an image.
+// Session-end actions: copy the last reply, save the conversation as an image, write it as
+// Markdown. The two exports both come from this one call.
+const exportSessionMd = (rows, title) => window.hncode.session.exportMd(rows, title);
 const capture = createCapture({
   t, $, state,
   saveImage: (rows) => window.hncode.session.capture(rows),
-  exportMd: (rows, title) => window.hncode.session.exportMd(rows, title),
+  exportMd: exportSessionMd,
 });
-const sessionActions = createSessionActions({ t, $, state, openCapture: () => capture.open() });
+const sessionActions = createSessionActions({
+  t, $, state,
+  openCapture: () => capture.open(),
+  exportMd: exportSessionMd,
+});
 
 // ---- wiring ------------------------------------------------------------------
 

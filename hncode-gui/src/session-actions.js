@@ -29,7 +29,7 @@ function lastReply(messages) {
   return null;
 }
 
-export function createSessionActions({ t, $, state, openCapture }) {
+export function createSessionActions({ t, $, state, openCapture, exportMd }) {
   /** Append an action bar under the last message, or do nothing if there is no reply. */
   function paint() {
     const existing = $('#sessionActions');
@@ -60,6 +60,15 @@ export function createSessionActions({ t, $, state, openCapture }) {
     image.type = 'button';
     image.addEventListener('click', () => openCapture && openCapture());
     bar.appendChild(image);
+
+    const md = el('button', 'sa-btn', '⌸', t('action.exportMd'));
+    md.type = 'button';
+    md.addEventListener('click', async () => {
+      const rows = (state.messages || []).map((m) => ({ role: m.role, text: m.text || '', tools: m.tools || [] }));
+      if (!rows.some((r) => r.role === 'user' || r.role === 'assistant')) return;
+      await exportMd(rows, ($('#convoTitle').textContent || '').trim());
+    });
+    bar.appendChild(md);
 
     $('#chatBody').appendChild(bar);
   }
