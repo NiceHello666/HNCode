@@ -395,14 +395,20 @@
     <div class="settings-card" role="dialog" aria-modal="true">
       <nav class="settings-nav">
         <h2 data-i18n="settings">Settings</h2>
+        <!-- TEN PANES IS MORE THAN A GLANCE COVERS: the field filters the list as you type.
+             It narrows the NAVIGATION, not the settings themselves — a filtered pane would hide
+             a control and leave the reader wondering whether it had been removed. -->
+        <input class="settings-search" id="settingsSearch" type="search" autocomplete="off"
+          data-i18n-ph="settings.search" placeholder="Search settings">
+        <div class="settings-search-empty" id="settingsSearchEmpty" hidden></div>
         <button class="nav-item on" type="button" data-pane="appearance" data-i18n="settings.appearance">Appearance</button>
         <button class="nav-item" type="button" data-pane="permissions" data-i18n="nav.permissions">Permissions</button>
-      <button class="nav-item" type="button" data-pane="prompt" data-i18n="nav.prompt">Prompt</button>
-      <button class="nav-item" type="button" data-pane="model" data-i18n="nav.model">Model</button>
+        <button class="nav-item" type="button" data-pane="prompt" data-i18n="nav.prompt">Prompt</button>
+        <button class="nav-item" type="button" data-pane="model" data-i18n="nav.model">Model</button>
         <button class="nav-item" type="button" data-pane="behaviour" data-i18n="settings.behaviour">Behaviour</button>
-      <button class="nav-item" type="button" data-pane="context" data-i18n="nav.context">Context</button>
-      <button class="nav-item" type="button" data-pane="advanced" data-i18n="nav.advanced">Advanced</button>
-      <button class="nav-item" type="button" data-pane="models" data-i18n="nav.models">Models</button>
+        <button class="nav-item" type="button" data-pane="context" data-i18n="nav.context">Context</button>
+        <button class="nav-item" type="button" data-pane="advanced" data-i18n="nav.advanced">Advanced</button>
+        <button class="nav-item" type="button" data-pane="models" data-i18n="nav.models">Models</button>
         <button class="nav-item" type="button" data-pane="providers" data-i18n="settings.providers">Providers</button>
         <button class="nav-item" type="button" data-pane="about" data-i18n="settings.about">About</button>
       </nav>

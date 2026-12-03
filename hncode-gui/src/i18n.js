@@ -618,6 +618,8 @@ const ZH = {
   'tool.onlyErrors': "只看错误",
   'tool.allLines': "显示全部",
   'action.exportMd': "导出为 Markdown",
+  'settings.search': "搜索设置…",
+  'settings.searchNone': "没有匹配的分类",
 };
 
 const EN = {
@@ -1236,6 +1238,8 @@ const EN = {
   'tool.onlyErrors': "Errors only",
   'tool.allLines': "Show all",
   'action.exportMd': "Export as Markdown",
+  'settings.search': "Search settings…",
+  'settings.searchNone': "No matching section",
 };
 
 let lang = 'en';

@@ -1089,6 +1089,19 @@ html.reduced-motion .mic-btn.on { animation: none; }
   display: flex; flex-direction: column; gap: 2px;
 }
 .settings-nav h2 { margin: 0 0 10px 8px; font-size: 13px; font-weight: 500; color: var(--fg-dim); }
+.settings-search {
+  width: calc(100% - 8px);
+  margin: 2px 4px 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--fg);
+  font-size: 12px;
+  outline: none;
+}
+.settings-search:focus { border-color: var(--accent); }
+.settings-search-empty { padding: 6px 8px; font-size: 11px; color: var(--fg-faint); }
 .nav-item {
   height: 30px; padding: 0 8px;
   border-radius: var(--r-sm);

@@ -127,6 +127,10 @@ function applyLang(lang) {
   document.querySelectorAll('[data-i18n-ph]').forEach((n) => { n.placeholder = t(n.dataset.i18nPh); });
   document.querySelectorAll('[title][data-i18n-title]').forEach((n) => { n.title = t(n.dataset.i18nTitle); });
   $('#langSegment').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.value === lang));
+  // THE PANE NAMES JUST CHANGED, so a filter that was matching the old ones has to run again —
+  // otherwise a search typed in English keeps hiding panes after a switch to Chinese.
+  const ss = $('#settingsSearch');
+  if (ss && ss.value) ss.dispatchEvent(new Event('input', { bubbles: true }));
   if (state.sessions.length) renderSessions();
   renderMessages();
   renderModelChip();
@@ -3392,6 +3396,25 @@ document.addEventListener('keydown', (e) => {
 });
 $('#keysClose')?.addEventListener('click', () => { $('#keysSheet').hidden = true; });
 
+// SETTINGS SEARCH. It filters the pane LIST, not the panes: hiding a control inside a pane would
+// leave the reader unable to tell "moved" from "removed", and the panes are already organised.
+$('#settingsSearch')?.addEventListener('input', (e) => {
+  const q = String(e.target.value || '').trim().toLowerCase();
+  const items = [...document.querySelectorAll('.settings-nav .nav-item')];
+  let shown = 0;
+  for (const b of items) {
+    const hit = !q || (b.textContent || '').toLowerCase().includes(q);
+    b.hidden = !hit;
+    if (hit) shown++;
+  }
+  // AN EMPTY LIST IS A DEAD END: say so where the reader is already looking.
+  const empty = $('#settingsSearchEmpty');
+  if (empty) {
+    empty.textContent = shown ? '' : t('settings.searchNone');
+    empty.hidden = shown > 0;
+  }
+});
+
 // FIND IN THE CONVERSATION (Ctrl+F).
 //
 // The rail search filters CONVERSATIONS; this finds a sentence inside the one on screen. It
@@ -3897,6 +3920,13 @@ const providerPane = createProviderPane({ bridge: window.hncode, t, state, $, as
 
 async function openSettings(pane = 'appearance') {
   $('#settingsSheet').hidden = false;
+  // A FILTER LEFT OVER FROM LAST TIME HIDES PANES FOR NO VISIBLE REASON. Clearing it here means
+  // the sheet always opens showing the whole list.
+  const search = $('#settingsSearch');
+  if (search && search.value) {
+    search.value = '';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   // Re-read before showing: the sheet displays the file, and the copy from boot may be stale.
   try {
     state.cfg = await window.hncode.settings.read();
