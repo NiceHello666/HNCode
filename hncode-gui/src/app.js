@@ -167,8 +167,9 @@ function applyTheme(theme) {
   // A named theme IS the resolved look, so the segment buttons light up on the name itself; only
   // `auto` has to resolve against the OS to paint.
   document.documentElement.dataset.theme = state.theme === 'auto' ? resolvedTheme() : state.theme;
-  // Persisted through main, into the SAME config.toml the CLI reads.
-  window.hncode.theme.set(state.theme);
+  // Persisted through main, into the SAME config.toml the CLI reads. A rejected write must not
+  // become an unhandled rejection; the theme still paints, it simply will not survive a restart.
+  window.hncode.theme.set(state.theme).catch(() => { /* the next save retries */ });
   const seg = $('#themeSegment');
   if (seg) seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.value === state.theme));
   const onboard = $('#onboardThemes');
