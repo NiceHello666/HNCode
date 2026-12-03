@@ -621,6 +621,7 @@ const ZH = {
   'settings.search': "搜索设置…",
   'settings.searchNone': "没有匹配的分类",
   'find.loadedOnly': "（仅已加载）",
+  'ctx.paneNow': "当前 {used} / {max}（{pct}%）",
 };
 
 const EN = {
@@ -1242,6 +1243,7 @@ const EN = {
   'settings.search': "Search settings…",
   'settings.searchNone': "No matching section",
   'find.loadedOnly': " (loaded only)",
+  'ctx.paneNow': "Now at {used} / {max} ({pct}%)",
 };
 
 let lang = 'en';

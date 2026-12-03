@@ -4001,6 +4001,18 @@ async function showPane(name) {
   // The model pane's chip shows the same choice as the composer's, so it is repainted from the
   // same state whenever the pane is opened rather than only when the choice changes.
   if (name === 'model') renderModelChip();
+  // THE CONTEXT PANE STATES THE FIGURE ITS THRESHOLDS ACT ON. A threshold is a number about
+  // another number, and the one it is about was only visible in the composer's ring.
+  if (name === 'context') {
+    const now = $('#ctxPaneNow');
+    if (now) {
+      const used = Number(state.ctxTokens) || 0;
+      const cap = Number(state.ctxMax) || 0;
+      now.textContent = cap > 0
+        ? t('ctx.paneNow', { used: fmtTokens(used), max: fmtTokens(cap), pct: Math.round(used / cap * 100) })
+        : t('ctx.unavailable');
+    }
+  }
   if (name === 'providers') await renderProviders();
   if (name === 'permissions' && $('#rulesAllow')) {
     const rules = (await window.hncode.permissions.read().catch(() => ({}))) || {};
