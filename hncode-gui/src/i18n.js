@@ -622,6 +622,8 @@ const ZH = {
   'settings.searchNone': "没有匹配的分类",
   'find.loadedOnly': "（仅已加载）",
   'ctx.paneNow': "当前 {used} / {max}（{pct}%）",
+  'model.pick': "选择模型和思考强度",
+  'model.recordedDiffers': "这个会话记录时用的是 {recorded}，当前选择与之不同",
 };
 
 const EN = {
@@ -1244,6 +1246,8 @@ const EN = {
   'settings.searchNone': "No matching section",
   'find.loadedOnly': " (loaded only)",
   'ctx.paneNow': "Now at {used} / {max} ({pct}%)",
+  'model.pick': "Choose the model and thinking effort",
+  'model.recordedDiffers': "This conversation was recorded with {recorded}; the current choice differs",
 };
 
 let lang = 'en';

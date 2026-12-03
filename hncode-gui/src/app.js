@@ -591,6 +591,20 @@ async function openSession(id, opts = {}) {
   state.selectedEffort = s.effort || '';
   renderModelChip();
   renderPermission();
+  // THE MODEL IS A WINDOW-WIDE DEFAULT, and the record still remembers what this conversation ran
+  // on. The chip kept showing the default with no hint that it differs from the recorded one, so a
+  // resumed conversation looked like it was still using the model it was written with. The note
+  // says which, and only when they differ.
+  {
+    const chip = $('#modelChip');
+    const recorded = String(s.model || '');
+    const current = String(state.selectedModel || '');
+    if (chip && recorded && current && recorded !== current) {
+      chip.title = t('model.recordedDiffers', { recorded });
+    } else if (chip) {
+      chip.title = t('model.pick');
+    }
+  }
 
   // THE FOLDER COMES FROM THE SESSION, and it has to be written into state: the strip renders
   // from `state.workspace`, which was only ever set by the new-session picker. Opening a session
