@@ -5112,7 +5112,7 @@ function paintSessionStats() {
     // turn is over, and a panel that said 0 mid-turn was a panel that was not looked at.
     [t('stats.steps'), String(state.liveSteps || s.steps || 0)],
     [t('stats.context'), (state.ctxTokens || s.ctxTokens) ? `${state.ctxTokens || s.ctxTokens} / ${state.ctxMax || s.ctxMax || '?'}` : ''],
-    [t('stats.todos'), (state.liveTodos || s.todos || []).length],
+    [t('stats.todos'), String((state.liveTodos || s.todos || []).length)],
     [t('stats.tokens'), state.liveUsage
     ? fmtTokens((state.liveUsage.input || 0) + (state.liveUsage.output || 0))
     : ''],
