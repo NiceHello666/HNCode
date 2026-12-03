@@ -362,3 +362,16 @@ test('the WebSearch key is masked at rest', () => {
   assert.match(css2, /settings-text\[data-key="web_search_api_key"\]:focus\s*\{[^}]*text-security:\s*none/,
     'revealed while focused, so what was typed can be checked');
 });
+test('deleting the open session lands on the new-session pane', () => {
+  // Clearing the id and the transcript but leaving a bare empty transcript behind is a
+  // conversation that cannot be continued, with nothing on screen to say why.
+  const app2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
+  const from = app2.indexOf('if (state.currentId === s.id) {');
+  assert.ok(from >= 0, 'the delete branch exists');
+  const seg = app2.slice(from, from + 1600);
+  assert.match(seg, /state\.currentId = null/, 'the id is cleared');
+  assert.match(seg, /state\.messages = \[\]/, 'the transcript is cleared');
+  assert.match(seg, /showNewPane\(true\)/, 'the new-session pane takes over');
+  assert.match(seg, /box\.value = ''/, 'the composer is emptied');
+  assert.match(seg, /document\.title = 'HNCode'/, 'the window title is reset');
+});
