@@ -608,6 +608,10 @@ const ZH = {
   'settings.modelNow': "默认模型已切换为 {id}",
   'tool.secondsShort': "秒",
   'tool.minutesShort': " 分",
+  'sessions.copyId': "复制会话 ID",
+  'sessions.copyPath': "复制工作目录",
+  'sessions.copied': "已复制 {what}",
+  'sessions.copyFailed': "复制失败",
 };
 
 const EN = {
@@ -1216,6 +1220,10 @@ const EN = {
   'settings.modelNow': "Default model is now {id}",
   'tool.secondsShort': "s",
   'tool.minutesShort': "m",
+  'sessions.copyId': "Copy session id",
+  'sessions.copyPath': "Copy workspace path",
+  'sessions.copied': "Copied {what}",
+  'sessions.copyFailed': "Copy failed",
 };
 
 let lang = 'en';

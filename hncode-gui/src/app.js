@@ -279,6 +279,22 @@ function openSessionMenu(e, s) {
       if (!state.addDirs.includes(dir)) state.addDirs.push(dir);
       showContextNotice(t('sessions.addDirDone', { dir, n: state.addDirs.length }));
     }],
+    // TWO THINGS A REPORT NEEDS THAT THE WINDOW COULD NOT PRODUCE: the id that names the
+    // conversation, and the folder it ran in. Both were readable only by opening the JSON in an
+    // editor, or by reading them off a panel that has to be opened first.
+    [t('sessions.copyId'), async () => {
+      try {
+        await navigator.clipboard.writeText(String(s.id));
+        showContextNotice(t('sessions.copied', { what: s.id }));
+      } catch { showContextNotice(t('sessions.copyFailed')); }
+    }],
+    [t('sessions.copyPath'), async () => {
+      if (!s.workspace) return;
+      try {
+        await navigator.clipboard.writeText(String(s.workspace));
+        showContextNotice(t('sessions.copied', { what: s.workspace }));
+      } catch { showContextNotice(t('sessions.copyFailed')); }
+    }],
     [t('confirm.delete'), async () => {
       // A RUNNING SESSION OWNS ITS FILE. Deleting one while its turn runs leaves the child
       // writing to a path that no longer exists, so the session reappears as a fragment —
