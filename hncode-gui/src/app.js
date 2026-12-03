@@ -4867,7 +4867,10 @@ $('#themeSegment').addEventListener('click', (e) => {
 $('#langSegment').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-value]');
   if (!b) return;
-  await window.hncode.lang.set(b.dataset.value);
+  // THE PAINT FOLLOWS THE WRITE. Applying the language before knowing it was stored left the
+  // window in one language and config.toml in the other, so the next start switched back.
+  const stored = await window.hncode.lang.set(b.dataset.value).catch(() => false);
+  if (stored === false) { b.title = t('settings.saveFailed'); return; }
   applyLang(b.dataset.value);
   // A language change rewrites every placeholder from its data-i18n-ph attribute, which would
   // drop the stdin-mode wording until the next keystroke. Re-apply what the state says.
