@@ -15,7 +15,7 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-export function createQuestionDialog({ t, $ }) {
+export function createQuestionDialog({ t, $, onWaiting }) {
   let session = null;      // { questions, index, answers, sessionId, id, multi, picked }
   let onDone = null;
   // A SECOND QUESTION MUST NOT REPLACE THE FIRST: the model that asked it blocks until the
@@ -99,6 +99,7 @@ export function createQuestionDialog({ t, $ }) {
     const { sessionId, id } = session;
     session = null;
     if (done) done({ sessionId, id, answers: payload });
+    if (onWaiting) onWaiting(false);
     showNextQuestion();
   }
 
@@ -123,6 +124,9 @@ export function createQuestionDialog({ t, $ }) {
     }
     session = { sessionId, id, questions, index: 0, answers: {} };
     $('#questionSheet').hidden = false;
+    // THE WINDOW TITLE CARRIES IT TOO: a question blocks the tool exactly like an approval
+    // does, and a window behind another application would otherwise look idle.
+    if (onWaiting) onWaiting(true);
     paint();
   }
 
@@ -157,6 +161,7 @@ export function createQuestionDialog({ t, $ }) {
     if (box) box.hidden = true;
     session = null;
     queuedQuestions.length = 0;
+    if (onWaiting) onWaiting(false);
   }
 
   return { open, setDelivery, close: finish, cancel };

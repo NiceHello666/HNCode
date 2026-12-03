@@ -467,6 +467,7 @@ function stopTurnAndCloseDialogs() {
   state.approval = null;
   pendingApprovals.length = 0;
   questionDialog.cancel();
+  paintWaitingTitle(false);
   // THE COMPOSER BELONGED TO THAT TURN. `turn:stop` kills the child, but the flags saying a
   // turn is running were left standing: the composer stayed a stop button and the working
   // marker kept spinning over a session with nothing left to stop.
@@ -2647,7 +2648,7 @@ const sessionActions = createSessionActions({
 // ---- wiring ------------------------------------------------------------------
 
 // AskUserQuestion: the tool blocks until this resolves, so the dialog owns the whole turn.
-const questionDialog = createQuestionDialog({ t, $ });
+const questionDialog = createQuestionDialog({ t, $, onWaiting: paintWaitingTitle });
 questionDialog.setDelivery(({ sessionId, id, answers }) => {
   window.hncode.turn.answer(sessionId, id, answers);
 });
