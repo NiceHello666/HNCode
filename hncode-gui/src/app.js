@@ -1146,13 +1146,16 @@ function renderTool(tool) {
   // a class on the card hides every line without one, and nothing is re-parsed.
   if (!tool.diff && plain.querySelector && plain.querySelector('[data-err]')
       && (detailSource || '').split('\n').length > 12) {
-    const only = el('button', 'tool-only-errors', t('tool.onlyErrors'));
+    // THE FILTER IS A VIEW OF THE CARD, and a repaint builds a new card: its state lives on the
+    // tool, not on the class, or a streaming chunk would put every hidden line back.
+    const only = el('button', 'tool-only-errors', tool.errorsOnly ? t('tool.allLines') : t('tool.onlyErrors'));
     only.type = 'button';
+    if (tool.errorsOnly) { detail.classList.add('errors-only'); only.classList.add('on'); }
     only.addEventListener('click', (e) => {
       e.stopPropagation();
-      const on = detail.classList.toggle('errors-only');
-      only.classList.toggle('on', on);
-      only.textContent = on ? t('tool.allLines') : t('tool.onlyErrors');
+      tool.errorsOnly = detail.classList.toggle('errors-only');
+      only.classList.toggle('on', tool.errorsOnly);
+      only.textContent = tool.errorsOnly ? t('tool.allLines') : t('tool.onlyErrors');
     });
     detail.appendChild(only);
   }
