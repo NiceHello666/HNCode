@@ -321,3 +321,33 @@ test('a half-written message is parked with its session', () => {
   // Deleting the session must drop it, or it outlives the conversation it was written for.
   assert.match(app2, /state\.draftsBySession\.delete\(s\.id\)/, 'a deleted session takes its draft');
 });
+
+test('a written config still parses', () => {
+  // The real failure: a save left bare continuation lines behind and the file stopped parsing, so
+  // the next start read "no config" and the user's settings were effectively gone.
+  const cfgSrc = fs.readFileSync(path.join(root, 'hncode-gui/src/config-read.cjs'), 'utf8');
+  const from = cfgSrc.indexOf('function setRootKey(');
+  const to = cfgSrc.indexOf('function writeConfigAtomic(');
+  assert.ok(from >= 0 && to > from, 'the writer is where expected');
+  const setRootKey = new Function('return ' + cfgSrc.slice(from, to) + ';')();
+
+  const fixture = [
+    'theme = "auto"',
+    'system_prompt = """',
+    'line one',
+    'line two',
+    '"""',
+    'title_display = true',
+  ].join('\n');
+
+  const after = setRootKey(fixture, 'theme', 'dark');
+  const lines = after.split('\n');
+  assert.equal(lines[0], 'theme = "dark"', 'the named key changed');
+  // EVERY LINE MUST STILL BE PART OF A KEY, A TABLE, OR A QUOTED BLOCK. A bare continuation is
+  // what made the file unparsable.
+  const bare = lines.filter((l) => l && !/^[A-Za-z_][\w-]*\s*=/.test(l) && !/^\s*\[/.test(l)
+    && !/^"""/.test(l) && !/^line (one|two)$/.test(l));
+  assert.deepEqual(bare, [], 'no bare continuation lines are left behind: ' + JSON.stringify(bare));
+  assert.ok(after.includes('title_display = true'), 'the key after it is untouched');
+  assert.ok(after.includes('line two'), 'the multi-line value is still whole');
+});
