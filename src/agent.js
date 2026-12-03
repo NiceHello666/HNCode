@@ -23,6 +23,21 @@ function wrapSystemReminder(content) {
   return `<system-reminder>\n${String(content).trim()}\n</system-reminder>`;
 }
 
+/**
+ * An error as text, for anything that crosses a process boundary as JSON.
+ *
+ * `JSON.stringify(new Error('boom'))` is `{}`: `message` and `stack` are own but not enumerable,
+ * so a real reason became an empty object by the time a front end saw it, and the window printed
+ * "[object Object]" where the diagnosis should have been.
+ */
+function errorText(err) {
+  if (err == null) return '';
+  if (typeof err === 'string') return err;
+  if (typeof err.message === 'string' && err.message) return err.message;
+  // A provider that rejected with a bare object still has something worth reading in it.
+  try { return JSON.stringify(err); } catch { return String(err); }
+}
+
 // ---- token accounting -------------------------------------------------------
 // The provider reports the numbers; this folds one report into a running total.
 // A field the provider did not send is left as it was, because "not reported" and
@@ -861,7 +876,11 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
           this.onEvent({ type: 'aborted' });
           break;
         case 'error':
-          this.onEvent({ type: 'error', error: e.error });
+          // AN ERROR CROSSES A PROCESS BOUNDARY AS JSON, and `JSON.stringify(new Error('…'))` is
+          // `{}` — the reason was in `.message`, which is not enumerable. Every front end then had
+          // an empty object to report, and the window printed "[object Object]". The text is
+          // flattened here, once, where it still exists.
+          this.onEvent({ type: 'error', error: errorText(e.error) });
           break;
       }
     };

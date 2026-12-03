@@ -637,6 +637,7 @@ const ZH = {
   'tool.onlyErrorsHint': "隐藏不含失败信息的行",
   'stats.profileHint': "点击查看",
   'stats.profileDone': "已展开",
+  'error.failed': "这次请求失败了，命令行没有给出原因。",
 };
 
 const EN = {
@@ -1274,6 +1275,7 @@ const EN = {
   'tool.onlyErrorsHint': "Hide the lines that name no failure",
   'stats.profileHint': "click to break down",
   'stats.profileDone': "shown",
+  'error.failed': "The request failed and the CLI gave no reason.",
 };
 
 let lang = 'en';

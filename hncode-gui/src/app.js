@@ -1720,11 +1720,16 @@ function onTurnEvent({ sessionId, event }) {
       // A non-zero exit still emits a result, with the failure in `error`. Without this the
       // transcript showed a clean ending for a run that actually failed.
       if (event.error || event.timedOut) {
+        // THE CLI SENDS A STRING HERE, not an object: `"LLM request failed after 3 attempt(s)
+        // (503): {...}"`. Reading only `.message` fell through to `String(error)` on an object
+        // and printed "[object Object]", which is not a reason anybody can act on.
+        const raw = event.error;
         const msg = event.timedOut ? t('error.timeout')
-          : ((event.error && event.error.message) || String(event.error));
+          : (typeof raw === 'string' ? raw
+            : (raw && typeof raw.message === 'string' && raw.message) || '');
         // An error row, not an assistant message: a failed run did not say anything.
         state.messages.push({ role: 'tool', text: '', streaming: false,
-          tool: { name: 'stderr', args: {}, output: t('error.send', { msg }), status: 'err', open: true, failed: true } });
+          tool: { name: 'stderr', args: {}, output: msg ? t('error.send', { msg }) : t('error.failed'), status: 'err', open: true, failed: true } });
         renderMessages();
       }
       return;
@@ -1852,8 +1857,15 @@ function onTurnEvent({ sessionId, event }) {
       questionDialog.open({ sessionId, id: event.id, questions: event.questions });
       return;
     case 'error': {
+      // AN EMPTY OBJECT IS NOT A MESSAGE. The CLI emits `{"type":"error","error":{}}` for a
+      // failure it has already described in the `result` event, and `String({})` printed
+      // "[object Object]" into the reply — a transport failure rendered as prose that meant
+      // nothing. The real reason arrives with `result`, which handles its own error row.
+      const reason = typeof event.error === 'string' ? event.error
+        : (event.error && typeof event.error.message === 'string' && event.error.message) || '';
+      if (!reason) return;
       const m = currentAssistant();
-      m.text += '\n\n' + t('error.send', { msg: (event.error && event.error.message) || String(event.error) });
+      m.text += '\n\n' + t('error.send', { msg: reason });
       break;
     }
     default:
@@ -2495,10 +2507,13 @@ async function send() {
     input.value = '';
     input.style.height = '';
     state.activeTurn = true;
-  state.turnStartedAt = Date.now();
-  state.turnSessionId = state.currentId;
+    state.turnStartedAt = Date.now();
+    state.turnSessionId = state.currentId;
     updateComposer();
     renderMessages();
+    // The same promise the plain path makes: the line you sent is on screen.
+    state.pinnedToBottom = true;
+    scrollToBottom();
     // The chip can change the folder for the current session; prefer that live value
     // over the one cached in the session list.
     const workspace = state.workspace || (state.sessions.find((x) => x.id === state.currentId) || {}).workspace;
@@ -2540,6 +2555,11 @@ async function send() {
   state.liveSteps = 0;   // a fresh turn counts its own rounds, not the last one's
   updateComposer();
   renderMessages();
+  // SENDING ALWAYS BRINGS THE NEW ROW INTO VIEW. The transcript jumping to the bottom is the
+  // confirmation that the line went somewhere; without it the message lands below the fold and
+  // the window looks like it swallowed it — which is exactly how a failed send also looks.
+  state.pinnedToBottom = true;
+  scrollToBottom();
   // The chip can change the folder for an existing session; prefer that live value over the
   // one cached in the session list.
   const workspace = state.workspace || (state.sessions.find((x) => x.id === state.currentId) || {}).workspace;
