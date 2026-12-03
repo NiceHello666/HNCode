@@ -299,3 +299,14 @@ test('the save buttons target panes that exist', () => {
   }
   assert.doesNotMatch(app2, /saveSettingsFor\('\.pane-/, 'a class selector would match nothing');
 });
+test('a repaint re-applies the search marks', () => {
+  // runFind marks rows by class and a rebuild replaces them: the counter read "1/1123" while
+  // nothing on screen was highlighted. renderMessages has to re-run it without scrolling.
+  const app2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
+  const from = app2.indexOf('function renderMessages()');
+  const to = app2.indexOf('function renderPlanCard(');
+  assert.ok(from >= 0 && to > from, 'renderMessages is where expected');
+  const fn = app2.slice(from, to);
+  assert.match(fn, /runFind\(false\)/, 'the marks are re-applied after a rebuild');
+  assert.match(fn, /#findInput/, 'only when the find bar has a query');
+});
