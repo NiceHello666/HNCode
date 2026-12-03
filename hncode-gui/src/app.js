@@ -1808,7 +1808,14 @@ async function onTurnDone({ sessionId, finalId, code }) {
       return;
     }
     const m = state.messages[state.messages.length - 1];
-    if (m && m.streaming) m.streaming = false;
+    if (m && m.streaming) {
+      m.streaming = false;
+      // AN EMPTY BUBBLE IS NOT A REPLY. A turn that produced no prose (only tool calls, or none at
+      // all) leaves an assistant bubble with nothing in it — a blank row between the tool cards,
+      // with the copy button under it. Only the screen: the CLI is the one that writes the
+      // transcript, and it does not save an empty message either.
+      if (!String(m.text || '').trim() && !(m.tools || []).length) state.messages.pop();
+    }
     // A NON-ZERO EXIT WITHOUT A RESULT MEANS THE PROCESS DIED. `turn-error` covers a failed
     // spawn and `result.error` a failed run; a crash or a kill had neither, so the window
     // showed a clean ending for a turn that produced nothing.
