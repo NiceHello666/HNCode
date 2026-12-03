@@ -323,6 +323,8 @@ function openSessionMenu(e, s) {
       // ...AND ITS PARKED QUEUE. Lines typed against a conversation that no longer exists would
       // sit in the map for the life of the window, and nothing can ever switch back to them.
       state.queuesBySession.delete(s.id);
+      // The parked draft goes the same way, and for the same reason.
+      state.draftsBySession.delete(s.id);
       // IF IT WAS THE ONE ON SCREEN, the transcript goes with it. Leaving `currentId` pointing at a
       // file that no longer exists made the next message fail against a missing session, and the
       // rail showed a conversation with no row to select.
@@ -335,9 +337,16 @@ function openSessionMenu(e, s) {
         pendingApprovals.length = 0;
         $('#approvalSheet').hidden = true;
         questionDialog.cancel();
+        // The box held a message for a conversation that no longer exists; leaving it there would
+        // send it to whatever is opened next.
+        const box = $('#prompt');
+        if (box) {
+          box.value = '';
+          box.dispatchEvent(new Event('input', { bubbles: true }));
+        }
         renderMessages();
         $('#convoTitle').textContent = '';
-  document.title = 'HNCode';
+        document.title = 'HNCode';
       }
       refreshSessions();
     }],
@@ -3705,7 +3714,20 @@ $('#newSession').addEventListener('click', () => {
   document.title = 'HNCode';
   $('#convoMeta').textContent = '';
   renderMessages();
-  renderSessions();  // A DRAFT TYPED IN THE CONVERSATION BEING LEFT IS PARKED, not discarded: opening a new one  // is not a decision to throw away what was already written. It comes back when that  // conversation is opened again.  {    const box = $('#prompt');    if (box) {      const leaving = String(box.value || '');      if (leaving.trim()) state.draftsBySession.set(state.currentId, leaving);      box.value = '';      box.dispatchEvent(new Event('input', { bubbles: true }));    }  }  // The new-session pane, not the empty transcript: it carries the folder and the permission,
+  renderSessions();
+  // A DRAFT TYPED IN THE CONVERSATION BEING LEFT IS PARKED, not discarded: opening a new one
+  // is not a decision to throw away what was already written. It comes back when that
+  // conversation is opened again.
+  {
+    const box = $('#prompt');
+    if (box) {
+      const leaving = String(box.value || '');
+      if (leaving.trim()) state.draftsBySession.set(state.currentId, leaving);
+      box.value = '';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+  // The new-session pane, not the empty transcript: it carries the folder and the permission,
   // which a session cannot start without.
   showNewPane(true);
   renderWorkspace();
