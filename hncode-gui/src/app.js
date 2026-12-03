@@ -2680,7 +2680,9 @@ $('#runDoctor')?.addEventListener('click', async () => {
   const out = $('#doctorOutput');
   out.hidden = false;
   out.textContent = t('settings.doctorRunning');
-  const text = await window.hncode.app.doctor();
+  // A DOCTOR THAT THROWS MUST SAY SO. Without the catch the last thing on screen was "running…",
+  // which reads as a check that never finished rather than one that failed.
+  const text = await window.hncode.app.doctor().catch((e) => t('settings.doctorFailed') + ' ' + String((e && e.message) || e));
   out.textContent = text || t('settings.doctorFailed');
 });
 
