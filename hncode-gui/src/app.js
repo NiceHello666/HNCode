@@ -4319,7 +4319,12 @@ document.querySelectorAll('[data-enum]').forEach((seg) => {
         seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === previous));
         b.title = t('settings.saveFailed');
       }
-    }).catch(() => { b.title = t('settings.saveFailed'); });
+    }).catch(() => {
+      // A THROW IS ALSO A FAILURE, and the button had already moved: without the rollback the
+      // screen claimed a setting that was never written.
+      if (previous) seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === previous));
+      b.title = t('settings.saveFailed');
+    });
   });
 });
 
