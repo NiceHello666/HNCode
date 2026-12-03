@@ -254,3 +254,12 @@ test('the send button answers for its own session', () => {
   assert.doesNotMatch(fn.slice(0, 2600), /btn\.classList\.toggle\('stop', state\.activeTurn\)/,
     'the stop glyph must not follow the window-wide flag');
 });
+test('switching sessions leaves the other turn running', () => {
+  const app2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
+  const fn = app2.slice(app2.indexOf('async function openSession('));
+  const head = fn.slice(0, 600);
+  assert.match(head, /if \(state\.activeTurn && \(!state\.turnSessionId \|\| state\.turnSessionId === state\.currentId\)\) \{/,
+    'only the turn belonging to the session being left is stopped');
+  assert.doesNotMatch(head, /if \(state\.activeTurn\) stopTurnAndCloseDialogs\(\);/,
+    'a bare window-wide check would kill the other conversation');
+});

@@ -455,7 +455,13 @@ function stopTurnAndCloseDialogs() {
 
 
 async function openSession(id, opts = {}) {
-  if (state.activeTurn) stopTurnAndCloseDialogs();
+  // ONLY THE TURN BELONGING TO THIS CONVERSATION IS STOPPED. This used to stop whatever was
+  // running, which killed the work in another session the moment you glanced at a different one —
+  // the window is the only surface where two conversations can be in flight, and switching away
+  // is the ordinary thing to do.
+  if (state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId)) {
+    stopTurnAndCloseDialogs();
+  }
   // A QUEUE BELONGS TO ITS SESSION, and it is KEPT there. Lines typed against one conversation
   // were being dropped the moment another was opened — the work had been written and the
   // person had moved away for a second. They are parked per session and brought back when that
