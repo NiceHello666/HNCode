@@ -3982,20 +3982,21 @@ $('#sessionList').addEventListener('scroll', (e) => {
 });
 
 // The new-session composer behaves like the main one.
-  $('#newComposer').addEventListener('submit', (e) => {
-    e.preventDefault();
-    // `updateComposer` treats this button the same way as the main one, so it gets the same stop
-    // branch — even though the pane that holds it is hidden while a turn runs.
-    if (state.activeTurn && !$('#newPrompt').value.trim()) {
-      stopTurnAndCloseDialogs();
-      return;
-    }
-    send();
-  });
-  $('#newPrompt')?.addEventListener('paste', onComposerPaste);
+$('#newComposer').addEventListener('submit', (e) => {
+  e.preventDefault();
+  // `updateComposer` treats this button the same way as the main one, so it gets the same stop
+  // branch — even though the pane that holds it is hidden while a turn runs. Scoped to this
+  // session: a turn left running in the conversation being left is not this button's to stop.
+  const mine = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
+  if (mine && !$('#newPrompt').value.trim()) {
+    stopTurnAndCloseDialogs();
+    return;
+  }
+  send();
+});
+$('#newPrompt')?.addEventListener('paste', onComposerPaste);
 
-  $('#newPrompt')?.addEventListener('drop', (e) => handleDrop(e)
-  );
+$('#newPrompt')?.addEventListener('drop', (e) => handleDrop(e));
 
 $('#newPrompt').addEventListener('keydown', (e) => {
   if (mention.keydown(e, e.target)) return;
