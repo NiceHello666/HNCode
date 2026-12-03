@@ -247,6 +247,36 @@ function sessionRow(s) {
   if (sub) row.appendChild(el('div', 'session-preview', sub));
   row.appendChild(el('div', 'session-meta', relativeTime(s.updatedAt) + (s.turns ? ' \u00b7 ' + t('sessions.turns', { n: s.turns }) : '')));
   row.addEventListener('click', () => { openSession(s.id).catch((e) => showContextNotice(t('error.openFailed', { msg: (e && e.message) || e }))); });
+  // EACH ROW IS A STOP IN THE TAB ORDER, so the rail can be walked from the keyboard. Without it
+  // the only way through forty conversations was the pointer, and the rail is the window's one
+  // navigational list.
+  row.tabIndex = 0;
+  row.addEventListener('keydown', (e) => {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (step) {
+      e.preventDefault();
+      const rows = [...document.querySelectorAll('#sessionList .session')];
+      const at = rows.indexOf(row);
+      const next = rows[at + step];
+      // FOCUS ALONE DOES NOT BRING THE ROW INTO VIEW when the rail is scrolled: the caret would
+      // move to a row nobody can see.
+      const moveTo = (n) => { if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } };
+      if (next) moveTo(next);
+      else if (step > 0) {
+        // The last drawn row is not the last session: scrolling in appends the next page, and the
+        // focus has to be carried to it rather than stopping at the edge of the DOM.
+        const before = rows.length;
+        loadMoreSessions();
+        const grown = [...document.querySelectorAll('#sessionList .session')];
+        if (grown.length > before) moveTo(grown[before]);
+      }
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      row.click();
+    }
+  });
   // RIGHT-CLICK OPENS A MENU, it does not delete. A context menu whose only action was an
   // immediate confirm dialog made deletion the cheapest thing to trigger, and gave fork the
   // action a long conversation actually needs no home at all.
