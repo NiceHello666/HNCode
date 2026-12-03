@@ -1158,6 +1158,7 @@ function renderTool(tool) {
     // tool, not on the class, or a streaming chunk would put every hidden line back.
     const only = el('button', 'tool-only-errors', tool.errorsOnly ? t('tool.allLines') : t('tool.onlyErrors'));
     only.type = 'button';
+    only.title = t('tool.onlyErrorsHint');
     if (tool.errorsOnly) { detail.classList.add('errors-only'); only.classList.add('on'); }
     only.addEventListener('click', (e) => {
       e.stopPropagation();

@@ -634,6 +634,7 @@ const ZH = {
   'settings.cliVersion': "hncode 版本",
   'chat.stopped': "已停止这个回合。",
   'sessions.untitled': "未命名会话",
+  'tool.onlyErrorsHint': "隐藏不含失败信息的行",
 };
 
 const EN = {
@@ -1268,6 +1269,7 @@ const EN = {
   'settings.cliVersion': "hncode version",
   'chat.stopped': "Stopped the turn.",
   'sessions.untitled': "Untitled session",
+  'tool.onlyErrorsHint': "Hide the lines that name no failure",
 };
 
 let lang = 'en';
