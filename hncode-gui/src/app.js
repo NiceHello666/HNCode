@@ -2776,11 +2776,10 @@ async function saveSettingsFor(selector) {
 
 $('#savePrompts')?.addEventListener('click', async () => {
   const b = $('#savePrompts');
-  let failed = 0;
-  for (const box of document.querySelectorAll('.pane-prompt .prompt-editor[data-key]')) {
-    const ok = await window.hncode.settings.save(box.dataset.key, box.value);
-    if (ok === false) failed++;
-  }
+  // The key/value rows go through the same saver every other pane uses — the loop was written
+  // out here and again inside it, which is two places for one rule.
+  const rowsOk = await saveSettingsFor('#pane-prompt .prompt-editor[data-key]');
+  let failed = rowsOk === t('settings.saveFailed') ? 1 : 0;
   const ws = state.workspace;
   const okG = await window.hncode.personal.write('global', ws, $('#personalGlobal').value);
   const okP = await window.hncode.personal.write('project', ws, $('#personalProject').value);
@@ -2798,7 +2797,7 @@ $('#modelSaveEdit')?.addEventListener('click', () => saveModelEdit());
 
 $('#saveModelSettings')?.addEventListener('click', async () => {
   const b = $('#saveModelSettings');
-  b.textContent = await saveSettingsFor('.pane-model input[data-key]');
+  b.textContent = await saveSettingsFor('#pane-model input[data-key]');
   setTimeout(() => { b.textContent = t('settings.saveModelSettings'); }, 1400);
 });
 
@@ -2866,7 +2865,7 @@ $('#presetLoad')?.addEventListener('click', async () => {
 
 $('#saveBehaviour')?.addEventListener('click', async () => {
   const b = $('#saveBehaviour');
-  b.textContent = await saveSettingsFor('.pane-behaviour .settings-text[data-key]');
+  b.textContent = await saveSettingsFor('#pane-behaviour .settings-text[data-key]');
   setTimeout(() => { b.textContent = t('settings.saveBehaviour'); }, 1400);
 });
 
@@ -4250,7 +4249,7 @@ async function loadSwitches() {
   state.cfg = settings || {};
   applyDisplaySettings();
   document.querySelectorAll('.prompt-editor[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
-  document.querySelectorAll('.pane-model input[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
+  document.querySelectorAll('#pane-model input[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
   document.querySelectorAll('.settings-text[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
   document.querySelectorAll('.switch').forEach((el2) => {
     const key = el2.dataset.key;
