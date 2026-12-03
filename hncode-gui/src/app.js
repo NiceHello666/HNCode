@@ -87,6 +87,10 @@ const state = {
   // Queued lines, parked per session: switching away and back must not lose work that was
   // already written. Only an explicit new session discards one.
   queuesBySession: new Map(),
+  // THE COMPOSER'S OWN DRAFT, parked the same way. A half-written message is the same kind of
+  // work as a queued line and was lost on every switch: the box belonged to the window, not to
+  // the conversation it was being written for.
+  draftsBySession: new Map(),
   // Extra folders the read tools may reach, the window's form of /add-dir. Session-scoped:
   // the terminal offers to remember one in config.toml, and that is where a permanent list lives.
   addDirs: [],
@@ -474,6 +478,18 @@ async function openSession(id, opts = {}) {
     state.queuesBySession.set(state.currentId, state.queued.slice());
     state.queued = (state.queuesBySession.get(id) || []).slice();
     renderQueue();
+    // AND THE DRAFT IN THE BOX. It is the same kind of work as a queued line — already written,
+    // not yet sent — and switching away threw it out. Parked by session and brought back, so
+    // moving between two conversations never costs what was typed.
+    const box = $('#prompt');
+    if (box) {
+      const leaving = String(box.value || '');
+      if (leaving.trim()) state.draftsBySession.set(state.currentId, leaving);
+      else state.draftsBySession.delete(state.currentId);
+      // The `input` handler is what keeps the send button and the queue in step.
+      box.value = state.draftsBySession.get(id) || '';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    }
   }
   // A PENDING QUESTION BELONGS TO THE SESSION THAT ASKED IT. The dialog module holds its own
   // state, so hiding the sheet left that state armed — the next answer went to the session the
@@ -3689,8 +3705,7 @@ $('#newSession').addEventListener('click', () => {
   document.title = 'HNCode';
   $('#convoMeta').textContent = '';
   renderMessages();
-  renderSessions();
-  // The new-session pane, not the empty transcript: it carries the folder and the permission,
+  renderSessions();  // A DRAFT TYPED IN THE CONVERSATION BEING LEFT IS PARKED, not discarded: opening a new one  // is not a decision to throw away what was already written. It comes back when that  // conversation is opened again.  {    const box = $('#prompt');    if (box) {      const leaving = String(box.value || '');      if (leaving.trim()) state.draftsBySession.set(state.currentId, leaving);      box.value = '';      box.dispatchEvent(new Event('input', { bubbles: true }));    }  }  // The new-session pane, not the empty transcript: it carries the folder and the permission,
   // which a session cannot start without.
   showNewPane(true);
   renderWorkspace();
