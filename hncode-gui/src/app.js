@@ -3199,7 +3199,7 @@ for (const id of ['#sendBtn', '#newSendBtn']) {
 /**
  * Dictation into the composer.
  *
- * Ctrl+Space HELD says something and lets go to stop; Ctrl+Space PRESSED once keeps it running
+ * Ctrl+M HELD says something and lets go to stop; Ctrl+M PRESSED once keeps it running
  * until the next press. Both gestures are what people already do in push-to-talk, and the
  * button is the same control for anyone who would rather not use the keyboard.
  *
