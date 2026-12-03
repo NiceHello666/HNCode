@@ -800,6 +800,11 @@ function renderMessages() {
   state._paintedSession = state.currentId;
   // Session-level actions belong after the last message, where the eye already is.
   sessionActions.paint();
+  // A REBUILD DROPS EVERY FIND MARK. `runFind` marks rows by class, and the rows it marked are
+  // gone: the counter still said "1/1123" while nothing on screen was highlighted. Whatever
+  // caused the repaint — scrolling far enough to page in history, or a streaming reply — the
+  // marks are re-applied without scrolling, so the reader's place does not jump.
+  if ($('#findInput') && $('#findInput').value.trim() && !$('#findBar').hidden) runFind(false);
 }
 
 /**
