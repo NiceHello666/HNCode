@@ -699,10 +699,14 @@ function skipJsonValue(text, at) {
 // "not loaded yet".
 export function listSessions(storeDir) {
   const out = [];
-  for (const { meta } of scanCached(storeDir)) {
+  for (const { meta, hasMessages } of scanCached(storeDir)) {
     // FIX: fall back to createdAt so a legacy session written with a
     // post-messages updatedAt still sorts reasonably instead of as 0.
     if (!meta.updatedAt && meta.createdAt) meta.updatedAt = meta.createdAt;
+    // Whether the record holds any message. It comes from the same head-read the cache already
+    // did for `--continue`, so publishing it costs nothing — and it is the only reliable way to
+    // tell a real conversation from a file a process opened and abandoned.
+    meta.hasMessages = !!hasMessages;
     out.push(meta);
   }
   out.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));

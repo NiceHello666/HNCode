@@ -868,12 +868,12 @@ ipcMain.handle('sessions:list', async () => {
     // renderer already understands.
     // A header with no id is not a session: it cannot be opened, and a row for it does nothing.
     //
-    // NOTHING IN THE HEADER CAN TELL A REAL EMPTY RECORD FROM AN ABANDONED ONE. `rounds` is
-    // missing on 1799 conversations recorded before that field existed, and a record written in
-    // one go has `createdAt === updatedAt` whether or not it holds messages — a real transcript in
-    // this very directory has four of them and both timestamps equal. Filtering on either would
-    // hide real conversations, so the rail keeps the empty rows.
-    const usable = items.filter((s) => s && s.id);
+    // HAS-MESSAGES IS THE RELIABLE TEST, and it is what `--continue` already uses to skip empty
+    // records. `rounds` is missing on 1799 conversations recorded before that field existed, and
+    // `createdAt === updatedAt` holds for any record written in one go — this directory has a real
+    // four-message transcript with both timestamps equal. A record that never held a message has
+    // nothing to open.
+    const usable = items.filter((s) => s && s.id && (s.hasMessages !== false));
     return usable.map((s) => ({
       // The CLI metadata has no preview; the title is the closest thing to one.
       preview: s.title || '',
@@ -885,6 +885,9 @@ ipcMain.handle('sessions:list', async () => {
       updatedAt: s.updatedAt || s.createdAt || 0,
       createdAt: s.createdAt || 0,
       turns: s.rounds || 0,
+      // Whether the record ever held a message, from the head-read the CLI already did for
+      // `--continue`. The renderer needs it to drop rows that open nothing.
+      hasMessages: s.hasMessages !== false,
       mode: s.mode || '',
       effort: s.effort || '',
       focus: !!s.focus,
