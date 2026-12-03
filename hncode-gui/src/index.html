@@ -370,10 +370,6 @@
         <span class="mm-value" id="mmEffortValue"></span>
         <span class="mm-chevron">›</span>
       </button>
-      <button class="mm-cell" id="configProviders" type="button">
-        <span class="mm-label" data-i18n="model.providers">Configure providers</span>
-        <span class="mm-chevron">›</span>
-      </button>
     </div>
 
     <!-- model list, to the right of the root -->
@@ -702,11 +698,21 @@
             </div>
             <div class="field">
               <label data-i18n="prompt.subagent">Subagent model</label>
-              <input class="form-input" type="text" data-key="subagent_model" spellcheck="false">
+              <!-- A CARD, NOT A BOX FOR AN ID. A model is chosen from the ones this machine
+                   knows; a bare text input asked the reader to remember an exact id for a
+                   setting they touch a few times a year. Empty means "same as the default",
+                   which the chip says rather than showing nothing. -->
+              <button class="model-chip settings-model-chip" id="subagentModelChip" type="button">
+                <span id="subagentModelName"></span>
+              </button>
+              <p class="hint" data-i18n="prompt.subagentHint">Used for delegated work. Leave it on the default unless a cheaper model is enough.</p>
             </div>
             <div class="field">
               <label data-i18n="prompt.secondary">Secondary model</label>
-              <input class="form-input" type="text" data-key="secondary_model" spellcheck="false">
+              <button class="model-chip settings-model-chip" id="secondaryModelChip" type="button">
+                <span id="secondaryModelName"></span>
+              </button>
+              <p class="hint" data-i18n="prompt.secondaryHint">Used for side questions and recaps.</p>
             </div>
             <div class="field row">
               <div>

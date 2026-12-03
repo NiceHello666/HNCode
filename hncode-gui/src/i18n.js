@@ -638,6 +638,9 @@ const ZH = {
   'stats.profileHint': "点击查看",
   'stats.profileDone': "已展开",
   'error.failed': "这次请求失败了，命令行没有给出原因。",
+  'model.sameAsDefault': "同默认模型",
+  'prompt.subagentHint': "委派出去的工作用它。除非更便宜的模型够用，否则留默认。",
+  'prompt.secondaryHint': "侧边提问和回顾用它。",
 };
 
 const EN = {
@@ -1276,6 +1279,9 @@ const EN = {
   'stats.profileHint': "click to break down",
   'stats.profileDone': "shown",
   'error.failed': "The request failed and the CLI gave no reason.",
+  'model.sameAsDefault': "Same as default",
+  'prompt.subagentHint': "Used for delegated work. Leave it on the default unless a cheaper model is enough.",
+  'prompt.secondaryHint': "Used for side questions and recaps.",
 };
 
 let lang = 'en';

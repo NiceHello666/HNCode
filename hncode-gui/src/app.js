@@ -79,6 +79,8 @@ const state = {
   models: { models: [], current: '', effort: '' },
   selectedModel: '',
   selectedEffort: '',
+  // Which setting the model menu writes: 'model' | 'subagent_model' | 'secondary_model'.
+  modelSlot: 'model',
   workspace: '',       // the folder a NEW session will run in
   permission: localStorage.getItem('hncode.permission') || 'ask',   // UI state, like the TUI
   sessionShown: 0,     // how many rail rows have been drawn, for paging
@@ -3303,6 +3305,46 @@ function openSub(name) {
 // The keyboard cursor in the model list. Declared before the renderer that resets it: a `let`
 // read earlier than its declaration is a temporal-dead-zone error, not `undefined`.
 let modelCursor = 0;
+/**
+ * Write a model choice into the slot the menu was opened for.
+ *
+ * Three settings name a model and they are not interchangeable: `model` is what a turn is sent
+ * to, `subagent_model` what delegated work runs on, `secondary_model` what side questions and
+ * recaps use. An empty value on the last two means "follow the default" — the terminal treats
+ * it that way, and so does the chip.
+ */
+function chooseModelFor(slot, id) {
+  const key = slot === 'subagent_model' ? 'subagent_model'
+    : slot === 'secondary_model' ? 'secondary_model' : 'model';
+  if (key === 'model') {
+    window.hncode.models.save({ model: id });
+    paintModelSlots();
+    return;
+  }
+  // THE CHIP READS `state.cfg`, which the save does not touch. Painting straight away showed the
+  // OLD value — the setting was written and the card still said "same as default", which reads as
+  // a click that did nothing.
+  window.hncode.settings.save(key, id)
+    .then(() => window.hncode.settings.read())
+    .then((cfg) => { if (cfg) state.cfg = cfg; })
+    .catch(() => { /* the next open re-reads anyway */ })
+    .finally(() => paintModelSlots());
+}
+
+/** The two chips below the default model, each reading its own key. */
+function paintModelSlots() {
+  for (const [sel, key] of [['#subagentModelName', 'subagent_model'], ['#secondaryModelName', 'secondary_model']]) {
+    const n = $(sel);
+    if (!n) continue;
+    const v = String((state.cfg && state.cfg[key]) || '').trim();
+    n.textContent = v || t('model.sameAsDefault');
+    n.classList.toggle('is-default', !v);
+    // The chip is capped in width, so the full id lives in the tooltip — the same bargain the
+    // rail's rows make with a long title.
+    if (n.parentElement) n.parentElement.title = v || t('model.sameAsDefault');
+  }
+}
+
 function renderModelList(filter) {
   const list = $('#modelList');
   list.textContent = '';
@@ -3331,9 +3373,13 @@ function renderModelList(filter) {
       row.appendChild(el('span', 'mi-name', m.label));
       if (m.id === state.selectedModel) row.appendChild(el('span', 'mi-check', '✓'));
       row.addEventListener('click', () => {
-        state.selectedModel = m.id;
-        state.selectedEffort = '';
-        window.hncode.models.save({ model: m.id });
+        // Only the DEFAULT slot is what the composer sends. A subagent or secondary choice is
+        // a different setting, and moving the composer's chip for it would misreport the turn.
+        if (state.modelSlot === 'model') {
+          state.selectedModel = m.id;
+          state.selectedEffort = '';
+        }
+        chooseModelFor(state.modelSlot, m.id);
         // THE CATALOGUE'S "CURRENT" MARK COMES FROM `state.models.current`, which only moves when
         // the pack is re-read. Writing the choice and leaving the catalogue stale made the models
         // page keep marking the OLD one — which reads as "the choice did not save" — and left its
@@ -4166,13 +4212,25 @@ $('#searchInput').addEventListener('keydown', (e) => {
 // that vanishes when the pointer strays needs a closing rule as subtle as its opening one, and
 // "it will not go away" and "it closed while I was reading" are both versions of that problem.
 // A click is unambiguous in both directions.
-for (const id of ['#modelChip', '#newModelChip', '#settingsModelChip']) {
+// WHICH SETTING A CHIP EDITS. The same menu serves all three: the default model, the subagent
+// model and the secondary model. Without this the menu always wrote the default, so a chip for
+// either of the others could only set the one it was not showing.
+const MODEL_CHIPS = [
+  ['#modelChip', 'model'],
+  ['#newModelChip', 'model'],
+  ['#settingsModelChip', 'model'],
+  ['#subagentModelChip', 'subagent_model'],
+  ['#secondaryModelChip', 'secondary_model'],
+];
+for (const [id, slot] of MODEL_CHIPS) {
   const chip = $(id);
   if (!chip) continue;
   chip.addEventListener('click', (e) => {
     e.stopPropagation();
-    if ($('#modelPopover').hidden) openModelPopover(chip);
-    else closeModelPopover();
+    if ($('#modelPopover').hidden) {
+      state.modelSlot = slot;
+      openModelPopover(chip);
+    } else closeModelPopover();
   });
 }
 
@@ -4253,10 +4311,9 @@ $('#modelSearch').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); takeModelCursor(); }
 });
 
-$('#configProviders').addEventListener('click', () => {
-  closeModelPopover();
-  openSettings('providers');
-});
+// Configure providers is reachable from Settings by its own name. It used to be the third row
+// of the model menu, where it read as a third model choice and sat one click away from a page
+// that has nothing to do with the turn being written.
 
 // The provider pane owns its own editing state; see providers.js for why.
 const providerPane = createProviderPane({ bridge: window.hncode, t, state, $, askConfirm });
@@ -4293,6 +4350,7 @@ async function showPane(name) {
   // The model pane's chip shows the same choice as the composer's, so it is repainted from the
   // same state whenever the pane is opened rather than only when the choice changes.
   if (name === 'model') renderModelChip();
+  paintModelSlots();
   // THE CONTEXT PANE STATES THE FIGURE ITS THRESHOLDS ACT ON. A threshold is a number about
   // another number, and the one it is about was only visible in the composer's ring.
   if (name === 'context') {
@@ -4373,6 +4431,7 @@ async function loadSwitches() {
   // a round trip per tool.
   state.cfg = settings || {};
   applyDisplaySettings();
+  paintModelSlots();
   document.querySelectorAll('.prompt-editor[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
   document.querySelectorAll('#pane-model input[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
   document.querySelectorAll('.settings-text[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });
