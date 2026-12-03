@@ -136,6 +136,12 @@ function applyLang(lang) {
   const ss = $('#settingsSearch');
   if (ss && ss.value) ss.dispatchEvent(new Event('input', { bubbles: true }));
   if (state.sessions.length) renderSessions();
+  // A LANGUAGE SWITCH CHANGES TEXT, NOT ROW COUNT. `renderMessages` takes its incremental path
+  // when the message list has the same length, so it repainted nothing: the sheet's own labels
+  // switched and the transcript, the tool cards and the session action bar stayed in the old
+  // language. Clearing the counters is what forces the rebuild.
+  state._paintedCount = 0;
+  state._paintedTools = 0;
   renderMessages();
   renderModelChip();
   updateAbout();
