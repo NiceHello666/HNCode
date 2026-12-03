@@ -1371,7 +1371,20 @@ ipcMain.handle('files:mention', async (_e, root, query) => {
 
 ipcMain.handle('lang:get', () => uiLang);
 ipcMain.handle('lang:set', (_e, lang) => { setLang(lang); return uiLang; });
-ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, bin: hncodePath() }));
+// THE CLI'S OWN VERSION TOO. The window ships separately from the package it drives, so
+// "which hncode is this actually running" is a question the About panel could not answer — the
+// two numbers disagree after an upgrade on one side only, and that is the first thing to check.
+ipcMain.handle('app:info', async () => {
+  const bin = hncodePath();
+  let cli = '';
+  if (bin) {
+    try {
+      const pkg = path.join(path.dirname(path.dirname(bin)), 'package.json');
+      cli = String(JSON.parse(fs.readFileSync(pkg, 'utf8')).version || '');
+    } catch { /* the CLI may be a bare script with no package beside it */ }
+  }
+  return { version: app.getVersion(), cli, platform: process.platform, bin };
+});
 // alwaysOnTop is a window property, not a page one, so it has to be toggled here. The renderer
 // gets the resulting state back rather than assuming the call worked — Windows occasionally
 // refuses the flag for a window that is already full-screen.

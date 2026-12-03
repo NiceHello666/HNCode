@@ -4879,6 +4879,7 @@ async function updateAbout() {
 
   row(t('settings.versionLabel'), info.version || '—');
   row(t('settings.hncode'), info.bin || t('settings.notFound'));
+  if (info.cli) row(t('settings.cliVersion'), info.cli);
   row(t('settings.platform'), info.platform || '—');
 }
 

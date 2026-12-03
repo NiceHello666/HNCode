@@ -631,6 +631,7 @@ const ZH = {
   'sessions.groupEarlier': "更早",
   'stats.copyHint': "点击复制会话 ID",
   'stats.copied': "已复制",
+  'settings.cliVersion': "hncode 版本",
 };
 
 const EN = {
@@ -1262,6 +1263,7 @@ const EN = {
   'sessions.groupEarlier': "Earlier",
   'stats.copyHint': "Click to copy the session id",
   'stats.copied': "Copied",
+  'settings.cliVersion': "hncode version",
 };
 
 let lang = 'en';
