@@ -633,6 +633,7 @@ const ZH = {
   'stats.copied': "已复制",
   'settings.cliVersion': "hncode 版本",
   'chat.stopped': "已停止这个回合。",
+  'sessions.untitled': "未命名会话",
 };
 
 const EN = {
@@ -1266,6 +1267,7 @@ const EN = {
   'stats.copied': "Copied",
   'settings.cliVersion': "hncode version",
   'chat.stopped': "Stopped the turn.",
+  'sessions.untitled': "Untitled session",
 };
 
 let lang = 'en';

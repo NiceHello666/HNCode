@@ -265,8 +265,10 @@ test('switching sessions leaves the other turn running', () => {
 });
 test('the rail can be walked from the keyboard', () => {
   const app2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
-  const fn = app2.slice(app2.indexOf('function sessionRow('));
-  const body = fn.slice(0, 4000);
+  const from = app2.indexOf('function sessionRow(');
+  const to = app2.indexOf('function openSessionMenu(');
+  assert.ok(from >= 0 && to > from, 'sessionRow is where expected');
+  const body = app2.slice(from, to);
   assert.match(body, /row\.tabIndex = 0;/, 'a rail row must be a stop in the tab order');
   assert.match(body, /ArrowDown/, 'the arrow keys must move between rows');
   assert.match(body, /scrollIntoView\(\{ block: 'nearest' \}\)/, 'the row must be brought into view');

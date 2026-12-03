@@ -247,7 +247,11 @@ function sessionRow(s) {
   const label = bits.join(' \u00b7 ');
   if (live && live.active) row.title = label ? t('sessions.running') + ' \u2014 ' + label : t('sessions.running');
   else if (label) row.title = label;
-  row.appendChild(el('div', 'session-title', s.title));
+  // A SESSION WITH NO TITLE IS A REAL CASE: the CLI names one from its first message, and a
+  // record written before that (or one whose title was cleared) has none. An empty title row made
+  // the rail show a line with only an age on it, indistinguishable from a row that failed to draw.
+  const title = String(s.title || '').trim() || t('sessions.untitled');
+  row.appendChild(el('div', 'session-title', title));
   const sub = s.preview && s.preview !== s.title ? s.preview : '';
   if (sub) row.appendChild(el('div', 'session-preview', sub));
   // WHY THIS ROW MATCHED. The rail searches the folder as well as the title, so a search for a
