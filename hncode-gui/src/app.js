@@ -1409,7 +1409,10 @@ function updateToolOutput(tool) {
     toolPaintQueued.delete(detail);
     if (!detail.isConnected) return;
     const pre = detail.querySelector('pre');
-    if (pre) { pre.textContent = String(tool.output || ''); return; }
+    if (pre) {
+      pre.replaceWith(renderPlain(tool.output, tool.args));
+      return;
+    }
     detail.textContent = '';
     detail.appendChild(renderPlain(tool.output, tool.args));
   });
