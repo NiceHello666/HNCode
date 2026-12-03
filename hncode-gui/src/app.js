@@ -1023,7 +1023,9 @@ function renderPlanCard(m, planText) {
   const head = el('div', 'plan-head');
   head.appendChild(el('span', 'plan-label', t('plan.title')));
   head.appendChild(el('span', 'plan-size', planText.split('\n').length + ' ' + t('plan.size')));
-  head.appendChild(el('span', 'plan-chev', m.planFolded ? '\u203a' : '\u203a'));
+  // Both branches are the same glyph: the rotation in CSS is what distinguishes open from closed
+  // (`›` turned 90° points down), so a second character here would fight it.
+  head.appendChild(el('span', 'plan-chev', '\u203a'));
   head.addEventListener('click', () => {
     m.planFolded = !m.planFolded;
     renderMessages();
