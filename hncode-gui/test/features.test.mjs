@@ -353,3 +353,12 @@ test('a written config still parses', () => {
   assert.ok(after.includes('title_display = true'), 'the key after it is untouched');
   assert.ok(after.includes('line two'), 'the multi-line value is still whole');
 });
+test('the WebSearch key is masked at rest', () => {
+  // It is a secret in a textarea: a screenshot or a shared screen shows it, and the provider list
+  // already masks its own keys, so this was the one place one sat in the open.
+  const css2 = fs.readFileSync(path.join(root, 'hncode-gui/src/style.css'), 'utf8');
+  assert.match(css2, /settings-text\[data-key="web_search_api_key"\]\s*\{[^}]*text-security:\s*disc/,
+    'masked when idle');
+  assert.match(css2, /settings-text\[data-key="web_search_api_key"\]:focus\s*\{[^}]*text-security:\s*none/,
+    'revealed while focused, so what was typed can be checked');
+});
