@@ -286,3 +286,16 @@ test('a multi-line value is replaced whole', () => {
   assert.match(fn, /lines\.splice\(at, last - at \+ 1,/, 'the whole block is removed in one splice');
   assert.doesNotMatch(fn, /^\s*lines\[at\] = /m, 'rewriting the first line alone is what broke the file');
 });
+test('the save buttons target panes that exist', () => {
+  // The panes are `<section class="pane" id="pane-x">`. The save buttons used `.pane-x` class
+  // selectors, which match nothing: every save round-tripped zero fields and reported success.
+  const app2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
+  const html2 = fs.readFileSync(path.join(root, 'hncode-gui/src/index.html'), 'utf8');
+  for (const m of app2.matchAll(/saveSettingsFor\('([^']+)'/g)) {
+    const sel = m[1];
+    const paneId = (sel.match(/#(pane-[\w-]+)/) || [])[1];
+    assert.ok(paneId, 'the selector names a pane id, not a class: ' + sel);
+    assert.ok(html2.includes('id="' + paneId + '"'), 'the pane exists: ' + paneId);
+  }
+  assert.doesNotMatch(app2, /saveSettingsFor\('\.pane-/, 'a class selector would match nothing');
+});
