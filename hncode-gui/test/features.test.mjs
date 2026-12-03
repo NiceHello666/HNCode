@@ -263,3 +263,12 @@ test('switching sessions leaves the other turn running', () => {
   assert.doesNotMatch(head, /if \(state\.activeTurn\) stopTurnAndCloseDialogs\(\);/,
     'a bare window-wide check would kill the other conversation');
 });
+test('the rail can be walked from the keyboard', () => {
+  const app2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
+  const fn = app2.slice(app2.indexOf('function sessionRow('));
+  const body = fn.slice(0, 4000);
+  assert.match(body, /row\.tabIndex = 0;/, 'a rail row must be a stop in the tab order');
+  assert.match(body, /ArrowDown/, 'the arrow keys must move between rows');
+  assert.match(body, /scrollIntoView\(\{ block: 'nearest' \}\)/, 'the row must be brought into view');
+  assert.match(body, /e\.key === 'Enter'/, 'Enter must open the focused row');
+});
