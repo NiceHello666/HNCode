@@ -643,10 +643,13 @@ async function openSession(id, opts = {}) {
   showNewPane(false);
 
   const s = state.sessions.find((x) => x.id === id) || {};
-  $('#convoTitle').textContent = s.title || '';
+  // The same placeholder the rail uses: a session without a title is a real case, and an empty
+  // header is indistinguishable from one that failed to paint.
+  const shownTitle = String(s.title || '').trim() || t('sessions.untitled');
+  $('#convoTitle').textContent = shownTitle;
   // The terminal writes the session title into its window title; the window is the surface that
   // did not, so a taskbar or alt-tab list could not say which conversation was open.
-  document.title = s.title ? s.title + ' \u2014 HNCode' : 'HNCode';
+  document.title = s.title ? s.title + ' \u2014 HNCode' : shownTitle + ' \u2014 HNCode';
   const badges = [s.plan && 'plan', s.focus && 'focus', s.swarm && 'swarm', s.ptcMode && 'ptc']
     .filter(Boolean).map((k) => t('mode.' + k));
   // ONLY what the composer does not already say. The model, effort, PERMISSION and the folder are
