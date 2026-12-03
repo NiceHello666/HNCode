@@ -220,6 +220,9 @@ function sessionRow(s) {
   const row = el('div', 'session' + (s.id === state.currentId ? ' active' : '')
     + (live && live.active ? ' running' : ''));
   row.setAttribute('role', 'option');
+  // The row carries its id so a later pass — the minute ticker that keeps the age labels true —
+  // can find the session it belongs to without a parallel array that can drift out of order.
+  row.dataset.sessionId = s.id;
   // THE ROW SAYS ITS FULL TITLE ON HOVER. The rail narrows the text to one line, so a long title is
   // unreadable there — and an active row already owns `title` for the running marker, so the two
   // are combined rather than one silently replacing the other.
@@ -5140,6 +5143,23 @@ function syncWorkingTicker() {
   }
   paintWorkingStat();
 }
+
+// THE RAIL'S AGE LABELS ARE RELATIVE, so they are only true for the moment they were painted.
+// "just now" sat under a two-hour-old row for as long as the window stayed open. A minute is the
+// resolution those labels have anyway, and the repaint only touches the rail.
+setInterval(() => {
+  if (typeof document === 'undefined' || document.hidden) return;
+  const list = $('#sessionList');
+  if (!list || !list.children.length) return;
+  for (const row of list.children) {
+    const meta = row.querySelector('.session-meta');
+    const id = row.dataset.sessionId;
+    const s = id && (state.sessions || []).find((x) => x.id === id);
+    if (!meta || !s) continue;
+    meta.textContent = relativeTime(s.updatedAt)
+      + (s.turns ? ' \u00b7 ' + t('sessions.turns', { n: s.turns }) : '');
+  }
+}, 60_000);
 
 function paintWorkingTodos() {
   const box = $('#workingTodos');
