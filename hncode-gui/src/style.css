@@ -582,6 +582,20 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 }
 .tool.waiting-stdin .tool-status { background: var(--warn); }
 .tool-status.err { background: var(--err); }
+.tool-only-errors {
+  display: block;
+  margin: 2px 0 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-faint);
+  font-size: 11px;
+  cursor: pointer;
+}
+.tool-only-errors:hover { color: var(--fg); border-color: var(--panel-3); }
+.tool-only-errors.on { color: var(--warn); border-color: var(--warn); }
+.tool-detail.errors-only pre span:not([data-err]) { display: none; }
 .tool-detail { display: none; border-top: 1px solid var(--line-soft); padding: 10px 12px; max-height: 320px; overflow: auto; background: var(--bg); }
 .tool.open .tool-detail { display: block; animation: detail-open var(--dur-base) var(--ease-enter) both; }
 @keyframes detail-open {

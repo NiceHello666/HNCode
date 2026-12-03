@@ -615,6 +615,8 @@ const ZH = {
   'chat.pastedLarge': "粘贴了约 {n}k 字符，发送后会占用不少上下文。",
   'ctx.adviceWarm': "过半了，长会话可以 /compact 一次",
   'ctx.adviceFull': "快满了，现在 /compact 比自动压缩更可控",
+  'tool.onlyErrors': "只看错误",
+  'tool.allLines': "显示全部",
 };
 
 const EN = {
@@ -1230,6 +1232,8 @@ const EN = {
   'chat.pastedLarge': "Pasted about {n}k characters — that is a lot of context once sent.",
   'ctx.adviceWarm': "past halfway — /compact on a long conversation helps",
   'ctx.adviceFull': "nearly full — /compact now is more controllable than the automatic trim",
+  'tool.onlyErrors': "Errors only",
+  'tool.allLines': "Show all",
 };
 
 let lang = 'en';

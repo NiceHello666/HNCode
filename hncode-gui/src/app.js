@@ -1000,7 +1000,23 @@ function renderTool(tool) {
     detailArgs = { ...tool.args, path: tool.args.path };
   }
   if (!tool.diff && name === 'Bash') detailSource = String(tool.output || '').replace(/\n?\[exit code: \d+\]\s*$/, '');
-  detail.appendChild(tool.diff ? renderDiff(tool.diff) : renderPlain(detailSource, detailArgs));
+  const plain = tool.diff ? renderDiff(tool.diff) : renderPlain(detailSource, detailArgs);
+  // ONLY-OFF ON A LONG LOG. A build failure is one line inside two hundred, and the card offers no
+  // way to find it beyond scrolling. The marks the render already left are the whole mechanism:
+  // a class on the card hides every line without one, and nothing is re-parsed.
+  if (!tool.diff && plain.querySelector && plain.querySelector('[data-err]')
+      && (detailSource || '').split('\n').length > 12) {
+    const only = el('button', 'tool-only-errors', t('tool.onlyErrors'));
+    only.type = 'button';
+    only.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const on = detail.classList.toggle('errors-only');
+      only.classList.toggle('on', on);
+      only.textContent = on ? t('tool.allLines') : t('tool.onlyErrors');
+    });
+    detail.appendChild(only);
+  }
+  detail.appendChild(plain);
   card.appendChild(detail);
 
   // ReadMediaFile attaches a real image; show it in the card.
@@ -1075,6 +1091,9 @@ function renderDiff(diff) {
   return box;
 }
 
+/** Lines that name a failure, in the shapes CLI tools actually print them. */
+const ERROR_LINE = /\b(error|failed|failure|fatal|exception|traceback|cannot|refused|denied|panic)\b|\bexit code [1-9]|✗|✖|ERR!/i;
+
 /** The fallback: the raw output, still coloured when it happens to look like a diff. */
 function renderPlain(output, args, isDiff = false) {
   const pre = el('pre');
@@ -1090,6 +1109,10 @@ function renderPlain(output, args, isDiff = false) {
   }
   for (const line of String(text).split('\n')) {
     const span = el('span', isDiff && /^\+[^+]/.test(line) ? 'diff-add' : isDiff && /^-[^-]/.test(line) ? 'diff-del' : '');
+    // MARKED SO A LATER FILTER CAN HIDE IT WITHOUT RE-RENDERING. A long build log is mostly noise
+    // around the one line that failed, and re-parsing the output to find that line is exactly the
+    // work this render already did. The mark costs one attribute and lets the toggle be a class.
+    if (ERROR_LINE.test(line)) span.dataset.err = '1';
     span.textContent = line + '\n';
     pre.appendChild(span);
   }
