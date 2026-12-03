@@ -528,6 +528,9 @@ function replayBacklog(id) {
 function stopTurnAndCloseDialogs() {
   clearTimeout(state.approvalTimer);
   window.hncode.turn.stop(state.currentId);
+  // A STOP IS A THING THE READER DID, and it gets acknowledged: the composer falling silent on
+  // its own reads the same as a crash.
+  if (state.activeTurn) showContextNotice(t('chat.stopped'));
   for (const id of ['#approvalSheet', '#questionSheet']) {
     const sheet = $(id);
     if (sheet) sheet.hidden = true;
