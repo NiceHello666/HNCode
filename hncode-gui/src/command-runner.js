@@ -13,6 +13,8 @@
 // `status`, `usage`, `stats` and `cost` are the same figures the terminal prints; a window
 // already has the panel, so they open it instead of asking the model to describe numbers it
 // would only guess at.
+import { lastReply } from './session-actions.js';
+
 export const NATIVE_COMMANDS = new Set([
   'model', 'effort', 'provider', 'settings', 'lang',
   'permission', 'yolo', 'auto', 'ask',
@@ -102,8 +104,10 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
         return true;
       case 'copy': {
         // The last reply, through the same clipboard call the bubble's button uses.
-        const last = [...state.messages].reverse()
-          .find((m) => m.role === 'assistant' && String(m.text || '').trim());
+        // ONE PREDICATE for "the last reply", shared with the bubble's copy button: two copies
+        // of the same rule is how the command and the button end up disagreeing about which
+        // message is current.
+        const last = lastReply(state.messages);
         if (!last) { notice(t('chat.copyNothing')); return true; }
         // SAID OUT LOUD, both ways. A silent failure looked identical to a silent success, and
         // a permission refusal is a normal answer on a locked-down machine.

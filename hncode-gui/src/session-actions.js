@@ -21,7 +21,7 @@ const el = (tag, cls, text, title) => {
 };
 
 /** The last assistant message with actual prose, which is what /copy copies. */
-function lastReply(messages) {
+export function lastReply(messages) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
     if (m.role === 'assistant' && String(m.text || '').trim()) return m;
