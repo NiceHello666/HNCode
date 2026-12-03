@@ -629,6 +629,8 @@ const ZH = {
   'sessions.groupYesterday': "昨天",
   'sessions.groupWeek': "最近七天",
   'sessions.groupEarlier': "更早",
+  'stats.copyHint': "点击复制会话 ID",
+  'stats.copied': "已复制",
 };
 
 const EN = {
@@ -1258,6 +1260,8 @@ const EN = {
   'sessions.groupYesterday': "Yesterday",
   'sessions.groupWeek': "Last 7 days",
   'sessions.groupEarlier': "Earlier",
+  'stats.copyHint': "Click to copy the session id",
+  'stats.copied': "Copied",
 };
 
 let lang = 'en';

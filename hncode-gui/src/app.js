@@ -5114,11 +5114,27 @@ function paintSessionStats() {
     ? fmtTokens((state.liveUsage.input || 0) + (state.liveUsage.output || 0))
     : ''],
   ];
-  for (const [k, v] of rows) {
+  for (const [entryIndex, [k, v]] of rows.entries()) {
     if (!v) continue;
     const row = el('div', 'stats-row');
     row.appendChild(el('span', 'stats-k', k));
-    row.appendChild(el('span', 'stats-v', v));
+    const isId = entryIndex === 1;
+    const val = el('span', 'stats-v', v);
+    row.appendChild(val);
+    // THE ID IS WHAT A BUG REPORT ASKS FOR FIRST, and a value in a popover is awkward to select
+    // with the pointer. Clicking it copies — only that row, because every value copying on click
+    // would make the panel a minefield for anyone who wanted to select part of it.
+    if (isId) {
+      row.classList.add('stats-copy');
+      row.title = t('stats.copyHint');
+      row.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(v);
+          val.textContent = t('stats.copied');
+          setTimeout(() => { val.textContent = v; }, 1200);
+        } catch { /* a locked-down clipboard is not worth a second message */ }
+      });
+    }
     box.appendChild(row);
   }
 
