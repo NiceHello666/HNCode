@@ -3933,6 +3933,9 @@ async function openSettings(pane = 'appearance') {
     applyDisplaySettings();
   } catch { /* the sheet still opens with what it has */ }
   await showPane(pane);
+  // FOCUS MOVES INTO THE SHEET. It used to stay on the body, so Tab walked the controls BEHIND
+  // the dialog — the sheet looked open and the keyboard was somewhere else entirely.
+  if (search) requestAnimationFrame(() => search.focus());
 }
 
 async function showPane(name) {
@@ -4546,17 +4549,31 @@ $('#mcpAdd')?.addEventListener('click', async () => {
   showContextNotice(t('settings.mcpRestart'));
   await loadMcpServers();
 });
-$('#closeSettings').addEventListener('click', () => { $('#settingsSheet').hidden = true; });
+// ONE CLOSE PATH FOR ALL THREE ROUTES — the × button, Escape, and a click on the backdrop. Each
+// hid the sheet and left the focus where it had been, which after focus moves into the search
+// field means the caret sits inside a hidden element.
+function closeSettings() {
+  const sheet = $('#settingsSheet');
+  if (!sheet || sheet.hidden) return;
+  const wasIn = sheet.contains(document.activeElement);
+  sheet.hidden = true;
+  // Back to the control that opened it: Escape out of Settings should not also lose the keyboard.
+  if (wasIn) {
+    const back = $('#openSettings');
+    if (back) back.focus();
+  }
+}
+$('#closeSettings').addEventListener('click', closeSettings);
 // THE SETTINGS SHEET IS AN ESCAPE TARGET TOO. Every other overlay in this window answers Escape
 // — approval, question, model menu, keys — and this one silently kept the keyboard out, leaving
 // it covering whatever was underneath until someone found the small ×.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('#settingsSheet').hidden && !e.defaultPrevented) {
     e.preventDefault();
-    $('#settingsSheet').hidden = true;
+    closeSettings();
   }
 });
-$('#settingsSheet').addEventListener('click', (e) => { if (e.target.id === 'settingsSheet') e.currentTarget.hidden = true; });
+$('#settingsSheet').addEventListener('click', (e) => { if (e.target.id === 'settingsSheet') closeSettings(); });
 
 $('.settings-nav')?.addEventListener('click', (e) => {
   const b = e.target.closest('.nav-item');
