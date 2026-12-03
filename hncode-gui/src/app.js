@@ -2085,6 +2085,11 @@ async function openWorkspacePicker(anchor) {
 
 function updateComposer() {
   syncWorkingTicker();
+  // THE BUTTON ANSWERS FOR THIS COMPOSER'S SESSION, not for the process. `activeTurn` is one flag
+  // across the window; a turn left running in the conversation being left turned the NEW session's
+  // send button into a stop button — one that could neither send nor stop anything, because the
+  // child it named belongs to another conversation.
+  const mine = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
   for (const id of ['#sendBtn', '#newSendBtn']) {
     const btn = $(id);
     if (!btn) continue;
@@ -2093,13 +2098,13 @@ function updateComposer() {
     const canSend = !!state.workspace && !!(input && input.value.trim());
     // A running turn is the one case where the button is enabled with an empty input:
     // it is a stop button then, not a send button.
-    btn.disabled = !state.activeTurn && !canSend;
-    btn.classList.toggle('stop', state.activeTurn);
-    btn.title = state.activeTurn ? t('chat.stop')
+    btn.disabled = !mine && !canSend;
+    btn.classList.toggle('stop', mine);
+    btn.title = mine ? t('chat.stop')
       : (!state.workspace ? t('chat.needWorkspace') : t('chat.send'));
     // The SVG is rebuilt ONLY when the glyph has to change. This runs on every keystroke, and
     // replacing the node each time made the button flicker as the pointer sat on it.
-    const wantStop = !!state.activeTurn;
+    const wantStop = mine;
     if (btn.dataset.glyph === (wantStop ? 'stop' : 'send')) continue;
     btn.dataset.glyph = wantStop ? 'stop' : 'send';
     btn.textContent = '';
@@ -2118,9 +2123,7 @@ function updateComposer() {
   }
 
   // Input changes re-evaluate whether send is enabled.
-  // Only the session that OWNS the running turn shows the marker. `activeTurn` is global, so a
-  // session switched away from while it worked carried the label with it.
-  const mine = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
+  // The same `mine` the buttons used: only the session that OWNS the running turn shows the marker.
   const bar = $('#workingBar');
   if (bar) bar.hidden = !mine;
   paintWorkingTodos();

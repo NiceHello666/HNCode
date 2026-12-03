@@ -48,7 +48,7 @@ const cases = [
   ['busy input is queued', app, 'state.queued.push({ text, sessionId: state.turnSessionId'],
   ['queue drains after a turn', app, 'setTimeout(drainQueue, 60)'],
   ['the queue is not cleared when reopening a session', app, 'Do NOT clear the queue here'],
-  ['send is disabled until a folder exists', app, 'btn.disabled = !state.activeTurn && !canSend'],
+  ['send is disabled until a folder exists', app, 'btn.disabled = !mine && !canSend'],
   ['both context rings update', app, "{ ring: $('#newCtxRing'), fill: $('#newCtxFill') }"],
   ['stderr is surfaced', app, 'turn.onStderr'],
   ['command palette is filtered', app, 'NATIVE_COMMANDS.has(c.name)'],
@@ -244,4 +244,13 @@ test('a config-rewriting handler verifies what it wrote', () => {
     assert.match(before, /\.parse\(fs\.readFileSync\(file/, name + ' verifies by parsing the file');
     assert.doesNotMatch(before, /resolveConfig\(\)/, name + ' must not import the CLI runtime');
   }
+});
+test('the send button answers for its own session', () => {
+  const app2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
+  const fn = app2.slice(app2.indexOf('function updateComposer('));
+  const head = fn.slice(0, 700);
+  assert.match(head, /const mine = state\.activeTurn && \(!state\.turnSessionId \|\| state\.turnSessionId === state\.currentId\)/,
+    'the button is scoped to the session that owns the turn');
+  assert.doesNotMatch(fn.slice(0, 2600), /btn\.classList\.toggle\('stop', state\.activeTurn\)/,
+    'the stop glyph must not follow the window-wide flag');
 });
