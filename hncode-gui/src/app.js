@@ -1812,19 +1812,23 @@ function showApproval(sessionId, event) {
   paintApproval(req);
 }
 
-/** Put one request on screen, with its own expiry. */
 /**
  * Put the waiting state in the window title.
  *
  * The sheet is the only sign that a turn is blocked on an answer, and a window behind another
  * application shows none of it while the CLI counts down five minutes to a denial.
+ *
+ * The mark is ADDED AND REMOVED rather than cached against a saved base: the title changes when a
+ * session is opened or renamed, and a base captured once would put the old one back afterwards.
  */
-let titleBase = null;
 function paintWaitingTitle(waiting) {
-  if (titleBase === null) titleBase = document.title;
-  const mark = t('approval.waiting');
-  document.title = waiting ? mark + ' ' + titleBase : titleBase;
+  const mark = t('approval.waiting') + ' ';
+  const was = String(document.title || '');
+  const plain = was.startsWith(mark) ? was.slice(mark.length) : was;
+  document.title = waiting ? mark + plain : plain;
 }
+
+/** Put one request on screen, with its own expiry. */
 function paintApproval(req) {
   state.approval = req;
   // The question names the action, not just the tool: "Bash: rm -rf build" is answerable,
