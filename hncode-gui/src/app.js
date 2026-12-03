@@ -1220,11 +1220,17 @@ function updateContextRing(tokens, max, breakdown) {
 
     ring.classList.toggle('warn', frac >= 0.6 && frac < 0.85);
     ring.classList.toggle('hot', frac >= 0.85);
+    // THE COLOUR NEEDS A SENTENCE. A ring that turns amber and then red says something is wrong
+    // without saying what, or what to do about it; the tooltip is where a one-line readout can
+    // carry the advice, and it is already the place a reader looks for the numbers.
+    const advice = frac >= 0.85 ? t('ctx.adviceFull')
+      : frac >= 0.6 ? t('ctx.adviceWarm')
+      : '';
     ring.title = t('ctx.tip', {
       used: fmtTokens(used),
       max: fmtTokens(cap),
       pct: Math.round(frac * 100),
-    });
+    }) + (advice ? ' \u2014 ' + advice : '');
   }
 }
 

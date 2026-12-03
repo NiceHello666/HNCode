@@ -613,6 +613,8 @@ const ZH = {
   'sessions.copied': "已复制 {what}",
   'sessions.copyFailed': "复制失败",
   'chat.pastedLarge': "粘贴了约 {n}k 字符，发送后会占用不少上下文。",
+  'ctx.adviceWarm': "过半了，长会话可以 /compact 一次",
+  'ctx.adviceFull': "快满了，现在 /compact 比自动压缩更可控",
 };
 
 const EN = {
@@ -1226,6 +1228,8 @@ const EN = {
   'sessions.copied': "Copied {what}",
   'sessions.copyFailed': "Copy failed",
   'chat.pastedLarge': "Pasted about {n}k characters — that is a lot of context once sent.",
+  'ctx.adviceWarm': "past halfway — /compact on a long conversation helps",
+  'ctx.adviceFull': "nearly full — /compact now is more controllable than the automatic trim",
 };
 
 let lang = 'en';
