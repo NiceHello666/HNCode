@@ -3719,12 +3719,12 @@ document.addEventListener('click', (e) => {
 });
 
 // The rail pages as it is scrolled, rather than drawing thousands of rows at launch.
- $('#chatBody').addEventListener('scroll', (e) => {
+$('#chatBody').addEventListener('scroll', (e) => {
   const n = e.currentTarget;
   // Streaming follows the tail only while the reader is AT the tail. Without this, scrolling up
   // to read an earlier reply was undone by the next token.
   state.pinnedToBottom = n.scrollHeight - n.scrollTop - n.clientHeight < 48;
-    refreshJumpLatest();
+  refreshJumpLatest();
   if (n.scrollTop < 80) loadEarlierMessages();
 });
 
