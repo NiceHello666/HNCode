@@ -2209,8 +2209,10 @@ async function send() {
   // becomes an explicit request to the agent instead of a literal "/name" the model ignores.
   if (text.startsWith('/')) {
     // A command typed during a turn waits like any other line; starting a second turn
-    // while the first holds the session would interleave two runs.
-    if (state.activeTurn) {
+    // while the first holds THIS SESSION would interleave two runs. A turn in another
+    // conversation does not hold this one — the flag is window-wide.
+    const busyHere = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
+    if (busyHere) {
       // Same shape as the ordinary path below: a queued line carries the session it was typed
       // against, or it would be drained into whichever conversation is opened next.
       state.queued.push({ text, sessionId: state.turnSessionId || state.currentId });
@@ -2255,8 +2257,9 @@ async function send() {
     return;
   }
 
-  // While a turn is running, hold the line and send it when that turn ends.
-  if (state.activeTurn) {
+  // While a turn is running in THIS conversation, hold the line and send it when that turn ends.
+  const busyHere = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
+  if (busyHere) {
     // THE LINE IS BOUND TO THE TURN'S SESSION, not to whatever is on screen. A queued line the
     // user typed against session A must not be steered into session B just because they switched
     // away while the turn ran — and `turnSessionId` is the only record of which one owns it.
@@ -2395,7 +2398,11 @@ function drainQueue() {
   // STDIN MODE HOLDS THE QUEUE. A queued line is a message FOR THE MODEL; draining it while a
   // foreground command owns the composer would feed that message into the process instead —
   // e.g. answering a prompt with what was meant as a follow-up question.
-  if (!state.queued.length || state.activeTurn || state.stdinMode) return;
+  //
+  // AND A TURN IN ANOTHER CONVERSATION DOES NOT HOLD THIS ONE. The flag is window-wide, so queued
+  // lines in the session on screen waited for a turn they have nothing to do with.
+  const mine = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
+  if (!state.queued.length || mine || state.stdinMode) return;
   const isNew = !state.currentId;
   const input = isNew ? $('#newPrompt') : $('#prompt');
   // A draft typed since the line was queued belongs to the person, not to the queue. Sending
