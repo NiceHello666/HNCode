@@ -12687,6 +12687,22 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       session.objective = String(state.objective || '');
       session.goalPaused = !!state.goalPaused;
       session.goalOwner = String(state.goalOwner || 'agent');
+      // WHERE THE CONTEXT WENT TRAVELS WITH THE SESSION. `/context` computed the breakdown on
+      // demand for the terminal and never wrote it down, so a conversation reopened later — in the
+      // window, or by another /context after a restart — had the total and nothing behind it. It
+      // is the same bucketing the command prints, from the same function.
+      try {
+        // THE SAME PRICING THE STATUS BAR USES, including the assembled system prompt: it is
+        // not a session message (see contextSegments), so a breakdown built from
+        // `session.messages` alone reported the bucket that costs the most as zero.
+        const sys = typeof state.turnSystemPrompt === 'string' ? state.turnSystemPrompt : '';
+        const priced = sys ? [{ role: 'system', content: sys }, ...session.messages] : session.messages;
+        const b = contextBreakdown({ messages: priced }, cfg);
+        session.ctxBreakdown = {
+          byRole: b.byRole, countByRole: b.countByRole,
+          toolDefTokens: b.toolDefTokens, toolCount: b.toolCount,
+        };
+      } catch { /* a breakdown is a nicety; the save must land */ }
       // `saveSessionSoon`: this runs at every STEP boundary, which makes it the hottest save in the program. The
       // synchronous version spent 38ms of `JSON.stringify` plus a 1.3 MB write on a session that size — a stall the user
       // sees as the interface freezing between a tool finishing and the next thing appearing, and it is paid again at

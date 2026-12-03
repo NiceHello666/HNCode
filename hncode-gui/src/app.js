@@ -3250,10 +3250,11 @@ function renderModelList(filter) {
         state.selectedModel = m.id;
         state.selectedEffort = '';
         window.hncode.models.save({ model: m.id });
+        // THE LIST STAYS OPEN: the check mark moving is the receipt, and comparing two models
+        // should not cost a reopen each time.
         renderModelList(q);
         renderModelRoot();
         renderModelChip();
-        openSub(null);
       });
       list.appendChild(row);
     }
@@ -3281,7 +3282,6 @@ function renderModelList(filter) {
       renderModelList('');
       renderModelRoot();
       renderModelChip();
-      openSub(null);
     });
     list.appendChild(row);
   }
@@ -4056,11 +4056,9 @@ $('#searchInput').addEventListener('keydown', (e) => {
 // All three chips open the SAME picker, anchored to whichever one the pointer is on. The third is
 // the one in Settings, which used to have no control at all.
 //
-// THE CHIP OPENS ON HOVER AND TOGGLES ON CLICK.
-//
-// Hovering is the gesture that matches the question — the menu is a readout of what the next
-// message will use, so the pointer arriving is already the question. Clicking still toggles, for
-// the keyboard and for anyone who expects it.
+// A CLICK OPENS IT. Hovering used to open the menu as well, on the theory that the pointer
+// arriving is already the question — in practice it opened on its way past, and a menu that
+// arrives without being asked is a menu that has to be dismissed without being read.
 //
 // Dismissal is a click outside (see CLOSING THE PICKER below), NOT the pointer leaving. A menu
 // that vanishes when the pointer strays needs a closing rule as subtle as its opening one, and
@@ -4074,13 +4072,6 @@ for (const id of ['#modelChip', '#newModelChip', '#settingsModelChip']) {
     if ($('#modelPopover').hidden) openModelPopover(chip);
     else closeModelPopover();
   });
-  chip.addEventListener('mouseenter', () => {
-    clearTimeout(mmDrillTimer);
-    mmDrillTimer = setTimeout(() => {
-      if ($('#modelPopover').hidden) openModelPopover(chip);
-    }, 140);
-  });
-  chip.addEventListener('mouseleave', () => clearTimeout(mmDrillTimer));
 }
 
 // CLOSING THE PICKER: A CLICK OUTSIDE, OR ESCAPE.
