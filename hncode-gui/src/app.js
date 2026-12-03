@@ -433,8 +433,37 @@ function renderSessions(reset = true) {
 
   const from = state.sessionShown || 0;
   const to = Math.min(shown.length, from + SESSIONS_PER_PAGE);
-  for (let i = from; i < to; i++) list.appendChild(sessionRow(shown[i]));
+  // A HUNDRED ROWS IN ONE ORDER IS A LIST NOBODY FINDS ANYTHING IN. The rows arrive newest first,
+  // and a separator at each boundary is the smallest thing that makes the order readable — it
+  // marks the group the reader is in without restructuring what the paging appends to.
+  let lastGroup = from > 0 ? dayGroup(shown[from - 1].updatedAt) : null;
+  for (let i = from; i < to; i++) {
+    const group = dayGroup(shown[i].updatedAt);
+    if (group !== lastGroup) {
+      list.appendChild(el('div', 'rail-group', group));
+      lastGroup = group;
+    }
+    list.appendChild(sessionRow(shown[i]));
+  }
   state.sessionShown = to;
+}
+
+/**
+ * Which bucket a timestamp belongs to, as the label to print.
+ *
+ * Compared by calendar day, not by elapsed hours: something from 23:30 last night is "yesterday"
+ * at 00:30, even though it is only an hour old.
+ */
+function dayGroup(ts) {
+  const at = Number(ts) || 0;
+  if (!at) return t('sessions.groupEarlier');
+  const now = new Date();
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const day = 86400_000;
+  if (at >= midnight) return t('sessions.groupToday');
+  if (at >= midnight - day) return t('sessions.groupYesterday');
+  if (at >= midnight - 7 * day) return t('sessions.groupWeek');
+  return t('sessions.groupEarlier');
 }
 
 /** Append the next page when the rail is scrolled near its end. */

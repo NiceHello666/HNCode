@@ -397,6 +397,15 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 
 .rail-list { flex: 1; overflow-y: auto; min-height: 0; }
 
+/* A SEPARATOR, NOT A HEADER BAR: it marks where the day changes and stays quieter than the
+   rows it separates. */
+.rail-group {
+  padding: 8px 10px 3px;
+  font-size: 10px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+}
 .session {
   display: flex; flex-direction: column; gap: 3px;
   padding: 10px 12px;

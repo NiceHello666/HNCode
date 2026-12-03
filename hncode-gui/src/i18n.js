@@ -625,6 +625,10 @@ const ZH = {
   'model.pick': "选择模型和思考强度",
   'model.recordedDiffers': "这个会话记录时用的是 {recorded}，当前选择与之不同",
   'approval.waiting': "【待确认】",
+  'sessions.groupToday': "今天",
+  'sessions.groupYesterday': "昨天",
+  'sessions.groupWeek': "最近七天",
+  'sessions.groupEarlier': "更早",
 };
 
 const EN = {
@@ -1250,6 +1254,10 @@ const EN = {
   'model.pick': "Choose the model and thinking effort",
   'model.recordedDiffers': "This conversation was recorded with {recorded}; the current choice differs",
   'approval.waiting': "[waiting]",
+  'sessions.groupToday': "Today",
+  'sessions.groupYesterday': "Yesterday",
+  'sessions.groupWeek': "Last 7 days",
+  'sessions.groupEarlier': "Earlier",
 };
 
 let lang = 'en';
