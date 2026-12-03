@@ -5541,6 +5541,16 @@ setInterval(() => {
   }
 }, 60_000);
 
+// THE RAIL ALSO SHOWS WHAT THIS WINDOW DID NOT DO. A session run from the terminal appears in
+// the same list, and nothing asked for it: the rail only refreshed after a turn here or a
+// switch, so a conversation started elsewhere stayed invisible until the window was reloaded.
+// Half a minute is slow enough to cost nothing (refreshSessions compares ids and titles and
+// rebuilds only on a real change) and fast enough to notice.
+setInterval(() => {
+  if (typeof document === 'undefined' || document.hidden || state.activeTurn) return;
+  refreshSessions().catch(() => { /* the rail keeps what it has */ });
+}, 30_000);
+
 function paintWorkingTodos() {
   const box = $('#workingTodos');
   if (!box) return;
