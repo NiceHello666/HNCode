@@ -3334,6 +3334,16 @@ function renderModelList(filter) {
         state.selectedModel = m.id;
         state.selectedEffort = '';
         window.hncode.models.save({ model: m.id });
+        // THE CATALOGUE'S "CURRENT" MARK COMES FROM `state.models.current`, which only moves when
+        // the pack is re-read. Writing the choice and leaving the catalogue stale made the models
+        // page keep marking the OLD one — which reads as "the choice did not save" — and left its
+        // "use as default" button offering a model that was already default.
+        window.hncode.models.read().then((pack) => {
+          if (pack) state.models = pack;
+          renderModelList(q);
+          renderModelRoot();
+          renderModelChip();
+        }).catch(() => { /* the chip already shows the choice */ });
         // THE LIST STAYS OPEN: the check mark moving is the receipt, and comparing two models
         // should not cost a reopen each time.
         renderModelList(q);
@@ -3363,6 +3373,14 @@ function renderModelList(filter) {
       const provider = slash > 0 ? id.slice(0, slash) : id;
       const modelId = slash > 0 ? id.slice(slash + 1) : id;
       window.hncode.models.saveModelEntry(provider, modelId);
+      // Same reason as the list rows: the catalogue reads `state.models.current`, which only
+      // moves when the pack is re-read.
+      window.hncode.models.read().then((pack) => {
+        if (pack) state.models = pack;
+        renderModelList('');
+        renderModelRoot();
+        renderModelChip();
+      }).catch(() => { /* the chip already shows the choice */ });
       renderModelList('');
       renderModelRoot();
       renderModelChip();
