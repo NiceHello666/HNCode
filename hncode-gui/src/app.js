@@ -249,6 +249,15 @@ function sessionRow(s) {
   row.appendChild(el('div', 'session-title', s.title));
   const sub = s.preview && s.preview !== s.title ? s.preview : '';
   if (sub) row.appendChild(el('div', 'session-preview', sub));
+  // WHY THIS ROW MATCHED. The rail searches the folder as well as the title, so a search for a
+  // project name returns rows whose visible text says nothing about it — the reader sees a list of
+  // unrelated titles and cannot tell what the filter did.
+  const q = ($('#searchInput') && $('#searchInput').value || '').trim().toLowerCase();
+  if (q && s.workspace && !String(s.title || '').toLowerCase().includes(q)
+      && String(s.workspace).toLowerCase().includes(q)) {
+    const folder = String(s.workspace).split(/[\\/]/).filter(Boolean).slice(-2).join('/');
+    row.appendChild(el('div', 'session-why', folder));
+  }
   row.appendChild(el('div', 'session-meta', relativeTime(s.updatedAt) + (s.turns ? ' \u00b7 ' + t('sessions.turns', { n: s.turns }) : '')));
   row.addEventListener('click', () => { openSession(s.id).catch((e) => showContextNotice(t('error.openFailed', { msg: (e && e.message) || e }))); });
   // EACH ROW IS A STOP IN THE TAB ORDER, so the rail can be walked from the keyboard. Without it
