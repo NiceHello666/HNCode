@@ -402,6 +402,10 @@ function openSessionMenu(e, s) {
         renderMessages();
         $('#convoTitle').textContent = '';
         document.title = 'HNCode';
+        // THE NEW-SESSION PANE, not a bare transcript: with the session gone there is nothing to
+        // continue, and that pane is the one that carries the folder and the permission a new
+        // conversation cannot start without.
+        showNewPane(true);
       }
       refreshSessions();
     }],
