@@ -5183,11 +5183,15 @@ function paintSessionStats() {
   if (state.currentId) {
     const prow = el('div', 'stats-row stats-link');
     prow.appendChild(el('span', 'stats-k', t('stats.profile')));
-    const pval = el('span', 'stats-v', '…');
+    // NOT AN ELLIPSIS. `…` reads as "loading", and nothing is loading until the row is clicked —
+    // it sits there for as long as the panel is open. The label says what pressing it does.
+    const pval = el('span', 'stats-v', t('stats.profileHint'));
     prow.appendChild(pval);
     prow.addEventListener('click', async () => {
+      pval.textContent = '…';
       const text = await window.hncode.sessions.memoryProfile(state.currentId).catch(() => null);
       if (!text) { pval.textContent = t('settings.doctorFailed'); return; }
+      pval.textContent = t('stats.profileDone');
       showContextNotice(text);
     });
     box.appendChild(prow);

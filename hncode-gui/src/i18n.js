@@ -635,6 +635,8 @@ const ZH = {
   'chat.stopped': "已停止这个回合。",
   'sessions.untitled': "未命名会话",
   'tool.onlyErrorsHint': "隐藏不含失败信息的行",
+  'stats.profileHint': "点击查看",
+  'stats.profileDone': "已展开",
 };
 
 const EN = {
@@ -1270,6 +1272,8 @@ const EN = {
   'chat.stopped': "Stopped the turn.",
   'sessions.untitled': "Untitled session",
   'tool.onlyErrorsHint': "Hide the lines that name no failure",
+  'stats.profileHint': "click to break down",
+  'stats.profileDone': "shown",
 };
 
 let lang = 'en';
