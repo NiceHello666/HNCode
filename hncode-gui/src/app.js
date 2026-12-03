@@ -3415,24 +3415,28 @@ function closeModelPopover() { hidePopover($('#modelPopover')); }
 
 for (const id of ['#sendBtn', '#newSendBtn']) {
   $(id)?.addEventListener('click', (e) => {
-    if (!state.activeTurn) return;      // idle: let the form submit and send normally
+    // STOP IS THE SESSION'S OWN, matching `updateComposer`: the button only shows a stop glyph
+    // when this conversation owns the turn, so it must only stop that one.
+    const mine = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
+    if (!mine) return;      // idle: let the form submit and send normally
     e.preventDefault();
     e.stopPropagation();
     stopTurnAndCloseDialogs();
   });
 }
 
-  $('#composer').addEventListener('submit', (e) => {
-    e.preventDefault();
-    // THE BUTTON IS A STOP BUTTON WHILE A TURN RUNS, in its glyph and in its title, but this
-    // handler only ever called `send()` — whose first line returns on an empty field. Clicking
-    // stop with nothing typed did nothing at all.
-    if (state.activeTurn && !$('#prompt').value.trim()) {
-      stopTurnAndCloseDialogs();
-      return;
-    }
-    send();
-  });
+$('#composer').addEventListener('submit', (e) => {
+  e.preventDefault();
+  // THE BUTTON IS A STOP BUTTON WHILE A TURN RUNS, in its glyph and in its title, but this
+  // handler only ever called `send()` — whose first line returns on an empty field. Clicking
+  // stop with nothing typed did nothing at all.
+  const mine = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
+  if (mine && !$('#prompt').value.trim()) {
+    stopTurnAndCloseDialogs();
+    return;
+  }
+  send();
+});
 /**
  * Dictation into the composer.
  *
@@ -4457,7 +4461,9 @@ document.addEventListener('keydown', async (e) => {
     showNewPane(true);
     return;
   }
-  if (e.key !== 'Escape' || !state.activeTurn) return;
+  // Escape stops THIS conversation's turn and no other: the same scoping the button uses.
+  const mine = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
+  if (e.key !== 'Escape' || !mine) return;
   const dialogs = ['#approvalSheet', '#questionSheet', '#providerSheet', '#modelPopover', '#commandPanel'];
   if (dialogs.some((id) => $(id) && !$(id).hidden)) return;
   // In a text field Escape still stops only when the field is empty; a half-typed line
