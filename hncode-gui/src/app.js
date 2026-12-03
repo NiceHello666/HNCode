@@ -2206,7 +2206,9 @@ function renderPermission() {
         // The TUI writes the mode into the session; do the same so a resumed session starts
         // in the same mode. Fire-and-forget: no need to block the dialog on a disk write.
         if (state.currentId && !String(state.currentId).startsWith('new-')) {
-          window.hncode.sessions.setMode(state.currentId, opt.id);
+          // A rejected write must not become an unhandled rejection; the chip already moved, and
+          // the mode is re-sent with the next turn's options anyway.
+          window.hncode.sessions.setMode(state.currentId, opt.id).catch(() => {});
         }
         renderPermission();
         hidePopover($('#permPopover'));
