@@ -310,3 +310,14 @@ test('a repaint re-applies the search marks', () => {
   assert.match(fn, /runFind\(false\)/, 'the marks are re-applied after a rebuild');
   assert.match(fn, /#findInput/, 'only when the find bar has a query');
 });
+test('a half-written message is parked with its session', () => {
+  // The composer belonged to the window: switching conversations threw the draft away, which is
+  // the one piece of work the window can never reconstruct.
+  const app2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
+  assert.match(app2, /draftsBySession: new Map\(\)/, 'drafts are parked per session');
+  const open = app2.slice(app2.indexOf('async function openSession('));
+  assert.match(open.slice(0, 2000), /state\.draftsBySession\.set\(state\.currentId/, 'the draft is saved on the way out');
+  assert.match(open.slice(0, 2000), /state\.draftsBySession\.get\(id\)/, 'and restored on the way in');
+  // Deleting the session must drop it, or it outlives the conversation it was written for.
+  assert.match(app2, /state\.draftsBySession\.delete\(s\.id\)/, 'a deleted session takes its draft');
+});
