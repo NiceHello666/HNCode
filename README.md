@@ -115,6 +115,9 @@ stream, and the settings it writes are the same `config.toml` the terminal reads
 | `Ctrl+R` | reload the window and its config |
 | `?` | the full list |
 
+Tab reaches every control, the rail is walked with the arrow keys and opened with
+Enter, and the model menu takes arrows and Enter as well.
+
 ---
 
 ## Installation
