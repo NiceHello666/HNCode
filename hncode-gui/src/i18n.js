@@ -612,6 +612,7 @@ const ZH = {
   'sessions.copyPath': "复制工作目录",
   'sessions.copied': "已复制 {what}",
   'sessions.copyFailed': "复制失败",
+  'chat.pastedLarge': "粘贴了约 {n}k 字符，发送后会占用不少上下文。",
 };
 
 const EN = {
@@ -1224,6 +1225,7 @@ const EN = {
   'sessions.copyPath': "Copy workspace path",
   'sessions.copied': "Copied {what}",
   'sessions.copyFailed': "Copy failed",
+  'chat.pastedLarge': "Pasted about {n}k characters — that is a lot of context once sent.",
 };
 
 let lang = 'en';

@@ -2462,8 +2462,17 @@ async function onComposerPaste(e) {
   if (!dt) return;
   // TEXT WINS. Copying a line of code carries no files; copying a filename in Explorer carries
   // both a string and a file, and the string is what the person meant.
-  const hasText = (dt.types || []).includes('text/plain') && String(dt.getData('text/plain') || '').trim();
-  if (hasText) return;
+  const pasted = String(dt.getData('text/plain') || '');
+  const hasText = (dt.types || []).includes('text/plain') && pasted.trim();
+  if (hasText) {
+    // A PASTE THAT IS BIGGER THAN THE WINDOW SHOULD SAY SO. Dropping a whole log into the composer
+    // is the usual way to fill a context by accident, and the number is the only thing that makes
+    // the size visible before the send.
+    if (pasted.length > 8000) {
+      showContextNotice(t('chat.pastedLarge', { n: Math.round(pasted.length / 1000) }));
+    }
+    return;
+  }
   const files = [...(dt.files || [])];
   if (!files.length) {
     for (const item of dt.items || []) if (item.kind === 'file') {
