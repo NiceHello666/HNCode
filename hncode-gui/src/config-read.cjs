@@ -107,7 +107,15 @@ function setRootKey(text, key, value) {
   const re = new RegExp('^\\s*' + key + '\\s*=');
   const at = lines.findIndex((l) => re.test(l));
   if (at >= 0) {
-    lines[at] = `${key} = ${JSON.stringify(value)}`;
+    // The value may span lines (a prompt, a list of keys): drop the whole block, up to the next
+    // key at column 0 or a table header, or the leftovers become bare lines and break the file.
+    let last = at;
+    for (let k = at + 1; k < lines.length; k++) {
+      const l = lines[k];
+      if (/^[A-Za-z_][\w-]*\s*=/.test(l) || /^\s*\[/.test(l)) break;
+      last = k;
+    }
+    lines.splice(at, last - at + 1, `${key} = ${JSON.stringify(value)}`);
     return lines.join('\n');
   }
   // Insert before the first table header, so the key stays at the root.
