@@ -25,6 +25,12 @@ npm-debug.log*
 # Build output (if we add build steps later)
 dist/
 build/
+# THE DESKTOP'S `build` IS SOURCE, NOT OUTPUT. It holds the installer script, the icon that ships on
+# every platform, and the icon source they are generated from. The rule above matches any directory
+# named `build`, so without this the whole directory was ignored: the icons were regenerated locally on
+# every run and simply absent on a clean checkout, and the Windows build failed on a missing
+# `installer.nsh` it had never been given.
+!hncode-gui/build/
 
 # Local debug scratch (dumps, probes, ad-hoc test output — never ship)
 t.txt

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!--
+    The mark is the prompt itself: a terminal cursor block and the underscore that follows a
+    finished command. Two shapes, no gradient, no letters — it has to survive being drawn at
+    16px in a taskbar.
+  -->
+  <rect width="256" height="256" rx="56" fill="#1D2126"/>
+  <!-- the cursor: an H for HNCode, drawn as two uprights and a bar -->
+  <rect x="56" y="76" width="20" height="88" rx="4" fill="#E8EBEF"/>
+  <rect x="96" y="76" width="20" height="88" rx="4" fill="#E8EBEF"/>
+  <rect x="56" y="110" width="60" height="20" rx="4" fill="#E8EBEF"/>
+  <!-- the slash: the "Code" half, leaning like a path separator -->
+  <rect x="132" y="140" width="72" height="18" rx="4" fill="#4C9AFF"
+        transform="rotate(-20 168 149)"/>
+  <!-- the underscore the CLI prints when it is waiting -->
+  <rect x="56" y="184" width="64" height="16" rx="4" fill="#4C9AFF"/>
+</svg>
