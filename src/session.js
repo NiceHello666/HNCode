@@ -54,6 +54,21 @@ export function newId() {
   return Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex');
 }
 
+/**
+ * A session name made from the first thing the user typed.
+ *
+ * Used when automatic naming is OFF, and always by the headless CLI (which never runs the
+ * naming request). One line, twenty characters — one rule for both front ends, so a session
+ * named in the terminal and one named from the window carry the same string.
+ */
+export function titleFromPrompt(text) {
+  const line = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!line) return '';
+  // Count by CODE POINTS: slice(0, 20) on a string of emoji splits one in half and leaves a
+  // lone surrogate, which renders as a replacement glyph in the title.
+  const chars = Array.from(line);
+  return chars.length <= 20 ? line : chars.slice(0, 20).join('') + '…';
+}
 export function sessionFile(id, storeDir) {
   return path.join(dir(storeDir), `${id}.json`);
 }
@@ -105,7 +120,11 @@ function serializableSession(session) {
   out.workspace = session.workspace || '';
   out.model = session.model || '';
   out.createdAt = session.createdAt || Date.now();
-  out.updatedAt = Date.now();
+  // THE SAVE TIME IS NOT THE EDIT TIME. A session is written after every turn AND after a
+  // rename, a mode change or a goal set — each of which would bump a timestamp nobody asked
+  // for, and that timestamp then reordered the rail. `updatedAt` moves only when the
+  // conversation does; a metadata-only save keeps the value the session already had.
+  out.updatedAt = Number(session.updatedAt) || Date.now();
   // Everything else (rounds, steps, plan, focus, swarm, effort, …) is copied AFTER
   // updatedAt. `messages` and `transcript` in particular must come after the metadata
   // block, and they are appended below in that order.
@@ -680,13 +699,17 @@ function skipJsonValue(text, at) {
 // "not loaded yet".
 export function listSessions(storeDir) {
   const out = [];
-  for (const { meta } of scanCached(storeDir)) {
+  for (const { meta, hasMessages } of scanCached(storeDir)) {
     // FIX: fall back to createdAt so a legacy session written with a
     // post-messages updatedAt still sorts reasonably instead of as 0.
     if (!meta.updatedAt && meta.createdAt) meta.updatedAt = meta.createdAt;
+    // Whether the record holds any message. It comes from the same head-read the cache already
+    // did for `--continue`, so publishing it costs nothing — and it is the only reliable way to
+    // tell a real conversation from a file a process opened and abandoned.
+    meta.hasMessages = !!hasMessages;
     out.push(meta);
   }
-  out.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  out.sort((a, b) => ((b.updatedAt || 0) - (a.updatedAt || 0)) || String(a.id).localeCompare(String(b.id)));
   return out;
 }
 

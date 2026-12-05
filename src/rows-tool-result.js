@@ -1,4 +1,21 @@
 // A tool result row: the `↳` block under the tool line.
+
+/**
+ * The tool-result marker, and the indent that lines the rows under it up.
+ *
+ * `↳` is East Asian AMBIGUOUS: one column on an English terminal, two on a Chinese one.
+ * A marker whose width moves with the terminal is a marker that moves the text under it,
+ * so the glyph is measured ONCE here and the indent is derived from that measurement
+ * rather than being spelled out again at each site. Two implementations of this — one
+ * measuring, one hard-coding — is what let the two disagree.
+ */
+export const TOOL_MARKER = '↳';
+
+/** The marker plus its trailing space: the whole prefix of a marked row. */
+export const TOOL_MARKER_PREFIX = `${TOOL_MARKER} `;
+
+/** The indent for the rows that follow a marked one: the marker prefix, blanked. */
+export const TOOL_MARKER_INDENT = TOOL_MARKER_PREFIX.replace(/\S/g, ' ');
 //
 // The shape is the same for every tool, and the parts differ:
 //
@@ -25,8 +42,17 @@ export function toolResultRows(msg, width, expanded) {
   // grey, which on a dark page made it a smudge in the margin rather than a marker. The
   // plain text is kept for the comparisons below and for the width maths; the coloured one
   // is what is drawn.
+  //
+  // IT CLOSES WITH THE ROW'S OWN COLOUR, NOT A RESET.
+  //
+  // The body colour is wrapped around the whole line by the caller (`color + text + reset`),
+  // so whatever this marker does to the foreground has to be undone before the body text
+  // follows. A `ESC[0m` closed the caller's colour too, and on a failed result the first line
+  // — the one carrying the marker — came out default grey while every line under it was red.
+  // Restating the body colour is the only form that survives either way.
   const PRE = '↳ ';
-  const pre = C.marker + '↳ ' + C.reset;
+  const bodyFg = msg.failed ? C.red : C.gray;
+  const pre = C.marker + '↳ ' + bodyFg;
   const cont = '  ';
   const bodyW = Math.max(1, width - visualCol(cont));
   // Strip escapes BEFORE splitting: a file or a command can emit raw cursor codes, and letting them through made the

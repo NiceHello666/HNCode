@@ -1,0 +1,199 @@
+// The renderer gets a NARROW bridge, not Node.
+//
+// Every capability is an explicit method with an explicit name. The renderer never sees
+// `require`, `fs`, or `child_process`, so a stray script in a message cannot turn a markdown
+// link into a shell command.
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('hncode', {
+  sessions: {
+    list: () => ipcRenderer.invoke('sessions:list'),
+    // THE STORE CHANGED ON DISK, often because the terminal wrote it. The rail listens to this
+    // instead of polling: a conversation running in `hncode` shows up here as it is saved.
+    onStoreChanged: (fn) => ipcRenderer.on('sessions:changed', () => fn()),
+    messages: (id, limit, before) => ipcRenderer.invoke('sessions:messages', id, limit, before),
+    read: (id) => ipcRenderer.invoke('sessions:read', id),
+    setGoal: (id, patch) => ipcRenderer.invoke('sessions:setGoal', id, patch),
+    setFlag: (id, flag, value) => ipcRenderer.invoke('sessions:setFlag', id, flag, value),
+    remove: (id) => ipcRenderer.invoke('sessions:delete', id),
+    fork: (id) => ipcRenderer.invoke('sessions:fork', id),
+    memoryProfile: (id) => ipcRenderer.invoke('sessions:memoryProfile', id),
+    rename: (id, title) => ipcRenderer.invoke('sessions:rename', id, title),
+    setMode: (id, mode) => ipcRenderer.invoke('sessions:setMode', id, mode),
+    setWorkspace: (id, dir) => ipcRenderer.invoke('sessions:setWorkspace', id, dir),
+  },
+  turn: {
+    start: (id, text, opts) => ipcRenderer.invoke('turn:start', id, text, opts),
+    stop: (id) => ipcRenderer.invoke('turn:stop', id),
+    remap: (from, to) => ipcRenderer.invoke('turn:remap', from, to),
+    approve: (id, approvalId, approved) => ipcRenderer.invoke('turn:approve', id, approvalId, approved),
+    answer: (id, questionId, answers) => ipcRenderer.invoke('turn:answer', id, questionId, answers),
+    steer: (id, text) => ipcRenderer.invoke('turn:steer', id, text),
+    stdin: (id, text) => ipcRenderer.invoke('turn:stdin', id, text),
+    background: (id) => ipcRenderer.invoke('turn:background', id),
+    goal: (id, patch) => ipcRenderer.invoke('turn:goal', id, patch),
+    onStart: (fn) => ipcRenderer.on('turn-start', (_e, p) => fn(p)),
+    onEvent: (fn) => ipcRenderer.on('turn-event', (_e, p) => fn(p)),
+    // The state of every session this process owns, pushed whenever it changes.
+    onRuntime: (fn) => ipcRenderer.on('runtime:changed', (_e, p) => fn(p)),
+    onDone: (fn) => ipcRenderer.on('turn-done', (_e, p) => fn(p)),
+    onError: (fn) => ipcRenderer.on('turn-error', (_e, p) => fn(p)),
+    onStderr: (fn) => ipcRenderer.on('turn-stderr', (_e, p) => fn(p)),
+  },
+  // WHAT THE PLUGINS ASKED THE WINDOW TO ADD. The install() ran in the main process, so this is
+  // the list it collected; a click is reported back by id and the plugin's own function runs
+  // there, where it lives.
+  plugins: {
+    gui: () => ipcRenderer.invoke('plugins:gui'),
+    railClick: (id) => ipcRenderer.invoke('plugins:railClick', id),
+    paletteRun: (name, arg) => ipcRenderer.invoke('plugins:paletteRun', name, arg),
+    onNotice: (fn) => ipcRenderer.on('plugin-notice', (_e, p) => fn(p)),
+    onRepaint: (fn) => ipcRenderer.on('plugin-repaint', () => fn()),
+  },
+  // The plugins and skills pages. TWO CALLS, not one: the local listing is a directory read and
+  // the remote one is a GitHub fetch, and the page must be usable before the fetch answers.
+  registry: {
+    local: (kind) => ipcRenderer.invoke('registry:local', kind),
+    remote: (kind) => ipcRenderer.invoke('registry:remote', kind),
+    install: (kind, name) => ipcRenderer.invoke('registry:install', kind, name),
+    remove: (kind, name) => ipcRenderer.invoke('registry:remove', kind, name),
+    reload: () => ipcRenderer.invoke('registry:reload'),
+  },
+  // The CLIPBOARD GOES THROUGH THE MAIN PROCESS. `navigator.clipboard` is the DOM API, and the DOM
+  // API refuses to work unless the DOCUMENT has focus: a copy button in a window that lost focus
+  // fails with "Document is not focused" and, because the failure was swallowed into a quiet
+  // exclamation mark, looked like a button that did nothing. Electron's own clipboard module has
+  // no such requirement.
+  clipboard: {
+    write: (text) => ipcRenderer.invoke('clipboard:write', String(text == null ? '' : text)),
+    read: () => ipcRenderer.invoke('clipboard:read'),
+  },
+  models: {
+    read: () => ipcRenderer.invoke('models:read'),
+    save: (choice) => ipcRenderer.invoke('models:save', choice),
+    detail: (id) => ipcRenderer.invoke('models:detail', id),
+    edit: (id, fields) => ipcRenderer.invoke('models:edit', id, fields),
+    saveModelEntry: (provider, modelId) => ipcRenderer.invoke('models:saveModelEntry', provider, modelId),
+    cost: (modelId, usage) => ipcRenderer.invoke('usage:cost', modelId, usage),
+    readProviders: () => ipcRenderer.invoke('providers:read'),
+    saveProvider: (p) => ipcRenderer.invoke('providers:save', p),
+    catalog: () => ipcRenderer.invoke('providers:catalog'),
+    // FIVE arguments. The catalog's model table is the fifth, and dropping it here silently
+    // turned every install into the bare-id path: no context window, no thinking levels, no
+    // price — the exact failure importing from the catalog exists to prevent.
+    discover: (name, baseUrl, apiKey, protocol, catalogModels) =>
+      ipcRenderer.invoke('providers:discover', name, baseUrl, apiKey, protocol, catalogModels),
+    removeProvider: (name) => ipcRenderer.invoke('providers:remove', name),
+  },
+  prompts: {
+    list: () => ipcRenderer.invoke('prompts:list'),
+  },
+  approvals: {
+    check: (sessionId, name, args) => ipcRenderer.invoke('approvals:check', sessionId, name, args),
+    remember: (sessionId, name, args) => ipcRenderer.invoke('approvals:remember', sessionId, name, args),
+  },
+  permissions: {
+    read: () => ipcRenderer.invoke('permissions:read'),
+    write: (rules) => ipcRenderer.invoke('permissions:write', rules),
+  },
+  personal: {
+    read: (scope, workspace) => ipcRenderer.invoke('personal:read', scope, workspace),
+    write: (scope, workspace, text) => ipcRenderer.invoke('personal:write', scope, workspace, text),
+  },
+  memory: {
+    read: (scope, workspace) => ipcRenderer.invoke('memory:read', scope, workspace),
+    write: (scope, workspace, text) => ipcRenderer.invoke('memory:write', scope, workspace, text),
+  },
+  settings: {
+    read: () => ipcRenderer.invoke('settings:read'),
+    save: (key, value) => ipcRenderer.invoke('settings:save', key, value),
+  },
+  schedule: {
+    entries: () => ipcRenderer.invoke('schedule:entries'),
+    save: (entries) => ipcRenderer.invoke('schedule:save', entries),
+    describe: (expr) => ipcRenderer.invoke('schedule:describe', expr),
+  },
+  mcp: {
+    read: () => ipcRenderer.invoke('mcp:read'),
+    servers: (workspace) => ipcRenderer.invoke('mcp:servers', workspace),
+    saveServer: (scope, workspace, name, def) => ipcRenderer.invoke('mcp:saveServer', scope, workspace, name, def),
+  },
+  hooks: {
+    read: () => ipcRenderer.invoke('hooks:read'),
+  },
+  commands: {
+    list: () => ipcRenderer.invoke('commands:list'),
+  },
+  media: {
+    save: (dataUrl, name, workspace) => ipcRenderer.invoke('media:save', dataUrl, name, workspace),
+  },
+  highlight: {
+    // THE WINDOW'S THEME GOES WITH THE REQUEST. The tokenizer's palette is chosen per theme, and a light
+    // page needs the light palette's deep cyan and dark orange — the dark theme's bright ones are invisible
+    // on white.
+    lines: (lines, lang, theme) => ipcRenderer.invoke('highlight:lines', lines, lang, theme),
+  },
+  // The CLI's own diagram renderer — the same layout engine the terminal uses, so a fence looks
+  // the same in both front ends. `null` means there is nothing to draw and the caller shows the
+  // source instead.
+  mermaid: {
+    render: (source) => ipcRenderer.invoke('mermaid:render', source),
+  },
+  tex: {
+    render: (tex, opts) => ipcRenderer.invoke('tex:render', tex, opts),
+  },
+  diff: {
+    rows: (diff) => ipcRenderer.invoke('diff:rows', diff),
+  },
+  session: {
+    capture: (rows) => ipcRenderer.invoke('session:capture', { rows }),
+    exportMd: (rows, title) => ipcRenderer.invoke('session:exportMd', { rows, title }),
+  },
+  shell: {
+    run: (command, cwd) => ipcRenderer.invoke('shell:run', command, cwd),
+  },
+  app: {
+    reload: () => ipcRenderer.invoke('app:reload'),
+    doctor: () => ipcRenderer.invoke('app:doctor'),
+    onReloaded: (fn) => ipcRenderer.on('app:reloaded', () => fn()),
+  },
+  lang: {
+    get: () => ipcRenderer.invoke('lang:get'),
+    set: (lang) => ipcRenderer.invoke('lang:set', lang),
+  },
+  win: {
+    minimize: () => ipcRenderer.invoke('win:minimize'),
+    maximize: () => ipcRenderer.invoke('win:maximize'),
+    close: () => ipcRenderer.invoke('win:close'),
+    pin: (on) => ipcRenderer.invoke('win:pin', on),
+    isMaximized: () => ipcRenderer.invoke('win:isMaximized'),
+  },
+  ws: {
+    recent: () => ipcRenderer.invoke('ws:recent'),
+    default: () => ipcRenderer.invoke('ws:default'),
+    pick: () => ipcRenderer.invoke('ws:pick'),
+    use: (dir) => ipcRenderer.invoke('ws:use', dir),
+    pickExtra: () => ipcRenderer.invoke('ws:pickExtra'),
+  },
+  // A font FILE, as bytes. The window builds the @font-face from what comes back, because a path
+  // is not a family name and the interface has to be able to use the face immediately.
+  ui: {
+    pickFont: () => ipcRenderer.invoke('ui:pickFont'),
+  },
+  files: {
+    mention: (root, query) => ipcRenderer.invoke('files:mention', root, query),
+  },
+  theme: {
+    get: () => ipcRenderer.invoke('theme:get'),
+    set: (theme) => ipcRenderer.invoke('theme:set', theme),
+    onChange: (fn) => ipcRenderer.on('theme:changed', (_e, t) => fn(t)),
+  },
+  update: {
+    onReady: (fn) => ipcRenderer.on('update:ready', (_e, v) => fn(v)),
+    install: () => ipcRenderer.invoke('update:install'),
+  },
+  info: () => ipcRenderer.invoke('app:info'),
+  openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
+  errorBox: (msg) => ipcRenderer.invoke('dialog:error', msg),
+});

@@ -88,6 +88,36 @@ hncode control prompt "run the tests"  # queue a prompt on the running session
 hncode control interrupt
 ```
 
+### GUI window
+
+The same CLI drives an Electron window, for the things a terminal cannot do: a
+conversation rail, images in the transcript, a conversation saved as a PNG, and
+dictation into the composer.
+
+```bash
+cd hncode-gui
+npm install
+npm start
+```
+
+It is not a second implementation. Every turn is the same
+`hncode -p … --output-format stream-json` child; the window renders its event
+stream, and the settings it writes are the same `config.toml` the terminal reads.
+
+| | |
+|---|---|
+| `Ctrl+M` | dictate — hold to talk, tap to toggle |
+| `Ctrl+K` | focus the composer |
+| `Ctrl+N` | new conversation |
+| `Ctrl+F` | find inside the conversation |
+| `Ctrl+G` | type into a command that is waiting for input |
+| `Ctrl+B` | move that command to the background |
+| `Ctrl+R` | reload the window and its config |
+| `?` | the full list |
+
+Tab reaches every control, the rail is walked with the arrow keys and opened with
+Enter, and the model menu takes arrows and Enter as well.
+
 ---
 
 ## Installation

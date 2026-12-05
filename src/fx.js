@@ -102,7 +102,7 @@ export async function usdRate(currency, opts = {}) {
       const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs || 8000);
       let json;
       try {
-        const res = await fetch(ep.url(cur), { signal: ctrl.signal, headers: { accept: 'application/json' } });
+        const res = await fetch(ep.url(cur), { redirect: 'follow', signal: ctrl.signal, headers: { accept: 'application/json' } });
         if (!res.ok) continue;
         json = await res.json();
       } finally {
@@ -143,6 +143,23 @@ export function syncRate(currency, opts = {}) {
 
 
 /** Drop the memoized rates (tests, and a manual refresh). */
+/**
+ * The currency the cost readouts use.
+ *
+ * `HNCODE_COST_CURRENCY` first, then `cost_currency` in config.toml, then USD. It lives here
+ * because the terminal, the window and the cost endpoint all ask the same question, and three
+ * answers is how one of them ends up showing dollars to someone who set ￥.
+ *
+ * `cfg` is the resolved config; `cfg.raw` is what lets a value the loader has not mapped yet
+ * still be read.
+ */
+export function costCurrency(cfg, env = (typeof process !== "undefined" ? process.env : {})) {
+  const fromEnv = normalizeCurrency(env && env.HNCODE_COST_CURRENCY);
+  if (fromEnv) return fromEnv;
+  const raw = cfg && ((cfg.raw && cfg.raw.cost_currency) !== undefined ? cfg.raw.cost_currency : cfg.costCurrency);
+  return normalizeCurrency(raw) || 'USD';
+}
+
 export function clearRateCache() { cache.clear(); }
 
-export default { usdRate, syncRate, convert, parseRate, normalizeCurrency, envRate, clearRateCache, SUPPORTED_CURRENCIES };
+export default { usdRate, syncRate, convert, parseRate, normalizeCurrency, costCurrency, envRate, clearRateCache, SUPPORTED_CURRENCIES };

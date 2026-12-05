@@ -51,8 +51,38 @@ export function expandPastes(text, pastes) {
   if (!pastes || !text || !text.includes('[paste #')) return text;
   return text.replace(PASTE_MARKER_RE, (whole, id) => {
     const entry = pastes.get(Number(id));
-    return entry ? entry.text : whole;
+    if (!entry) return whole;
+    // A PASTED FILE IS A QUOTED PATH. The window put it there; the user did not type it. Unquoted, a
+    // path with a space splits into two words and a Windows path with a parenthesis breaks a command.
+    if (entry.kind === 'image' || looksLikePath(entry.text)) return quotePath(entry.text);
+    return entry.text;
   });
+}
+
+/**
+ * Is this payload a single path, rather than prose somebody typed?
+ *
+ * A pasted file is one line, has no sentence in it, and either carries a path separator or ends in an
+ * extension. Prose can contain a slash — "and/or" — so a separator alone is not enough; the absence of
+ * spaces is what separates a path from a sentence.
+ */
+function looksLikePath(text) {
+  const s = String(text == null ? '' : text).trim();
+  if (!s || s.includes('\n')) return false;
+  // A sentence: several words with spaces between them. A path may have spaces, but never three words,
+  // so a payload that is only a path is short and has an extension or a separator.
+  if (/\.[A-Za-z0-9]{1,5}$/.test(s)) return true;
+  // No extension: a directory pasted from Explorer, which still arrives as one line with separators.
+  return !/\s/.test(s) && /[\\/]/.test(s);
+}
+
+/** Wrap a path in double quotes, unless it is already quoted. */
+function quotePath(p) {
+  const s = String(p == null ? '' : p).trim();
+  if (!s) return s;
+  // ALREADY QUOTED IS NOT QUOTED AGAIN: a path the user pasted with quotes would come out as ""…""
+  if (/^"[\s\S]*"$/.test(s) || /^'[\s\S]*'$/.test(s)) return s;
+  return `"${s}"`;
 }
 
 /**

@@ -14,6 +14,18 @@ export const DEFAULT_TIMEOUT_S = 60;
 export const MAX_TIMEOUT_S = 5 * 60;
 export const MAX_BACKGROUND_TIMEOUT_S = 24 * 60 * 60;
 
+// A foreground command that is still running after this long is moved to the background
+// rather than killed. The user is waiting on a turn; a command that takes longer than five
+// minutes is plainly a long job, and destroying its work at that point is worse than letting
+// it continue where TaskList can see it.
+export const AUTO_BACKGROUND_S = 5 * 60;
+
+/** Overridable for tests and for anyone who wants a different threshold. */
+export function autoBackgroundSeconds() {
+  const raw = Number(process.env.HNCODE_AUTO_BACKGROUND_S);
+  return Number.isFinite(raw) && raw > 0 ? raw : AUTO_BACKGROUND_S;
+}
+
 
 
 // ---- output sanitizing -------------------------------------------------------
@@ -131,14 +143,14 @@ export const spec = {
   get description() {
     const shell = getShell();
     const which = shell ? (shell.edition === 'posix' ? 'the POSIX shell' : shell.name) : 'the system shell';
-    return `Run a shell command via ${which}. Returns combined stdout+stderr. timeout default 60s (max 300s); run_in_background detaches and returns a task id.`;
+    return `Run a shell command via ${which}. Returns combined stdout+stderr. A foreground command still running after 5 minutes moves to the background automatically; run_in_background detaches immediately and returns a task id with no timeout.`;
   },
   parameters: {
     type: 'object',
     properties: {
       command: { type: 'string', description: 'Shell command to execute.' },
       description: { type: 'string', description: 'Short description (shown in task lists; required for background tasks).' },
-timeout: { type: 'integer', minimum: 1, description: 'Seconds before the command is killed. Foreground default 60s/max 300s. A BACKGROUND command has NO default limit — it runs until it finishes or is stopped — so pass this only when the job really must be cut short (max 86400s).' },
+timeout: { type: 'integer', minimum: 1, description: 'NOT USED. A foreground command runs up to 5 minutes and then moves to the background; a background command has no timeout. Kept only so older calls that pass it do not break.' },
       cwd: { type: 'string', description: 'Working directory (default: workspace/project root).' },
       run_in_background: { type: 'boolean', default: false, description: 'Run detached and return a task id instead of waiting.' },
       interactive: { type: 'boolean', default: false, description: 'With run_in_background: keep stdin open so TaskInput can write to it — for a command that prompts.' },
@@ -155,10 +167,15 @@ timeout: { type: 'integer', minimum: 1, description: 'Seconds before the command
 
     if (args.run_in_background) return spawnBackground(args, cwd, ctx);
 
-    // A FOREGROUND run has a default limit: the user is waiting, and a command that hangs
-    // would hang the turn with it. A BACKGROUND run has none (see spawnBackground).
-    const timeoutMs = args.disable_timeout ? undefined : Math.min(args.timeout ?? DEFAULT_TIMEOUT_S, MAX_TIMEOUT_S) * 1000;
-const command = args.command;
+    // A foreground command is given five minutes before it is moved to the background.
+    //
+    // It used to be killed at 60 seconds. That is wrong for anything with real work in it: a
+    // build, a migration, a long install — the user is waiting, but destroying the job at the
+    // one-minute mark throws away everything it did. Five minutes is long enough that a
+    // command still running is plainly a long job, and it is then DETACHED, not killed (see
+    // the timer below). `disable_timeout` keeps its long-standing meaning: never touch it.
+    const autoBgMs = args.disable_timeout ? 0 : autoBackgroundSeconds() * 1000;
+    const command = args.command;
     // STDIN IS A PIPE FOR EVERY RUN. The agent never types into it, but the USER can: a program that prompts
     // (`npm init`, a REPL, a script reading a line) used to sit on /dev/null until the timeout killed it, with
     // no way to answer. A background run is fed through TaskInput, a foreground one through the composer's
@@ -254,8 +271,18 @@ const command = args.command;
 if (child.stdout) child.stdout.on('data', push);
     if (child.stderr) child.stderr.on('data', push);
 
+    // A holder for the detach hook, which is defined inside the Promise below. When the
+    // five-minute mark is reached we MOVE the command to the background, never kill it:
+    // the work it has done is kept and it stays inspectable through TaskList.
     let timer = null;
-    if (timeoutMs) timer = setTimeout(() => { killTree(child); }, timeoutMs);
+    let autoDetach = null;
+    if (autoBgMs) {
+      timer = setTimeout(() => {
+        if (autoDetach) autoDetach();
+        else killTree(child);   // no hook yet means the child never entered the Promise
+      }, autoBgMs);
+      if (timer.unref) timer.unref();
+    }
 
     // Esc / Ctrl-C in the TUI aborts the turn: kill the running command too,
     // otherwise a long command keeps running after the user interrupted.
@@ -305,6 +332,10 @@ if (child.stdout) child.stdout.on('data', push);
             return id;
           },
         };
+        // The five-minute timer reaches the SAME path Ctrl+B uses, so an automatic move and
+        // a manual one produce exactly the same task: one entry in TaskList, one live output
+        // buffer, no kill.
+        autoDetach = () => ctx._foreground && ctx._foreground.detach();
       }
       child.on('close', (code) => {
         cleanup();
@@ -413,24 +444,12 @@ function spawnBackground(args, cwd, ctx) {
       task.exitCode = code;
     }
   });
-  // THE BACKGROUND TIMEOUT IS OPT-IN.
+  // A BACKGROUND TASK HAS NO TIMEOUT, AT ALL.
   //
-  // A background task was started precisely because it takes a while — a build, a test
-  // suite, a deploy. Killing it after ten minutes because nobody happened to say
-  // otherwise meant the job the user deliberately put in the background died on a clock
-  // they never asked for, and the work was simply lost.
-  //
-  // So there is no default limit: the task runs until it finishes or until someone stops
-  // it. A limit applies only when the caller asked for one, and even then it is capped so
-  // a mistyped number cannot leave a process running for a week.
-  if (!args.disable_timeout && args.timeout != null) {
-    const bgTimeoutMs = Math.min(args.timeout, MAX_BACKGROUND_TIMEOUT_S) * 1000;
-    const t = setTimeout(() => {
-      killTree(child);
-      settleTask(task, 'timed_out', { stopReason: 'timed out' });
-    }, bgTimeoutMs);
-    if (t.unref) t.unref();
-  }
+  // It was put in the background precisely because it takes a while. Even an explicit
+  // `timeout` is ignored here: the caller may have copied the argument from a foreground
+  // call, and a background job that dies on a clock nobody asked for loses work silently.
+  // A background task runs until it finishes or until someone stops it with TaskStop.
   child.unref();
   return `Background task ${task.taskId} started (pid ${child.pid}): ${args.description || args.command}
 Inspect with TaskList (running tasks) and TaskOutput {task_id: "${task.taskId}"} (output).`;

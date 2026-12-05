@@ -666,6 +666,7 @@ export const MESSAGES = {
   'cmd.stash': { zh: '暂存改动：list / push / pop' },
   'cmd.rebase': { zh: '把当前分支变基到另一个分支（会先问）' },
   'cmd.cache': { zh: '开关长稳定前缀的提示缓存（省输入 token）' },
+  'cmd.time': { zh: '开关把当前时间注入提示词（默认开，关掉可避免暴露时区）' },
   'cmd.logout': { zh: '退出已配置的服务商登录' },
   'cmd.feedback': { zh: '打开预填好的 GitHub issue（标题 + 正文）' },
   'cmd.update': { zh: '检查并安装新版本' },
@@ -679,6 +680,17 @@ export const MESSAGES = {
 "… {n} more line not shown; ctrl+o collapses, ctrl+e shows all of it": "… {n} 行未显示；ctrl+o 收起，ctrl+y 全部显示",
 "… {n} more lines not shown; ctrl+o collapses, ctrl+e shows all of it": "… {n} 行未显示；ctrl+o 收起，ctrl+y 全部显示",
 "… +{n} more (done: {n}) · ctrl+t to expand · drag the top rule to resize": "… 还有 {n} 条（已完成 {n}）· ctrl+t 展开 · 拖动顶部横线调整大小",
+  'plan.summary': { zh: "步骤：{steps}   行数：{lines}   涉及文件：{files}", en: "Steps: {steps}   Lines: {lines}   Files mentioned: {files}" },
+  'plan.andMore': { zh: "… 另有 {n} 个", en: "… and {n} more" },
+  'keybindings.header': { zh: "快捷键（{n}）— {file}", en: "Keybindings ({n}) — {file}" },
+  // ---- the status row tallies ----
+  'status.turns': { zh: "{n} 轮", en: "{n} turns" },
+  'status.turnsOne': { zh: "{n} 轮", en: "{n} turn" },
+  'status.steps': { zh: "{n} 步", en: "{n} steps" },
+  'status.stepsOne': { zh: "{n} 步", en: "{n} step" },
+  // The spend, as the status row labels it. It lived only in the notice table, which `t()` does
+  // not read, so the row printed the English word under a Chinese interface.
+  cost: { zh: "花费", en: "cost" },
 };
 
 
@@ -697,6 +709,50 @@ export function t(lang, key, vars) {
   }
   return s;
 }
+
+// ---- what a plugin added ----
+//
+// The entries a plugin registered, so unloading can take exactly those away. Kept apart from
+// MESSAGES rather than merged with a marker, because a plugin may legitimately register a key
+// that shadows nothing today and must not be left behind when it is disabled.
+const pluginEntries = new Map();   // key -> Set of owner ids
+
+/**
+ * Add translations for a plugin's own keys.
+ *
+ * A plugin's copy has to travel with the plugin: its command descriptions, its panel titles and
+ * its notices are written by the plugin, so hncode cannot translate them. This is where they go,
+ * and the table is the SAME one both front ends read — a key registered here is translated in the
+ * terminal and in the window without the plugin knowing which one is running.
+ *
+ * @param {string} owner - an id that identifies the plugin, used to undo the registration.
+ * @param {object} table - `{ 'my.key': { zh: '…', en: '…' } }`, the shape MESSAGES uses.
+ * @returns {() => void} an unregister function.
+ */
+export function registerPluginMessages(owner, table) {
+  const id = String(owner || 'plugin');
+  const keys = [];
+  for (const [key, entry] of Object.entries(table || {})) {
+    if (!entry || typeof entry !== 'object') continue;
+    MESSAGES[key] = entry;
+    if (!pluginEntries.has(key)) pluginEntries.set(key, new Set());
+    pluginEntries.get(key).add(id);
+    keys.push(key);
+  }
+  return () => {
+    for (const key of keys) {
+      const owners = pluginEntries.get(key);
+      if (!owners) continue;
+      owners.delete(id);
+      // A key another plugin still claims stays: two plugins may share a prefix, and dropping it
+      // because one unloaded would blank the other's text.
+      if (!owners.size) { pluginEntries.delete(key); delete MESSAGES[key]; }
+    }
+  };
+}
+
+/** Every key a plugin registered, for /plugins and for tests. */
+export function pluginMessageKeys() { return [...pluginEntries.keys()]; }
 
 /**
  * Look up a string that may be TRANSLATED-OR-NOT, returning `fallback` when there is no
@@ -730,6 +786,7 @@ export function tOr(lang, key, fallback) {
 // This is a MAP, not a table of entries: there is nothing to fall back to, because the
 // English is already the key.
 export const NOTICE_ZH = {
+  "Create a file, or REPLACE a whole one.\n\nOVERWRITE IS DESTRUCTIVE: every byte in the target is replaced by `content`. Before calling\nthis with the default mode on a file that already exists:\n  1. Read it first. Never write over a file you have not read this turn.\n  2. Prefer Edit for changing part of a file. Edit leaves the rest alone and its diff is\n     reviewable; Write replaces the whole thing, which is how a file loses the parts nobody\n     asked about.\n  3. Stay inside the workspace. Do not write to config, credential, lock or history files\n     unless the user asked for exactly that file.\n\nWriting over an existing file from memory is the usual way this tool destroys work: the\nmodel is sure of the contents from earlier in the turn, the file has moved on, and the\nwrite says nothing about it.\n\nmode: overwrite (default) | append.": "创建文件，或整体替换一个文件。\n\n覆盖是破坏性的：目标文件的每一个字节都会被 content 替换。对一个已存在的文件使用默认模式之前：\n  1. 先读它。这一轮没读过的文件，不要写。\n  2. 改文件的一部分时优先用 Edit。Edit 只动该动的部分，diff 也能看；Write 是整个替换，文件就是这样丢掉没人提到的内容的。\n  3. 待在工作区内。不要在没被明确要求的情况下去写配置、凭据、锁或历史文件。\n\n凭记忆覆盖一个已存在的文件，是这个工具毁掉工作最常见的方式：模型以为内容还是这一轮早些时候的样子，文件已经变了，而写入什么都没说。\n\nmode: overwrite（默认）| append。",
   'Loading provider list…': '正在加载服务商列表…',
   'No known providers found in catalog.': '目录里找不到已知的服务商',
   'That is the session you are in. Use /new first, or pick another one.': '这就是你当前所在的会话。先用 /new 开一个，再选别的',
@@ -758,13 +815,13 @@ export const NOTICE_ZH = {
   'Nothing to steer into (the agent is idle)': '没有正在进行的回合可以注入（agent 空闲）',
   'Nothing queued to steer': '排队里没有内容可以注入',
   'Interrupted': '已中断',
+  'cost': '花费',
   'Pick at least one option with Space, or type an answer under Other.': '至少用空格选中一个选项，或在 Other 下自己输入答案',
   'No provider selected — use /model to pick one.': '没有选择服务商，用 /model 选一个',
   'Nothing to select': '没有可选中的内容',
   'Nothing selected to cut': '没有选中可剪切的内容',
   'Nothing to copy — select text first (or use the right-click menu)': '没有可复制的内容，先选中文字（或用右键菜单）',
   'Nothing is waiting for input — no command is running in the foreground': '没有在等待输入，前台没有正在运行的命令',
-  'Use `@name message` to send straight to a member.': '用 `@名字 消息` 直接发给某个成员',
   'No team. Create one: /team create <name>': '还没有团队。用 /team create <名字> 创建一个',
   'That command has finished — input goes to the model again': '该命令已结束，输入重新交给模型',
   'Add members with /team add <name>; it asks which model each should run.': '用 /team add <名字> 添加成员，会询问每个人用哪个模型',
@@ -1325,6 +1382,85 @@ export const NOTICE_ZH = {
   "OFF (all tools)": "关（全部工具）",
   "Interface language: 中文": "界面语言：中文",
   "Ctrl+G: send a line to this command": "Ctrl+G：给这个命令发送一行输入",
+  // ---- the /doctor report and the plan review panel ----
+  "Restart, or check the server command.": "重启，或检查服务端命令",
+  "Fix the command/URL in /mcp-config.": "在 /mcp-config 里修正命令/URL",
+  "No problems found.": "没有发现问题",
+  "Run /doctor --all to include the passing checks.": "运行 /doctor --all 以包含通过的检查",
+  "Run /model.": "运行 /model",
+  "Files this plan will touch:": "这个计划会改动的文件：",
+  "No specific files named in the plan.": "计划里没有点名具体文件",
+  "Steps: ": "步骤：",
+  "Lines: ": "行数：",
+  "Files mentioned: ": "涉及文件：",
+  "Enter = approve & execute   e = edit the plan   Esc = keep planning": "Enter = 批准并执行   e = 编辑计划   Esc = 继续规划",
+  "… and ": "… 另有 ",
+  " more": " 个",
+  "Press Ctrl+B to run in background": "按 Ctrl+B 转到后台运行",
+  "Categories: ": "分类：",
+  "Experiment": "实验",
+  "ON": "开",
+  // ---- multi-line command panels ---- 
+  "Auto-trim OFF — tool results are sent in full (use /trim to elide them once)": "自动裁剪已关 — 工具结果完整发送（用 /trim 手动裁剪一次）",
+  "No additional directories.": "没有额外目录",
+  "Config reloaded.": "配置已重新加载",
+  "Prompt caching disabled — every request sends the full prompt as fresh input.": "提示缓存已关 — 每次请求都把完整提示作为新输入发送",
+  "Sampling parameters": "采样参数",
+  "OpenAI-compatible only": "仅限 OpenAI 兼容接口",
+  "No saved sessions.": "没有保存的会话",
+  "Swarm mode ON - the model will decompose work across parallel subagents (AgentSwarm)": "Swarm 模式开 — 模型会把工作拆分给并行子 agent（AgentSwarm）",
+  "Auto title: ON — the first message names the session.": "自动标题开 — 用第一条消息给会话命名",
+  "PTC mode: ON — the model gets only the PTC tool and reaches everything else through its sandbox.": "PTC 模式开 — 模型只有 PTC 一个工具，其余全通过它的沙箱访问",
+  "External paths: ON — tools may read and write outside the workspace.": "外部路径开 — 工具可以读写工作区之外",
+  "Access token (paste it into the login page):": "访问令牌（粘贴到登录页）：",
+  "Anyone with this token can run commands as you. Stop this session with": "拿到这个令牌的人可以以你的身份运行命令。停止本会话用",
+  "Raw mode: ON — replies shown exactly as the model sent them.": "原始模式开 — 按模型发来的原样显示回复",
+  "Reduced motion: ON — animation is replaced by a slow-breathing dot.": "减弱动效开 — 动画换成缓慢呼吸的点",
+  "Auto-update ON — checks npm at startup and every 30 min, installs in the background": "自动更新开 — 启动时检查 npm，之后每 30 分钟一次，后台安装",
+  "What travels: the conversation, with paths rewritten.": "会带走的：整个对话，路径已重写",
+  "What does not: background jobs, token totals, and session approvals —": "不会带走的：后台任务、token 统计、会话内的批准记录 —",
+  "Move it with scp/ssh, then on the other side:": "用 scp/ssh 传过去，然后在另一边：",
+  "The machine-wide daemon is unavailable, so this session is served": "全局守护进程不可用，因此本会话直接由",
+  "The root page lists every workspace and session — running ones live,": "首页列出所有工作区和会话 — 运行中的会实时更新，",
+  "read-only tools and read-only shell commands run automatically; everything else asks": "只读工具和只读 shell 命令自动运行，其他一律先问",
+  "never asks and never waits for approval: everything runs and is decided automatically (an explicit deny or ask rule still wins)": "从不询问也不等待批准：全部自动运行并自行决定（显式的 deny 或 ask 规则仍然优先）",
+  "Nothing to background — no command is running in the foreground": "没有可转后台的 — 前台没有正在运行的命令",
+  "Nothing to background — the agent is idle": "没有可转后台的 — agent 空闲",
+  "Input goes to the running command (Ctrl+G to stop)": "输入会发给正在运行的命令（Ctrl+G 停止）",
+  "Input goes back to the model": "输入回到模型",
+  "Staged changes": "已暂存的改动",
+  "Uncommitted changes": "未提交的改动",
+  "Calm mode": "Calm 模式",
+  "ON — the model will keep explanations to a minimum": "开 — 模型会尽量少解释",
+  "Yes, for this session": "是，仅本会话",
+  "Yes, and remember this directory": "是，并记住这个目录",
+  "No": "否",
+  "Add directory to workspace": "把目录加入工作区",
+  "Directory does not exist": "目录不存在",
+  "Saved": "已保存",
+  "key": "个密钥",
+  "The next search uses them.": "下次搜索就会用它们",
+  "Nothing is set away from its default.": "没有任何项被改成非默认值",
+  "Browse everything with /settings,": "用 /settings 浏览全部，",
+  "or set one directly: /set <key> <value>": "或直接设置：/set <key> <value>",
+  "WebSearch keys cleared — searches use keyless mode (rate-limited per IP).": "WebSearch 密钥已清除 — 搜索改用无密钥模式（按 IP 限流）",
+  "cost": "费用",
+  "No keybindings set.": "没有设置快捷键",
+  "File": "文件",
+  "Add one with /keybindings add <key> <key|/command>": "用 /keybindings add <键> <键|/命令> 添加一条",
+  "Problems": "问题",
+  "Prompt caching": "提示缓存",
+  "The stable prefix (tools + system + conversation head) is marked cacheable.": "稳定的前缀（工具 + 系统 + 对话开头）会被标记为可缓存。",
+  "Providers bill cached input at a fraction of the normal rate. Effective for:": "服务商对缓存输入按正常价格的零头计费。适用于：",
+  // ---- speech input ----
+  "Listening… speak now": "正在听… 请说话",
+  "Already listening…": "正在监听中…",
+  "Inserted {n} characters": "已插入 {n} 个字符",
+  "Speech input failed": "语音输入失败",
+  // ---- speech input ----
+  "Listening… release to insert": "正在听… 松开插入",
+  "Speech input is unavailable": "语音输入不可用",
+  "No speech engine was found.": "没有找到语音识别引擎",
 };
 
 // The UI's active language, shared with the render modules (rows, panels, file tree)

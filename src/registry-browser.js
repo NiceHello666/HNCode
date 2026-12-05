@@ -120,7 +120,11 @@ export function rowsForTab(state, tabId) {
     return (d.loaded || []).map((p) => ({
       name: p.name,
       label: p.name,
-      description: `v${p.version || '0.0.0'} · ${p.id}`,
+      // WHAT IT IS FIRST, then the version: a reader looking at a list of loaded plugins wants to
+      // recognise them, not to read three version strings.
+      description: p.description
+        ? `${p.description} · v${p.version || '0.0.0'}`
+        : `v${p.version || '0.0.0'} · ${p.id}`,
       status: 'loaded',
       statusTone: 'ok',
       action: 'none',
@@ -148,7 +152,10 @@ export function rowsForTab(state, tabId) {
     return (d.onDisk || []).map((p) => ({
       name: p.name,
       label: p.name + (p.kind === 'dir' ? '/' : ''),
-      description: isLoaded(p) ? 'loaded in this session' : 'not loaded — Need Restart',
+      // THE DESCRIPTION, WITH THE LOAD STATE AFTER IT. The state alone told the reader which rows
+      // needed a restart and nothing about what any of them did.
+      description: [p.description, isLoaded(p) ? 'loaded in this session' : 'not loaded — Need Restart']
+        .filter(Boolean).join(' · '),
       status: isLoaded(p) ? 'loaded' : 'Need Restart',
       statusTone: isLoaded(p) ? 'ok' : 'warn',
       action: 'remove-plugin',
@@ -158,7 +165,11 @@ export function rowsForTab(state, tabId) {
   return (d.remote || []).map((r) => ({
     name: r.name,
     label: r.name,
-    description: local.has(r.name) ? 'already installed locally' : 'available in the repository',
+    // WHAT THE PLUGIN IS, in its author's words. This line used to be a fixed "available in the
+    // repository", which is true of every row and therefore tells the reader nothing — a remote catalogue
+    // of names is the same as no catalogue.
+    description: r.description
+      || (local.has(r.name) ? 'already installed locally' : '(no description in the plugin header)'),
     status: local.has(r.name) ? 'Installed' : 'Not Install',
     statusTone: local.has(r.name) ? 'ok' : 'warn',
     action: local.has(r.name) ? 'reinstall-plugin' : 'install-plugin',

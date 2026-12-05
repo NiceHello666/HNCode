@@ -21,7 +21,10 @@ import {
   C, TRUECOLOR, blockCursor, showCursor, hideCursor, alternateScreen, clearScreen, clearAndSetBg, setTheme, setLightBackground, currentTheme, THEME_NAMES, THEME_LABELS, isLightTheme, hasTheme, lerpColor, bgRgb,
 } from './colors.js';
 import { copyText, readText, warmClipboard, readClipboardContentAsync, readClipboardTextOnly, imageUrlFromClipboardText, cleanupPastedImages, stopClipboardHelper } from './clipboard.js';
+import { Dictation } from './voice.js';
 import { visualWidth, estimateTokens, estimateTokensFloat, estimateMessagesTokens, estimateMessageTokens, messageTokens, expandTabs } from './term.js';
+import { contextBreakdown } from './context.js';
+import { collectWorkspaceFiles } from './files.js';
 // The extracted modules are pulled in as NAMESPACES and unpacked into local bindings. That way adding a helper to
 // one of them is a one-line change there, rather than an edit to a long named-import list that silently leaves a
 // name out and fails at runtime with "X is not defined".
@@ -91,6 +94,7 @@ export {
 } from './markdown.js';
 
 import * as toolLine from './tool-line.js';
+import { isFailureResult, failureReason } from './tool-status.js';
 
 const { msgColorFor, keyArgument, formatToolLine } = toolLine;
 
@@ -114,7 +118,7 @@ export {
 
 import { planRows, bgTaskRows } from './rows-plan-bg.js';
 import { compactionRows, thinkingRows } from './rows-status.js';
-import { toolResultRows } from './rows-tool-result.js';
+import { toolResultRows, TOOL_MARKER_PREFIX, TOOL_MARKER_INDENT } from './rows-tool-result.js';
 
 import * as fmt from './format.js';
 
@@ -162,12 +166,12 @@ import { buildTree, visibleRows, allDirs, renderTree, moveSel } from './file-tre
 import { walkFiles } from './tools/ignore.js';
 
 
-import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, addUsage } from './agent.js';
+import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, addUsage, PLAN_MODE_INSTRUCTION } from './agent.js';
 import { LLM } from './llm.js';
 import * as sess from './session.js';
 import { convRowFor } from './session.js';
 import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, effortOptions, effortWire, effortsFromReasoning, rememberModel, hncodeConfigFile, resolveConfig, setConfigString, setConfigBool, readPersonalPrompt, readPersonalPromptRaw, writePersonalPrompt, personalPromptFile, readAgentsMd, agentsFilesFor, readMemory, readMemoryRaw, writeMemoryRaw, memoryFile, ensureWebToken, effectiveSnapshot, costFromCatalog, modelCost, usageCost } from './config.js';
-import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui } from './plugin.js';
+import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui, unloadPlugins, loadPlugins, takePluginNotices, setPluginHost, setPluginSurface } from './plugin.js';
 import { OTHER_LABEL, SUPPLEMENT_LABEL } from './tools/ask-user-question.js';
 import { render as renderTodos } from './tools/todo.js';
 // `latex.js` is NOT imported here. `renderLatex` had no call site in this file — the same dead import mermaid had, and
@@ -196,10 +200,12 @@ import { diffScreens, placementKey, placementRows, setImageRegenerator } from '.
 // module evaluation, the single largest item on the path to the first frame.
 import { getTool, toolNames } from './tools/index.js';
 import { installGoalStore, getGoal } from './tools/goal.js';
-import { decideFromRules, describeRules, selfTestRules, describeSelfTest } from './permissions.js';
+import { describeRules, selfTestRules, describeSelfTest } from './permissions.js';
 import { isDestructiveCommand as shellIsDestructiveCommand, isReadOnlyCommand as shellIsReadOnlyCommand } from './shell-safety.js';
-import { usdRate, syncRate, convert, normalizeCurrency, SUPPORTED_CURRENCIES } from './fx.js';
-import { approvalKey, sessionApprovalLabel, isApprovedForSession, rememberApproval, describeSessionApprovals } from './session-approvals.js';
+import { usdRate, syncRate, convert, normalizeCurrency, SUPPORTED_CURRENCIES, costCurrency } from './fx.js';
+import { approvalKey, sessionApprovalLabel, rememberApproval, describeSessionApprovals } from './session-approvals.js';
+import { decideApproval } from './permission-gate.js';
+import { statusTallyText, setStatusLang } from './status-line.js';
 import { listStyles, findStyle, styleReminder, writeStyleTemplate, styleDirs, nameFromFile } from './output-styles.js';
 import { EXPERIMENTS, experimentState, enabledExperiments, mergeExperiments, pruneUnknown, describeExperiments, isExperiment } from './experiments.js';
 import { forkMessages, SideThread, recapMessages, digestStats, SIDE_RO_TOOLS, SIDE_TOOL_REFUSAL, sideToolAllowed } from './side-thread.js';
@@ -207,9 +213,6 @@ import { listSchedules, dueSchedules, markRun, describeSchedules, validateEntry,
 import { packSession, serializeTeleport, parseTeleport, unpackInto, teleportFileName, describeTeleport } from './teleport.js';
 import { buildSteps, renderStep, replaySummary, stateAtStep } from './rollout.js';
 import { renderBtwPanel, btwPanelHeight } from './btw-panel.js';
-import { SessionHub } from './session-hub.js';
-// `web.js` is NOT imported here. It is the `/web` HTTP and SSE server — 70ms of module evaluation, and the only thing
-// that reaches it is `/web` itself. Every session paid that before its first frame for a feature most never start.
 import { FAMILIES, TASKS, buildPreset, presetLabel } from './prompt-presets.js';
 import { tuiView } from './session-view.js';
 import { SessionCore } from './session-core.js';
@@ -243,7 +246,6 @@ import { reviewLines, savePlan, filesReferenced, planStats, listPlans, plansDir 
 import { loadMcpConfig, describeServers, getLiveConnections } from './mcp.js';
 import { killLspClientsSync } from './tools/diagnostics.js';
 import { startControlServer } from './ci.js';
-import { attachToDaemon } from './web-daemon-client.js';
 
 const VERSION = localVersion();
 
@@ -316,7 +318,7 @@ function costEntry(cost) {
 let uiLang = 'en';
 
 /** Point the UI at a language id. Called once, from startTUI. */
-export function setUiLang(lang) { uiLang = lang === 'zh' ? 'zh' : 'en'; i18nSetUiLang(uiLang); }
+export function setUiLang(lang) { uiLang = lang === 'zh' ? 'zh' : 'en'; i18nSetUiLang(uiLang); setStatusLang(uiLang); }
 /** The language the UI is currently speaking. */
 export function getUiLang() { return i18nGetUiLang(); }
 
@@ -352,110 +354,16 @@ export function trTitle(title) {
 // Monotonic counter for /search: each query bumps it so a slow ripgrep result
 // from an earlier keystroke is discarded instead of overwriting newer hits.
 let searchSeq = 0;
-export const COMMANDS = [
-  { name: 'yolo', aliases: ['yes'], desc: 'Yolo mode: anything inside the workspace (edits, writes, commands) runs automatically; paths outside it, destructive commands, questions and plans still ask.', priority: 101 },
-  { name: 'permission', desc: 'Select permission mode', priority: 100 },
-  { name: 'settings', aliases: ['config'], desc: 'Browse and change every setting, grouped by area', priority: 100, argumentHint: '[tab|filter]' },
-  { name: 'set', desc: 'Set one config value by key, or list what differs from the default', priority: 100, argumentHint: '[<key> [value]]' },
-  { name: 'sampling', desc: 'Show or set temperature, top_p and presence_penalty', priority: 100, argumentHint: '[on|off|temperature <n>|top_p <n>|presence_penalty <n>]' },
-  { name: 'plan', desc: 'Toggle plan mode', priority: 100, argumentHint: '[on|off|clear]' },
-  { name: 'websearch-api', desc: 'Edit the WebSearch API keys (one per line, tried in order)', priority: 96 },
-  { name: 'focus', desc: 'Toggle Focus mode (minimal tools first, full tools after)', priority: 98, argumentHint: '[on|off]' },
-  { name: 'auto', desc: 'Auto mode: never interrupts you; everything runs and is decided automatically.', priority: 99 },
-  { name: 'ask', aliases: ['manual'], desc: 'Ask mode: read-only runs automatically; every other action asks first.', priority: 99 },
-  { name: 'model', desc: 'Switch LLM model', priority: 100 },
-  // The argument hint is a PLACEHOLDER, not the level list: the real levels come
-  // from the current model (models.dev), so they are completed live by
-  // setArgCompletionProvider rather than hardcoded here.
-  { name: 'effort', aliases: ['thinking'], desc: 'Switch thinking effort', priority: 95, argumentHint: '[level]' },
-  { name: 'provider', aliases: ['providers'], desc: 'Manage AI providers (add / delete)', priority: 95 },
-  { name: 'help', aliases: ['h', '?'], desc: 'Show available commands and shortcuts', priority: 80 },
-  { name: 'new', aliases: ['clear'], desc: 'Start a fresh session in the current workspace', priority: 80 },
-  { name: 'sessions', aliases: ['resume'], desc: 'Browse and resume sessions', priority: 80 },
-  { name: 'all-sessions', desc: 'Browse sessions from EVERY workspace', priority: 79 },
-  { name: 'tasks', aliases: ['task'], desc: 'Browse background tasks (full-screen panel)', priority: 80 },
-  { name: 'swarm', desc: 'Toggle swarm mode: decompose work across parallel subagents', priority: 80, argumentHint: '[on|off]' },
-  { name: 'subagent-model', aliases: ['swarm-sub-agent'], desc: 'Which model subagents run on, for both Agent and AgentSwarm (default = this session\u2019s model)', priority: 60, argumentHint: '[<model> | default]' },
-  { name: 'compact', desc: 'Compact the conversation context (AI summary + keep last 20%)', priority: 80, argumentHint: '[ratio]' },
-  { name: 'goal', aliases: ['objective'], desc: 'Start or manage an autonomous goal', priority: 80, argumentHint: '[status|pause|resume|cancel|replace <text>] | <objective>' },
-  { name: 'init', desc: 'Generate or update AGENTS.md from the codebase', priority: 70, argumentHint: '[instructions]' },
-  { name: 'fork', desc: 'Fork the current session into a copy without switching to it', priority: 80 },
-  // `/rewind` is the name this is usually looked for by; the behaviour is the same picker either way.
-  { name: 'undo', aliases: ['rewind'], desc: 'Rewind to an earlier prompt: the transcript truncates and the files those turns changed are restored', priority: 80, argumentHint: '[count]' },
-  { name: 'trim', desc: 'Trim old tool results now, down to the keep ratio (manual)', priority: 40, argumentHint: '[keep-ratio]' },
-  { name: 'auto-trim', aliases: ['autotrim'], desc: 'Auto tool-result trimming: the threshold is a share of the WINDOW, `keep` a share of the tool-result TEXT', priority: 40, argumentHint: '[on|off | threshold <n> | keep <n>]' },
-  { name: 'title', aliases: ['rename'], desc: 'Set or show session title (also sets window title)', priority: 60, argumentHint: '<title>' },
-  { name: 'auto-title', desc: 'Let the model name the session from its first message (persisted)', priority: 60, argumentHint: '[on|off]' },
-  { name: 'ptc', desc: 'PTC mode: every tool call goes through the programmatic sandbox, no direct tools', priority: 55, argumentHint: '[on|off]' },
-  { name: 'status', desc: 'Show current session and runtime status', priority: 60 },
-  { name: 'doctor', desc: 'Diagnose the environment: config, store, MCP, hooks, disk, git, terminal', priority: 60, argumentHint: '[--all] [--probe]' },
-  { name: 'memory-profile', aliases: ['memprof'], desc: 'Where this session’s memory goes: text vs tool results vs tool arguments', priority: 60, argumentHint: '[--verbose]' },
-  { name: 'usage', desc: 'Show real token totals (provider-reported) + context window', priority: 60 },
-  { name: 'stats', aliases: ['summary'], desc: 'What this session has done: turns, tools, files touched, time and tokens', priority: 59 },
-  { name: 'cost', desc: 'Show what this session has spent, in USD or CNY', priority: 60, argumentHint: '[usd|cny]' },
-  { name: 'context', aliases: ['ctx'], desc: 'Break down what fills the context window', priority: 60 },
-  { name: 'raw', desc: 'Show assistant replies verbatim: no Markdown, no wrapping', priority:50, argumentHint: '[on|off]' },
-  { name: 'reduced-motion', desc: 'Replace all animation with a slow-breathing indicator', priority: 50, argumentHint: '[on|off]' },
-  { name: 'shimmer-edge', desc: 'Sweep edge: cosine (soft both sides) or linear (hard leading edge)', priority: 40, argumentHint: '[cosine|linear]' },
-  { name: 'output-style', aliases: ['style'], desc: 'Apply an output style loaded from ~/.hncode/output-styles/*.md', priority: 50, argumentHint: '[name | off | new <name> | edit]' },
-  { name: 'experiments', desc: 'List or toggle unfinished features', priority: 50, argumentHint: '[name on|off]' },
-  { name: 'btw', aliases: ['aside'], desc: 'Ask a question in a side thread that does not enter the conversation', priority: 55, argumentHint: '[question]' },
-  { name: 'recap', desc: 'Say where this session got to, without changing it', priority: 55 },
-  { name: 'secondary-model', aliases: ['small-model'], desc: 'Pick the model used for side questions and recaps', priority: 45, argumentHint: '[model | off]' },
-  { name: 'replay', aliases: ['rollout'], desc: 'Step back through this session: what the model saw at each step', priority: 45, argumentHint: '[step | next | prev | last]' },
-  { name: 'schedule', desc: 'Recurring prompts queued on a running session', priority: 45, argumentHint: '[list | run <id>]' },
-  { name: 'teleport', desc: 'Export or import this session for another machine or checkout', priority: 45, argumentHint: '[export [path] | import <file>]' },
-  { name: 'search', aliases: ['grep'], desc: 'Search the project and insert the hit into the composer', priority: 60, argumentHint: '[query]' },
-  { name: 'mcp', desc: 'Show MCP server status', priority: 60, argumentHint: '[tools]' },
-  { name: 'mcp-config', desc: 'Manage MCP servers (interactive, or list / add / remove)', priority: 60, argumentHint: '[list] | add <name> <command|url> [args…] | remove <name>' },
-  { name: 'statusline', desc: 'Configure which items appear in the status line', priority: 60 },
-  { name: 'theme', desc: 'Switch the colour theme', priority: 60, argumentHint: `[${THEME_NAMES.join('|')}]` },
-  { name: 'keybindings', aliases: ['keys'], desc: 'Remap a key to another key or to a slash command', priority: 55, argumentHint: '[list | add <key> <key|/command> | remove <key> | edit]' },
-  { name: 'agents', aliases: ['subagents'], desc: 'List running subagents, and message, interrupt or close them', priority: 55, argumentHint: '[list | message <id> <text> | interrupt [id|all] | close <id>]' },
-  { name: 'team', desc: 'Lead a team: watch and message the members, add them, and open a team from an earlier session', priority: 100, argumentHint: '[panel | create <name> | add <name> [model] | msg <name> <text> | list | delete]' },
-  { name: 'files', aliases: ['tree'], desc: 'Browse the workspace as a tree; Enter inserts the path', priority: 60, argumentHint: '[path-filter]' },
-  { name: 'checkpoints', aliases: ['cp'], desc: 'List per-file checkpoints and restore one file on its own', priority: 55, argumentHint: '[list | restore <n> | diff <n>]' },
-  { name: 'save-history', desc: 'Keep the display-only transcript (notices, warnings, compaction, plan cards, reasoning) in the saved session', priority: 60, argumentHint: '[on|off|thinking|nothinking]' },
-  { name: 'export-md', aliases: ['export'], desc: 'Export current session as a Markdown file', priority: 40, argumentHint: '[output-path]' },
-  { name: 'import-session', aliases: ['import'], desc: 'Attach a Markdown file to the prompt so the AI reads it without a tool call', priority: 40, argumentHint: '<file.md>' },
-  { name: 'copy', desc: 'Copy the last assistant message to the clipboard', priority: 40 },
-  { name: 'set-system-prompt', aliases: ['system-prompt'], desc: 'Edit the system prompt, or load one of the model-family presets', priority: 60 },
-  { name: 'personal', aliases: ['preferences'], desc: 'Edit personal preferences injected into every prompt (global or per-project)', priority: 60, argumentHint: '[global|project]' },
-  { name: 'permissions', aliases: ['rules'], desc: 'Show or edit standing allow/ask/deny rules for tools', priority: 60, argumentHint: '[edit]' },
-  { name: 'external', aliases: ['allow-external'], desc: 'Toggle access to paths outside the workspace (persisted)', priority: 60, argumentHint: '[on|off]' },
-  { name: 'web', desc: 'Serve this session to a browser (token-protected; loopback by default)', priority: 60, argumentHint: '[bindIp] [port] | off' },
-  { name: 'calm-mode', desc: 'Terse replies: stop the model narrating what it will do and why unless asked', priority: 60, argumentHint: '[on|off]' },
-  { name: 'add-dir', desc: 'Add or list an additional workspace directory', priority: 60, argumentHint: '[list] | <path>' },
-  { name: 'move', aliases: ['cd'], desc: 'Move current session to another directory (must exist)', priority: 60, argumentHint: '<path>' },
-  { name: 'vim', aliases: ['nvim'], desc: 'Edit the composer in $EDITOR (vim by default); on save it comes back into the composer', priority: 60 },
-  { name: 'reload', desc: 'Reload config and plugins without restart', priority: 60 },
-  { name: 'reload-config', desc: 'Reload config.toml settings only', priority: 60 },
-  { name: 'plugins', desc: 'Open the plugin manager (installed + available in the repo)', priority: 60, argumentHint: '[install <name> | remove <name> | reload]' },
-  { name: 'skills', desc: 'Open the skill manager (installed + available in the repo)', priority: 60, argumentHint: '[install <name> | remove <name>]' },
-  { name: 'import-skill', desc: 'Add a skill from a Markdown file, or install every skill in a GitHub repository (owner/repo)', cooldown: false },
-  { name: 'hooks', desc: 'Show configured shell hooks, or test one', priority: 60, argumentHint: '[list | test <event>]' },
-  { name: 'git', desc: 'Show repository status (branch, changes, remote)', priority: 62 },
-  { name: 'commit', desc: 'Stage and commit with a message (or let the agent draft one)', priority: 62, argumentHint: '[message]' },
-  { name: 'branch', desc: 'List, create, or switch git branches', priority: 62, argumentHint: '[list | <name> | -c <name>]' },
-  { name: 'worktree', desc: 'List, create, or remove git worktrees for parallel work', priority: 60, argumentHint: '[list | new [name] [--branch] | add <dir> [branch] | remove <dir>]' },
-  { name: 'pr', desc: 'Show the URL to open a pull request for the current branch', priority: 60, argumentHint: '[base]' },
-  { name: 'add', aliases: ['stage'], desc: 'Stage changes (all by default, or given paths)', priority: 62, argumentHint: '[<path> ...]' },
-  { name: 'diff', desc: 'Show uncommitted changes', priority: 62, argumentHint: '[--staged|--cached] [<path>]' },
-  { name: 'review', desc: 'Have the agent review the uncommitted changes and report real problems', priority: 62, argumentHint: '[--staged|--cached] [<path>]' },
-  { name: 'log', desc: 'Show recent commits', priority: 62, argumentHint: '[count] [<path>]' },
-  { name: 'push', desc: 'Push the current branch (asks first)', priority: 62, argumentHint: '[branch] [-f]' },
-  { name: 'stash', desc: 'Stash changes: list / push / pop', priority: 60, argumentHint: '[list | push [msg] | pop]' },
-  { name: 'rebase', desc: 'Rebase the current branch onto another (asks first)', priority: 60, argumentHint: '<branch>' },
-  { name: 'cache', desc: 'Toggle prompt caching for long stable prefixes (saves input tokens)', priority: 58, argumentHint: '[on|off]' },
-  { name: 'logout', aliases: ['disconnect'], desc: 'Log out of a configured provider', priority: 40 },
-  { name: 'feedback', aliases: ['bug'], desc: 'Open a prefilled GitHub issue (title + body)', priority: 60, argumentHint: '<title> | <body>' },
-  { name: 'update', desc: 'Check for and install a newer version', priority: 40, argumentHint: '[-y]' },
-  { name: 'auto-update', desc: 'Toggle automatic background updates (check at startup + every 30 min)', priority: 40, argumentHint: '[on|off]' },
-  { name: 'auto-compact', aliases: ['autocompact'], desc: 'Auto context compaction: toggle, or set the trigger/keep ratios', priority: 40, argumentHint: '[on|off | threshold <n> | keep <n>]' },
-  { name: 'lang', desc: 'Switch the interface language (zh / en)', priority: 60, argumentHint: '[zh|en]' },
-  { name: 'version', desc: 'Show version information', priority: 20 },
-  { name: 'exit', aliases: ['quit', 'q'], desc: 'Exit the application', priority: 20 },
-].sort((a, b) => (b.priority || 0) - (a.priority || 0) || a.name.localeCompare(b.name));
+// ---- which front end a command belongs to ----
+//
+//   surface: 'tui'   a terminal-only affordance (an editor, a keybinding file, the
+//                    shimmer sweep). Pointless — and confusing — in a window.
+//   surface: 'gui'   a window-only affordance.
+//   absent            both, which is the overwhelming majority.
+//
+// A GUI reads this to decide what to list; the TUI ignores it and keeps offering everything.
+export { COMMANDS, TUI_ONLY_COMMANDS, commandsForSurface } from './commands.js';
+import { COMMANDS, commandsForSurface } from './commands.js';
 
 /**
  * The command list as the user sees it: names as typed, descriptions translated.
@@ -557,29 +465,6 @@ export const SWARM_MODE_INSTRUCTION =
   + '  subagents unprompted still applies everywhere else.\n'
   + '- If after exploring you conclude no subagent is needed, say why and stop.';
 
-export const PLAN_MODE_INSTRUCTION =
-  'PLAN MODE is ON. You are in a read-only planning phase.\n'
-  + '- The write tools (Write, Edit, Bash, ...) are NOT available. Investigate with\n'
-  + '  the read-only tools you do have, then produce a PLAN.\n'
-  + '- Do NOT try to make the changes. Your job this turn is the plan, not the code.\n'
-  + '- End your reply with the plan wrapped in <|plan|> and </|plan|> tags, on their\n'
-  + '  own lines. Everything between them is shown to the user verbatim and is what\n'
-  + '  they approve. Only the LAST such block is used.\n'
-  + '- Inside the block, use short Markdown: a heading per step, and bullets for the\n'
-  + '  files to touch and why. Be concrete enough that the plan can be executed as\n'
-  + '  written — name files, functions and commands.\n'
-  + '- Keep any text OUTSIDE the tags to a one-line summary of what you found.\n'
-  + '- Once the plan is approved the mode turns off and you get the write tools, so\n'
-  + '  the plan must stand on its own.\n'
-  + '\n'
-  + 'Example shape:\n'
-  + '<|plan|>\n'
-  + '## Add the /personal command\n'
-  + '- `src/config.js`: add readPersonalPrompt() merging global + project files.\n'
-  + '- `src/tui.js`: register /personal, inject the text each turn.\n'
-  + '## Verify\n'
-  + '- Write a temp workspace, check both scopes merge in order.\n'
-  + '</|plan|>';
 
 // Sent back to the model once the user approves a plan. Plan mode is off by then,
 // so it has the write tools; this frames the approved text as an instruction
@@ -657,7 +542,6 @@ export const TIPS = [
   '/personal edits your standing preferences',
   '/permissions shows allow/ask/deny rules for tools',
   '/external toggles access outside the workspace',
-  '/web serves this session to a browser',
   '/add-dir grants access to another directory',
   '/reload re-reads config.toml without restarting',
   '/skills install <name> pulls one from the repo',
@@ -1339,48 +1223,10 @@ export function composerTextIndexAt(layout, rowIdx, colInside) {
   return Math.min(m.end, m.start + idx);
 }
 
-// A Bash result is a FAILURE when the command exited non-zero or the spawn
-// itself errored. Detected from the tool-result text (the only place the code
-// survives for the UI, since the exit-code line is hidden from display).
-// Failure prefixes that the built-in tools actually return (verified against
-// src/tools/*.js). Any result starting with one of these is a FAILED call:
-//   "Error: old_string not found in …"      (Edit)
-//   "Error reading/writing <path>: …"       (Read/Write/Edit)
-//   "Cannot read: <path> appears to be …"   (Read)
-//   "Edit rejected: …"                      (Edit staleness / read guards)
-//   "Command cannot be empty."              (Bash)
-// resolvePath throws are surfaced verbatim as `e.message`, e.g.
-//   "Path outside workspace: …" / "ENOENT: no such file or directory …".
-const FAIL_PREFIX = /^(Error\b|\[error:|Cannot read:|Edit rejected:|Command cannot be empty\b|Path outside workspace\b|ENOENT\b|EACCES\b|EPERM\b|EISDIR\b|ENOTDIR\b)/i;
-
-export function isFailureResult(text, toolName) {
-  const s = String(text == null ? '' : text);
-  const trimmed = s.trim();
-  if (FAIL_PREFIX.test(trimmed)) return true;
-  // A non-zero Bash exit code marks the call as failed (red status bullet). The
-  // `[exit code: N]` LINE itself is never shown to the user — it is bookkeeping
-  // for the model only (see messageLines).
-  const m = /\[exit code:\s*([^\]]+)\]/.exec(s);
-  if (!m) return false;
-  const v = m[1].trim();
-  return v !== '0';
-}
-
-// Extract the human-readable failure reason from a tool result, or '' when the
-// result should not render an extra "why it failed" line. The reason is shown
-// in red under the tool call for non-Bash tools (Edit / Read / Write / …); Bash
-// failures are already obvious from the command's own output, so they return ''.
-export function failureReason(text, toolName) {
-  const name = String(toolName || '').toLowerCase();
-  if (name === 'bash') return '';
-  const s = String(text == null ? '' : text);
-  const trimmed = s.trim();
-  if (!FAIL_PREFIX.test(trimmed)) return '';
-  // Collapse to a single line and drop the `[error: …]` wrapper.
-  let line = trimmed.split('\n')[0].trim();
-  line = line.replace(/^\[error:\s*/i, '').replace(/\]$/, '').trim();
-  return line;
-}
+// A Bash result is a FAILURE when the command exited non-zero or the spawn itself errored.
+// The predicate lives in src/tool-status.js because the CLI puts the same answer on the event
+// stream for the desktop, and two copies of this list is how the window ended up showing a
+// refused edit with a green dot.
 
 // (The tool line and the per-role colour live in src/tool-line.js.)
 
@@ -1469,9 +1315,23 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
     // is not a continuation and gets no mark — the break is already unmistakable.
     const wrapped = [];
     for (const segment of segments) {
-      const parts = wrapAnsiWords(segment, bodyW);
+      // THE CONTINUATION MARK NEEDS A COLUMN OF ITS OWN, AND ONLY ONCE.
+      //
+      // `parts[i]` fills the row exactly, so appending `…` made the row ONE COLUMN WIDER than
+      // the terminal. The terminal then wraps it itself, taking two display rows where this
+      // function counted one — and every row below shifts by one, which is why the offset
+      // moved around instead of being a constant.
+      //
+      // And only when the segment does not already end in one: `keyArgument` truncates the
+      // argument it was handed, so a wrapped command could come out `… …` — two marks and a
+      // space between them, on a row that was already at its limit.
+      const willBreak = visualCol(segment) > bodyW;
+      const room = willBreak ? Math.max(1, bodyW - 1) : bodyW;
+      const parts = wrapAnsiWords(segment, room);
       for (let i = 0; i < parts.length; i++) {
-        wrapped.push(i < parts.length - 1 ? parts[i] + col('…', C.gray) : parts[i]);
+        const last = i === parts.length - 1;
+        const alreadyMarked = /…\s*$/.test(stripAnsi(parts[i]));
+        wrapped.push(last || alreadyMarked ? parts[i] : parts[i] + col('…', C.gray));
       }
     }
     const out = wrapped.map((t, i) => ({
@@ -1531,8 +1391,15 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
           // right edge in the one column the scrollbar does not own.
           // The same `↳ ` the finished result puts on its first row, so the block does not shift right when the
           // command completes. Continuation rows indent by two spaces, matching the result block.
+          //
+          // THE MARKER CARRIES THE STRUCTURAL COLOUR HERE TOO. A raw row is emitted as it is, so a bare `'↳ '`
+          // took the terminal's DEFAULT foreground — dark on a dark page, which made a running command's arrow
+          // the one unreadable thing on the screen while the finished result's arrow (rows-tool-result.js, which
+          // does use `C.marker`) was bright. Same glyph, two colours, depending on whether the command had
+          // finished.
+          const marker = firstLive ? C.marker + TOOL_MARKER_PREFIX + C.reset : TOOL_MARKER_INDENT;
           const rowW = bodyW;
-          out.push({ text: C.termBg + fitAnsi(surfaced, rowW) + C.bgReset, ind: firstLive ? '↳ ' : '  ', raw: true });
+          out.push({ text: C.termBg + fitAnsi(surfaced, rowW) + C.bgReset, ind: marker, raw: true });
         }
       }
     }
@@ -1566,7 +1433,9 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
       const waited = Date.now() - msg.startAt;
       const delay = name === 'Bash' ? DETACH_HINT_DELAY_MS : 0;
       if (waited >= delay) {
-        out.push({ text: col(DETACH_HINT_TEXT, C.gray), ind: indent, raw: true });
+        // Translated at RENDER time, not at definition: the constant is module level and
+        // `uiText` reads whichever language is active when the row is drawn.
+        out.push({ text: col(uiText(DETACH_HINT_TEXT), C.gray), ind: indent, raw: true });
       }
     }
 
@@ -1608,21 +1477,30 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
       // The comment state travels between the rows, so a block comment that opens on one line and closes on
       // the next stays grey all the way down.
       let writeInComment = false;
+      // THE MARKER AND THE INDENT ARE PADDED TO ONE WIDTH.
+      //
+      // `↳` is East Asian Ambiguous: one column on an English terminal, two on a Chinese
+      // one. A fixed `'↳ '` beside a fixed `'  '` therefore disagreed by a column on a CJK
+      // machine, and every continuation row started a column early — a ragged gutter that
+      // only showed up there. Both are built from the marker's own measured width instead,
+      // so the block is square wherever it is drawn.
+      const markerRaw = TOOL_MARKER_PREFIX;
+      const contRaw = TOOL_MARKER_INDENT;
       lines.slice(0, MAX).forEach((ln, i) => {
         const num = String(i + 1).padStart(wNum);
         // A LINE LONGER THAN THE PANEL IS CUT, not wrapped. `raw: true` means the renderer does not wrap it for us,
         // and letting it through at full width made the terminal wrap it itself — which pushes every later row down
         // by one and desynchronises the frame, so the screen scrolled while the file was still arriving.
-        const room = Math.max(1, width - visualCol(indent) - num.length - 1);
+        const room = Math.max(1, width - visualCol(contRaw) - num.length - 1);
         // The whole preview sits on the CODE SURFACE, number included, so the block reads as one recessed field.
         if (!writeLang) {
-          out.push({ text: C.codeBg + col(`${num} ${fitAnsi(ln, room)}`.replace(/\x1b\[0m/g, `\x1b[0m${C.codeBg}`), C.white) + C.bgReset, ind: i === 0 ? '↳ ' : indent, raw: true });
+          out.push({ text: C.codeBg + col(`${num} ${fitAnsi(ln, room)}`.replace(/\x1b\[0m/g, `\x1b[0m${C.codeBg}`), C.white) + C.bgReset, ind: i === 0 ? markerRaw : contRaw, raw: true });
           return;
         }
         const painted = paintCode(ln, writeLang, '', writeInComment);
         writeInComment = painted.inComment;
           const writeRow = (col(num + ' ', C.white) + fitAnsi(painted.text, room)).replace(/\x1b\[0m/g, `\x1b[0m${C.codeBg}`);
-          out.push({ text: C.codeBg + writeRow + C.bgReset, ind: i === 0 ? '↳ ' : indent, raw: true });
+          out.push({ text: C.codeBg + writeRow + C.bgReset, ind: i === 0 ? markerRaw : contRaw, raw: true });
       });
       const shown = Math.min(lines.length, MAX);
       if (totalLines > shown) out.push({ text: col(uiText(`… ${totalLines - shown} more lines, ctrl+o to expand`), C.gray), ind: indent, raw: true });
@@ -2247,6 +2125,15 @@ export function renderChatLines(state, w, viewport) {
       && cached.diffRef === m.diff && cached.countsRef === m._diffCounts
       && cached.keyArgs === (m.toolArgs ? fpArgs(m.toolArgs) : '0')
       && cached.spinKey === spinKeyNow
+      // THE GUTTER WIDTH COMES FROM THE LINE COUNT, so the count is part of the layout key.
+      //
+      // A streaming Write preview numbers its rows against the TOTAL line count, which is
+      // what keeps `1` and `10` starting their text in the same column. When the count
+      // crossed a digit (9 -> 10) the text and the content were unchanged, so the cache
+      // still looked valid and the previous frame's rows were reused — the numbers kept
+      // their old width and the stale glyphs stayed on screen, one column short of the
+      // rows now being drawn under them.
+      && cached.streamLines === (m._streamLineCount || 0)
       // The collapsible plugin log renders from `m.expanded` + `m.allLines`, which
       // the cache key must include: otherwise Ctrl+L only flipped the flag and the
       // cached (collapsed) rows were reused, so nothing visibly changed.
@@ -2357,6 +2244,9 @@ export function renderChatLines(state, w, viewport) {
           keyArgs: m.toolArgs ? fpArgs(m.toolArgs) : '0',
           pluginExpanded: m.pluginLog ? !!m.expanded : null,
           raw: !!state.rawMode,
+          // The gutter width of a streaming preview follows the total line count, so the
+          // count belongs to the layout key — see the `valid` test above.
+          streamLines: m._streamLineCount || 0,
           rows: wrapped, spinRows: null,
           v: MD_RENDER_VERSION,   // invalidates rows built by an older renderer
         };
@@ -2387,7 +2277,6 @@ export function renderChatLines(state, w, viewport) {
   }
   }
   const total = cursor;
-  state._chatTotal = total;
   state._chatTotal = total;
   // Memo for the count-only caller (scrollChat). These metrics do NOT depend on
   // `scroll`, only on the transcript and the layout, so they stay valid until one
@@ -2640,6 +2529,13 @@ export function messageSignature(m) {
   const mix = (v) => { h ^= (v | 0); h = Math.imul(h, 16777619) >>> 0; };
   mix(typeof m.text === 'string' ? m.text.length : 0);
   mix(typeof m.streamContent === 'string' ? m.streamContent.length : 0);
+  // THE LINE COUNT CHANGES THE ROW'S SHAPE WITHOUT CHANGING ITS TEXT.
+  //
+  // A streaming Write preview pads its gutter to the width of the TOTAL line count, so
+  // crossing 9 -> 10 re-lays out every row. The count is not text, so leaving it out meant
+  // this message's signature did not move, the whole layout was declared unchanged, and the
+  // previous frame's narrower gutter stayed on screen under the new rows.
+  mix(m._streamLineCount || 0);
   mix(m.pending ? 1 : 0);
   mix(m.pluginLog && m.expanded ? 1 : 0);
   mix(m._cache ? 1 : 0);
@@ -2870,12 +2766,8 @@ export function refreshCost(state, cfg) {
 // The currency the cost readouts use, from config.toml (`cost_currency`), the
 // environment, or USD. Persisted by `/cost usd|cny`, so the switch survives a
 // restart and the status row follows it.
-export function costCurrency(cfg) {
-  const fromEnv = normalizeCurrency(process.env.HNCODE_COST_CURRENCY);
-  if (fromEnv) return fromEnv;
-  const raw = cfg && ((cfg.raw && cfg.raw.cost_currency) ?? cfg.costCurrency);
-  return normalizeCurrency(raw) || 'USD';
-}
+// ONE IMPLEMENTATION, in fx.js: the window and the cost endpoint ask the same question.
+export { costCurrency };
 
 // (Number, money and time formatting live in src/format.js.)
 
@@ -3572,7 +3464,6 @@ export function resolveHoverHit(state, hitboxes) {
 export function refreshGitInfo(state, opts = {}) {
   const cwd = state.cwd || state.workspace || '';
   if (!cwd) return;
-  if (!cwd) return;
   const now = Date.now();
   const force = opts.force === true;
   // Mid-turn the agent is about to write more files, so a POLL would only produce a value that is
@@ -3603,34 +3494,6 @@ export function refreshGitInfo(state, opts = {}) {
       if (typeof state._requestRender === 'function') state._requestRender();
     });
 }
-/**
- * Tokens per content type, and how many messages of each kind there are.
- *
- * Shared by `/context` (which prints the table) and by the status bar's bar (which draws
- * it), so the two can never disagree about what is being counted.
- */
-export function contextBreakdown(session, cfg) {
-  // `cfg` is optional because the render path reaches this through `state.cfg`, and a state
-  // built directly (several tests do) has no `cfg` at all. An absent config must not take
-  // the frame down; it only means the tool-definition count falls back to the full list.
-  const conf = cfg || {};
-  const byRole = { system: 0, user: 0, assistant: 0, tool: 0, other: 0 };
-  const countByRole = { system: 0, user: 0, assistant: 0, tool: 0, other: 0 };
-  for (const m of ((session && session.messages) || [])) {
-    // Per-message estimator, memoised: `estimateMessagesTokens([m])` re-ran the whole message
-    // loop for a single-element array, which on a long transcript made /context O(n²). The
-    // memo means re-opening /context — or opening it after the bar already priced these
-    // messages — is a WeakMap hit per message instead of a fresh walk of every tool body.
-    const t = messageTokens(m, conf);
-    const r = (m.role === 'system' || m.role === 'user' || m.role === 'assistant' || m.role === 'tool') ? m.role : 'other';
-    byRole[r] += t;
-    countByRole[r] += 1;
-  }
-  // Tool definitions ride every request (name + schema), priced here the same way
-  // usedTokens() prices them.
-  const toolCount = Array.isArray(conf.toolFilter) ? conf.toolFilter.length : (toolNames().length);
-  return { byRole, countByRole, toolDefTokens: toolCount * 8, toolCount };
-}
 
 /**
  * The same breakdown in the shape the bar draws it, CACHED.
@@ -3644,12 +3507,6 @@ export function contextBreakdown(session, cfg) {
  *
  * `state._ctxSegs` holds `{ key, segments }`.
  */
-// Past this many messages the bar's colour split is computed AFTER the first paint.
-//
-// It prices every message, which is the one thing a frame must not do before it can draw:
-// a 4000-message history costs over half a second, and what the user sees is a blank screen
-// rather than a slightly coarse bar for one frame.
-export const CTX_EAGER_MAX = 400;
 export function contextSegments(state, cfg) {
   const msgs = (state.session && state.session.messages) || [];
   // The system prompt is assembled fresh each turn and deliberately kept OUT of
@@ -3667,26 +3524,6 @@ export function contextSegments(state, cfg) {
   const key = `${msgs.length}:${total}:${state.rounds || 0}:${sysText.length}`;
   const hit = state._ctxSegs;
   if (hit && hit.key === key) return hit.segments;
-  // A LONG SESSION'S FIRST FRAME MUST NOT WAIT FOR THIS WALK.
-  //
-  // The breakdown below prices every message, and on a 4000-message history that is over
-  // half a second before anything is on screen — measured at ~1.0s for a 5MB session,
-  // against 10ms once the row caches are warm. The numbers only feed the bar's COLOUR
-  // SPLIT, and the total they are scaled against comes from `ctxTokens`, which is already
-  // known. So past `CTX_EAGER_MAX` messages the first frame draws the split as one block
-  // and schedules the real walk for after the paint: the bar's fill and its printed
-  // percentage are correct immediately, and only the colour split arrives a frame later.
-  if (msgs.length > CTX_EAGER_MAX && !state._ctxSegsDeferred) {
-    state._ctxSegsDeferred = true;
-    state._ctxSegs = { key, segments: { system: 0, prompt: total, assistant: 0, thinking: 0, tools: 0 } };
-    setImmediate(() => {
-      // Drop the memoised answer so the NEXT frame does the real walk. The cache key is
-      // what decides whether that frame would have recomputed anyway.
-      state._ctxSegs = null;
-      if (typeof state._requestRender === 'function') state._requestRender();
-    });
-    return state._ctxSegs.segments;
-  }
 
   const { byRole } = contextBreakdown({ messages: priced }, cfg);
   // Reasoning is not a session message — `agent.js` keeps it out of `messages` because it
@@ -4441,7 +4278,6 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       //
       // It used to pass the transcript index here while the loop still walked the whole transcript, so the
       // rail was drawn from the geometry of the FIRST `bodyH` rows of the conversation and every row actually
-      // rail was drawn from the geometry of the FIRST `bodyH` rows of the conversation and every row actually
       // on screen fell outside that range — the bar came out blank as soon as the transcript was scrolled off
       // the top, i.e. in the normal case, and only appeared when the window happened to start at row 0.
       if (sb && screenRow >= 0 && screenRow < bodyH) {
@@ -4559,7 +4395,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     for (let bi = 0; bi < ov.body.length; bi++) {
       const b = ov.body[bi];
       if (!b || !b.__categories) continue;
-      const PREFIX = 'Categories: ';
+      const PREFIX = uiText('Categories: ');
       // `inner` IS the content box. The overlay already accounts for the panel's one-column
       // padding on each side when it pads each row, so subtracting two more made the usable
       // width narrower than the card — a strip that fitted the card exactly still wrapped.
@@ -5234,7 +5070,13 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     //
     // The intensity is interpolated into the base colour rather than switching, so a slow model does not
     // look like a broken one for one frame and then fine the next.
-    const stall = stallIntensity({
+    // A COMPACTION IS NOT A STALLED MODEL.
+    //
+    // The stall warning exists because a model that has sent nothing for a few seconds is
+    // usually stuck. A manual /compact has no model output at all — its summariser is a
+    // separate one-shot request that never stamps `lastTokenAt` — so the row announced
+    // trouble for the whole round trip, which is the opposite of what is happening.
+    const stall = state.compacting ? 0 : stallIntensity({
       sinceLastTokenMs: state.lastTokenAt ? Date.now() - state.lastTokenAt : 0,
       hasActiveTools: !!state.hasActiveTools,
     });
@@ -5570,10 +5412,10 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // The text goes through the i18n table so the badge reads the same in every
     // language. The English form is kept in the table for the default language.
     if (bashTasks > 0) {
-      pushPart(col(tr('status.tasksBash', '[{n} task(s) running]', { n: bashTasks })), { kind: 'statusTasks' });
+      pushPart(col(tr('status.tasksBash', '[{n} task(s) running]', { n: bashTasks }), C.cyan), { kind: 'statusTasks' });
     }
     if (agentTasks > 0) {
-      pushPart(col(tr('status.tasksAgent', '[{n} agent(s) running]', { n: agentTasks })), { kind: 'statusTasks' });
+      pushPart(col(tr('status.tasksAgent', '[{n} agent(s) running]', { n: agentTasks }), C.spring), { kind: 'statusTasks' });
     }
   }
   if (state.slCwd !== false && cwd) parts.push(col(cwd, C.gray));
@@ -5612,8 +5454,17 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // AND the model must have prices (its own entry or the models.dev catalog). Either one
   // missing would mean inventing the number, so it is omitted rather than shown as `0$`,
   // which reads as "this was free".
-  const costSeg = state._costText ? `${state._costText} cost | ` : '';
-  const countsRight = col(`${costSeg}${state.rounds} turn${state.rounds === 1 ? '' : 's'} | ${state.steps} step${state.steps === 1 ? '' : 's'} | ${Math.round(state.tokRate)} tok/s`, C.white);
+  // THE TALLIES COME FROM ONE FUNCTION, so the text a window shows and the text this row draws
+  // cannot drift apart. It is the same sentence with the colour around it.
+  const countsRight = col(
+    statusTallyText({
+      rounds: state.rounds || 0,
+      steps: state.steps || 0,
+      tokRate: state.tokRate || 0,
+      cost: state._costText || '',
+    }),
+    C.white,
+  );
   const statusRight = countsRight;
   // Plugin TUI widgets render into the status bar's right side.
   try { const wid = renderWidgets(); if (wid) statusRight && (statusRight += '   '); if (wid) statusRight = (statusRight || '') + wid; } catch {}
@@ -6362,7 +6213,6 @@ export function makeState({ cfg, session, opts }) {
     // only `(state, cols, rows)` and has no closure over startTUI's locals.
     session: session || null,
     provider: cfg.provider || '',
-    provider: cfg.provider || '',
     model: cfg.model || '',
     // REDUCED MOTION and the sweep-edge shape are copied onto the STATE, not read
     // from `cfg` at render time: `composeFrame(state, …)` only receives the state,
@@ -6488,8 +6338,13 @@ export function makeState({ cfg, session, opts }) {
     mentionList: [],
     mentionSel: 0,
     mentionOffset: 0,
-    objective: '',
-    goalPaused: false,
+    // THE GOAL IS SESSION STATE, like `plan` and `focus` right below it. It used to start empty on
+    // every launch, so a resumed session reported "No goal set" for an objective set minutes
+    // earlier — and the turn loop stopped restarting against it. Read here, written by
+    // persistState() at the end of a turn.
+    objective: (session && session.objective) || '',
+    goalPaused: !!(session && session.goalPaused),
+    goalOwner: (session && session.goalOwner) || 'agent',
     plan: !!(session && session.plan),
     planPath: (session && session.planPath) || null,
     focus: !!(session && session.focus),
@@ -6550,6 +6405,9 @@ export function makeState({ cfg, session, opts }) {
     _costText: null,        // the amount as printed, in the display currency
     _costCurrency: 'USD',
     _costRate: null,        // the rate used, or null when the figure is USD
+    // The last rate MEASURED, kept so it survives the end of the turn that produced it. The
+    // live window is a second wide; see the timer that reads it.
+    _lastTokRate: 0,
   };
 }
 
@@ -7101,7 +6959,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (key === 'calm_mode') cfg.calmMode = v;
       if (key === 'title_display') cfg.titleDisplay = v;
       if (key === 'auto_title') cfg.autoTitle = v;
-      if (key === 'swarm_mode') cfg.swarm = v;
+      // `swarm_mode` is deliberately absent: swarm is a per-session switch toggled with /swarm,
+      // not a saved preference. A stale value in an old config.toml is ignored rather than
+      // silently turning every future session into one that decomposes its work.
       if (key === 'tool_allow_external_paths') cfg.allowExternal = v;
       if (key === 'sampling' && !v) {
         // Off means NONE of them is sent — not their defaults, which is what a provider rejecting them
@@ -7168,9 +7028,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       openPicker({
         title: 'Select permission mode',
         items: [
-          { label: 'Ask', sub: 'read-only tools and read-only shell commands run automatically; everything else asks', current: state.mode === 'ask', value: 'ask' },
+          { label: 'Ask', sub: uiText('read-only tools and read-only shell commands run automatically; everything else asks'), current: state.mode === 'ask', value: 'ask' },
           { label: 'Yolo', sub: 'runs anything inside the workspace, and any non-destructive command; asks for a path OUTSIDE the workspace and for a destructive command', current: state.mode === 'yolo', value: 'yolo' },
-          { label: 'Auto', sub: 'never asks and never waits for approval: everything runs and is decided automatically (an explicit deny or ask rule still wins)', current: state.mode === 'auto', value: 'auto' },
+          { label: 'Auto', sub: uiText('never asks and never waits for approval: everything runs and is decided automatically (an explicit deny or ask rule still wins)'), current: state.mode === 'auto', value: 'auto' },
         ],
         sel: ['ask', 'yolo', 'auto'].indexOf(state.mode),
         searchable: false,
@@ -7234,8 +7094,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           applySetting('web_search_api_key', String(value == null ? '' : value));
           const count = String(value || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean).length;
           app(count
-            ? `Saved ${count} WebSearch key${count === 1 ? '' : 's'}. The next search uses them.`
-            : 'WebSearch keys cleared — searches use keyless mode (rate-limited per IP).');
+            ? `${uiText('Saved')} ${count} WebSearch ${uiText('key')}${count === 1 ? '' : 's'}. ${uiText('The next search uses them.')}`
+            : uiText('WebSearch keys cleared — searches use keyless mode (rate-limited per IP).'));
         },
       });
       return;
@@ -7378,12 +7238,12 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const show = () => {
         const row = (label, v, note) => `  ${label.padEnd(18)} ${v == null ? '(provider default)' : v}${note ? '   ' + note : ''}`;
         sayPanel([
-          'Sampling parameters',
+          uiText('Sampling parameters'),
           '',
           row('send them', cfg.sampling === false ? 'off' : 'on', cfg.sampling === false ? 'nothing is sent' : ''),
           row('temperature', cfg.temperature),
           row('top_p', cfg.topP),
-          row('presence_penalty', cfg.presencePenalty, 'OpenAI-compatible only'),
+          row('presence_penalty', cfg.presencePenalty, uiText('OpenAI-compatible only')),
           '',
           'Set with /sampling temperature 0.3, /sampling top_p 0.9, /sampling off',
         ].join('\n'));
@@ -7415,8 +7275,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (!parts.length) {
         const changed = changedSettings(cfg);
         if (!changed.length) {
-          sayPanel(['Nothing is set away from its default.', '', 'Browse everything with /settings,',
-            'or set one directly: /set <key> <value>'].join('\n'));
+          sayPanel([uiText('Nothing is set away from its default.'), '', uiText('Browse everything with /settings,'),
+            uiText('or set one directly: /set <key> <value>')].join('\n'));
           return;
         }
         const lines = [`${changed.length} setting(s) differ from the default:`, ''];
@@ -8005,6 +7865,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       state.ctxMax = cfg.maxContextTokens || state.ctxMax;
       state.tokRate = 0;
       state._tokTimes = [];
+      // The last measured rate belongs to the conversation that just ended, for the same
+      // reason the spend does: a new session starts from zero.
+      state._lastTokRate = 0;
       // The spend belongs to the session that is ending, so a new session starts
       // from zero. The session object is reused, so `usage` must be CLEARED here
       // rather than just left out.
@@ -8037,8 +7900,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       });
       if (!list.length) {
         app(everyWorkspace
-          ? 'No saved sessions.'
-          : (all.length ? `No sessions in this directory (${cwd}). Try /all-sessions.` : 'No saved sessions.'));
+          ? uiText('No saved sessions.')
+          : (all.length ? `No sessions in this directory (${cwd}). Try /all-sessions.` : uiText('No saved sessions.')));
         return;
       }
       openPicker({
@@ -8097,6 +7960,14 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
             state.rounds = session.rounds || 0;
             state.steps = session.steps || 0;
             state.lastTurnMs = session.lastTurnMs || 0;
+            // THE GOAL COMES BACK WITH THE SESSION, like rounds and steps above. `/goal status`
+            // reads `state.objective`, so a resume that left it empty answered "No goal set" for
+            // an objective that was still the thing being worked towards.
+            state.objective = String(session.objective || '');
+            state.goalPaused = !!session.goalPaused;
+            state.goalOwner = String(session.goalOwner || 'agent');
+            // The todo list is session state too, and the panel is drawn from `state.todos`.
+            state.todos = Array.isArray(session.todos) ? session.todos.slice() : [];
             // The resumed session may live in another directory, and EVERY tool path
             // resolves against it (`resolvePath` uses `ctx.cwd || ctx.workspace`,
             // and the agent copies `cfg` into `ctx` each turn). Updating only
@@ -8153,23 +8024,20 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
     case 'swarm': {
       // Swarm mode: tell the model to decompose work across parallel subagents.
+      //
+      // A SESSION SETTING, NOT A SAVED PREFERENCE. It used to be written to config.toml, which
+      // made "turn swarm on for this one task" a permanent default — the next session, started
+      // for something else entirely, still ran in swarm mode. Plan and Focus have always been
+      // session-scoped; this belongs with them.
       const a = raw.toLowerCase();
       let want;
       if (a === 'on') want = true;
       else if (a === 'off') want = false;
       else want = !state.swarm;
       state.swarm = want;
-      // Plan / Focus / Swarm are one mutually exclusive group: turning one on
-      // turns the other two off.
       if (want) { state.plan = false; state.focus = false; }
-      // A write that fails SILENTLY still shows the success message below, so the user believes the setting
-      // stuck and it comes back wrong after a restart.
-      try { setConfigString('swarm_mode', want ? 'true' : 'false'); } catch (e) {
-        appErr(`Could not save this setting: ${e.message}. It applies to this session only.`);
-      }
-      cfg.raw.swarm_mode = want;
       app(want
-        ? 'Swarm mode ON - the model will decompose work across parallel subagents (AgentSwarm)'
+        ? uiText('Swarm mode ON - the model will decompose work across parallel subagents (AgentSwarm)')
         : 'Swarm mode OFF');
       return;
     }
@@ -8375,7 +8243,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       try { setConfigString('auto_title', want ? 'true' : 'false'); }
       catch (e) { appErr(`Could not save this setting: ${e.message} — it applies to this session only.`); }
       app(want
-        ? 'Auto title: ON — the first message names the session.'
+        ? uiText('Auto title: ON — the first message names the session.')
         : 'Auto title: OFF — the name comes only from /title.');
       return;
     }
@@ -8395,7 +8263,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (session) session.ptcMode = want;
       try { sess.saveSession(session); } catch { /* a preference; a failed save must not block the mode */ }
       app(want
-        ? 'PTC mode: ON — the model gets only the PTC tool and reaches everything else through its sandbox.'
+        ? uiText('PTC mode: ON — the model gets only the PTC tool and reaches everything else through its sandbox.')
         : 'PTC mode: OFF — direct tool calls are available again.');
       return;
     }
@@ -8535,7 +8403,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       saveSession(session);
       // Same formula as everywhere else: messages PLUS the tool schemas.
       state.tokens = estimateMessagesTokens(session.messages, cfg) + (cfg.toolDefTokens || 0);
-      if (!state.ctxReportedOnce) state.ctxTokens = state.tokens;
+      sessHost.noteCtxAfterShrink(state.tokens);
       // Same rule as everywhere else: the percentage comes from the number the row prints, not from the
       // estimate. Using `state.tokens` here made a compacted session show `696k/1M` beside 57%.
       state.ctxPercent = usagePercent(state.ctxTokens, state.ctxMax || maxCtx);
@@ -8868,84 +8736,13 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // without this the switch would only take effect on the next turn.
       if (state.agent && state.agent.ctx) state.agent.ctx.allowExternal = want;
       app(want
-        ? 'External paths: ON — tools may read and write outside the workspace.'
+        ? uiText('External paths: ON — tools may read and write outside the workspace.')
         : 'External paths: OFF — tools are confined to the workspace.');
       if (envForced && !want) {
         appErr(uiText('Note: HNCODE_ALLOW_EXTERNAL=1 is set, so access stays ON until you unset it.'));
       }
       return;
     }
-
-    case 'web': {
-      // Publish this session to the browser through the MACHINE-WIDE web UI.
-      //
-      // There is one daemon per machine, on the fixed port from config.toml, and
-      // it is what the user opens: it lists every workspace and every session —
-      // the running ones live, the finished ones read from disk. This command
-      // brings up this session's own server and registers it there; if the daemon
-      // is already up it is REUSED rather than restarted, which is the whole point
-      // of a stable address and a stable token.
-      const a = raw.trim();
-      if (a.toLowerCase() === 'off' || a.toLowerCase() === 'stop') {
-        app(h.stopWeb() ? uiText('Web UI stopped (this session is no longer listed).') : uiText('Web UI is not running.'));
-        return;
-      }
-      if (!h.startWebGlobal) { appErr(uiText('Web UI is unavailable in this build.')); return; }
-      // Optional "[bindIp] [port]" — the same shapes `--web` accepts. The old
-      // code threw these away and always bound loopback, so `/web 0.0.0.0` looked
-      // like it worked while nothing was reachable from the network.
-      let bindArg, portArg;
-      if (a) {
-        const parts = a.split(/\s+/);
-        if (/^\d+$/.test(parts[0])) portArg = Number(parts[0]);
-        else bindArg = parts[0];
-        if (parts[1] && /^\d+$/.test(parts[1])) portArg = Number(parts[1]);
-      }
-      say('Starting the web UI…');
-      h.startWebGlobal(bindArg, portArg).then(({ srv, daemon, token }) => {
-        if (!daemon) {
-          // The daemon could not be reached or started. The session's own server
-          // is still up, so report THAT rather than pretending /web failed.
-          sayPanel([
-            `Web UI (this session only): ${srv.url}`,
-            '',
-            'The machine-wide daemon is unavailable, so this session is served',
-            'directly. Open the address above; the token is below.',
-            '',
-            `    ${srv.token}`,
-          ].join('\n'));
-          notice(`Web UI on ${srv.url} (daemon unavailable)`, 'error');
-          return;
-        }
-        const lan = daemon.host && daemon.host !== '127.0.0.1' && daemon.host !== 'localhost';
-        sayPanel([
-          `Web UI:   ${daemon.rootUrl}`,
-          `Session:  ${daemon.url}`,
-          `Bind:     ${daemon.host}:${daemon.port}${lan ? '  (reachable from the network)' : '  (this machine only)'}`,
-          daemon.spawned ? 'Daemon:   started (was not running)' : 'Daemon:   reused (already running)',
-          '',
-          'The root page lists every workspace and session — running ones live,',
-          'finished ones from disk. The token below is stored in config.toml, so',
-          'it stays the same across restarts.',
-          '',
-          'Access token (paste it into the login page):',
-          '',
-          `    ${token || srv.token}`,
-          '',
-          'Anyone with this token can run commands as you. Stop this session with',
-          '/web off.',
-        ].join('\n'));
-        notice(`Web UI at ${daemon.rootUrl}`);
-      }).catch((e) => {
-        appErr(`Could not start the web UI: ${e.message}`);
-      });
-      return;
-    }
-
-
-
-
-
 
     case 'calm-mode': {
       // Terse-output mode: while ON, an instruction is injected with each request
@@ -8961,7 +8758,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
       cfg.calmMode = want;
       cfg.raw.calm_mode = want;
-      app(`Calm mode: ${want ? 'ON — the model will keep explanations to a minimum' : 'OFF'}`);
+      app(`${uiText('Calm mode')}: ${want ? uiText('ON — the model will keep explanations to a minimum') : uiText('OFF')}`);
       return;
     }
 
@@ -9020,7 +8817,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         sendPrompt('Resume the active goal.');
         return;
       }
-      if (a === uiText('cancel')) { applyGoal('', false); app(uiText('Goal cancelled.')); return; }
+      // BOTH SPELLINGS. `/goal cancel` is the command word; uiText('cancel') is what it reads as
+      // in a translated interface. Comparing only against the translation meant an English `cancel` fell through to the catch-all below and SET THE GOAL to the literal word 'cancel'.
+      if (a === 'cancel' || a === 'clear' || a === uiText('cancel')) { applyGoal('', false); app(uiText('Goal cancelled.')); return; }
       if (a.startsWith('replace ')) { applyGoal(raw.slice(8).trim(), false); app(uiText('Goal replaced.')); return; }
       applyGoal(raw, false);
       app(`Goal set: ${raw}`);
@@ -9054,9 +8853,10 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         [tr('tui.help.groupEveryday', 'Everyday'), ['settings', 'set', 'model', 'provider', 'permission', 'yolo', 'lang']],
         [tr('tui.help.groupSession', 'Session'), ['new', 'sessions', 'all-sessions', 'resume', 'save', 'export', 'compact', 'goal', 'init', 'jump']],
         [tr('tui.help.groupContext', 'Context'), ['context', 'tokens', 'usage', 'cost', 'memory', 'personal', 'output-style']],
-        [tr('tui.help.groupWork', 'Work'), ['plan', 'focus', 'swarm', 'team', 'btw', 'tasks']],
+        [tr('tui.help.groupWork', 'Work'), ['plan', 'focus', 'swarm', 'goal', 'team', 'btw', 'tasks']],
         [tr('tui.help.groupExtend', 'Extend'), ['skills', 'plugins', 'import-skill', 'plugin-manager']],
         [tr('tui.help.groupDiagnostics', 'Diagnostics'), ['doctor', 'status', 'version', 'raw', 'reduced-motion', 'help']],
+        [tr('tui.help.groupKeys', 'Keys'), ['keybindings']],
       ];
       const byName = new Map(localizedCommands().map((c) => [c.name, c]));
       const shown = new Set();
@@ -9397,7 +9197,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // both are keyed on it now, so nothing else has to be dropped here.
       state._metrics = null;
       app(want
-        ? 'Raw mode: ON — replies shown exactly as the model sent them.'
+        ? uiText('Raw mode: ON — replies shown exactly as the model sent them.')
         : 'Raw mode: OFF — Markdown rendering restored.');
       return;
     }
@@ -9414,7 +9214,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       state.reducedMotion = want;
       try { setConfigString('reduced_motion', want ? 'true' : 'false'); } catch (e) { appErr(`Could not save this setting: ${e.message} — it applies to this session only.`); }
       app(want
-        ? 'Reduced motion: ON — animation is replaced by a slow-breathing dot.'
+        ? uiText('Reduced motion: ON — animation is replaced by a slow-breathing dot.')
         : 'Reduced motion: OFF — animation restored.');
       return;
     }
@@ -9570,7 +9370,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         setConfigString('experiments', JSON.stringify(merged));
       } catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
       cfg.raw.experiments = merged;
-      app(`Experiment ${name}: ${want ? 'ON' : 'OFF'}`);
+      app(`${uiText('Experiment')} ${name}: ${want ? uiText('ON') : uiText('OFF')}`);
       // A flag can only affect code that reads it, and most of them are read when a
       // request is built, so the change is announced as taking effect next turn
       // rather than pretending to be live.
@@ -9857,11 +9657,11 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         '',
         describeTeleport(pack),
         '',
-        'What travels: the conversation, with paths rewritten.',
-        'What does not: background jobs, token totals, and session approvals —',
+        uiText('What travels: the conversation, with paths rewritten.'),
+        uiText('What does not: background jobs, token totals, and session approvals —'),
         'those describe THIS machine and would be wrong on another.',
         '',
-        'Move it with scp/ssh, then on the other side:',
+        uiText('Move it with scp/ssh, then on the other side:'),
         `  /teleport import ${path.basename(out)}`,
       ]);
       return;
@@ -9976,7 +9776,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       cfg.autoUpdate = want;
       cfg.raw.auto_update = want;
       app(want
-        ? 'Auto-update ON — checks npm at startup and every 30 min, installs in the background'
+        ? uiText('Auto-update ON — checks npm at startup and every 30 min, installs in the background')
         : 'Auto-update OFF');
       return;
     }
@@ -10088,7 +9888,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const keepPct = Math.round((cfg.trimKeepRatio == null ? 0.3 : cfg.trimKeepRatio) * 100);
       app(wantTrim
         ? `Auto-trim ON — old tool results are elided from the request once it reaches ${thr}% of the window, keeping ~${keepPct}% of them (use /trim to do it now)`
-        : 'Auto-trim OFF — tool results are sent in full (use /trim to elide them once)');
+        : uiText('Auto-trim OFF — tool results are sent in full (use /trim to elide them once)'));
       return;
     }
     case 'trim': {
@@ -10144,7 +9944,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       //
       // Plus the tool schemas, like every other writer: `/trim` counts messages, and the request also
       // carries the tools, so leaving them out dropped the gauge by that much more than was freed.
-      if (!state.ctxReportedOnce) state.ctxTokens = after + (cfg.toolDefTokens || 0);
+      sessHost.noteCtxAfterShrink(after + (cfg.toolDefTokens || 0));
       state.ctxPercent = usagePercent(state.ctxTokens, state.ctxMax || cfg.maxContextTokens || 1);
       if (session) {
         try {
@@ -10435,8 +10235,6 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     }
 
-    case 'keybindings': {
-    }
     case 'keybindings': {
       // Bindings live in ~/.hncode/keybindings.json; this is the editing entry point.
       // A binding names a target the key dispatcher ALREADY understands (another key) or
@@ -10983,17 +10781,17 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     case 'add-dir': {
       state.addDirs = state.addDirs || [];
       if (!raw || raw === 'list') {
-        sayPanel(state.addDirs.length ? 'Additional directories:\n' + state.addDirs.map((d) => `  ${d}`).join('\n') : 'No additional directories.');
+        sayPanel(state.addDirs.length ? 'Additional directories:\n' + state.addDirs.map((d) => `  ${d}`).join('\n') : uiText('No additional directories.'));
         return;
       }
       const dir = path.resolve(state.cwd, raw.replace(/^~/, os.homedir()));
-      if (!fs.existsSync(dir)) { appErr(`Directory does not exist: ${dir}`); return; }
+      if (!fs.existsSync(dir)) { appErr(`${uiText('Directory does not exist')}: ${dir}`); return; }
       openPicker({
-        title: `Add directory to workspace: ${dir}`,
+        title: `${uiText('Add directory to workspace')}: ${dir}`,
         items: [
-          { label: 'Yes, for this session', value: 'session' },
-          { label: 'Yes, and remember this directory', value: 'persist' },
-          { label: 'No', value: 'no' },
+          { label: uiText('Yes, for this session'), value: 'session' },
+          { label: uiText('Yes, and remember this directory'), value: 'persist' },
+          { label: uiText('No'), value: 'no' },
         ],
         searchable: false,
         onPick: (it) => {
@@ -11098,6 +10896,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           state.modelLabel = modelLabel(cfg) || cfg.model || '';
           state.reasoning = !!cfg.reasoning;
           cfg.effort = state.reasoning ? state.effort : '';
+          // The level restored from config belongs to the model restored with it: if that
+          // model does not offer it, drop it rather than sending it on the first request.
+          dropUnsupportedEffort(state, cfg);
           if (cfg.raw && cfg.raw.theme) { state.theme = cfg.raw.theme; setTheme(state.theme); }
           const beforeMax = state.ctxMax;
           state.ctxMax = cfg.maxContextTokens || state.ctxMax;
@@ -11105,7 +10906,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           const changed = beforeMax !== state.ctxMax;
           app(changed
             ? `Config reloaded. Context window: ${fmtTokens(beforeMax)} -> ${fmtTokens(state.ctxMax)} (now ${state.ctxPercent}% used)`
-            : 'Config reloaded.');
+            : uiText('Config reloaded.'));
           app(uiText('Config and plugins reloaded.'));
         }
         // Re-load plugins so an added/edited plugin takes effect without a restart.
@@ -11126,6 +10927,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           state.modelLabel = modelLabel(cfg) || cfg.model || '';
           state.reasoning = !!cfg.reasoning;
           cfg.effort = state.reasoning ? state.effort : '';
+          // A reload can change the model, so the level needs the same check a switch gets.
+          dropUnsupportedEffort(state, cfg);
           if (cfg.raw && cfg.raw.theme) { state.theme = cfg.raw.theme; setTheme(state.theme); }
           const beforeMax = state.ctxMax;
           state.ctxMax = cfg.maxContextTokens || state.ctxMax;
@@ -11133,7 +10936,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           const changed = beforeMax !== state.ctxMax;
           app(changed
             ? `Config reloaded. Context window: ${fmtTokens(beforeMax)} -> ${fmtTokens(state.ctxMax)} (now ${state.ctxPercent}% used)`
-            : 'Config reloaded.');
+            : uiText('Config reloaded.'));
         }
       } catch (e) { appErr(`Reload failed: ${e.message}`); }
       return;
@@ -11319,7 +11122,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const r = gitmod.diffText(cwd, { staged, path: path || undefined });
       if (!r.ok) { appErr(`git diff failed: ${r.error}`); return; }
       if (r.empty) { say(staged ? uiText('No staged changes.') : uiText('No uncommitted changes.')); return; }
-      sayPanel((staged ? 'Staged changes' : 'Uncommitted changes') + (path ? ` in ${path}` : '') + ':\n' + r.text);
+      sayPanel((staged ? uiText('Staged changes') : uiText('Uncommitted changes')) + (path ? ` in ${path}` : '') + ':\n' + r.text);
       return;
     }
     case 'log': {
@@ -11527,12 +11330,29 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const want = a === 'on' ? true : a === 'off' ? false : !(cfg.promptCache !== false);
       cfg.promptCache = want;
       try { setConfigString('prompt_cache', want ? 'true' : 'false'); } catch { /* best-effort persist */ }
-      app(`Prompt caching: ${want ? 'ON' : 'OFF'}`);
+      app(`${uiText('Prompt caching')}: ${want ? uiText('ON') : uiText('OFF')}`);
       sayPanel(want
         ? 'The stable prefix (tools + system + conversation head) is marked cacheable.\n'
           + 'Providers bill cached input at a fraction of the normal rate. Effective\n'
           + 'for: anthropic (cache_control), openai-compatible (prompt_cache_key).'
-        : 'Prompt caching disabled — every request sends the full prompt as fresh input.');
+        : uiText('Prompt caching disabled — every request sends the full prompt as fresh input.'));
+      return;
+    }
+    case 'time': {
+      // THE CLOCK IN THE PROMPT.
+      //
+      // A model has no clock of its own, so the current local time rides along with the turn:
+      // "yesterday", "this morning" and "run it at nine" are unanswerable without it. It also
+      // carries the machine's zone, which is a fingerprint — a request from +08:00 says where its
+      // owner is — so it can be turned off here and stays off.
+      const a = String(raw || '').toLowerCase();
+      const want = a === 'on' ? true : a === 'off' ? false : !(cfg.injectTime !== false);
+      cfg.injectTime = want;
+      try { setConfigString('inject_time', want ? 'true' : 'false'); } catch { /* best-effort persist */ }
+      app(`${uiText('Time in prompt')}: ${want ? uiText('ON') : uiText('OFF')}`);
+      sayPanel(want
+        ? 'Each turn carries the machine\'s local time and zone, so the model can answer "what time is it" and "run it tomorrow".'
+        : 'No clock is sent. The model cannot tell the date or the hour, and nothing in the request names a time zone.');
       return;
     }
     case 'worktree': {
@@ -11766,6 +11586,9 @@ function setPermission(state, mode) { state.mode = mode; }
 // are a long switch. The list is the REACHABLE set, so a plugin is warned about the ones a
 // user would notice losing; the switch's internal cursor keys are deliberately absent,
 // because a plugin claiming those is not something to guard against.
+// ---- speech input -----------------------------------------------------------
+
+
 const BUILTIN_KEYS = new Set([
   'c-c',   // interrupt / quit
   'c-b',   // background a running Bash command
@@ -11781,6 +11604,7 @@ const BUILTIN_KEYS = new Set([
   'c-x',   // (reserved; Ctrl+Shift+X is paste-and-run)
   'c-s-c', // copy the selection or last answer
   'c-s-v', // paste as a bracketed paste
+  'c-s-m', // hold to dictate into the composer
   'c-up', 'c-down',   // scroll the output area
   'escape',
   'tab', 's-tab',
@@ -12009,6 +11833,27 @@ function commandPathsAreInside(state, cmd, cwd) {
   }
   return true;
 }
+/**
+ * Drop an effort level the CURRENT model does not offer.
+ *
+ * A level belongs to its model. After any path that changes the model — a switch, a config
+ * reload — the level that was set may no longer exist, and sending it means a request the
+ * endpoint rejects or silently ignores while the picker still shows the grade. Three copies of
+ * this check would drift; one is called from each.
+ */
+function dropUnsupportedEffort(state, cfg) {
+  const keep = String(state.effort || '');
+  if (!keep || keep === 'off') return;
+  let levels = null;
+  try { levels = effortOptions(cfg, cfg.model); } catch { return; }
+  // No declared levels means the model has no opinion, so the level stands.
+  if (!Array.isArray(levels) || !levels.length) return;
+  if (levels.includes(keep)) return;
+  state.effort = 'off';
+  state.reasoning = false;
+  cfg.effort = '';
+}
+
 function applyModel(state, cfg, next) {
   cfg.model = next.model; cfg.innerModel = next.innerModel; cfg.provider = next.provider;
   cfg.baseUrl = next.baseUrl; cfg.endpoint = next.endpoint; cfg.apiKey = next.apiKey; cfg.protocol = next.protocol;
@@ -12029,6 +11874,9 @@ function applyModel(state, cfg, next) {
   // Accumulating dollars per event instead would price every earlier request at
   // whatever model happened to be active at the time — which is not what the
   // session total means.
+  // The level belongs to its model, so a switch can invalidate it (see dropUnsupportedEffort).
+  dropUnsupportedEffort(state, cfg);
+
   refreshCost(state, cfg);
   try { if (cfg.model) rememberModel(cfg.model); } catch {}
 }
@@ -12310,7 +12158,16 @@ export function tokenize(str) {
         // movement speeds up as if the user were holding it. The event type says which it is: `repeat` marks the
         // terminal's own auto-repeat, `release` means the key came back up, `press` is a real hit.
         const eventType = ku[3] ? parseInt(ku[3], 10) : 1;
-        if (eventType === 3) { i += ku[0].length; continue; }
+        // THE ONE RELEASE THAT IS REPORTED. Dictation is a HOLD: the key going down opens the
+        // microphone and letting it up closes it, so that release has to reach the handler.
+        // Every other key drops its release here, because a second event per press is how a
+        // menu opens twice from one tap.
+        if (eventType === 3) {
+          const ch = ctrlLetter(ku[1] ? parseInt(ku[1], 10) : 0);
+          if (ctrl && shift && ch === 'm') out.push({ key: 'c-s-m-up' });
+          i += ku[0].length;
+          continue;
+        }
         // `held` is true only for the terminal's auto-repeat. A caller that accelerates on a held key uses it; two
         // quick taps arrive as two presses and stay two steps.
         const held = eventType === 2;
@@ -12351,7 +12208,12 @@ export function tokenize(str) {
           // made Ctrl+Shift+C indistinguishable from Ctrl+C, so "copy" ran the
           // interrupt / exit-confirmation path instead.
           const ch = ctrlLetter(cp);
-          if (ch) { out.push({ key: 'c-s-' + ch }); i += ku[0].length; continue; }
+          // `held` TRAVELS WITH THE TOKEN. A key held down arrives once as a press and then
+          // as the terminal's own auto-repeat; without the flag every repeat looks like a
+          // fresh press, and a handler that starts something (dictation opens a microphone)
+          // does it again on every repeat — which is the notice that fills the screen while
+          // the key is held.
+          if (ch) { out.push(held ? { key: 'c-s-' + ch, held: true } : { key: 'c-s-' + ch }); i += ku[0].length; continue; }
         }
         if (ctrl && !alt) {
           const ch = ctrlLetter(cp);
@@ -12546,10 +12408,21 @@ export function csiName(params, fin) {
 //
 // `viewArg` overrides `deps.view` for one call, which is how a caller holding both a terminal and
 // a browser reaches the right one per turn.
-async function runTurn(deps, text, opts = {}, viewArg) {
+export async function runTurn(deps, text, opts = {}, viewArg) {
   const { state, cfg, session, host, spawn } = deps;
   const sessHost = host;
+  // `dispatch` needs the terminal-side surface (notice, openPanel, …); the headless caller
+  // passes its own, the TUI passes cmdHost. Falling back to `host` keeps a test that only
+  // stubs SessionHost working.
+  const cmdHost = deps.cmdHost || host;
   const viewCur = viewArg || deps.view;
+  // THE SESSION'S FOLDER, not the process's. `Agent` resolves every tool path against
+  // `cfg.workspace`, and a server runs many conversations from one config object — so without
+  // this the turn read and wrote in the directory the server was started from.
+  if (session && session.workspace) {
+    cfg.workspace = session.workspace;
+    if (state) state.workspace = session.workspace;
+  }
     // Drop any compaction row left dangling by an interrupted turn so the next
     // auto-compaction starts clean (no ghost 'running' row that blinks with nothing
     // behind it). The live reference is dropped too.
@@ -12584,6 +12457,18 @@ async function runTurn(deps, text, opts = {}, viewArg) {
     const needsTitle = !!session && cfg.autoTitle !== false
       && !session.title && state.titleAttempts < TITLE_ATTEMPT_LIMIT;
     state.titleAttempts++;
+    // AUTOMATIC NAMING IS OFF, so nothing else will ever name this session. The user still
+    // needs to recognise it in a list, and the first thing they typed is the only description
+    // that exists — truncated, one line, at the same 20 characters the desktop uses so the two
+    // front ends show the same name for the same session.
+    if (session && cfg.autoTitle === false && !session.title) {
+      const fallback = sess.titleFromPrompt(text);
+      if (fallback) {
+        session.title = fallback;
+        try { sess.saveSession(session); } catch { /* cosmetic */ }
+        writeWindowTitle(session, process.stdout);
+      }
+    }
     state.running = true;
     // Pick the Working… wording ONCE for this turn, so it does not change while
     // the gradient loops. The next turn picks a new one.
@@ -12776,6 +12661,38 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     else if (isSkill && !argsText) { /* body-only activation: nothing for the user turn */ }
     else messages.push({ role: 'user', content: opts.modelText != null ? opts.modelText : (argsText || text) });
 
+    // THE CLOCK, AS PART OF THE REQUEST AND NOT OF THE CONVERSATION.
+    //
+    // A model has no clock of its own: "yesterday", "this morning" and "run it at nine" are all
+    // unanswerable without one, so the current local time rides along with the turn. It is a
+    // SYSTEM message here, which is the difference between a note about the turn and something
+    // the person said — as a user message it was drawn in the transcript as the person's words and
+    // the model quoted it back.
+    //
+    // It is added AFTER the history loop, which drops system messages: the clock describes THIS
+    // request, not the conversation so far. And it can be turned off — the stamp carries the
+    // machine's zone, which is a fingerprint as well as a convenience.
+    if (cfg.injectTime !== false) {
+      const { timeStamp } = await import('./agent.js');
+      // APPENDED TO THE USER'S OWN MESSAGE, in the tagged form harnesses use for environment
+      // facts. A system message landing between the user's line and the request is an unusual
+      // shape — providers put system content at the head — so the model read it as a fresh
+      // instruction and answered it. It is also where the clock belongs: it describes the
+      // moment that line was sent.
+      //
+      // It is NOT marked `_timestamp`, because it is no longer a message of its own: the text
+      // is part of what the person sent, and stripping it would change their own line.
+      for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i] && messages[i].role === 'user') {
+          messages[i] = {
+            ...messages[i],
+            content: `${messages[i].content}\n\n<env>Current time: ${timeStamp()}</env>`,
+          };
+          break;
+        }
+      }
+    }
+
     // What the TEAM has said to the lead since the last turn.
     //
     // The lead is this session, and its inbox is the only channel an agent has for reaching
@@ -12824,6 +12741,28 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       session.steps = state.steps || session.steps;
       session.todos = state.todos || session.todos;
       session.mode = state.mode || session.mode;
+      // THE GOAL IS TURN-SPANNING STATE, saved at the same cadence: the agent (or the user) can
+      // set or change it mid-turn, and a crash between turns must not lose the objective the
+      // work was organised around.
+      session.objective = String(state.objective || '');
+      session.goalPaused = !!state.goalPaused;
+      session.goalOwner = String(state.goalOwner || 'agent');
+      // WHERE THE CONTEXT WENT TRAVELS WITH THE SESSION. `/context` computed the breakdown on
+      // demand for the terminal and never wrote it down, so a conversation reopened later — in the
+      // window, or by another /context after a restart — had the total and nothing behind it. It
+      // is the same bucketing the command prints, from the same function.
+      try {
+        // THE SAME PRICING THE STATUS BAR USES, including the assembled system prompt: it is
+        // not a session message (see contextSegments), so a breakdown built from
+        // `session.messages` alone reported the bucket that costs the most as zero.
+        const sys = typeof state.turnSystemPrompt === 'string' ? state.turnSystemPrompt : '';
+        const priced = sys ? [{ role: 'system', content: sys }, ...session.messages] : session.messages;
+        const b = contextBreakdown({ messages: priced }, cfg);
+        session.ctxBreakdown = {
+          byRole: b.byRole, countByRole: b.countByRole,
+          toolDefTokens: b.toolDefTokens, toolCount: b.toolCount,
+        };
+      } catch { /* a breakdown is a nicety; the save must land */ }
       // `saveSessionSoon`: this runs at every STEP boundary, which makes it the hottest save in the program. The
       // synchronous version spent 38ms of `JSON.stringify` plus a 1.3 MB write on a session that size — a stall the user
       // sees as the interface freezing between a tool finishing and the next thing appearing, and it is paid again at
@@ -12869,6 +12808,10 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
 
     // Approval callback: called before every tool execution
     const onApproval = async (toolName, args) => {
+      // A CALLER WITH ITS OWN FRONT END ANSWERS FIRST. `deps.onApproval` is how a resident server
+      // puts the question to its window; without it the promise below waits on a keypress that
+      // will never come and the whole turn stops there.
+      if (typeof deps.onApproval === 'function') return await deps.onApproval(toolName, args);
       // Read the mode LIVE: /permission, /yolo and /auto can change while the
       // turn runs, and the decision must follow the CURRENT setting.
       const cur = state.mode || 'ask';
@@ -12887,106 +12830,16 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
 
 
 
-      // Standing rules come FIRST, before every mode rule, so:
-      //   * a `deny` cannot be escaped by switching to Auto / Yolo;
-      //   * an explicit `ask` still prompts even in a mode that auto-approves;
-      //   * an `allow` spares the user the same prompt on every turn.
-      const rule = decideFromRules(cfg.permissions, toolName, args);
-      if (rule === 'deny') {
+      // Standing rules, session grants, the safe-tool list and the three modes are ONE decision, in
+      // permission-gate.js: the headless run asks the same question and must get the same answer.
+      const verdict = decideApproval({
+        mode: cur, toolName, args, rules: cfg.permissions, sessionApprovals: session.sessionApprovals,
+      });
+      if (verdict === 'deny') {
         viewCur.err(`${toolName} is blocked by a permission rule (deny).`);
         return false;
       }
-      // A destructive Bash command is never auto-approved, not even by an `allow`
-      // rule — a rule is written for the command the user had in mind, and a line
-      // can carry a second command the rule never described. `ruleMatches` splits
-      // segments for the same reason; this is the second half of that guard, for
-      // commands where no rule matched at all.
-      const destructive = toolName === 'Bash'
-        && isDestructiveCommand(String((args && (args.command || args.cmd)) || ''));
-      if (rule === 'allow' && !destructive) return true;
-      // `ask` falls through to the prompt below, skipping the mode shortcuts.
-
-      // AUTO MODE ANSWERS HERE, and it answers everything.
-      //
-      // The mode means "nothing asks": the user has already said they do not want to be interrupted
-      // for this session. So nothing below may send them a prompt — not a destructive-looking
-      // command, not a heuristic that misfired. Getting this wrong is worse than the risk it guards
-      // against, because a mode that claims to ask nothing and then asks anyway teaches the user to
-      // hold down Enter, which destroys the value of every prompt that follows.
-      //
-      // `deny` above is checked BEFORE this and still wins, which is the one answer that is meant to
-      // hold regardless of mode — the user wrote that rule down deliberately.
-      //
-      // An explicit `ask` rule is checked just above and skips this, because a rule naming a command
-      // to ask about is also deliberate, and it outranks a mode chosen in a menu.
-      if (rule !== 'ask' && cur === 'auto') return true;
-      // Session approvals (Ctrl+A on a prompt) come AFTER the configured rules and BEFORE the mode
-      // shortcuts:
-      //   * after, so a `deny` or an explicit `ask` rule still wins — a transient grant must not
-      //     override a decision the user wrote down;
-      //   * before, so an approval covers the modes that would otherwise ask again.
-      //
-      // `destructive` is passed in because the approval is keyed on it: approving one `rm -rf build`
-      // must not silently cover every later command that looks similar.
-      if (rule !== 'ask' && isApprovedForSession(session.sessionApprovals, toolName, args, destructive)) {
-        return true;
-      }
-      // Read-only tools never need permission in any mode. AskUserQuestion is on
-      // this list because ASKING the user is not a side effect — gating it behind
-      // an approval prompt would mean answering two prompts to ask one question.
-      // (In auto mode the TOOL refuses itself before any UI; see ctx.permissionMode.)
-      // Tools that act ONLY inside the session: the roster, the mailbox, the task list, the memories.
-      // `isInsideWorkspace` answers `false` for any tool it does not know, so without this they all asked for
-      // approval in yolo — the one mode whose point is not asking.
-      // A PLUGIN'S TOOL ANSWERS FOR ITSELF.
-      //
-      // The list below covers the tools this program ships. A plugin's tools cannot be added to it from outside,
-      // and `isInsideWorkspace` does not know them — so every one of them asked for approval whatever it did. A
-      // spec declaring `autoApprove: true` now says so itself, which is the only place that knows whether the
-      // tool touches anything.
-      if (rule !== 'ask') {
-        const own = getTool(toolName);
-        if (own && own.autoApprove === true) return true;
-      }
-      const safeTools = ['Read', 'Grep', 'Glob', 'FetchURL', 'WebSearch', 'TaskOutput', 'TaskList', 'TaskStop', 'TaskWait', 'TodoList', 'Goal', 'ActivateSkill', 'PTC', 'FileLines', 'AgentList', 'AgentMessage', 'AgentInterrupt', 'AgentClose', 'TaskInput', 'SendMessage', 'TeamTaskCreate', 'TeamTaskUpdate', 'TeamTaskList', 'ListTeammates', 'Memory', 'AskUserQuestion'];
-      if (rule !== 'ask' && safeTools.includes(toolName)) return true;
-      // A read-only SHELL COMMAND (ls/git status/rg/cat …) is as safe as a
-      // read-only TOOL, so it runs without a prompt in Ask mode too — the user
-      // has no decision to make about `git log`. Only in `ask`; an explicit
-      // `ask` rule above still wins, and YOLO/AUTO never reach here anyway.
-      if (cur === 'ask' && rule !== 'ask' && toolName === 'Bash') {
-        const c = String((args && (args.command || args.cmd)) || '');
-        if (isReadOnlyCommand(c) && !isDestructiveCommand(c)) return true;
-      }
-
-
-      // ASK: an ordinary action runs, anything with a consequence asks.
-      //
-      // This is the only mode that gates FILE work, which is the point of it — the other two exist for people who
-      // have decided not to be asked.
-      if (cur === 'ask' && rule !== 'ask') {
-        // A read-only shell command is as safe as a read-only tool: there is no decision to make about `git log`.
-        if (toolName === 'Bash') {
-          const c = String((args && (args.command || args.cmd)) || '');
-          if (isReadOnlyCommand(c) && !isDestructiveCommand(c)) return true;
-        }
-      }
-
-      // YOLO: routine work runs. FILES ARE NOT A REASON TO ASK.
-      //
-      // A user in yolo has said they do not want to confirm edits, and a path outside the workspace is still just a
-      // path. What still asks is DESTRUCTION — a command that deletes, rewrites history or kills a process — because
-      // that is the one class of action nobody means to authorise wholesale.
-      if (cur === 'yolo' && rule !== 'ask') {
-        if (toolName === 'Bash') {
-          const cmd = String((args && (args.command || args.cmd)) || '');
-          if (!isDestructiveCommand(cmd)) return true;
-        } else {
-          // Every non-shell tool: no path test. `isInsideWorkspace` was the thing asking about `/goal` and about a
-          // Read elsewhere, neither of which is a decision.
-          return true;
-        }
-      }
+      if (verdict === 'allow') return true;
       return new Promise((resolve) => {
         let desc = '';
         if (args && typeof args === 'object') {
@@ -13018,7 +12871,11 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     // AskUserQuestion bridge: the tool calls ctx.askQuestion(questions, ctx) and
     // awaits the answers. Same promise-handshake the approval prompt uses, so the
     // agent simply blocks while the user reads and chooses.
-    cfg.askQuestion = (questions, ctx) => new Promise((resolve) => {
+    cfg.askQuestion = (questions, ctx) => {
+      // A CALLER WITH ITS OWN FRONT END ANSWERS. Without this a question blocks on a keypress
+      // that a headless caller can never deliver, and the turn waits out its timeout.
+      if (typeof deps.askQuestion === 'function') return deps.askQuestion(questions, ctx);
+      return new Promise((resolve) => {
       state.question = {
         items: questions,
         index: 0,
@@ -13060,7 +12917,8 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         sig.addEventListener('abort', onAbort, { once: true });
       }
       viewCur.render();
-    });
+      });
+    };
     // Open a file-history turn BEFORE the agent can write anything (file-history.js):
     // the first write to a file in this turn snapshots its pre-turn content, which
     // is exactly what /undo restores. Recorded even when nothing is written, so the
@@ -13093,6 +12951,11 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       // change) takes effect on the next message without restarting.
       hookConfig: loadHooks(cfg.workspace).hooks,
       onEvent: (e) => {
+        // TELL THE HOST FIRST. `sessHost.onEvent` is the seam a non-terminal front end
+        // subscribes through, and nothing called it: this loop drove the view and stopped
+        // there, so a resident server received no events at all — a turn that ran to
+        // completion reported only `done`, and the window showed an unanswered request.
+        try { sessHost.onEvent(e); } catch { /* a subscriber must not break the turn */ }
         // Everything the MODEL streams counts toward the tok/s meter: reasoning
         // chunks carry `text` just like answer chunks do.
         //
@@ -13169,8 +13032,13 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           return;
         }
         if (e.type === 'compacted') {
-          if (!state.ctxReportedOnce) state.ctxTokens = e.after || state.ctxTokens;
-          state.ctxPercent = usagePercent(state.ctxTokens, state.ctxMax || 1);
+          // THE FIGURE AFTER COMPACTION IS THE TRUTH, whoever computed it. This used to skip it
+          // whenever a provider report had ever landed — so the gauge kept showing the size the
+          // history HAD before it was summarised, and on a session that compacts repeatedly it
+          // sat on one stale number for as long as the conversation continued. The agent has
+          // already dropped its own reported figure at this point (it describes the request that
+          // was just replaced), so both sides restart from the same measurement.
+          sessHost.noteCtxAfterShrink(e.after);
           // Compaction is over, so the Working row goes back to a rotating phrase.
           //
           // RE-ROLLED, not restored: an automatic compaction happens MID-TURN — the agent hit
@@ -13444,9 +13312,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           const entry = [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.id === e.id)
             || [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending);
           if (entry) {
-            // Bounded to a TAIL. This string is mirrored into the hub row and
             // shipped over SSE on every patch, so leaving it unbounded grew the
-            // TUI's row, the hub's row and the browser's copy together, once per
             // chunk. Only the tail is ever displayed.
             entry.liveOutput = tailChars(
               (entry.liveOutput || '') + e.chunk,
@@ -13583,8 +13449,15 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // that say nothing about what the model did. The receipt line ("File
           // written: … N bytes") already reports the outcome, and the Write row
           // itself streams the content while it arrives.
+          // ONE OF THEM IS THE RESULT. An Edit answers with the file's lines around the change, because the
+          // MODEL has to see what it wrote; the reader does not — the diff below already shows it in place.
+          // A FAILED edit keeps its text: that is the reason the change did not land, and it is the only
+          // place the reason appears.
+          const editHasDiff = !!(entry && entry.diff) && !failedRun;
           const resultMsg = sessHost.normalizeMsg({
-            role: 'tool_result', text: e.content, failed: failedRun,
+            role: 'tool_result',
+            text: editHasDiff ? '' : e.content,
+            failed: failedRun,
             diff: e.name === 'Write' ? undefined : (entry && entry.diff),
             // `bodyOnToolRow`: the TOOL row already drew this result's body (a Write
             // streams the file's content there), so the receipt below it must not
@@ -13662,6 +13535,11 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // without a row the transcript quietly looks like output went missing, and
           // the user has no way to know the text is still readable.
           viewCur.addChat({ role: 'system', text: `Trimmed ${e.elided} old tool result(s) to free context (${fmtTokens(e.before)} → ${fmtTokens(e.after)}); the removed text is saved on disk. You can modify or disable this feature by using "/auto-trim"` });
+          // THE GAUGE FOLLOWS THE TRIM. This event carries the size AFTER the pass, and the
+          // history it describes no longer exists in its old form — the same reason compaction
+          // resets. Without this the row kept the pre-trim number until the next reply, so a
+          // trim that freed 200k looked like it freed nothing.
+          sessHost.noteCtxAfterShrink(e.after);
         }
         else if (e.type === 'todos') {
           // A FINISHED list is dropped outright, not stored and hidden.
@@ -13875,7 +13753,19 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     // `session.messages` now holds the full request, system prompt included, so the bar
     // reads the real text from here on and the turn-scoped copy must not be counted too.
     state.turnSystemPrompt = null;
-    session.messages = messages;
+    // THE CLOCK IS NOT PART OF THE CONVERSATION. It is appended to the user's message on the
+    // way out; saving the array as it stood kept it, so every later turn replayed a time that
+    // had already passed and the transcript showed a clock nobody typed.
+    {
+      const { stripEnvBlock } = await import('./agent.js');
+      session.messages = messages
+        // THE PROMPT IS REBUILT EVERY TURN, so storing it would keep a stale copy of the
+        // instructions — and a tool definition — in the middle of the transcript.
+        .filter((m) => m && m.role !== 'system' && !m._timestamp)
+        .map((m) => (m && m.role === 'user' && typeof m.content === 'string'
+          ? { ...m, content: stripEnvBlock(m.content) }
+          : m));
+    }
     session.rounds = state.rounds;
     session.steps = state.steps;
     // THE GAUGE TRAVELS WITH THE MESSAGES.
@@ -13894,6 +13784,15 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     // The todo list is part of the session's visible state: persist it here
     // too, so resuming (or `hncode -c`) brings the panel back.
     session.todos = state.todos || [];
+    // THE GOAL TRAVELS WITH THE SESSION TOO.
+    //
+    // It lives only in `state.objective`, which dies with the process: a resumed session reported
+    // "No goal set" for an objective the user (or the agent) had set minutes earlier, and the
+    // turn loop stopped restarting against it. Written here, next to the rest of the visible
+    // state, and read back on resume.
+    session.objective = String(state.objective || '');
+    session.goalPaused = !!state.goalPaused;
+    session.goalOwner = String(state.goalOwner || 'agent');
     // Focus is one turn: the turn it was set for has now ended, so it goes off. Done
     // HERE, before the save below, so `session.focus` is written false and resuming
     // the session does not bring the narrowed toolset back. `focusAtTurnStart` (not
@@ -14145,8 +14044,22 @@ export async function startTUI(opts) {
       if (h.length > 240) h.splice(0, h.length - 240);
     }
   }
+  /**
+   * The history just got SHORTER, so any provider report describes a request that no longer
+   * exists.
+   *
+   * `setCtxTokens` deliberately lets a report outrank every estimate — right for a growing
+   * request, wrong here: after a compaction or a trim the old figure was kept and the gauge sat
+   * on the pre-compaction size for the rest of the session. That is the "stuck number" people
+   * report: it looks frozen because the one value it is allowed to show belongs to the past.
+   */
+  function noteCtxAfterShrink(tokens) {
+    state.ctxReportedOnce = false;
+    state.ctxSource = 'estimate';
+    if (session) session.ctxReportedOnce = false;
+    setCtxTokens(Number(tokens) || 0, null, { fromEstimate: true });
+  }
 
-  
   // Set when the config has no model, so the interface can say so without blocking startup.
   let modelMissing = false;
 
@@ -14165,7 +14078,24 @@ export async function startTUI(opts) {
   // consumer follow (see `replaceSession`).
   state.session = session;
 
+  // SPEECH INPUT, BUILT ON FIRST USE. `Dictation` owns the microphone and the recogniser, so
+  // the key handler only has to say "down" and "up". A session that never dictates pays
+  // nothing for the engine lookup or the temporary directory.
+  let voice = null;
+  const ensureVoice = () => {
+    if (voice) return voice;
+    // The recogniser is told the language the interface is already in: it is far more
+    // accurate when it expects the right one, and the user has expressed a preference.
+    voice = new Dictation({ lang: cfg.lang === 'zh' ? 'zh-CN' : 'en-US' });
+    return voice;
+  };
+  // The key handler is module-level and cannot see this closure, so it reaches the object
+  // through the host it already has.
+  state._ensureVoice = ensureVoice;
+
   cfg.effort = state.reasoning ? state.effort : '';
+          // A reload can change the model, so the level needs the same check a switch gets.
+          dropUnsupportedEffort(state, cfg);
   // Price the session's restored tokens against the model it is about to use, so
   // /cost and the status badge are right before the first new request.
   refreshCost(state, cfg);
@@ -14247,151 +14177,6 @@ export async function startTUI(opts) {
   const stdin = process.stdin;
   const stdout = process.stdout;
 
-  // ---- web UI bridge (/web) --------------------------------------------------
-  // `web` is null until the user runs /web. `hub` is created then too, so a
-  // session that never opens the UI pays for none of this. The hub is the shared
-  // state; syncWeb pushes the transcript into it and pushes the session status,
-  // and `webActions` wires the browser's requests to the SAME functions the
-  // keyboard calls — that is what makes the two front-ends behave identically.
-  let web = null;
-  let hub = null;
-  let webSyncQueued = false;
-  // The machine-wide daemon attachment (see attachGlobalWeb). Null until /web,
-  // and its presence is what "this session is published" means.
-  let webDaemon = null;
-
-  function syncWeb() {
-    if (!web || !hub) return;
-    // Coalesce: `emit` for each changed row already marks the subscribers dirty,
-    // and syncChat is cheap, but a burst of frames would still run it repeatedly
-    // for the same state.
-    if (webSyncQueued) return;
-    webSyncQueued = true;
-    setImmediate(() => {
-      webSyncQueued = false;
-      if (!web || !hub) return;
-      try { hub.syncChat(state.chat); } catch { /* the UI must never break the TUI */ }
-      try { hub.setStatus(webStatus()); } catch { /* best-effort */ }
-    });
-  }
-
-
-  // Everything the browser's status panel and side panes show. Built fresh on each
-  // sync: it is a handful of field reads, and deriving it from live state is what
-  // keeps the two front-ends from disagreeing after a mode change.
-  function webStatus() {
-    // Files this conversation touched, counted from the transcript. The TUI has no
-    // separate index, and reading it here means a Write the model made is listed
-    // without any tool having to announce itself.
-    const files = new Map();
-    const bump = (p, op) => {
-      if (typeof p !== 'string' || !p) return;
-      let rel = p;
-      try { rel = path.relative(state.cwd || cfg.workspace || '', p) || p; } catch { /* keep as-is */ }
-      if (rel.startsWith('..')) rel = p;                 // outside the workspace: show it whole
-      const e = files.get(rel) || { path: rel, ops: new Set(), count: 0 };
-      e.ops.add(op);
-      e.count++;
-      files.set(rel, e);
-    };
-    for (const m of state.chat || []) {
-      if (m.role !== 'tool' || !m.toolArgs) continue;
-      const a = m.toolArgs;
-      const p = a.path || a.file_path;
-      bump(p, m.toolName || 'tool');
-    }
-    const fileList = [...files.values()]
-      .map((e) => ({ path: e.path, ops: [...e.ops].join(' '), count: e.count }))
-      .sort((x, y) => y.count - x.count || x.path.localeCompare(y.path))
-      .slice(0, 200);
-
-    const tasks = Object.values(state.tasks || {}).map((t) => ({
-      id: t.id || t.taskId || '',
-      kind: t.kind || 'bash',
-      status: t.status || 'running',
-      summary: t.summary || t.description || t.prompt || '',
-      // Passed through when the task carries them, so the web task card can show
-      // a start time / agent id instead of silently rendering nothing.
-      startedAt: t.startedAt || t.startAt || 0,
-      agentId: t.agentId || '',
-    }));
-
-    const next = {
-      session: session && session.id,
-      title: session && session.title,
-      model: state.modelLabel || cfg.model || '',
-      provider: cfg.provider || '',
-      mode: PERMISSION_LABEL[state.mode] || state.mode || '',
-      cwd: state.cwd || '',
-      plan: !!state.plan,
-      focus: !!state.focus,
-      swarm: !!state.swarm,
-      // Live git status mirror, so the web statusline can show branch + diff
-      // counts exactly like the TUI footer. Null when git is unavailable.
-      git: state._gitInfo || null,
-      // Thinking state, mirroring the terminal footer's model suffix. The
-      // statusline appends "thinking[: effort]" from these two fields.
-      reasoning: !!state.reasoning,
-      effort: state.effort || '',
-      busy: !!state.running,
-      // The Working row's phrase and animation tick. Sent so the BROWSER shows
-      // the same word, mid-sweep, as the terminal — the browser used to pick its
-      // own random word and run its own clock, so the two screens disagreed about
-      // both the text and the colour phase.
-      workMsg: state.workMsg || '',
-      spin: state.spin || 0,
-      // The tick the current pulse BEGAN. The browser animates the tool-name
-      // sweep and the Working row off `spin`, and both must start their cycle at
-      // the tick the pulse started — using the raw spinner tick would drop them
-      // into a mid-cycle colour the instant the animation hands over, which is a
-      // different colour on screen from the terminal's.
-      pulseStart: state.pulseStart == null ? 0 : state.pulseStart,
-      ctxTokens: state.ctxTokens || 0,
-      ctxMax: state.ctxMax || 0,
-      ctxPercent: state.ctxPercent || 0,
-      rounds: state.rounds || 0,
-      steps: state.steps || 0,
-      tokRate: state.tokRate || 0,
-      todos: [...(state.todos || [])],
-      queued: [...(state.queued || [])],
-      tasks,
-      files: fileList,
-      tools: toolsForWeb(),
-      commands: commandsForWeb(),
-      // The workspace tree, for `@` completion in the composer. Cached (below)
-      // because walking a real project is synchronous I/O on the render path.
-      workspaceFiles: workspaceFilesForWeb(),
-      quick: QUICK_COMMANDS,
-      // The enumerable settings the browser can CHANGE, with the current value.
-      //
-      // The terminal exposes these as pickers, which the browser cannot render —
-      // that is why /model and friends did nothing there. Sending the options
-      // with the status lets the browser draw its own control and post the choice
-      // back through `dispatch` ("/model <alias>"), which is the same path the
-      // keyboard takes.
-      options: optionsForWeb(),
-      // A blocking prompt, if one is on screen — the browser renders it as a modal
-      // and answers through the `approve` / `answerQuestion` actions.
-      pending: pendingForWeb(),
-    };
-
-    // Reuse the previous identity for any field whose CONTENT is unchanged.
-    //
-    // `setStatus` skips the broadcast when nothing changed, and it decides that by
-    // identity. Most fields above are rebuilt on every call (todos, queued, tasks
-    // and the file list all come from fresh arrays), so without this every frame
-    // would look like a change and the full status would be pushed over SSE twelve
-    // times a second for nothing. Comparing here — once, shallowly — is what makes
-    // the "did anything actually change" test meaningful.
-    const prev = (hub && hub.status) || null;
-    if (prev) {
-      for (const k of Object.keys(next)) {
-        if (next[k] === prev[k]) continue;
-        if (shallowEqualArray(next[k], prev[k])) next[k] = prev[k];
-      }
-    }
-    return next;
-  }
 
   /** True when two arrays hold the same content (compared one level deep). */
   function shallowEqualArray(a, b) {
@@ -14503,7 +14288,7 @@ export async function startTUI(opts) {
   }
   // Built ONCE per session and reused by reference.
   //
-  // `webStatus` runs on every frame (syncWeb is called from paintNow), so building
+  // Building these lists on every frame cost a map over ~20 tools and ~60 commands at the
   // these lists each time cost a map over ~20 tools and ~60 commands at the
   // spinner's 80 ms cadence — and it defeated `setStatus`'s change detection,
   // which compares by identity. The registries do not change while a session runs,
@@ -14749,6 +14534,16 @@ export async function startTUI(opts) {
             tail: JSON.stringify(out.slice(-80)),
             newlines: (out.match(/\n/g) || []).length,
             height: dims().rows,
+            // EACH ROW, AS THE TERMINAL WILL RECEIVE IT.
+            //
+            // A duplicated or misplaced character on screen can only be explained by what was
+            // actually written, so the trace carries the full text of every row and the
+            // character in its LAST column — the rail lives there, and a row whose last
+            // column is not a rail glyph is a row the rail lost.
+            rowText: (frame.lines || []).map((l, y) => {
+              const plain = String(l).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
+              return `${y}:${plain.length ? plain[plain.length - 1] : ' '}:${plain}`;
+            }),
           }) + '\n');
         } catch { /* tracing must never break a paint */ }
       }
@@ -14763,8 +14558,6 @@ export async function startTUI(opts) {
     // every change reaches the screen through this one function, so it catches the
     // rows that bypass addChat (streamed prose, tool rows, the plan bubble, an
     // abort) without instrumenting each of those call sites. `syncChat` is a no-op
-    // until `/web` runs, and it is incremental, so an idle frame costs nothing.
-    if (web) void syncWeb();
     // Re-set AFTER the write: `_frameTickAt` names the LAST frame, so it has to be
     // captured once that frame is on the terminal, not before it.
     state._frameTickAt = getTerminalFlushTick();
@@ -14888,6 +14681,11 @@ export async function startTUI(opts) {
     if (wait === 0) { setImmediate(paintNow); return; }
     setTimeout(paintNow, wait);
   }
+
+  /** Kept as a named hook because the streaming path calls it in several places. */
+  function anchorScroll() {
+    renderSoon();
+  }
   // THE MERMAID REPAINT HOOK.
   //
   // The mermaid renderer is loaded on first use, so the first frame of a diagram draws
@@ -14951,39 +14749,6 @@ export async function startTUI(opts) {
 
   // ---- @ file completion ----------------------------------------------------
 
-  // ---- @ file completion ----------------------------------------------------
-  // Typing `@` shows an INLINE candidate list above the composer — the same widget
-  // `/` uses (state.mention*) — rather than taking over the screen. It used to be a
-  // silent rewrite of the input to the FIRST match of a single-directory listing:
-  // you could not see the candidates, could not descend into a subdirectory
-  // (`@src/` matched nothing), and hidden files were dropped.
-  //
-  // `walk` is bounded (depth + entry count) because it runs on a keystroke.
-  function collectWorkspaceFiles(root, { limit = 4000, maxDepth = 8 } = {}) {
-    const out = [];
-    const skip = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'target', '__pycache__']);
-    const walk = (dir, rel, depth) => {
-      if (out.length >= limit || depth > maxDepth) return;
-      let entries;
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-      // Deterministic order: directories first, then files, each alphabetical, so
-      // the list does not jump around between keystrokes.
-      entries.sort((a, b) => (b.isDirectory() - a.isDirectory()) || a.name.localeCompare(b.name));
-      for (const e of entries) {
-        if (out.length >= limit) return;
-        if (skip.has(e.name)) continue;
-        const relPath = rel ? rel + '/' + e.name : e.name;
-        if (e.isDirectory()) {
-          out.push({ label: relPath + '/', isDir: true, rel: relPath + '/' });
-          walk(path.join(dir, e.name), relPath, depth + 1);
-        } else {
-          out.push({ label: relPath, isDir: false, rel: relPath });
-        }
-      }
-    };
-    walk(root, '', 0);
-    return out;
-  }
 
   // Everything after the last `@` that has no whitespace in it is the query.
   function atQueryAt(input) {
@@ -15362,15 +15127,11 @@ export async function startTUI(opts) {
   // instead of reaching for `state` and `renderFrame` directly, which is what lets the same
   // code run in the web daemon where there is no terminal to draw on.
   const view = tuiView({
-    // `hub` is assigned later (startWeb), so it is read through a getter rather than captured
-    // here — a captured copy would be the null we have now, and every web push would no-op.
-    get hub() { return hub; },
-    get hub() { return hub; },
+    // The view object the turn loop draws through.
     renderFrame,
     renderSoon,
     addChat,
     notice,
-    syncWeb: (...a) => syncWeb(...a),
     openEditor,
     openPicker,
     openForm,
@@ -15481,6 +15242,57 @@ export async function startTUI(opts) {
   }
 
   const sessHost = new SessionHost({ state, cfg, session, view, onEvent: (e) => core.emit(e) });
+  // WHAT `dispatch` RECEIVES.
+  //
+  // `dispatch` is module-level and calls `h.notice`, `h.openPanel`, `h.openPicker`,
+  // `h.refreshKeybindings` and the rest of the terminal-side surface. None of those live on
+  // SessionHost — they are closures in this function — so passing `sessHost` alone made every
+  // slash command throw a TypeError that the submit path reported as a single line, i.e. the
+  // command looked like it did nothing. One object that carries both halves is what the
+  // dispatch signature has always expected.
+  const cmdHost = Object.assign(Object.create(sessHost), {
+    // The dispatch surface. Every name here is one `dispatch` destructures or reads off `h`;
+    // a name missing from this list is an undefined call the moment that command runs, which is
+    // how `/goal status` died with "addChat is not a function".
+    addChat,
+    notice,
+    renderFrame,
+    openPanel,
+    openTasksPanel,
+    openPicker,
+    openEditor,
+    openForm,
+    refreshKeybindings,
+    spawnTeammates,
+    editComposerExternal,
+    openRegistryBrowser,
+    quit,
+    // `saveSession` and `sendPrompt` are names dispatch uses that startTUI never defined: the
+    // persistence lives on the session module, and starting a turn is `submit`. Aliased here so
+    // a command that saves or sends gets the real thing instead of undefined.
+    saveSession: (s) => sess.saveSession(s || session),
+    sendPrompt: (text) => submit(typeof text === 'string' ? text : undefined),
+    // The three reload paths. Each is guarded by `if (h.xxx)` in dispatch, so a missing one made
+    // `/reload` and `/move` report "not available in this host" — true, but only because nothing
+    // had wired them. They call the same functions the CLI itself uses at startup.
+    reloadConfig: () => resolveConfig(),
+    reloadPlugins: async () => {
+      try {
+        await unloadPlugins();
+        await loadPlugins();
+        return takePluginNotices();
+      } catch (e) { return [{ level: 'error', text: (e && e.message) || String(e) }]; }
+    },
+    replaceSession: (next) => {
+      // `/move` hands back a NEW session object. Rebinding here is what makes every later save
+      // write that one instead of the session it was moved away from.
+      session = next;
+      state.session = next;
+      sessHost.session = next;
+      try { sessHost.persistState(); } catch { /* the move itself already succeeded */ }
+    },
+    persistState: () => sessHost.persistState(),
+  });
   // The session-naming implementation, reached by `runTurn` THROUGH the host.
   //
   // `runTurn` is a module-level function and this is a nested one inside `startTUI`, so a
@@ -15496,6 +15308,97 @@ export async function startTUI(opts) {
   // `runTurn` receives the SessionHost instance), so the call threw `setCtxTokens is not defined` — the same
   // mistake the `makeTitle` note above describes, made again.
   sessHost.setCtxTokens = setCtxTokens;
+  // AND THE SHRINK NOTICE, for the same reason: `dispatch` and `runTurn` are module-level and
+  // call it after a compaction or a trim, while it needs this scope's `state`, `session` and
+  // `setCtxTokens`. Reached directly it threw `noteCtxAfterShrink is not defined` — the exact
+  // mistake the note above describes, made once more.
+  sessHost.noteCtxAfterShrink = noteCtxAfterShrink;
+
+  // ---- capabilities a plugin can drive ----
+  //
+  // THIS IS THE OTHER END OF `api`. Without it every method on the plugin API answers "not
+  // supported by this host" while looking correctly implemented: `plugin.js` forwards each one to
+  // `_host`, and nothing had ever set `_host`. A plugin that opened a file tree or read a bound key
+  // got a refusal from a feature that was finished.
+  //
+  // The surface is 'tui': a plugin reads `api.surface` to choose between a status-bar widget and a
+  // rail row, and this is the process with a terminal.
+  setPluginSurface('tui');
+  const host = {
+    openFileTree(filter) {
+      // The same guard `/files` uses: a workspace with nothing in it says so rather than opening an
+      // empty panel the user has to dismiss.
+      try {
+        const cwd = state.cwd || cfg.workspace || process.cwd();
+        const files = walkFiles(cwd, { includeIgnored: false });
+        const root = buildTree(files, cwd);
+        if (!root.children.length) return false;
+        // ONE OVERLAY AT A TIME. Opening the tree on top of a picker leaves two things owning the
+        // keys, and the one underneath never gets a chance to close.
+        const expanded = new Set();
+        for (const c of root.children) if (c.dir) expanded.add(c.rel);
+        state.fileTree = { root, expanded, sel: 0, scroll: 0, filter: String(filter || ''), cwd };
+        state.picker = null; state.form = null; state.panel = null; state.menuOpen = false;
+        renderFrame();
+        return true;
+      } catch { return false; }
+    },
+    closeFileTree() {
+      if (!state.fileTree) return;
+      state.fileTree = null;
+      renderFrame();
+    },
+    openPanel: (content) => openPanel(content),
+    openEditor: (opts) => openEditor(opts),
+    openPicker: (opts) => openPicker(opts),
+    openForm: (opts) => openForm(opts),
+    openTasksPanel: () => openTasksPanel(),
+    openRegistryBrowser: (kind) => openRegistryBrowser(kind),
+    notice: (text, kind) => notice(text, kind),
+    addChat: (role, text) => addChat({ role, text }),
+    getMessages: () => state.chat || [],
+    sendPrompt: (text) => submit(typeof text === 'string' ? text : undefined),
+    saveSession: (s) => sess.saveSession(s || session),
+    quit: () => quit(0),
+    getTheme() { return currentTheme(); },
+    setTheme(name) {
+      if (!hasTheme(name)) return false;
+      setTheme(name);
+      state.theme = name;
+      // THE DIFFERENTIAL PAINTER COMPARES AGAINST THE FRAME IT BELIEVES IT PAINTED. `setTheme`
+      // alone leaves every cached cell carrying the old escapes, so the new theme appears only on
+      // the rows that happen to change next.
+      lastFrame = null;
+      renderFrame();
+      return true;
+    },
+    // A PLUGIN GETS A READING, NOT THE LIVE HANDLE. The steer and interrupt functions belong to the
+    // TUI's task registry and would let a plugin drive an agent around the runtime's back.
+    subagents() {
+      return listRuns().map((r) => ({ id: r.agentId, name: r.name, type: r.type, status: r.status }));
+    },
+    messageSubagent(ref, text) { return sendToRun(ref, text); },
+    interruptSubagent(ref) { return interruptRun(ref); },
+    closeSubagent(ref) { return closeRun(ref); },
+    // THREE SOURCES, ALL CHECKED. "Is this key already taken?" needs the built-ins and the user's
+    // own file as well as what other plugins claimed; checking only the plugin list let a plugin
+    // silently steal Ctrl+B.
+    //
+    // `keybindings` is declared LATER in this function than this object, so it is read at CALL time
+    // rather than captured here — a direct reference would hit the temporal dead zone the first time
+    // a plugin asked, which is a crash inside a screen nobody is looking at.
+    isKeyBound(key) {
+      const k = normalizeKey(key);
+      if (keybindings.bindings.has(k)) return true;
+      if (pluginKeybinds().includes(k)) return true;
+      return BUILTIN_KEYS.has(k);
+    },
+    boundKeys() {
+      return [...new Set([...keybindings.bindings.keys(), ...pluginKeybinds(), ...BUILTIN_KEYS])];
+    },
+  };
+  setPluginHost(host);
+
   // The Goal tool writes the SAME objective field /goal does, so the status panel and the turn loop cannot
   // disagree about what the agent is working towards. `runTurn` reaches both through `sessHost`, which is why
   // the store is installed here rather than inside the tool.
@@ -15642,7 +15545,9 @@ export async function startTUI(opts) {
     try {
       const listed = kind === 'skills'
         ? await remote.listRemoteSkillsDetailed()
-        : await remote.listRemotePlugins();
+        // THE PLUGIN LIST CARRIES DESCRIPTIONS TOO. A remote catalogue of bare directory names told the
+        // reader nothing about what any of them did.
+        : await remote.listRemotePluginsDetailed();
       b.data.remote = listed.ok ? listed.items : [];
       b.data.remoteError = listed.ok ? '' : listed.error;
     } catch (e) {
@@ -16370,7 +16275,10 @@ export async function startTUI(opts) {
   const tokTimer = setInterval(() => {
     const times = state._tokTimes;
     if (!times || !times.length) {
-      if (state.tokRate !== 0) { state.tokRate = 0; renderSoon(); }
+      // THE LAST MEASUREMENT SURVIVES THE TURN. The window is a second wide, so a turn that
+      // ended emptied it — and the row dropped to `0 tok/s`, which reads as "nothing happened"
+      // rather than "that was how fast it went". The next turn replaces it.
+      if (state._lastTokRate) { state.tokRate = state._lastTokRate; renderSoon(); }
       return;
     }
     const cutoff = Date.now() - TOK_WINDOW_MS;
@@ -16378,6 +16286,7 @@ export async function startTUI(opts) {
     while (drop < times.length && times[drop] < cutoff) drop++;
     if (drop) times.splice(0, drop);
     const rate = times.length;
+    if (rate > 0) state._lastTokRate = rate;
     if (rate !== state.tokRate) { state.tokRate = rate; renderSoon(); }
   }, 50);
 
@@ -16618,8 +16527,8 @@ export async function startTUI(opts) {
   function dispatchFromStatusBar(cmd) {
     const savedInput = state.input || '';
     const savedCaret = state.caret || 0;
-    Promise.resolve(dispatch(cmd, '', state, cfg, session, host, submit, stdout))
-      .catch(() => {})
+    Promise.resolve(dispatch(cmd, '', state, cfg, session, cmdHost, submit, stdout))
+      .catch((err) => { appErr('status dispatch failed: ' + ((err && err.message) || err)); })
       .then(() => {
         // Only restore when the picker is the thing now open and it did not itself
         // seed the composer (a command may legitimately write to state.input).
@@ -16663,7 +16572,7 @@ export async function startTUI(opts) {
           }
           state.menuOpen = false; state.menuList = []; state.menuSel = 0; state.menuOffset = 0;
           state.input = ''; state.caret = 0;
-          dispatch(cmd.name, '', state, cfg, session, host, submit, stdout);
+          dispatch(cmd.name, '', state, cfg, session, cmdHost, submit, stdout);
           if (state._quit) { quit(); return true; }
           renderFrame();
         }
@@ -17236,13 +17145,25 @@ export async function startTUI(opts) {
     // frame and only the body branch sets it).
     if (!allowHidden && state._bodyScreenTop == null) return '';
     const { cols } = dims();
-    // The FULL transcript, and that is correct here: `selection.row` is an ABSOLUTE
-    // transcript row, not a screen row. mouseToCell() already converted it
-    // (`_bodyTop + rowInBody`), and composeFrame's highlight indexes the windowed
-    // array with the same absolute number — the windowed array keeps the transcript's
-    // absolute length and fills off-screen slots with '', so index N is the same row
-    // in both. Verified by printing drawn-vs-full side by side at several scrolls.
-    const rawChat = renderChatLines(state, cols);
+    // THE SAME RENDER THE SCREEN USED.
+    //
+    // `selection.row` is an index into the ROW ARRAY, and that array is built by
+    // renderChatLines. Two calls with the same state can still disagree about how many rows
+    // the transcript has: windowed, a message far from the viewport is counted from its cached
+    // `_count`; rendered whole, every message is laid out for real, and a message whose rows
+    // come out empty — a `tool_result` with no tool name, of which a long session has dozens —
+    // counts differently.
+    //
+    // Measured on a real 2677-message session: windowed 10576 rows, whole 10604. The frame's
+    // `_bodyTop` comes from the windowed count, so indexing the whole one put every copy 28
+    // rows off — further down the transcript, further off, which is exactly "it depends where
+    // I click".
+    //
+    // So the copy asks for the SAME array the frame asked for, with the same viewport.
+    const bodyH = state._bodyH || 0;
+    const rawChat = state._forceFullRender || !bodyH
+      ? renderChatLines(state, cols)
+      : renderChatLines(state, cols, { bodyH, scroll: state.scroll || 0 });
     const a = sel.anchor, h = sel.head;
     const start = (h.row < a.row || (h.row === a.row && h.col < a.col)) ? h : a;
     const end = start === a ? h : a;
@@ -17285,10 +17206,17 @@ export async function startTUI(opts) {
     return out.join('\n');
   }
   function slicePlainByCol(text, c0, c1) {
-    // A full-row slice keeps its content but loses the RIGHT PADDING. The row is padded to the terminal
-    // width, and `c1 === Infinity` means "to the end of the row" — copying that padding would put
-    // invisible spaces on the clipboard that were never selected.
-    if (c0 === 0 && c1 === Infinity) return text.replace(/\s+$/, '');
+    // A slice that runs TO THE END OF THE ROW loses the right padding. The row is padded to
+    // the terminal width, and that padding is not content — the highlight stops at the last
+    // character, so the copy has to as well, or the clipboard comes back with a line of
+    // invisible spaces that were never selected.
+    //
+    // `c0 === 0` USED TO BE PART OF THIS TEST, and that was the bug: a selection whose first
+    // row starts at column 1 — which is every row, since column 0 is the margin the copy
+    // skips — took the other path and kept its padding. Dragging across two or more rows and
+    // pasting gave the first line followed by thirty-odd spaces.
+    const toEnd = c1 === Infinity;
+    if (c0 === 0 && toEnd) return text.replace(/\s+$/, '');
     let out = '';
     let col = 0;
     const s = String(text || '');
@@ -17296,12 +17224,12 @@ export async function startTUI(opts) {
       const cp = s.codePointAt(i);
       const ch = String.fromCodePoint(cp);
       const cw = visualWidth(ch);
-      if (col >= c0 && (c1 === Infinity || col < c1)) out += ch;
+      if (col >= c0 && (toEnd || col < c1)) out += ch;
       col += cw;
       i += cp > 0xffff ? 2 : 1;
-      if (c1 !== Infinity && col >= c1) break;
+      if (!toEnd && col >= c1) break;
     }
-    return out;
+    return toEnd ? out.replace(/\s+$/, '') : out;
   }
   function copyToClipboard(text) {
     // Empty text is NOT a success. `copyText` returns false without touching the
@@ -17505,7 +17433,6 @@ export async function startTUI(opts) {
     // the editor for a steered draft).
     if (draft) { state.input = ''; state.caret = 0; state.pastes.clear(); state.pasteCounter = 0; }
     state.queued = [];
-    if (web && hub) { try { hub.pubStatusField('queued', []); } catch { /* best-effort */ } }
     renderFrame();
   }
 
@@ -17515,7 +17442,6 @@ export async function startTUI(opts) {
     if (!state.queued || !state.queued.length) return false;
     const text = state.queued[state.queued.length - 1];
     state.queued = state.queued.slice(0, -1);
-    if (web && hub) { try { hub.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ } }
     state.input = text;
     state.caret = text.length;
     // Drop the matching transcript entry: the item is back in the composer.
@@ -17727,9 +17653,9 @@ export async function startTUI(opts) {
         const sp = text.indexOf(' ');
         const c = sp === -1 ? text : text.slice(0, sp);
         const arg = sp === -1 ? '' : text.slice(sp + 1).trim();
-        Promise.resolve(dispatch(c, arg, state, cfg, session, host, submit, stdout))
+        Promise.resolve(dispatch(c, arg, state, cfg, session, cmdHost, submit, stdout))
           .catch((err) => {
-            try { host.notice(`keybinding ${t.key} → ${text} failed: ${(err && err.message) || err}`, 'error'); }
+            try { cmdHost.notice(`keybinding ${t.key} → ${text} failed: ${(err && err.message) || err}`, 'error'); }
             catch { /* the UI itself is broken */ }
           });
         renderFrame();
@@ -18279,6 +18205,74 @@ export async function startTUI(opts) {
       return;
     }
 
+    if (t.key === 'c-s-m' && t.held) return;   // the terminal's auto-repeat, not a new press
+    if (t.key === 'c-s-m') {
+      // Ctrl+Shift+M, HELD: the key going down opens the microphone and letting it up
+      // closes it. A hold rather than a tap because the user knows when they have
+      // finished speaking, and a recogniser guessing at the pause either cuts them off or
+      // waits.
+      //
+      // The text lands AT THE CARET, not over the draft. Dictating a correction into a
+      // half-written message is the common case, and replacing what is already there is
+      // the one thing a dictation key must never do.
+      const voice = state._ensureVoice ? state._ensureVoice() : null;
+      if (!voice || !voice.available) {
+        notice(uiText('Speech input is unavailable'), 'warn');
+        const hint = (voice && voice.hint) || uiText('No speech engine was found.');
+        for (const line of String(hint).split('\n')) notice(line, 'info');
+        return;
+      }
+      // Remember where the caret was when the key went down: the user may move it while
+      // speaking, and the words belong where they started.
+      state._voiceCaret = Math.max(0, Math.min(state.input.length, state.caret || 0));
+      state._voiceBusy = true;
+      notice(uiText('Listening… release to insert'), 'info');
+      renderFrame();
+      void (async () => {
+        const started = await voice.start();
+        if (!started.ok) {
+          state._voiceBusy = false;
+          notice(started.error || tr('voice.failed', 'Speech input failed'), 'warn');
+          if (started.hint) for (const line of String(started.hint).split('\n')) notice(line, 'info');
+          renderFrame();
+        }
+      })();
+      return;
+    }
+
+    if (t.key === 'c-s-m-up') {
+      // The key came up: stop the microphone and insert what it heard.
+      if (!state._voiceBusy) return;
+      const voice = state._ensureVoice ? state._ensureVoice() : null;
+      if (!voice) return;
+      void (async () => {
+        try {
+          const r = await voice.stop();
+          if (r.ok && r.text) {
+            const at = Math.max(0, Math.min(state.input.length, state._voiceCaret || 0));
+            // A space only when the insertion point is not already at one, so a dictated
+            // word joins the sentence instead of starting a new one.
+            const glue = at > 0 && !/\s$/.test(state.input.slice(0, at)) ? ' ' : '';
+            const add = glue + r.text;
+            state.input = state.input.slice(0, at) + add + state.input.slice(at);
+            state.caret = at + add.length;
+            notice(tr('voice.inserted', 'Inserted {n} characters', { n: r.text.length }), 'info');
+          } else {
+            // The HINT is the point: "speech failed" leaves the user with nowhere to go.
+            notice(r.error || tr('voice.failed', 'Speech input failed'), 'warn');
+            if (r.hint) for (const line of String(r.hint).split('\n')) notice(line, 'info');
+          }
+        } catch (e) {
+          notice(tr('voice.failed', 'Speech input failed') + ': ' + ((e && e.message) || e), 'warn');
+        } finally {
+          state._voiceBusy = false;
+          state._voiceCaret = 0;
+          renderFrame();
+        }
+      })();
+      return;
+    }
+
     if (t.key === 'c-v') {
       // Ctrl+V: paste. Many terminals translate Ctrl+V in raw mode to the raw
       // control byte 0x16 (not a bracketed-paste sequence), which tokenize()
@@ -18305,8 +18299,8 @@ export async function startTUI(opts) {
       // SAY SO. Ctrl+B with no foreground command used to fall through silently, so there was no way to tell "the
       // shortcut is broken" from "nothing was running" — and a steer arriving mid-turn made that confusion easy.
       notice(state.running
-        ? 'Nothing to background — no command is running in the foreground'
-        : 'Nothing to background — the agent is idle', 'error');
+        ? uiText('Nothing to background — no command is running in the foreground')
+        : uiText('Nothing to background — the agent is idle'), 'error');
       renderFrame();
       return;
     }
@@ -18324,8 +18318,8 @@ export async function startTUI(opts) {
       // The renderer is module-level and cannot read `state`, so the mode rides on the RUNNING Bash message.
       for (const m of state.chat || []) if (m.role === 'tool' && m.toolName === 'Bash' && m.pending) m._stdinMode = state.stdinMode;
       notice(state.stdinMode
-        ? 'Input goes to the running command (Ctrl+G to stop)'
-        : 'Input goes back to the model', 'info');
+        ? uiText('Input goes to the running command (Ctrl+G to stop)')
+        : uiText('Input goes back to the model'), 'info');
       renderFrame();
       return;
     }
@@ -19152,7 +19146,7 @@ export async function startTUI(opts) {
       // An entry from the SECOND level (arguments) is not a command name: it must
       // never be turned into `submit('/' + name)`. That is what produced
       // "Unknown command: /" — typing an argument that matches no completion
-      // (`/trim 0`, `/web 0.0.0.0`) left a hint-only row selected, and Enter sent
+      // (`/trim 0`, `/set model x`) left a hint-only row selected, and Enter sent
       // the literal "/". `_cmdName` marks a row as belonging to the argument level.
       const argLevel = !!(selItem && selItem._cmdName);
       if (argLevel && selItem._argWord && selItem.name) {
@@ -19456,47 +19450,11 @@ function wheelStep(state, family) {
     // The draft belongs to the history walk that just ended; the next ↑ starts fresh.
     state.draftInput = '';
     if (!text) { renderFrame(); return; }
-    // `@name message` sends STRAIGHT to a teammate, without the model.
-    //
-    // This is Claude Code's `parseDirectMemberMessage`, and the reason it exists: routing a one-line
-    // instruction through the conversation costs a full model turn for the lead, and the lead may reword
-    // it. When you already know who should do it and what to say, the mailbox is the shorter path — and
-    // it is the only way to steer a member while the lead is mid-turn.
-    if (text.startsWith('@')) {
-      const m = /^@([\w-]+)\s+([\s\S]+)$/.exec(text);
-      if (!m) {
-        notice(uiText('Use `@name message` to send straight to a member.'), 'error');
-        renderFrame();
-        return;
-      }
-      const [, who, body] = m;
-      const teamName = leadTeam();
-      if (!teamName) {
-        notice(uiText('No team. Create one: /team create <name>'), 'error');
-        renderFrame();
-        return;
-      }
-      const roster = teamMod.readRoster(teamName);
-      const names = String(roster || '').split('\n').map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
-      // The user is not on the roster, so `@team-lead` would look unknown — it is accepted because a
-      // member's own sends use that alias and it is the box the person reads.
-      if (!names.includes(who) && who !== TEAM_LEAD_NAME) {
-        notice(`No member "${who}". On this team: ${names.join(', ') || '(nobody)'}`, 'error');
-        renderFrame();
-        return;
-      }
-      try {
-        mailMod.writeToMailbox(teamName, who, { from: TEAM_LEAD_NAME, text: body.trim() });
-        // Shown in the transcript so the instruction is part of the record: a message that only exists in
-        // someone's inbox is one the person cannot see themselves having sent.
-        addChat({ role: 'system', text: `[you → ${who}] ${body.trim()}` });
-        notice(`sent to ${who}`);
-      } catch (e) {
-        notice(`could not send: ${(e && e.message) || e}`, 'error');
-      }
-      renderFrame();
-      return;
-    }
+    // `@` belongs to FILE REFERENCES here, so it must not also route to a teammate. The two collided:
+    // typing `@src/tui.js` was read as `@member` and refused with "Use `@name message`", so the
+    // composer could not mention a file at all. Sending to a member has a command of its own,
+    // `/team msg <name> <text>`, which is what the prompt and the roster point at.
+
 
     if (!state.running) {
       state.turnStart = Date.now();
@@ -19558,9 +19516,9 @@ function wheelStep(state, family) {
       // registry browser hitting a bad field) surfaced as an unhandledRejection,
       // which the process handler turns into process.exit(1) — the whole session
       // died with no in-UI explanation. Catch here, report, and keep running.
-      Promise.resolve(dispatch(c, arg, state, cfg, session, host, submit, stdout))
+      Promise.resolve(dispatch(c, arg, state, cfg, session, cmdHost, submit, stdout))
         .catch((err) => {
-          try { host.notice(`/${String(c).replace(/^\//, '')} failed: ${(err && err.message) || err}`, 'error'); }
+          try { notice(`/${String(c).replace(/^\//, '')} failed: ${(err && err.message) || err}`, 'error'); }
           catch { /* the UI itself is broken; the process handler will log it */ }
           try { renderFrame(); } catch { /* ignore */ }
         });
@@ -19580,8 +19538,6 @@ function wheelStep(state, family) {
       // turn happened to trigger next. Push an independent `queued` event so the
       // browser updates the queue pane immediately (claude-code-style granular
       // event instead of a full-status snapshot).
-      if (web) void syncWeb();
-      if (web && hub) { try { hub.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ } }
       return;
     }
 
@@ -19683,7 +19639,7 @@ function wheelStep(state, family) {
   // The TUI's binding of the turn loop. `runTurn` is module-level so a headless session can
   // call the same code with its own five objects; this only supplies the terminal's.
   async function runAgent(text, opts, viewArg) {
-    return runTurn({ state, cfg, session, host: sessHost, view, spawn: spawnTeammates }, text, opts, viewArg);
+    return runTurn({ state, cfg, session, host: sessHost, cmdHost, view, spawn: spawnTeammates }, text, opts, viewArg);
   }
 
   // Remember the session's working mode (permission / plan / focus / effort)
@@ -19691,681 +19647,6 @@ function wheelStep(state, family) {
   // these are settings, not conversation, and must survive an abrupt exit.
   function persistState() { return sessHost.persistState(); }
 
-  // ---- /web: serve this session to a browser ---------------------------------
-  // Started on demand. The browser talks to the SAME session: prompts it sends go
-  // through `submit` (identical to typing), slash commands through `dispatch`, and
-  // its transcript is the TUI's own `state.chat` mirrored by syncChat() on every
-  // paint. Nothing here reimplements agent behaviour — it only relays.
-  async function startWeb(bindIp, port) {
-    if (web) { notice(`Web UI already running at ${web.url}`); return web; }
-    hub = new SessionHub();
-    // Actions the browser can take. Each one calls the SAME function the keyboard
-    // calls, which is what keeps the two front-ends behaviourally identical.
-    // Straight through to the core. It validates and throws in the same shape as before, so
-    // the HTTP layer (which maps a throw to 409) is unaffected.
-    // `opts.new` starts a FRESH session before the prompt runs.
-    //
-    // The caller does not know the new session's id in advance, so asking them to create one first
-    // means two requests and a round trip to learn an id that this side invents anyway. Passing
-    // `new: true` lets the daemon accept a prompt against any session URL and have it run in a new
-    // session instead — the same thing `/new` does, minus the slash command.
-    hub.actions.submit = async (text, opts) => {
-      if (opts && opts.new) {
-        // Flush the outgoing session first: its todos and transcript belong to the id being replaced,
-        // and `dispatch` does exactly what `/new` does, so the two cannot drift apart.
-        await core.dispatch('new', '');
-        // The hub's rows and event ring belong to the session that just ended. Clearing them keeps a
-        // viewer from showing the previous conversation under the new id.
-        hub.rows = [];
-        hub.events = [];
-      }
-      // `core.submit` AWAITS THE WHOLE TURN, so its result is the finished turn — no polling needed.
-      const out = await core.submit(text);
-      // `opts.return` asks for the transcript of what just ran:
-      //
-      //   "turn"  the rows of this turn, tool results included
-      //   "full"  every row the session holds
-      //   "none"  (default) whatever `core.submit` returned, unchanged
-      //
-      // Without this a caller had to submit, wait an unknown time, then issue a second request for
-      // `/api/state` — two round trips and a guess at how long the turn would take.
-      const want = opts && opts.return;
-      if (!want || want === 'none') return out;
-      // FORCE ONE SYNC: `syncChat` does nothing while no browser is subscribed, so `hub.rows` would be
-      // empty here and the caller would get an empty transcript from a turn that plainly ran.
-      try { hub.syncChat(state.chat || []); } catch { /* the reply still carries `result` */ }
-      // The turn begins at the last user row; everything after it is what the prompt produced.
-      const rows = Array.isArray(hub.rows) ? hub.rows : [];
-      let from = 0;
-      for (let k = rows.length - 1; k >= 0; k--) { if (rows[k] && rows[k].role === 'user') { from = k; break; } }
-      const slice = want === 'full' ? rows : rows.slice(from);
-      const detail = (opts && opts.detail) || 'full';
-      const shaped = detail === 'minimal' ? slice.filter((r) => r.role !== 'tool')
-        : detail === 'summary' ? slice.map((r) => (r.role === 'tool' ? { ...r, text: '', liveOutput: '', diff: undefined } : r))
-          : slice;
-      return { result: out, rows: shaped, detail, sessionId: session && session.id };
-    };
-    hub.actions.dispatch = async (cmd, arg) => {
-      const out = await core.dispatch(cmd, arg);
-      // The core runs the command; the repaint is this front end's business, so it stays
-      // here rather than in the core. A headless run has nothing to repaint and passes a
-      // no-op view.
-      v.render();
-      return out;
-    };
-    hub.actions.interrupt = () => core.interrupt();
-    hub.actions.stopTask = async (id) => {
-      const ctxLike = state.agent && state.agent.ctx ? state.agent.ctx : { tasks: state.tasks };
-      stopTask(ctxLike, String(id || ''));
-    };
-    hub.actions.setMode = async (mode) => {
-      const m = String(mode || '');
-      if (!['ask', 'yolo', 'auto'].includes(m)) throw new Error('unknown mode: ' + m);
-      setPermission(state, m);
-      persistState();
-      renderFrame();
-    };
-    hub.actions.shell = async (cmd) => {
-      const c = String(cmd || '').trim();
-      if (!c) throw new Error('empty command');
-      await runShellCommand(c);
-    };
-    // ANSWER A RUNNING COMMAND FROM THE BROWSER.
-    //
-    // The terminal has Ctrl+G for this; the web UI had no equivalent, so a command that prompted was simply stuck
-    // for anyone watching in a browser. Both go through the SAME foreground hook, so the two front ends cannot
-    // disagree about which process a line is going to.
-    hub.actions.stdinLine = async (line) => {
-      const fg = state.agent && state.agent.ctx && state.agent.ctx._foreground;
-      if (!fg || typeof fg.write !== 'function') throw new Error('no command is running in the foreground');
-      if (!fg.write(String(line == null ? '' : line) + '\n')) throw new Error('the command has finished');
-    };
-    // Move the running command to the background. Ctrl+B's equivalent.
-    hub.actions.detach = async () => {
-      const fg = state.agent && state.agent.ctx && state.agent.ctx._foreground;
-      if (!fg || typeof fg.detach !== 'function') throw new Error('nothing to background');
-      const id = fg.detach();
-      if (!id) throw new Error('the command has finished');
-      try { state.agent.ctx._foreground = null; } catch { /* the agent may already be gone */ }
-      notice(`Moved to background: ${id}`, 'info');
-      renderFrame();
-      return id;
-    };
-    // The two handshakes the agent blocks on. Resolving these from the browser is
-    // what lets a phone answer an approval the terminal is showing.
-    hub.actions.approve = async (id, ok) => {
-      const ap = state.approvalPending;
-      if (!ap) throw new Error('no approval is pending');
-      state.approvalPending = null;
-      ap.resolve(!!ok);
-      renderFrame();
-    };
-    // The plan under review in Plan mode. Same idea as `approve`: the turn is blocked on a
-    // promise, and a browser has to be able to settle it. Without this, a plan raised in
-    // Plan mode left the web UI stuck on a spinning turn with no way forward except finding
-    // the terminal that raised it.
-    hub.actions.answerPlan = async (id, outcome) => {
-      const pp = state.planPending;
-      if (!pp) throw new Error('no plan is pending');
-      const want = String(outcome || '').toLowerCase();
-      // The terminal produces exactly these three (handleKey: enter -> approve, e -> edit,
-      // esc -> keep). An unknown one is refused rather than coerced, so a stale browser tab
-      // cannot settle a review with a meaning nobody chose.
-      if (!['approve', 'edit', 'keep'].includes(want)) {
-        throw new Error(`unknown plan outcome: ${outcome} (expected approve, edit or keep)`);
-      }
-      state.planPending = null;
-      pp.resolve(want);
-      renderFrame();
-    };
-    // The full-screen editor's Save and Cancel, so the six commands that open one
-    // (/memory, /personal, /permissions, /output-style, /keybindings, /set-system-prompt)
-    // are usable from a browser. They call the SAME `onSave` the terminal's Ctrl+S calls,
-    // so a value written from the web takes the identical path — including the validation
-    // the command puts in its own onSave.
-    hub.actions.saveEditor = async (id, text) => {
-      const ed = state.editor;
-      if (!ed) throw new Error('no editor is open');
-      if (typeof ed.onSave !== 'function') {
-        throw new Error('this editor is read-only: no onSave handler');
-      }
-      const value = String(text == null ? '' : text);
-      // Close first, then save: onSave may itself open a picker or write a notice, and it
-      // must not be overwritten by a stale editor still being on screen.
-      state.editor = null;
-      renderFrame();
-      ed.onSave(value);
-    };
-    hub.actions.cancelEditor = async (id) => {
-      if (!state.editor) throw new Error('no editor is open');
-      state.editor = null;
-      renderFrame();
-    };
-    hub.actions.answerQuestion = async (id, answers, extra, note, advance) => {
-      const q = state.question;
-      if (!q) throw new Error('no question is pending');
-      const list = Array.isArray(answers) ? answers : [];
-      const cur = (q.items && q.items[q.index]) || {};
-      const key = cur.question || 'answer';
-      // The per-question answer: the picked option label(s), unless a free-text
-      // "Other" was provided (then that wins, matching the terminal).
-      const other = extra == null ? '' : String(extra).trim();
-      if (other) q.answers[key] = other;
-      else if (list.length) q.answers[key] = list.join(', ');
-      // The whole-request note is only meaningful on the last question; store it
-      // for the final resolve rather than as this question's answer.
-      if (note != null) q.supplement = String(note);
-
-      const total = (q.items || []).length;
-      const isLast = q.index >= total - 1;
-      const more = advance !== false && !isLast;
-      if (more) {
-        // Advance to the next question and let the status broadcast re-open the
-        // modal with it. Do NOT resolve yet — the agent is still blocked.
-        q.index += 1;
-        q.sel = 0;
-        q.picked = new Set();
-        try { syncWebNow(); } catch { /* best-effort */ }
-        renderFrame();
-        return { ok: true, index: q.index, total };
-      }
-      const answersOut = { ...q.answers };
-      state.question = null;
-      q.resolve({ answers: answersOut, additional: q.supplement || '' });
-      try { syncWebNow(); } catch { /* best-effort */ }
-      renderFrame();
-      return { ok: true, done: true };
-    };
-
-    // ---- session settings the browser can change ------------------------------
-    //
-    // Every one of these runs the SAME code the terminal's slash command does, and
-    // persists, so a change made in the browser survives a restart and shows up in
-    // the terminal immediately. Nothing is reimplemented here — the point is that
-    // the two front-ends are views of one session.
-
-    /** Push the transcript and status to the hub right now, not on the next paint. */
-    function syncWebNow() {
-      if (!web || !hub) return;
-      try { hub.syncChat(state.chat); } catch { /* the UI must never break the TUI */ }
-      try { hub.setStatus(webStatus()); } catch { /* best-effort */ }
-      renderFrame();
-    }
-
-    hub.actions.setTitle = async (title) => {
-      const t = String(title || '').trim();
-      if (!t) throw new Error('title required');
-      session.title = t.slice(0, 200);
-      try { sess.saveSession(session); } catch { /* the title is cosmetic */ }
-      writeWindowTitle(session, stdout);
-      syncWebNow();
-    };
-
-
-    // Steer: inject text into the RUNNING turn instead of queueing a new one.
-    // `agent.steer()` buffers it for the next model call — nothing can be inserted
-    // into a request already in flight.
-    hub.actions.steer = async (text) => {
-      const t = String(text || '').trim();
-      if (!t) throw new Error('text required');
-      if (!state.running || !state.agent) throw new Error('nothing is running');
-      state.agent.steer(t);
-      addChat({ role: 'steer', text: t });
-    };
-
-    // Edit a QUEUED message: pull it back out of the queue so the browser can put
-    // it in the composer, exactly like the terminal's ↑-to-recall (see
-    // recallQueued). Matched by TEXT, not index — the browser's list is rebuilt on
-    // every status frame, so an index captured at click time can point at a
-    // different item by the time it arrives.
-    //
-    // Returns the removed text so the caller can seed its composer with it.
-    hub.actions.editQueued = async (text) => {
-      const t = String(text == null ? '' : text);
-      const i = state.queued.findIndex((q) => String(q) === t);
-      if (i < 0) throw new Error('that message is no longer queued');
-      state.queued.splice(i, 1);
-      // Drop the matching transcript entry too: the message is now being edited,
-      // not waiting, so leaving a `queued` row would double it.
-      for (let k = state.chat.length - 1; k >= 0; k--) {
-        if (state.chat[k].role === 'queued' && state.chat[k].text === t) { state.chat.splice(k, 1); break; }
-      }
-      if (web && hub) { try { hub.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ } }
-      syncWebNow();
-      return { ok: true, text: t };
-    };
-
-    // Remove a queued message outright (the browser's ✕), without editing it.
-    hub.actions.dropQueued = async (text) => {
-      const t = String(text == null ? '' : text);
-      const i = state.queued.findIndex((q) => String(q) === t);
-      if (i < 0) throw new Error('that message is no longer queued');
-      state.queued.splice(i, 1);
-      for (let k = state.chat.length - 1; k >= 0; k--) {
-        if (state.chat[k].role === 'queued' && state.chat[k].text === t) { state.chat.splice(k, 1); break; }
-      }
-      if (web && hub) { try { hub.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ } }
-      syncWebNow();
-      return { ok: true };
-    };
-
-    // The effective config, with secrets REPLACED by a set/unset flag. The browser
-    // needs to show what is in force without ever receiving a key.
-    hub.actions.getConfig = async () => effectiveSnapshot(cfg);
-
-    /**
-     * Set one root-level key in config.toml.
-     *
-     * `key` is whitelisted: this surface can be reached over the network, and
-     * "write any key" would let a caller rewrite the whole file, including the
-     * provider table and the access token.
-     */
-    hub.actions.setConfig = async (key, value) => {
-      const ALLOWED = new Set([
-        'calm_mode', 'auto_update', 'auto_compact', 'prompt_cache',
-        'temperature', 'top_p', 'presence_penalty', 'sampling',
-        'tool_allow_external_paths', 'subagent_model', 'swarm_mode', 'theme',
-      ]);
-      const k = String(key || '');
-      if (!ALLOWED.has(k)) throw new Error(`not a settable key: ${k}`);
-      const raw = String(value);
-      if (/^(true|false)$/i.test(raw)) setConfigBool(k, /^true$/i.test(raw));
-      else setConfigString(k, raw);
-      // Re-read so the change is live without a restart.
-      Object.assign(cfg, resolveConfig());
-      state.reasoning = !!cfg.reasoning;
-      syncWebNow();
-      return effectiveSnapshot(cfg);
-    };
-
-    // ---- providers and models -------------------------------------------------
-    //
-    // These edit config.toml through the same helpers /provider uses, then
-    // re-resolve so the change is live. The option caches are invalidated because
-    // `webStatus` reuses arrays by identity — without that the browser would keep
-    // showing a provider that has just been deleted.
-
-    function invalidateOptionCaches() {
-      toolsCache = null;
-      commandsCache = null;
-      wsFilesCache = { root: '', at: 0, files: null };
-    }
-
-    /** Every provider with its base URL and model count, for the settings UI. */
-    hub.actions.listProviders = async () => {
-      const pr = (cfg.raw && cfg.raw.providers) || {};
-      const models = (cfg.raw && cfg.raw.models) || {};
-      return Object.keys(pr).map((name) => ({
-        name,
-        baseUrl: String(pr[name].base_url || pr[name].baseUrl || ''),
-        protocol: String(pr[name].protocol || 'openai'),
-        keySet: !!(pr[name].api_key || pr[name].apiKey),
-        current: name === cfg.provider,
-        models: Object.keys(models).filter((k) => (models[k].provider || '') === name),
-      }));
-    };
-
-    hub.actions.addProvider = async (name, baseUrl, apiKey, protocol) => {
-      const n = String(name || '').trim();
-      if (!n) throw new Error('provider name required');
-      if (!/^[A-Za-z0-9_-]+$/.test(n)) throw new Error('name may contain letters, digits, - and _ only');
-      // Accept the protocol value OR a Type label ("OpenAI Responses").
-      const proto = typeToProtocol(protocol);
-      addProvider(n, { base_url: String(baseUrl || ''), api_key: String(apiKey || ''), protocol: proto });
-      cfg.raw.providers = cfg.raw.providers || {};
-      cfg.raw.providers[n] = { base_url: String(baseUrl || ''), api_key: String(apiKey || ''), protocol: proto };
-      invalidateOptionCaches();
-      syncWebNow();
-      return hub.actions.listProviders();
-    };
-
-    hub.actions.removeProvider = async (name) => {
-      const n = String(name || '');
-      if (!n) throw new Error('provider name required');
-      const pr = (cfg.raw && cfg.raw.providers) || {};
-      if (!pr[n]) throw new Error(`no such provider: ${n}`);
-      removeProvider(n);
-      delete pr[n];
-      // Its models go too: a model keyed to a provider that no longer exists is
-      // unselectable and only clutters the picker.
-      for (const key of Object.keys(cfg.raw.models || {})) {
-        if (key.split('/')[0] === n) delete cfg.raw.models[key];
-      }
-      if (cfg.provider === n) { cfg.provider = ''; state.provider = ''; }
-      invalidateOptionCaches();
-      syncWebNow();
-      return hub.actions.listProviders();
-    };
-
-    // Read the provider's model list from its /models endpoint and register every
-    // model, so the picker fills in without the user typing ids. Best-effort: an
-    // unreachable endpoint leaves the provider added.
-    hub.actions.discoverModels = async (name) => {
-      const n = String(name || '');
-      const pr = (cfg.raw && cfg.raw.providers) || {};
-      const p = pr[n];
-      if (!p) throw new Error(`no such provider: ${n}`);
-      const baseUrl = p.base_url || p.baseUrl || '';
-      if (!baseUrl) throw new Error('provider has no base_url');
-      // `throwOnError`: the caller asked for this explicitly, so an unreachable
-      // endpoint or a rejected key must surface as an error rather than as
-      // "found 0 models", which is indistinguishable from an empty catalogue.
-      const found = await fetchModels({
-        baseUrl,
-        apiKey: p.api_key || p.apiKey || '',
-        protocol: p.protocol || 'openai',
-        throwOnError: true,
-      });
-      cfg.raw.models = cfg.raw.models || {};
-      let added = 0;
-      for (const m of found) {
-        const key = modelKey(n, m.id);
-        if (!cfg.raw.models[key]) added++;
-        addModel(n, m.id, { display_name: m.display, contextLength: m.contextLength, maxTokens: m.maxTokens });
-        cfg.raw.models[key] = {
-          provider: n, model: m.id,
-          display_name: m.display || undefined,
-          maxTokens: m.maxTokens || undefined,
-          contextLength: m.contextLength || undefined,
-          reasoning: m.reasoning || undefined,
-          efforts: m.efforts || undefined,
-        };
-      }
-      invalidateOptionCaches();
-      syncWebNow();
-      return { found: found.length, added };
-    };
-
-    // The models.dev catalogue, for "import a known provider".
-    hub.actions.listKnownProviders = async () => {
-      const catalog = await fetchCatalog();
-      if (!catalog) throw new Error('could not reach models.dev');
-      return Object.values(catalog)
-        .filter((p) => p && p.id && p.api)
-        .map((p) => ({ id: p.id, name: p.name || p.id, api: p.api }))
-        .sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    };
-
-    /**
-     * Import a models.dev entry as a provider, then discover its models.
-     *
-     * The key is required from the caller: models.dev publishes endpoints, not
-     * credentials, so this cannot complete without the user supplying one.
-     */
-    hub.actions.importKnownProvider = async (catalogId, name, apiKey) => {
-      const catalog = await fetchCatalog();
-      if (!catalog) throw new Error('could not reach models.dev');
-      const entry = catalog[String(catalogId || '')];
-      if (!entry || !entry.api) throw new Error(`unknown provider: ${catalogId}`);
-      const n = String(name || entry.id || '').trim();
-      if (!n) throw new Error('provider name required');
-      const proto = /anthropic/i.test(String(entry.api)) ? 'anthropic' : 'openai';
-      addProvider(n, { base_url: entry.api, api_key: String(apiKey || ''), protocol: proto });
-      cfg.raw.providers = cfg.raw.providers || {};
-      cfg.raw.providers[n] = { base_url: entry.api, api_key: String(apiKey || ''), protocol: proto };
-      invalidateOptionCaches();
-      syncWebNow();
-      // Models are a bonus — a bad key must not undo the provider.
-      let discovered = { found: 0, added: 0 };
-      try { discovered = await hub.actions.discoverModels(n); } catch { /* best-effort */ }
-      return { name: n, baseUrl: entry.api, protocol: proto, ...discovered };
-    };
-
-
-
-    // Brought in on first use: see the note at the top of this file.
-    const { startWebServer } = await import('./web.js');
-    const srv = await startWebServer({
-      hub,
-      bindIp: bindIp || '127.0.0.1',
-      port: port == null ? 0 : port,
-      onNotice: (m, k) => notice(m, k),
-    });
-    web = srv;
-    // Seed the browser with what already exists, so opening the page mid-session
-    // shows the conversation rather than an empty pane.
-    try { hub.syncChat(state.chat); hub.setStatus(webStatus()); } catch { /* best-effort */ }
-    return srv;
-  }
-
-  function stopWeb() {
-    if (!web) { notice(uiText('Web UI is not running'), 'error'); return false; }
-    // Tell the daemon first, so its directory stops listing this session instead
-    // of showing a link to a port that is about to disappear.
-    if (webDaemon) {
-      try { webDaemon.detach(); } catch { /* best-effort */ }
-      webDaemon = null;
-    }
-    try { web.close(); } catch { /* already gone */ }
-    web = null;
-    hub = null;
-    return true;
-  }
-
-  /**
-   * Bring up the GLOBAL web UI for this session.
-   *
-   * Two servers are involved and the distinction matters:
-   *   * `startWeb()` here — this session's OWN server, holding the transcript,
-   *     the actions and the SSE stream. It binds a random loopback port.
-   *   * the daemon — one per machine, on the FIXED port from config.toml. It
-   *     serves the directory and proxies /s/<id>/* to the session above.
-   *
-   * The user asked for a fixed address that survives restarts and lists every
-   * session, so the daemon is what they open. If one is already running this
-   * session just registers with it — that is the "reuse, do not start another"
-   * behaviour, and it is also the only option, since a second daemon could not
-   * bind the fixed port anyway.
-   */
-  async function attachGlobalWeb(bindIp, port) {
-    // The bind address: an explicit /web argument wins, else the config value,
-    // else loopback. It decides BOTH bindings — the session's own server and the
-    // daemon the browser actually opens — so `/web 0.0.0.0` is really reachable
-    // from another machine instead of silently listening on 127.0.0.1.
-    const host = String(bindIp || cfg.webHost || '127.0.0.1');
-    // The session's own server first: the daemon needs a port to proxy to.
-    const srv = await startWeb(host, port == null ? 0 : port);
-    try {
-      webDaemon = await attachToDaemon({
-        id: (session && session.id) || 'session',
-        port: srv.port,
-        token: srv.token,
-        title: (session && session.title) || '',
-        workspace: state.cwd || cfg.workspace || '',
-        host,
-      });
-    } catch (e) {
-      // The daemon is a convenience layer; the session's own server still works,
-      // so fall back to reporting that rather than failing /web outright.
-      notice(`Global web UI unavailable (${e.message}); this session is still served directly`, 'error');
-      webDaemon = null;
-    }
-    // The daemon's token is the one the user pastes into the login page. It comes
-    // from config.toml, so it is the same value every session reports — which is
-    // the point: a saved browser login keeps working.
-    return { srv, daemon: webDaemon, token: ensureWebToken() };
-  }
-
-
-
-  const host = {
-    // The one spawner, so the model's TeamCreate tool and the /team command start the same
-    // kind of teammate.
-    spawnTeammates,
-    addChat, openPicker, openForm, notice, openPanel, openEditor, editComposerExternal, openTasksPanel, openRegistryBrowser,
-    // While the side-thread box is open, a typed message goes to the SIDE THREAD, not
-    // to the agent — this is the half of kimi's design that makes the box usable:
-    // its `sendUserInput` feeds the panel from the ordinary composer, so a follow-up
-    // needs no command. `opts.toMain` is the escape hatch for the paths that must
-    // reach the agent regardless (a schedule, a command's own prompt).
-    sendPrompt: (text, opts) => {
-      const o = opts || {};
-      if (state.btwPanel && !o.toMain && !o.fromSchedule) {
-        void askSideQuestion(state, cfg, text, renderSoon);
-        return;
-      }
-      void runAgent(text, o);
-    },
-    quit: () => { state._quit = true; },
-    saveSession: (s) => { (async () => { try { const { runHooks } = await import('./plugin.js'); await runHooks('onSessionSave', s || session); } catch {} })(); sess.saveSession(s); },
-    // Rebinds the closure's session AND the mirror on `state`. /move replaces it, and without
-    // this the caller and the command disagreed about which session was current — every later
-    // save wrote the old object, still stamped with the directory it was moved away from.
-    replaceSession: (s) => { if (!s) return; session = s; state.session = s; if (s.workspace) state.workspace = s.workspace; writeWindowTitle(session, stdout); },
-    getMessages: () => (session && session.messages ? session.messages : []),
-    clearSession: () => { if (session) session.messages = []; if (state) { state.ctxTokens = 0; state.ctxPercent = 0; } renderFrame(); },
-    getConfig: (key) => (cfg && key != null ? cfg[key] : undefined),
-    setConfig: (key, val) => { if (cfg && key != null) cfg[key] = val; },
-    // Persist a TOML root-level key to config.toml and keep the live cfg in sync.
-    persistConfig: (key, val) => {
-      try {
-        setConfigString(String(key), typeof val === 'string' ? val : JSON.stringify(val));
-        if (cfg && key != null) cfg[key] = val;
-        return true;
-      } catch (e) { return false; }
-    },
-    reloadConfig: () => resolveConfig(),
-    // Full reload: unload the current plugins, then re-run discovery/load and return
-    // any notices (so a freshly added/edited plugin shows up without restarting).
-    // `fresh: true` re-imports each file with a cache-busting query — without it the
-    // ESM cache hands back the module instance from the previous load and an EDIT to
-    // a plugin file would change nothing.
-    reloadPlugins: async () => {
-      const { loadPlugins, takePluginNotices } = await import('./plugin.js');
-      await loadPlugins(cfg.pluginDir || undefined, { fresh: true });
-      return takePluginNotices();
-    },
-    persistState,
-    // `dispatch` is module-level and reloads the keybinding file after /keybindings edits it.
-    // It cannot call this by name — the function is nested inside `startTUI` — so the same
-    // indirection `renderFrame` below exists for. Without it, `/keybindings` threw
-    // `refreshKeybindings is not defined` and killed the process, exactly as `submit` did.
-    refreshKeybindings,
-    startWeb,
-    startWebGlobal: attachGlobalWeb,
-    startWebGlobal: attachGlobalWeb,
-    stopWeb,
-    webInfo: () => web,
-    // `dispatch` is module-level and was declared with a `renderFrame` parameter
-    // that NONE of its four callers ever passed. That was harmless until /compact
-    // started calling it, which threw "renderFrame is not a function". Reaching it
-    // through `host` means a future caller cannot forget it again.
-    renderFrame,
-
-    // ---- capabilities a plugin can drive -------------------------------------
-    //
-    // These forward to the SAME code the slash commands use, so a plugin cannot reach a
-    // state the command could not: opening the tree runs the identical builder, and
-    // switching the theme drops `lastFrame` the same way /theme does (without which the
-    // differential painter would emit nothing and the screen would keep the old colours).
-
-    openFileTree(filter) {
-      const cwd = state.cwd || cfg.workspace || process.cwd();
-      let files = [];
-      try { files = walkFiles(cwd, { includeIgnored: false }); } catch { return false; }
-      const root = buildTree(files, cwd);
-      if (!root.children.length) return false;
-      const expanded = new Set();
-      for (const c of root.children) if (c.dir) expanded.add(c.rel);
-      state.fileTree = { root, expanded, sel: 0, scroll: 0, filter: String(filter || '').trim(), cwd };
-      state.picker = null; state.form = null; state.panel = null; state.menuOpen = false;
-      renderFrame();
-      return true;
-    },
-    closeFileTree() {
-      if (!state.fileTree) return;
-      state.fileTree = null;
-      state.hoverHit = null;
-      renderFrame();
-    },
-    getTheme() { return state.theme || null; },
-    setTheme(name) {
-      if (!hasTheme(name)) return false;
-      state.theme = name;
-      setTheme(name);
-      try { setConfigString('theme', name); } catch { /* the session still uses it */ }
-      // The full repaint: see the same note in the /theme command.
-      lastFrame = null;
-      renderFrame();
-      return true;
-    },
-    subagents() { return listRuns().map((r) => ({ id: r.agentId, runId: r.runId, taskId: r.taskId, type: r.type, description: r.description, startedAt: r.startedAt })); },
-    messageSubagent(ref, text) { return sendToRun(ref, text); },
-    interruptSubagent(ref) { return ref ? interruptRun(ref) : interruptAll(); },
-    closeSubagent(ref) { return closeRun(ref); },
-    isKeyBound(key) {
-      const k = normalizeKey(key);
-      if (!k) return false;
-      // Three sources, and all three have to be checked or a plugin gets a wrong answer:
-      //   * the user's own keybindings file (a data structure);
-      //   * a plugin's claim from registerKeybind (also data);
-      //   * the BUILT-IN keys the TUI dispatches in its switch — not data, so the list
-      //     below is the subset a plugin would realistically take and silently break.
-      if (keybindings.bindings.has(k)) return true;
-      if (pluginKeybinds().some((kb) => kb.key === k)) return true;
-      return BUILTIN_KEYS.has(k);
-    },
-    boundKeys() {
-      const out = new Set([...keybindings.bindings.keys()]);
-      for (const k of BUILTIN_KEYS) out.add(k);
-      for (const kb of pluginKeybinds()) out.add(kb.key);
-      return [...out];
-    },
-  };
-  // The core's `dispatch` needs this object, and it is declared here rather than at the core
-  // because a command's callbacks (`openPicker`, `openPanel`, …) are defined in this same
-  // literal. Until this line runs, a command dispatched THROUGH THE CORE has no UI callbacks;
-  // nothing dispatches before the TUI is fully built, so that window is not reachable.
-  commandHost = host;
-
-  // Hand the full host surface to the plugin system so api.* can forward (sendPrompt,
-  // openPanel, notice, getMessages, setConfig, ...). Done once, here, after `host` exists.
-  (async () => { try { const { setPluginHost } = await import('./plugin.js'); setPluginHost(host); } catch {} })();
-
-  // Surface what the plugins did. `loadPlugins()` already ran (index.js, before the TUI
-  // existed) and collected its notices, including any load failure — which previously went
-  // only to stderr, invisible while the TUI owns the screen. A plugin that failed to load
-  // simply did not appear, with nothing explaining why.
-  void (async () => {
-    try {
-      const { takePluginNotices, runHooks } = await import('./plugin.js');
-      // onStartup: plugins that want to greet / schedule / open a panel on launch.
-      try { await runHooks('onStartup'); } catch (e) { console.error('[hncode-plugin] onStartup error:', e.message); }
-      const notes = takePluginNotices();
-      if (!notes.length) return;
-      // ONE collapsible block instead of a wall of lines: a plugin set can emit
-      // dozens of notices, which pushed the actual conversation off screen at
-      // startup. Collapsed it is a single summary line; Ctrl+L expands it in place
-      // (see the `c-l` handler next to the other Ctrl shortcuts).
-      const icon = { error: '✗', warn: '!', info: '•' };
-      const detail = notes.map((n) => `${icon[n.level] || '•'} plugin: ${n.text}`);
-      const errs = notes.filter((n) => n.level === 'error').length;
-      const first = notes[0];
-      const summary = `plugin: ${first.text}`;
-      const suffix = notes.length > 1
-        ? `  (+${notes.length - 1} more${errs ? `, ${errs} error${errs === 1 ? '' : 's'}` : ''} · ctrl+l)`
-        : '';
-      const msg = {
-        role: notes.some((n) => n.level === 'error') ? 'aborted' : 'system',
-        text: summary + suffix,
-        // Collapsed by default; Ctrl+L flips `expanded` and the renderer prints
-        // `allLines` instead of the single summary.
-        pluginLog: true,
-        expanded: false,
-        allLines: detail,
-      };
-      state.chat.push(msg);
-      renderFrame();
-    } catch { /* notices are best-effort; never break startup */ }
-  })();
-
-  // Appending streamed text can also add rows (the message wraps as it grows).
-  // No arithmetic is needed here: renderChatLines() anchors the scrolled-up window
-  // by row against the exact row count, so this only has to schedule a repaint.
-  // Kept as a named hook because the streaming path calls it in several places.
-  function anchorScroll() {
-    renderSoon();
-  }
   // ---- paced streaming ------------------------------------------------------
   // Answer and reasoning deltas are NOT painted as they arrive: they go into a
   // StreamBuffer that drips them out at a smooth, time-paced rate. A provider that
@@ -20511,6 +19792,13 @@ function wheelStep(state, family) {
   //   * it ran exactly once. `needsTitle` only held on the very first turn, so a
   //     failure (offline, aborted, empty reply) left the session nameless forever.
   //     state.titleAttempts now allows a few retries on later turns.
+/** The shared naming rule lives in session.js — see `titleFromPrompt` there. */
+function titleFromPrompt(text) {
+  // One implementation, in session.js: the headless CLI names its sessions by the same rule,
+  // so a row in the terminal and a row in the window read the same for the same conversation.
+  return sess.titleFromPrompt(text);
+}
+
   async function generateTitle(userText) {
     const asked = String(userText || '').replace(/\s+/g, ' ').trim().slice(0, 400);
     if (!asked) return;
@@ -20622,13 +19910,6 @@ function wheelStep(state, family) {
     // The /tasks panel owns a flash timer; leaving it armed keeps the process
     // alive until it fires after exit.
     if (state.tasksPanel && state.tasksPanel.flashTimer) clearTimeout(state.tasksPanel.flashTimer);
-    // Leaving the daemon registered would keep this session listed as "live" in
-    // the browser until its heartbeat went stale. Deregistering now flips the page
-    // to the read-only view straight away.
-    if (webDaemon) {
-      try { webDaemon.detach(); } catch { /* best-effort */ }
-      webDaemon = null;
-    }
     try { sess.saveSession(session); } catch {}
     stdout.write('\x1b[<u\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l');
     stdout.write(alternateScreen(false));
@@ -20830,35 +20111,6 @@ function quit() {
 
 
 
-  // WEB UI (--web): same opt-in shape as --control. It starts AFTER the first
-  // paint (the UI is already up by this point), and a failure is reported in the
-  // transcript rather than killing the session — a port already in use must not
-  // stop the user from working.
-  if (opts.web && typeof opts.web === 'object') {
-    try {
-      const srv = await startWeb(opts.web.bindIp, opts.web.port);
-      const lan = !srv.loopback;
-      addChat({
-        role: 'system',
-        text: [
-          `Web UI: ${srv.url}`,
-          `Bind:   ${srv.host}:${srv.port}${lan ? '  (reachable from the network)' : '  (this machine only)'}`,
-          '',
-          'Access token (paste it into the login page):',
-          '',
-          `    ${srv.token}`,
-          '',
-          'Anyone with this token can run commands as you in this workspace.',
-          'Stop the server with /web off.',
-        ].join('\n'),
-      });
-      renderFrame();
-    } catch (e) {
-      addChat({ role: 'warn', text: `Could not start the web UI: ${e.message}` });
-      renderFrame();
-    }
-  }
-  process.on('exit', () => { try { if (web) web.close(); } catch { /* already gone */ } });
 
 
   // Keep the process alive for the whole session. startTUI is async and returns
@@ -20866,3 +20118,4 @@ function quit() {
   // resolves immediately and Node exits (the "flash of UI then quit" bug).
   return new Promise(() => {});
 }
+//（注：内容由AI生成）

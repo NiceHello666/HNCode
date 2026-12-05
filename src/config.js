@@ -118,7 +118,7 @@ export function writeMemoryRaw(scope, workspace, text) {
     return file;
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, value.replace(/\s+$/, '') + '\n', 'utf8');
+  writeConfigFile(file, value.replace(/\s+$/, '') + '\n', 'utf8');
   return file;
 }
 
@@ -192,7 +192,7 @@ export function writePersonalPrompt(scope, workspace, text) {
     return file;
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, value.replace(/\s+$/, '') + '\n', 'utf8');
+  writeConfigFile(file, value.replace(/\s+$/, '') + '\n', 'utf8');
   return file;
 }
 
@@ -311,6 +311,27 @@ export function clampRatio(value, fallback) {
   if (!Number.isFinite(n)) return fallback;
   const v = pct ? n / 100 : (n > 1 ? n / 100 : n);
   return (v > 0 && v < 1) ? v : fallback;
+}
+
+// ---- the runtime's own language -------------------------------------------
+
+/**
+ * The language the SYSTEM is set to, as `zh` or `en`.
+ *
+ * Region, not timezone: a machine can sit in any timezone and still be an English
+ * install. `Intl` reports what the user picked in their OS settings, which is the same
+ * value their other applications follow. Anything outside Chinese falls back to English,
+ * which is what the UI is authored in.
+ *
+ * The locale is a parameter so a test can drive both branches without touching the host.
+ */
+export function systemLanguage(locale) {
+  let tag = locale;
+  if (tag === undefined) {
+    try { tag = new Intl.DateTimeFormat().resolvedOptions().locale; } catch { tag = ''; }
+  }
+  const norm = String(tag || '').trim().toLowerCase().replace('_', '-');
+  return (norm === 'zh' || norm.startsWith('zh-')) ? 'zh' : 'en';
 }
 
 export function resolveConfig() {
@@ -484,17 +505,11 @@ const b = baseUrl.replace(/\/+$/, '');
       // Backwards-compat: read legacy cool_mode key if calm_mode is not set.
       : (root.calm_mode === true || root.calm_mode === 'true'
          || root.cool_mode === true || root.cool_mode === 'true'),
-    // UI LANGUAGE (/lang): which language the TERMINAL UI speaks. Only the strings a
-    // person reads are translated — command descriptions, the help panel, menu hints
-    // and turn states. The system prompt and everything the model reads stay English,
-    // because those are instructions to the model rather than text for a reader, and a
-    // half-translated instruction set is worse than an English one.
-    //
-    // Anything unrecognised falls back to English rather than failing the launch.
     lang: (() => {
-      const raw = String(process.env.HNCODE_LANG || root.lang || '').trim().toLowerCase().replace('_', '-');
-      if (raw === 'zh' || raw.startsWith('zh-')) return 'zh';
-      return 'en';
+      const explicit = String(process.env.HNCODE_LANG || root.lang || '').trim().toLowerCase().replace('_', '-');
+      if (explicit === 'zh' || explicit.startsWith('zh-')) return 'zh';
+      if (explicit === 'en' || explicit.startsWith('en-')) return 'en';
+      return systemLanguage();
     })(),
     // THINKING TAGS: whether the model is told to wrap its reasoning in
     // `<|thinking|>…<|/thinking|>`. THREE states: `auto` follows the model (a model with
@@ -581,6 +596,17 @@ const b = baseUrl.replace(/\/+$/, '');
     promptCache: process.env.HNCODE_PROMPT_CACHE
       ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_PROMPT_CACHE)
       : (root.prompt_cache === false || root.prompt_cache === 'false' ? false : true),
+    // THE CLOCK IN THE PROMPT, ON BY DEFAULT.
+    //
+    // A model has no clock of its own: "yesterday", "this morning" and "run it at nine" are all
+    // unanswerable without one, so the current time rides along with the turn. That is also a
+    // fingerprint — a request carrying the machine's local zone tells the provider where the
+    // person is — so it can be turned off, per machine, and stays off until it is turned back on.
+    // `inject_time = false` in config.toml, `/time off` in the terminal, or the switch in the
+    // window's settings.
+    injectTime: process.env.HNCODE_INJECT_TIME
+      ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_INJECT_TIME)
+      : (root.inject_time === false || root.inject_time === 'false' ? false : true),
     // REDUCED MOTION (/reduced-motion, config.toml or the environment). When on,
     // every animation is replaced by a static or slow-breathing form: the spinner
     // does not rotate, the sweeps do not run, and the pulse does not cycle. For a
@@ -668,6 +694,27 @@ export function saveConfig(overlay) {
 // BASIC STRING ("""…"""), which keeps newlines readable and means the editor can
 // round-trip a prompt that contains them. An empty value REMOVES the key, so the
 // built-in prompt takes over again.
+/**
+ * Write config.toml atomically.
+ *
+ * Every writer in this file used to call `fs.writeFileSync` directly, and this file holds the
+ * user's providers, model table and permission rules. A process that dies between open and
+ * close leaves a truncated file — and a truncated file reads as "no config at all", so the next
+ * start silently has none of it. A temp file plus a rename is atomic on both platforms this
+ * ships on: a reader sees either the old file or the new one.
+ */
+function writeConfigFile(file, text) {
+  const tmp = file + '.tmp' + process.pid;
+  try {
+    fs.writeFileSync(tmp, text);
+    fs.renameSync(tmp, file);
+    return file;
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch { /* never created */ }
+    throw e;
+  }
+}
+
 export function setConfigString(key, value) {
   const file = hncodeConfigFile();
   let text = '';
@@ -715,7 +762,7 @@ export function setConfigString(key, value) {
     }
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, out.join('\n') + (out.length ? '\n' : ''), 'utf8');
+  writeConfigFile(file, out.join('\n') + (out.length ? '\n' : ''), 'utf8');
   return file;
   return file;
 }
@@ -753,7 +800,7 @@ export function setConfigBool(key, value) {
   const re = new RegExp('^\\s*' + escapeRe(key) + '\\s*=\\s*.*$', 'm');
   if (re.test(text)) text = text.replace(re, wanted);
   else text = wanted + '\n' + text;
-  fs.writeFileSync(file, text, 'utf8');
+  writeConfigFile(file, text, 'utf8');
   return file;
 }
 
@@ -822,7 +869,7 @@ export function addProvider(name, { base_url, api_key, protocol, known, catalog 
   // meaningful when `known` is true.
   if (catalog) out.push(`catalog = ${q(catalog)}`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, out.join('\n') + '\n', 'utf8');
+  writeConfigFile(file, out.join('\n') + '\n', 'utf8');
   return file;
 }
 
@@ -863,7 +910,7 @@ export function removeProvider(name) {
     if (!skipping) out.push(ln);
   }
   while (out.length && out[out.length - 1].trim() === '') out.pop();
-  fs.writeFileSync(file, out.join('\n') + (out.length ? '\n' : ''), 'utf8');
+  writeConfigFile(file, out.join('\n') + (out.length ? '\n' : ''), 'utf8');
   return file;
 }
 
@@ -1054,6 +1101,20 @@ export function upsertModel(provider, modelId, opts = {}) {
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { /* new file */ }
   const key = modelKey(provider, modelId);
+
+  // WHAT THE ENTRY ALREADY SAYS, read before it is replaced.
+  //
+  // This function deletes the whole `[models."…"]` block and writes a fresh one, so a field the
+  // caller does not pass is GONE. Editing a model's context window in the settings page quietly
+  // stripped its thinking levels, its reasoning flag and its price — the three things an endpoint
+  // does not report and the catalog is the only source of.
+  let previous = {};
+  try {
+    const doc = parse(text);
+    const e = doc && doc.models && doc.models[key];
+    if (e && typeof e === 'object') previous = e;
+  } catch { /* unreadable file: nothing to preserve */ }
+
   const unq = (s) => String(s).replace(/\\(.)/g, '$1');
   const modelRe = /^\s*\[models\.\s*"((?:[^"\\]|\\.)*)"\s*\]\s*$/;
   const lines = text.split(/\r?\n/);
@@ -1071,16 +1132,37 @@ export function upsertModel(provider, modelId, opts = {}) {
   out.push(`[models.${q(key)}]`);
   out.push(`provider = ${q(provider)}`);
   out.push(`model = ${q(modelId)}`);
-  if (opts.display_name) out.push(`display_name = ${q(opts.display_name)}`);
-  if (opts.contextLength) out.push(`context_length = ${Number(opts.contextLength)}`);
-  if (opts.maxTokens) out.push(`max_tokens = ${Number(opts.maxTokens)}`);
-  if (opts.maxOutputTokens) out.push(`max_output_tokens = ${Number(opts.maxOutputTokens)}`);
-  // Pricing, when the caller knows it. A blank means "leave the entry without
-  // prices", which is what an entry edited by hand in config.toml keeps.
-  out.push(...costLines(opts.cost));
+
+  const display = opts.display_name || previous.display_name || previous.displayName || "";
+  if (display) out.push(`display_name = ${q(display)}`);
+  const ctx = opts.contextLength || previous.context_length || previous.contextLength;
+  if (ctx) out.push(`context_length = ${Number(ctx)}`);
+  const maxTok = opts.maxTokens || previous.max_tokens || previous.maxTokens;
+  if (maxTok) out.push(`max_tokens = ${Number(maxTok)}`);
+  const maxOut = opts.maxOutputTokens || previous.max_output_tokens || previous.maxOutputTokens;
+  if (maxOut) out.push(`max_output_tokens = ${Number(maxOut)}`);
+
+  // CARRIED OVER unless the caller says otherwise: these describe the MODEL, not the edit.
+  const reasoning = opts.reasoning !== undefined ? opts.reasoning : previous.reasoning;
+  if (reasoning !== undefined && reasoning !== null) {
+    out.push(`reasoning = ${reasoning ? 'true' : 'false'}`);
+  }
+  const efforts = Array.isArray(opts.efforts) ? opts.efforts
+    : (Array.isArray(previous.efforts) ? previous.efforts : null);
+  if (efforts && efforts.length) {
+    const list = efforts.map((e) => q(e)).join(', ');
+    out.push(`efforts = [ ${list} ]`);
+  }
+
+  // Pricing: the caller's value wins, else what the entry already had.
+  const cost = opts.cost || (previous.cost_input !== undefined ? {
+    input: previous.cost_input, output: previous.cost_output,
+    cacheRead: previous.cost_cache_read, cacheWrite: previous.cost_cache_write,
+  } : undefined);
+  out.push(...costLines(cost));
+
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, out.join('\n') + '\n', 'utf8');
+  writeConfigFile(file, out.join('\n') + '\n', 'utf8');
   return file;
 }
 
@@ -1090,6 +1172,68 @@ export function upsertModel(provider, modelId, opts = {}) {
 // Unlike upsertModel (one key) this is the bulk form: entries the provider no longer
 // offers DISAPPEAR from the file, which is what makes Ctrl+R in /provider a real
 // refresh rather than an in-memory-only illusion that the next launch undoes.
+/**
+ * Fill one provider's model table, using the CATALOG as the source of truth.
+ *
+ * This is the operation /provider performs after a provider is added, and it is the reason an
+ * endpoint alone is not enough: `/v1/models` reports ids and little else, while models.dev
+ * carries each model's context window, output limit, whether it reasons, WHICH thinking levels
+ * it offers, and its price. A model written from the endpoint alone gets a generic context bar,
+ * no thinking levels and no cost — which is what the desktop did before this existed.
+ *
+ * Both sources are merged per model: the endpoint wins on identity, the catalog fills the
+ * metadata (and covers the case where the endpoint reports nothing at all).
+ */
+export async function importProviderModels(provider, { baseUrl, apiKey, protocol, catalogModels } = {}) {
+  const cat = catalogModels && typeof catalogModels === 'object' ? catalogModels : {};
+  let live = [];
+  try {
+    live = await fetchModels({ baseUrl, apiKey: apiKey || '', protocol: protocol || 'openai' });
+  } catch { live = []; }
+  // One row per model, with the catalog's metadata layered under whatever the endpoint
+  // itself reported.
+  const enrich = (id, base = {}) => {
+    const c = cat[id] || {};
+    const lim = c.limit || {};
+    return {
+      id,
+      display_name: base.display || c.name || id,
+      contextLength: base.contextLength || lim.context || undefined,
+      maxOutputTokens: base.maxOutputTokens || lim.output || undefined,
+      reasoning: base.reasoning !== undefined ? base.reasoning : c.reasoning,
+      reasoningOptions: base.reasoningOptions || c.reasoning_options,
+      cost: base.cost || c.cost,
+    };
+  };
+  const merged = live.length
+    ? live.map((m) => enrich(m.id, m))
+    : Object.entries(cat).map(([id, m]) => enrich(id, { id, display: (m && m.name) || id }));
+  // Thinking levels come ONLY from the catalog's reasoning_options. `effortsFromReasoning`
+  // returns null when there is nothing usable, so a model that does not reason gets no
+  // invented levels.
+  const entries = [];
+  for (const m of merged) {
+    entries.push({
+      id: m.id,
+      display_name: m.display_name,
+      contextLength: m.contextLength,
+      maxOutputTokens: m.maxOutputTokens,
+      reasoning: m.reasoning === true,
+      efforts: m.efforts || effortsFromReasoning(m.reasoningOptions) || [],
+      cost: costFromCatalog(m.cost),
+    });
+  }
+  // REPLACED, not appended. `addModel` skips an id that is already present, which made a
+  // refresh a no-op: the endpoint's new ids landed, but every model that was already in the
+  // file kept the metadata it was first written with, even when the catalog had corrected it.
+  try {
+    replaceProviderModels(provider, entries);
+    return { count: entries.length, fromCatalog: live.length ? 'merged' : 'catalog' };
+  } catch (e) {
+    return { count: 0, error: (e && e.message) || String(e) };
+  }
+}
+
 export function replaceProviderModels(provider, entries) {
   const file = hncodeConfigFile();
   let text = '';
@@ -1125,7 +1269,7 @@ export function replaceProviderModels(provider, entries) {
     out.push(...costLines(e.cost));
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, out.join('\n') + (out.length ? '\n' : ''), 'utf8');
+  writeConfigFile(file, out.join('\n') + (out.length ? '\n' : ''), 'utf8');
   return file;
 }
 
@@ -1359,7 +1503,10 @@ export function rememberModel(model) {
     // Once a table header appears, subsequent `model =` lines are table keys,
     // not the active model.
     if (isModelLine && !seenTableHeader && !replaced) {
-      out.push(`model = "${String(model).replace(/"/g, '\\"')}"`);
+      // SAME ESCAPING AS `q()` ELSEWHERE IN THIS FILE. This escaped only quotes, so a model id
+      // holding a backslash produced `model = "a\b"` — an invalid escape, and the whole config
+      // then failed to parse. Backslashes are doubled FIRST, or the quote escape gets doubled too.
+      out.push(`model = "${String(model).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`);
       replaced = true;
       continue;
     }
@@ -1374,7 +1521,7 @@ export function rememberModel(model) {
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const joined = out.join('\n').replace(/^\n+/, '');
-  fs.writeFileSync(file, joined + (joined.endsWith('\n') ? '' : '\n'), 'utf8');
+  writeConfigFile(file, joined + (joined.endsWith('\n') ? '' : '\n'), 'utf8');
   return file;
 }
 

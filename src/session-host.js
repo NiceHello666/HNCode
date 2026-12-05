@@ -17,6 +17,7 @@
 //
 // Those belong to a session, not to a terminal. The host is where they live so both a TUI and a
 // daemon can have them.
+import { usagePercent } from './format.js';
 import {
   StreamBuffer, StreamOp,
 } from './stream-buffer.js';
@@ -183,6 +184,57 @@ export class SessionHost {
     return s;
   }
 
+  /**
+   * The one place the context gauge is set.
+   *
+   * `opts.fromEstimate` marks a figure the local tokenizer produced. Those are only used until the
+   * endpoint reports a real size, and after that they are ignored: the estimate runs about 1.8x
+   * high, so letting it win would make the gauge jump between two definitions of the same thing.
+   *
+   * `opts.reported` marks a provider figure. It latches the switch and mirrors onto the session, so
+   * a resume starts from the real size rather than the estimate.
+   */
+  setCtxTokens(tokens, max, opts = {}) {
+    const st = this.state;
+    if (!st) return;
+    if (opts.fromEstimate && st.ctxReportedOnce) return;   // a report outranks every estimate
+    const n = Math.max(0, Number(tokens) || 0);
+    st.ctxTokens = n;
+    if (opts.reported) {
+      st.ctxReportedOnce = true;
+      st.ctxSource = 'provider';
+      if (this.session) { this.session.ctxTokens = n; this.session.ctxReportedOnce = true; }
+    } else if (opts.fromEstimate) {
+      st.ctxSource = 'estimate';
+    }
+    if (Number.isFinite(max) && max > 0) st.ctxMax = max;
+    // THE SHARED FUNCTION, not a second formula: `usagePercent` rounds up, and two spellings of
+    // the same ratio disagree by a percent on identical numbers.
+    st.ctxPercent = usagePercent(n, st.ctxMax || 1);
+    if (!Array.isArray(st.tokenHistory)) st.tokenHistory = [];
+    const h = st.tokenHistory;
+    if (h[h.length - 1] !== n) {
+      h.push(n);
+      if (h.length > 240) h.splice(0, h.length - 240);
+    }
+  }
+
+  /**
+   * The history just got SHORTER, so a provider report describes a request that no longer exists.
+   *
+   * A report outranks an estimate, which is right for a growing request and wrong here: after a
+   * compaction the old figure was kept and the gauge sat on the pre-compaction size for the rest
+   * of the session.
+   */
+  noteCtxAfterShrink(tokens) {
+    const st = this.state;
+    if (st) {
+      st.ctxReportedOnce = false;
+      st.ctxSource = 'estimate';
+    }
+    if (this.session) this.session.ctxReportedOnce = false;
+    this.setCtxTokens(Number(tokens) || 0, null, { fromEstimate: true });
+  }
   /**
    * Name the session from its first exchange.
    *

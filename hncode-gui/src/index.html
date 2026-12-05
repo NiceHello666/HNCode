@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' data:">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HNCode</title>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="fonts/noto.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- title bar: drag area plus the window controls the frame no longer draws -->
+  <header class="titlebar">
+    <span class="titlebar-name">HNCode</span>
+    <div class="win-controls">
+      <button class="win-btn pin" id="winPin" type="button" aria-label="Keep on top" aria-pressed="false">
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.6 1.5h2.8M5 1.5v3M2.9 4.5h4.2l-.7 2.4H3.6zM5 6.9v1.6"/></svg>
+      </button>
+      <button class="win-btn" id="winMin" type="button" aria-label="Minimize">
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5h6"/></svg>
+      </button>
+      <button class="win-btn" id="winMax" type="button" aria-label="Maximize">
+        <svg viewBox="0 0 10 10" aria-hidden="true"><rect x="2.5" y="2.5" width="5" height="5" rx="1"/></svg>
+      </button>
+      <button class="win-btn close" id="winClose" type="button" aria-label="Close">
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="app" id="app">
+    <!-- sessions rail -->
+    <aside class="rail">
+      <nav class="rail-actions">
+        <button class="rail-action primary" id="newSession" type="button" data-i18n="sessions.new">New session</button>
+        <button class="rail-action" id="openMcp" type="button" data-i18n="nav.mcp">MCP</button>
+        <button class="rail-action" id="openPlugins" type="button" data-i18n="nav.plugins">Plugins</button>
+        <button class="rail-action" id="openSkills" type="button" data-i18n="nav.skills">Skills</button>
+        <button class="rail-action" id="openSchedule" type="button" data-i18n="nav.schedule">Schedules</button>
+        <button class="rail-action" id="openSettings" type="button" data-i18n="settings">Settings</button>
+        <!-- Rows a plugin asked for. Filled by paintPluginRail from `plugins:gui`; the click is
+             reported back by id so the plugin's own function runs in the main process. -->
+        <div class="rail-plugin" id="pluginRail" hidden></div>
+      </nav>
+      <input class="rail-search-input" id="searchInput" type="search" autocomplete="off" data-i18n-ph="sessions.searchPh">
+      <div class="rail-list" id="sessionList" role="listbox"></div>
+    </aside>
+
+    <!-- conversation -->
+    <main class="convo">
+      <!-- The conversation's name, above the transcript. The strip under the transcript belongs
+           to the composer: which folder it runs in, and what it may do. -->
+      <header class="convo-head">
+        <div class="convo-title" id="convoTitle"></div>
+        <input class="convo-title-input" id="convoTitleInput" hidden spellcheck="false">
+        <div class="convo-meta" id="convoMeta"></div>
+      </header>
+      <!-- FIND IN THE CONVERSATION. Ctrl+F opens it; Enter steps through the matches and
+           Escape closes. The rail search finds CONVERSATIONS; this finds a sentence inside one. -->
+      <div class="find-bar" id="findBar" hidden>
+        <input class="find-input" id="findInput" type="search" spellcheck="false"
+          data-i18n-ph="find.placeholder">
+        <span class="find-count" id="findCount"></span>
+        <button class="find-x" id="findClose" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="convo-body" id="chatBody"></div>
+      <!-- Shown when the reader has scrolled up and a turn is still writing: without it the
+           reply grows below the fold with nothing to say so and no way back but a long drag. -->
+      <button class="jump-latest" id="jumpLatest" type="button" hidden>
+        <span data-i18n="chat.jumpLatest">Latest</span>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M4 8.5L8 12.5l4-4"/></svg>
+      </button>
+
+      <div class="update-bar" id="updateBar" hidden>
+        <span id="updateText"></span>
+        <button class="link-btn" id="updateInstall" type="button" data-i18n="update.install">Restart now</button>
+      </div>
+
+      <div class="page" id="mcpPage" hidden>
+        <div class="page-inner">
+        <div class="field">
+          <label data-i18n="settings.mcp">MCP servers</label>
+          <p class="hint" data-i18n="settings.mcpHint">External tool servers. A command runs over stdio; a URL is reached over HTTP. Reopen the session after a change.</p>
+          <div class="mcp-list" id="mcpList"></div>
+        </div>
+        <div class="field">
+          <label data-i18n="settings.mcpAddTitle">Add a server</label>
+          <div class="mcp-add">
+            <input class="form-input" id="mcpName" type="text" spellcheck="false" placeholder="name" data-i18n-ph="settings.mcpName">
+            <input class="form-input" id="mcpCommand" type="text" spellcheck="false" placeholder="command or url" data-i18n-ph="settings.mcpCommand">
+            <button class="btn primary" id="mcpAdd" type="button" data-i18n="settings.mcpAdd">Add</button>
+          </div>
+        </div>
+        <!-- The problems a config can have are what the loader collected, said once here
+             instead of behind a button: a server that cannot start is a fact about the list
+             above, and it is worth reading without asking for it. -->
+        <div class="field" id="mcpProblemsField" hidden>
+          <label data-i18n="settings.mcpProblems">Config problems</label>
+          <div class="mcp-problems" id="mcpProblems"></div>
+        </div>
+        </div>
+      </div>
+
+      <!-- PLUGINS AND SKILLS ARE THEIR OWN PLACES, not panes inside Settings. Both are things you
+           browse and act on — install, remove, reload — the way MCP servers are, so they get the
+           conversation's space and a row in the rail rather than another page of switches. -->
+      <div class="page" id="pluginsPage" hidden>
+        <div class="page-inner">
+          <div class="field">
+            <label data-i18n="plugins.title">Plugins</label>
+            <p class="hint" data-i18n="plugins.hint">Code that adds tools, commands, panels and rail rows. Install by name from the plugin repository, or drop a folder in the plugins directory.</p>
+            <!-- THE INSTALL BOX COMES FIRST. It was at the bottom, under a list that is often long
+                 enough to push it off the screen: the one control that ADDS something was the
+                 hardest to reach. -->
+            <div class="field">
+              <label data-i18n="plugins.installTitle">Install by name</label>
+              <div class="mcp-add">
+                <input class="form-input" id="pluginInstallName" type="text" spellcheck="false" placeholder="plugin name" data-i18n-ph="plugins.namePh">
+                <button class="btn primary" id="pluginInstall" type="button" data-i18n="plugins.install">Install</button>
+                <button class="btn secondary" id="pluginReload" type="button" data-i18n="plugins.reload">Reload</button>
+              </div>
+            </div>
+            <div class="plugin-tabs" id="pluginTabs"></div>
+            <div class="registry-list" id="pluginList"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="skillsPage" hidden>
+        <div class="page-inner">
+          <div class="field">
+            <label data-i18n="skills.title">Skills</label>
+            <p class="hint" data-i18n="skills.hint">Instructions the model can load on demand. Each one is a SKILL.md; activating it inserts its text into the conversation.</p>
+            <div class="field">
+              <label data-i18n="skills.installTitle">Install by name</label>
+              <div class="mcp-add">
+                <input class="form-input" id="skillInstallName" type="text" spellcheck="false" placeholder="skill name" data-i18n-ph="skills.namePh">
+                <button class="btn primary" id="skillInstall" type="button" data-i18n="skills.install">Install</button>
+              </div>
+            </div>
+            <div class="plugin-tabs" id="skillTabs"></div>
+            <div class="registry-list" id="skillList"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="schedPage" hidden>
+        <div class="page-inner">
+        <div class="field">
+          <label data-i18n="settings.schedule">Scheduled prompts</label>
+          <p class="hint" data-i18n="settings.scheduleHint">Cron-driven prompts. Each runs on its own schedule while a session is open.</p>
+          <div class="sched-list" id="schedList"></div>
+        </div>
+        <div class="field">
+          <label data-i18n="settings.schedAddTitle">Add a schedule</label>
+          <!-- A SCHEDULE IS DESCRIBED, NOT SPELLED. The cron expression is still the truth — it
+               is what the CLI parses — but writing one is a job for someone who already knows
+               the syntax, so the form asks for the four things a schedule actually has: how
+               often, which days, what time, and what to ask. The expression is composed below,
+               shown back, and stays editable. -->
+          <div class="sched-form">
+            <input class="form-input" id="schedId" type="text" spellcheck="false" placeholder="name" data-i18n-ph="settings.schedId">
+            <select class="form-input" id="schedFreq">
+              <option value="daily" data-i18n="sched.daily">Every day</option>
+              <option value="weekdays" data-i18n="sched.weekdays">Weekdays</option>
+              <option value="weekly" data-i18n="sched.weekly">Chosen days</option>
+              <option value="hourly" data-i18n="sched.hourly">Every hour</option>
+              <option value="minutes" data-i18n="sched.minutes">Every N minutes</option>
+              <option value="monthly" data-i18n="sched.monthly">Monthly</option>
+            </select>
+          </div>
+          <div class="sched-days" id="schedDays" hidden></div>
+          <div class="sched-form">
+            <label class="sched-mini" id="schedTimeWrap" data-i18n="sched.at">At</label>
+            <input class="form-input" id="schedTime" type="time" value="09:00">
+            <label class="sched-mini" id="schedEveryWrap" data-i18n="sched.every" hidden>Every</label>
+            <input class="form-input" id="schedEvery" type="number" min="1" max="59" value="30" hidden>
+            <label class="sched-mini" id="schedDomWrap" data-i18n="sched.onDay" hidden>Day</label>
+            <input class="form-input" id="schedDom" type="number" min="1" max="28" value="1" hidden>
+          </div>
+          <input class="form-input" id="schedPrompt" type="text" spellcheck="false" placeholder="what to ask" data-i18n-ph="settings.schedPrompt">
+          <!-- What the form composed, and the escape hatch for anything it cannot say. -->
+          <div class="sched-cron-row">
+            <code id="schedCronEcho">0 9 * * *</code>
+            <button class="link-btn" id="schedCronEdit" type="button" data-i18n="sched.editRaw">Edit expression</button>
+          </div>
+          <input class="form-input" id="schedCron" type="text" spellcheck="false" placeholder="0 9 * * 1-5" data-i18n-ph="settings.schedCron" hidden>
+          <p class="hint" id="schedWhen" data-i18n="sched.nextRunHint">Runs weekdays at 09:00.</p>
+          <button class="btn primary" id="schedAdd" type="button" data-i18n="settings.schedAdd">Add</button>
+        </div>
+        </div>
+      </div>
+
+      <!-- The empty state is where a session BEGINS. The greeting, then a strip of the two
+           session-wide choices, then the composer they belong to. The strip reads as the
+           composer's own header: same width, attached to it, one shade greyer. -->
+      <div class="new-pane" id="newPane" hidden>
+        <div class="new-inner">
+          <h1 class="new-greeting" id="newGreeting">HNCode</h1>
+
+          <div class="new-card">
+          <!-- THE SAME ROW, FOR THE EMPTY STATE. `#newPane` and `.composer-wrap` are siblings
+               and only one is displayed, so each card carries its own copy; the renderer drives
+               both through the `working-bar` class. -->
+          <div class="working working-bar" hidden>
+            <div class="working-inner">
+              <svg class="working-ring" viewBox="0 0 16 16" aria-hidden="true">
+                <circle class="working-track" cx="8" cy="8" r="6"/>
+                <circle class="working-arc" cx="8" cy="8" r="6"/>
+              </svg>
+              <span class="working-text" data-i18n="chat.working">Working…</span>
+              <span class="working-stat"></span>
+            </div>
+          </div>
+            <div class="new-strip">
+              <button class="strip-btn" id="wsChip" type="button">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 2H14v6.5H2z"/></svg>
+                <span id="wsName"></span>
+              </button>
+              <button class="strip-btn" id="permChip" type="button"></button>
+            </div>
+
+          <!-- Pasted images, waiting for the next message. They go as image parts, not as
+               paths: a screenshot has no path the model could open. -->
+          <div class="attach-strip" id="attachStrip" hidden></div>
+            <form class="new-composer" id="newComposer">
+              <textarea id="newPrompt" rows="2" placeholder="Message hncode…" data-i18n-ph="chat.placeholder"></textarea>
+              <div class="composer-row">
+                <span class="composer-spacer"></span>
+                <button class="ctx-ring" id="newCtxRing" type="button" hidden>
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <circle class="ctx-track" cx="10" cy="10" r="8"/>
+                    <circle class="ctx-fill" id="newCtxFill" cx="10" cy="10" r="8"/>
+                  </svg>
+                </button>
+                <button class="model-chip" id="newModelChip" type="button">
+                  <span id="newModelName">model</span>
+                  <span class="model-effort" id="newModelEffort"></span>
+                </button>
+                <button class="send-round" id="newSendBtn" type="submit" data-i18n-title="chat.send">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5V3.5M4 7.5L8 3.5l4 4"/></svg>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+      <!-- THE STACK, IN DEPTH ORDER: the working row first, then the plan, then the queue, then
+           the card. Each one is a step darker than the one below it, and the order in the markup
+           is the order on screen. -->
+      <div class="working working-bar" id="workingBar" hidden>
+        <div class="working-inner">
+          <svg class="working-ring" viewBox="0 0 16 16" aria-hidden="true">
+            <circle class="working-track" cx="8" cy="8" r="6"/>
+            <circle class="working-arc" cx="8" cy="8" r="6"/>
+          </svg>
+          <span class="working-text" data-i18n="chat.working">Working…</span>
+          <span class="working-stat" id="workingStat"></span>
+        </div>
+      </div>
+        <!-- AskUserQuestion docks here, directly above the input it takes over. -->
+        <div class="ask-dock" id="questionSheet" hidden>
+          <div class="ask-card" role="group" aria-labelledby="qHeader">
+            <header class="ask-head">
+              <h2 id="qHeader" data-i18n="question.title">A question</h2>
+              <span class="q-progress" id="qProgress"></span>
+            </header>
+            <div class="ask-body">
+              <p class="q-text" id="qText"></p>
+              <div class="q-options" id="qOptions"></div>
+              <input class="form-input q-other" id="qOther" type="text" placeholder="" data-i18n-ph="question.other">
+            </div>
+            <footer class="ask-foot">
+              <button class="btn secondary" id="qDismiss" type="button" data-i18n="question.dismiss">Dismiss</button>
+              <button class="btn primary" id="qNext" type="button" data-i18n="question.next">Next</button>
+            </footer>
+          </div>
+        </div>
+        <!-- Approval docks here too, in the same place and the same shape as a question: the
+             decision belongs beside the box it is holding up, not over the whole window. A modal
+             covered the conversation the user needs in order to JUDGE the call. -->
+        <div class="ask-dock" id="approvalDock" hidden>
+          <div class="ask-card approve-card" role="group" aria-labelledby="approvalAsk">
+            <header class="ask-head">
+              <h2 id="approvalAsk"></h2>
+            </header>
+            <div class="ask-body">
+              <pre class="approval-detail" id="approvalDetail" hidden></pre>
+              <button class="link-btn" id="approvalDetailToggle" type="button" data-i18n="approval.detail">Show details</button>
+            </div>
+            <footer class="ask-foot">
+              <button class="btn secondary" id="approvalDeny" type="button" data-i18n="approval.deny">Deny</button>
+              <button class="btn secondary" id="approvalAlways" type="button" data-i18n="approval.always">Allow for this session</button>
+              <button class="btn primary" id="approvalAllow" type="button" data-i18n="approval.allow">Allow</button>
+            </footer>
+          </div>
+        </div>
+        <!-- A running turn says so, in words, ABOVE the composer: the label describes what the
+             input will do next, and below the box it read as a status of the box itself.
+             The ring and the sweep are the same two primitives a mature agent UI uses: a quiet
+             rotating arc for "something is happening", and a masked gradient travelling over the
+             label so the motion reads as work rather than as a decoration. -->
+        <!-- The running turn's task list, one line, beside the working marker. The terminal shows
+             it in the same place: the status area, not a panel you have to open. -->
+        <!-- The objective the agent is working towards, one line, above the working marker.
+             Same place the terminal puts it: the status area, not a panel to open. -->
+        <div class="goal-line" id="goalBar" hidden>
+          <span class="goal-k"></span><span class="goal-v"></span>
+        </div>
+        <!-- THE PLAN, as a dock that comes out from behind the card: one header line carrying
+             the per-status counts, folded by default, the list under it on click. A bare
+             "0/5 title" said how many were done but not what the others were, and an always-open
+             list pushed the composer down for a plan nobody was reading. -->
+        <section class="todo-dock" id="workingTodos" hidden>
+          <button class="todo-dock-head" id="todoDockHead" type="button" aria-expanded="false">
+            <span class="todo-dock-lead" aria-hidden="true">
+              <svg viewBox="0 0 16 16"><path d="M3 4.5h10M3 8h10M3 11.5h7"/></svg>
+            </span>
+            <span class="todo-dock-title" data-i18n="todo.title">Todo</span>
+            <span class="todo-dock-progress" id="todoDockProgress"></span>
+            <span class="todo-dock-chev" id="todoDockChev" aria-hidden="true"></span>
+          </button>
+          <ul class="todo-dock-list" id="todoDockList" hidden></ul>
+          <!-- A DRAG HANDLE, only while the list is open. The list has a capped height so a long
+               plan does not push the composer down; the reader decides how much of it to see. -->
+          <div class="todo-dock-grip" id="todoDockGrip" hidden title=""></div>
+        </section>
+        <!-- Lines typed while a turn runs wait here, so nobody wonders where their message went.
+             Between the plan and the card: the stack is ordered by depth. -->
+        <div class="queue-bar" id="queueBar" hidden></div>
+        <div class="new-card">
+          <div class="new-strip">
+            <button class="strip-btn" id="wsChip2" type="button">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 2H14v6.5H2z"/></svg>
+              <span id="wsName2"></span>
+            </button>
+            <button class="strip-btn" id="permChip2" type="button"></button>
+          </div>
+          <!-- Pasted images, waiting for the next message. They go as image parts, not as
+               paths: a screenshot has no path the model could open. -->
+          <div class="attach-strip" id="attachStrip2" hidden></div>
+          <form class="composer" id="composer">
+            <textarea id="prompt" rows="1" placeholder="Message hncode…" data-i18n-ph="chat.placeholder"></textarea>
+            <div class="composer-row">
+              <span class="composer-spacer"></span>
+              <button class="ctx-ring" id="ctxRing" type="button" hidden>
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <circle class="ctx-track" cx="10" cy="10" r="8"/>
+                  <circle class="ctx-fill" id="ctxFill" cx="10" cy="10" r="8"/>
+                </svg>
+              </button>
+              <button class="model-chip" id="modelChip" type="button">
+                <span id="modelName">model</span>
+                <span class="model-effort" id="modelEffort"></span>
+              </button>
+              <!-- DICTATION. Hold Ctrl+M (or hold this button) to speak; press once to keep it
+                   on. It writes into the field rather than sending, so what was said is reviewed
+                   before it goes anywhere. -->
+              <button class="mic-btn" id="micBtn" type="button" aria-pressed="false"
+                data-i18n-title="voice.title">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M8 2.5a2 2 0 0 1 2 2v3a2 2 0 0 1-4 0v-3a2 2 0 0 1 2-2z"/>
+                  <path d="M4.5 7.5v.5a3.5 3.5 0 0 0 7 0v-.5M8 11.5v2"/>
+                </svg>
+              </button>
+              <span class="mic-note" id="micNote" hidden></span>
+              <button class="send-round" id="sendBtn" type="submit" data-i18n-title="chat.send">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5V3.5M4 7.5L8 3.5l4 4"/></svg>
+              </button>
+            </div>
+          </form>
+        </div>
+        <!-- THE TALLIES, UNDER THE CARD, where the terminal puts them: its status row sits below
+             the composer, not in the title bar. Two figures for one session in two places was the
+             bug — the header showed "27 turns" while this showed "30 turns | 33 steps", and the
+             header's copy only moved when the session was reopened. -->
+        <div class="status-line" id="convoStatus" hidden>
+          <span class="status-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2 8h2l1.5-4 2 8L9 6l1 2h4" fill="none" stroke="currentColor" stroke-width="1.2"
+                stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="status-text" id="convoStatusText"></span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- workspace picker: recent folders, a native picker, or a drop target -->
+  <div class="popover ws-popover" id="wsPopover" hidden>
+    <div class="popover-head" data-i18n="ws.title">Workspace</div>
+    <div class="ws-recent" id="wsRecent"></div>
+    <button class="ws-browse" id="wsBrowse" type="button">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 2H14v6.5H2z"/></svg>
+      <span data-i18n="ws.browse">Choose a folder…</span>
+    </button>
+    <div class="ws-drop" id="wsDrop" data-i18n="ws.drop">Or drop a folder here</div>
+  </div>
+
+  <!-- permission picker -->
+  <div class="popover perm-popover" id="permPopover" hidden>
+    <div class="popover-head" data-i18n="perm.title">Permission</div>
+    <div id="permList"></div>
+  </div>
+
+  <!-- first-run: language, then theme, then the app -->
+  <div class="onboard" id="onboard" hidden>
+    <div class="onboard-card">
+      <div class="onboard-step" id="stepLang">
+        <h1 data-i18n="onboard.langTitle">Choose your language</h1>
+        <div class="onboard-options" id="onboardLangs">
+          <button type="button" data-value="zh">中文</button>
+          <button type="button" data-value="en">English</button>
+        </div>
+        <button class="onboard-next" id="langNext" type="button" data-i18n="onboard.next">Continue</button>
+      </div>
+      <div class="onboard-step" id="stepTheme" hidden>
+        <h1 data-i18n="onboard.themeTitle">Choose a theme</h1>
+        <div class="onboard-options" id="onboardThemes">
+          <button type="button" data-value="system" data-i18n="settings.theme.system">Match system</button>
+          <button type="button" data-value="light" data-i18n="settings.theme.light">Light</button>
+          <button type="button" data-value="dark" data-i18n="settings.theme.dark">Dark</button>
+          <button type="button" data-value="nord" data-i18n="settings.theme.nord">nord</button>
+          <button type="button" data-value="dracula" data-i18n="settings.theme.dracula">dracula</button>
+          <button type="button" data-value="gruvbox" data-i18n="settings.theme.gruvbox">gruvbox</button>
+          <button type="button" data-value="mono" data-i18n="settings.theme.mono">mono</button>
+          <button type="button" data-value="catppuccin" data-i18n="settings.theme.catppuccin">catppuccin</button>
+          <button type="button" data-value="tokyo" data-i18n="settings.theme.tokyo">tokyo</button>
+          <button type="button" data-value="solar" data-i18n="settings.theme.solar">solar</button>
+          <button type="button" data-value="rose" data-i18n="settings.theme.rose">rose</button>
+        </div>
+        <button class="onboard-next" id="themeNext" type="button" data-i18n="onboard.start">Start</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- slash-command palette: appears when the composer starts with "/" -->
+  <!-- @ file references and the context breakdown are popovers above the composer. -->
+  <div class="popover mention-panel" id="mentionPanel" hidden>
+      <div class="mm-sub-head" data-i18n="mention.title">Files in workspace</div>
+    <div class="mention-list" id="mentionList"></div>
+  </div>
+  <!-- Where short notices appear: on screen for a moment, then gone. They are NOT transcript
+       rows — nothing in the conversation produced them. -->
+  <div class="toast-host" id="toastHost"></div>
+  <!-- The agent todo list, mirrored from its TodoList tool events. -->
+  <div class="popover todo-panel" id="todoPanel" hidden>
+    <div class="mm-sub-head" data-i18n="todo.title">Working plan</div>
+    <div id="todoBody"></div>
+  </div>
+
+  <!-- The session-status panel: the CLI already keeps all of these numbers. -->
+  <div class="popover stats-panel" id="statsPanel" hidden>
+    <div class="mm-sub-head" data-i18n="stats.title">Session</div>
+    <div id="statsBody"></div>
+  </div>
+  <div class="popover ctx-panel" id="ctxPanel" hidden>
+    <div class="mm-sub-head" data-i18n="ctx.title">Context window</div>
+    <div id="ctxBreakdown"></div>
+  </div>
+
+  <div class="command-panel" id="commandPanel" hidden>
+    <div class="command-head" data-i18n="commands.title">Commands</div>
+    <div class="command-list" id="commandList"></div>
+  </div>
+
+  <!-- model picker -->
+  <!-- The model menu: ONE pane at a time. The root lists the two things that can be changed;
+       opening one replaces it with the list to choose from, from the same edge and the same
+       anchor, and the back row at the top of that list returns. Two panels side by side was a
+       cascading menu of different heights, and crossing the gap between them lost the second. -->
+  <div class="model-menu" id="modelPopover" hidden>
+    <div class="popover mm-root" id="mmRoot">
+      <button class="mm-cell" id="mmModelRow" type="button">
+        <span class="mm-label" data-i18n="model.title">Model</span>
+        <span class="mm-value" id="mmModelValue"></span>
+        <span class="mm-chevron">›</span>
+      </button>
+      <button class="mm-cell" id="mmEffortRow" type="button">
+        <span class="mm-label" data-i18n="model.thinking">Thinking</span>
+        <span class="mm-value" id="mmEffortValue"></span>
+        <span class="mm-chevron">›</span>
+      </button>
+      <!-- SHOWN FROM THE COMPOSER, HIDDEN FROM SETTINGS. In the composer this is the only route to
+           credential setup without leaving the conversation; in Settings there is a Providers pane
+           with the same name, and repeating it inside a three-row menu read as a third model
+           choice. renderModelRoot decides, from where the menu was opened. -->
+      <button class="mm-cell" id="configProviders" type="button">
+        <span class="mm-label" data-i18n="model.providers">Configure providers</span>
+        <span class="mm-chevron">›</span>
+      </button>
+    </div>
+
+    <!-- model list, to the right of the root -->
+    <div class="popover mm-sub" id="mmModel" hidden>
+      <div class="mm-sub-head" data-i18n="model.title">Model</div>
+      <input class="mm-search" id="modelSearch" type="search" autocomplete="off" data-i18n-ph="model.search">
+      <div class="mm-list" id="modelList"></div>
+    </div>
+
+    <!-- effort list, to the right of the root -->
+    <div class="popover mm-sub" id="mmEffort" hidden>
+      <div class="mm-sub-head" data-i18n="model.thinking">Thinking</div>
+      <div class="mm-list" id="effortList"></div>
+    </div>
+  </div>
+
+  <!-- settings: categories on the left, one pane at a time -->
+  <div class="sheet" id="settingsSheet" hidden>
+    <div class="settings-card" role="dialog" aria-modal="true">
+      <nav class="settings-nav">
+        <h2 data-i18n="settings">Settings</h2>
+        <!-- TEN PANES IS MORE THAN A GLANCE COVERS: the field filters the list as you type.
+             It narrows the NAVIGATION, not the settings themselves — a filtered pane would hide
+             a control and leave the reader wondering whether it had been removed. -->
+        <input class="settings-search" id="settingsSearch" type="search" autocomplete="off"
+          data-i18n-ph="settings.search" placeholder="Search settings">
+        <div class="settings-search-empty" id="settingsSearchEmpty" hidden></div>
+        <button class="nav-item on" type="button" data-pane="appearance" data-i18n="settings.appearance">Appearance</button>
+        <button class="nav-item" type="button" data-pane="permissions" data-i18n="nav.permissions">Permissions</button>
+        <button class="nav-item" type="button" data-pane="prompt" data-i18n="nav.prompt">Prompt</button>
+        <button class="nav-item" type="button" data-pane="model" data-i18n="nav.model">Model</button>
+        <button class="nav-item" type="button" data-pane="behaviour" data-i18n="settings.behaviour">Behaviour</button>
+        <button class="nav-item" type="button" data-pane="context" data-i18n="nav.context">Context</button>
+        <button class="nav-item" type="button" data-pane="advanced" data-i18n="nav.advanced">Advanced</button>
+        <button class="nav-item" type="button" data-pane="models" data-i18n="nav.models">Models</button>
+        <button class="nav-item" type="button" data-pane="providers" data-i18n="settings.providers">Providers</button>
+        <button class="nav-item" type="button" data-pane="about" data-i18n="settings.about">About</button>
+      </nav>
+
+      <div class="settings-main">
+        <header class="settings-head">
+          <span id="settingsTitle" data-i18n="settings.appearance">Appearance</span>
+          <button class="icon-btn" id="closeSettings" type="button" aria-label="Close">×</button>
+        </header>
+
+        <div class="settings-body">
+          <section class="pane" id="pane-appearance">
+            <div class="field">
+              <label data-i18n="settings.theme">Theme</label>
+              <div class="segment" id="themeSegment">
+                <button type="button" data-value="auto" data-i18n="settings.theme.system">Match system</button>
+                <button type="button" data-value="light" data-i18n="settings.theme.light">Light</button>
+                <button type="button" data-value="dark" data-i18n="settings.theme.dark">Dark</button>
+                <button type="button" data-value="nord" data-i18n="settings.theme.nord">nord</button>
+                <button type="button" data-value="dracula" data-i18n="settings.theme.dracula">dracula</button>
+                <button type="button" data-value="gruvbox" data-i18n="settings.theme.gruvbox">gruvbox</button>
+                <button type="button" data-value="mono" data-i18n="settings.theme.mono">mono</button>
+                <button type="button" data-value="catppuccin" data-i18n="settings.theme.catppuccin">catppuccin</button>
+                <button type="button" data-value="tokyo" data-i18n="settings.theme.tokyo">tokyo</button>
+                <button type="button" data-value="solar" data-i18n="settings.theme.solar">solar</button>
+                <button type="button" data-value="rose" data-i18n="settings.theme.rose">rose</button>
+              </div>
+            </div>
+            <div class="field">
+              <label data-i18n="settings.language">Interface language</label>
+              <div class="segment" id="langSegment">
+                <button type="button" data-value="zh">中文</button>
+                <button type="button" data-value="en">English</button>
+              </div>
+            </div>
+            <!-- THE WHOLE INTERFACE, ONE FONT FAMILY INPUT. A window is one typeface away from
+                 feeling like a different program, and the fixed stack was the loudest thing nobody
+                 could change. The value is a CSS font-family list, so a name with spaces works and
+                 a fallback can be given; empty means the built-in stack. -->
+            <div class="field">
+              <label data-i18n="settings.uiFont">Interface font</label>
+              <p class="hint" data-i18n="settings.uiFontHint">A CSS font-family list, for example "Noto Sans SC, sans-serif". Empty uses the built-in stack.</p>
+              <div class="font-row">
+                <input class="form-input" id="uiFontInput" type="text" spellcheck="false" placeholder="Noto Sans SC, sans-serif">
+                <button class="btn" id="uiFontPick" type="button" data-i18n="settings.uiFontPick">Choose file…</button>
+              </div>
+              <!-- A .ttf/.otf/.woff on disk is not a CSS font-family, so picking one loads it as a
+                   face and writes a family name the rest of the interface can use. -->
+              <p class="hint font-loaded" id="uiFontLoaded" hidden></p>
+            </div>
+            <div class="field">
+              <label data-i18n="settings.costCurrency">Cost currency</label>
+              <p class="hint" data-i18n="settings.costCurrencyHint">Which unit the cost figures are reported in.</p>
+              <div class="segment" data-enum="cost_currency">
+                <button type="button" data-value="usd">USD</button>
+                <button type="button" data-value="cny">CNY</button>
+              </div>
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.reducedMotion">Reduce motion</label>
+                <p class="hint" data-i18n="settings.reducedMotionHint">Replace animation with a slow indicator.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="reduced_motion">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.titleDisplay">Show session title</label>
+                <p class="hint" data-i18n="settings.titleDisplayHint">Print the name above the conversation.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="title_display">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.calmMode">Calm mode</label>
+                <p class="hint" data-i18n="settings.calmModeHint">Drop the encouragement and restate each request in one line before working on it.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="calm_mode">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.toolDetails">Open tool details</label>
+                <p class="hint" data-i18n="settings.toolDetailsHint">Start every tool card expanded instead of collapsed.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="show_tool_details">
+            </div>
+          </section>
+
+          <section class="pane" id="pane-behaviour" hidden>
+            <div class="field">
+              <label data-i18n="settings.webSearchKeys">WebSearch API keys</label>
+              <p class="hint" data-i18n="settings.webSearchHint">One key per line, tried in order.</p>
+              <textarea class="settings-text" data-key="web_search_api_key" spellcheck="false" rows="3"></textarea>
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.autoTitle">Auto title</label>
+                <p class="hint" data-i18n="settings.autoTitleHint">Name a session from its first message.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="auto_title">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.externalPaths">Allow external paths</label>
+                <p class="hint" data-i18n="settings.externalPathsHint">Let tools read and write outside the workspace.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="tool_allow_external_paths">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.saveHistory">Keep notices in history</label>
+                <p class="hint" data-i18n="settings.saveHistoryHint">Store UI notices, not just the conversation.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="save_history">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.saveThinking">Keep thinking in history</label>
+                <p class="hint" data-i18n="settings.saveThinkingHint">Store reasoning in the session file.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="save_thinking">
+            </div>
+            <button class="btn primary" id="saveBehaviour" type="button" data-i18n="settings.saveBehaviour">Save behaviour</button>
+          </section>
+
+
+
+
+          <section class="pane" id="pane-advanced" hidden>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.autoUpdate">Auto update</label>
+                <p class="hint" data-i18n="settings.autoUpdateHint">Install new versions in the background.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="auto_update">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.telemetry">Telemetry</label>
+                <p class="hint" data-i18n="settings.telemetryHint">Send anonymous usage counters. Off unless turned on here.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="telemetry">
+            </div>
+            <!-- HOOKS, the terminal's /hooks, read through the CLI's own describer. Read-only:
+                 a hook list is an array in config.toml and the CLI has no array writer, so an edit
+                 belongs in the file, where the terminal puts it too. -->
+            <div class="field">
+              <label data-i18n="settings.hooks">Hooks</label>
+              <p class="hint" data-i18n="settings.hooksHint">Shell commands the CLI runs around events. Read here; edit config.toml to change them.</p>
+              <pre class="hooks-view" id="hooksView" hidden></pre>
+              <button class="btn" id="hooksLoad" type="button" data-i18n="settings.hooksLoad">Show hooks</button>
+            </div>
+            <div class="field">
+              <label data-i18n="nav.advanced">Advanced</label>
+              <p class="hint" data-i18n="advanced.hint">Further settings are in config.toml, editable from the CLI.</p>
+            </div>
+          </section>
+
+          <section class="pane" id="pane-context" hidden>
+            <!-- WHAT THIS SESSION IS USING, next to the limits that act on it. The controls
+                 below decide when a compaction happens; without the figure the reader is
+                 setting a threshold for a number they cannot see. -->
+            <div class="field">
+              <label data-i18n="ctx.title">Context window</label>
+              <p class="hint" id="ctxPaneNow">—</p>
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.autoCompact">Auto compact</label>
+                <p class="hint" data-i18n="settings.autoCompactHint">Summarise the context when it fills up.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="auto_compact">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.autoTrim">Auto trim</label>
+                <p class="hint" data-i18n="settings.autoTrimHint">Drop old tool output as the context grows.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="auto_trim">
+            </div>
+
+            <div class="field">
+              <label data-i18n="settings.compactThreshold">Compact threshold</label>
+              <p class="hint" data-i18n="settings.compactThresholdHint">Share of the context window that triggers a compaction.</p>
+              <div class="range-row">
+                <input type="range" class="range" data-key="compact_threshold"
+                       min="0.5" max="0.95" step="0.05" data-type="number">
+                <output class="range-out" data-out="compact_threshold">0.8</output>
+              </div>
+            </div>
+            <div class="field">
+              <label data-i18n="settings.trimThreshold">Trim at %</label>
+              <p class="hint" data-i18n="settings.trimThresholdHint">Share of the window that triggers dropping old tool output.</p>
+              <div class="range-row">
+                <input type="range" class="range" data-key="trim_threshold"
+                       min="1" max="99" step="1" data-type="number">
+                <output class="range-out" data-out="trim_threshold">50</output>
+              </div>
+            </div>
+            <div class="field">
+              <label data-i18n="settings.trimKeep">Keep % of tool output</label>
+              <p class="hint" data-i18n="settings.trimKeepHint">How much of an old tool result survives a trim. A different scale from the trigger above.</p>
+              <div class="range-row">
+                <input type="range" class="range" data-key="trim_keep_ratio"
+                       min="1" max="99" step="1" data-type="number">
+                <output class="range-out" data-out="trim_keep_ratio">30</output>
+              </div>
+            </div>
+
+
+            <div class="field">
+              <label data-i18n="settings.compactKeep">Keep after compact</label>
+              <p class="hint" data-i18n="settings.compactKeepHint">Fraction of the conversation kept verbatim.</p>
+              <div class="range-row">
+                <input type="range" class="range" data-key="compact_keep_ratio"
+                       min="0.1" max="0.6" step="0.05" data-type="number">
+                <output class="range-out" data-out="compact_keep_ratio">0.2</output>
+              </div>
+            </div>
+
+            <div class="field">
+              <label data-i18n="settings.renderFps">Render rate</label>
+              <p class="hint" data-i18n="settings.renderFpsHint">Frames per second while a reply streams.</p>
+              <div class="segment" data-enum="render_fps">
+                <button type="button" data-value="30">30</button>
+                <button type="button" data-value="60">60</button>
+                <button type="button" data-value="120">120</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label data-i18n="settings.currency">Cost currency</label>
+              <p class="hint" data-i18n="settings.currencyHint">Which currency session cost is shown in.</p>
+              <div class="segment" data-enum="cost_currency">
+                <button type="button" data-value="USD">USD</button>
+                <button type="button" data-value="CNY">CNY</button>
+              </div>
+            </div>
+
+          </section>
+
+          <!-- Providers: a toolbar that does not scroll away, then the list.
+               The Add and Save buttons used to sit at the bottom of the list, which on a machine
+               with ten providers meant scrolling past all of them to reach the only two controls
+               on the page. They are pinned above it instead. -->
+          <section class="pane" id="pane-prompt" hidden>
+            <div class="field">
+              <label data-i18n="prompt.system">System prompt</label>
+              <p class="hint" data-i18n="prompt.systemHint">Instructions applied to every turn.</p>
+              <div class="preset-bar">
+                <select class="form-input" id="presetFamily"></select>
+                <select class="form-input" id="presetTask"></select>
+                <button class="btn" id="presetLoad" type="button" data-i18n="prompt.loadPreset">Load</button>
+              </div>
+              <textarea class="prompt-editor" data-key="system_prompt" spellcheck="false" rows="10"></textarea>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.append">Append to system prompt</label>
+              <textarea class="prompt-editor" data-key="append_system_prompt" spellcheck="false" rows="4"></textarea>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.plan">Plan mode instructions</label>
+              <textarea class="prompt-editor" data-key="plan_instructions" spellcheck="false" rows="4"></textarea>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.focus">Focus mode instructions</label>
+              <textarea class="prompt-editor" data-key="focus_instructions" spellcheck="false" rows="4"></textarea>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.swarm">Swarm mode instructions</label>
+              <textarea class="prompt-editor" data-key="swarm_instructions" spellcheck="false" rows="4"></textarea>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.personalGlobal">Personal preferences, global</label>
+              <p class="hint" data-i18n="prompt.personalHint">Your own notes, added to every session. The agent never edits this file.</p>
+              <textarea class="prompt-editor" id="personalGlobal" spellcheck="false" rows="4"></textarea>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.personalProject">Personal preferences, this project</label>
+              <textarea class="prompt-editor" id="personalProject" spellcheck="false" rows="4"></textarea>
+            </div>
+            <!-- MEMORY, not preferences: the agent APPENDS these itself through its Memory tool,
+                 so they are shown as the record they are rather than as a form to fill. Editable
+                 because a wrong note is worth correcting by hand. -->
+            <div class="field">
+              <label data-i18n="prompt.memoryGlobal">Memory, global</label>
+              <p class="hint" data-i18n="prompt.memoryHint">Notes that outlive a session. The agent writes them itself through its Memory tool; you can correct them here.</p>
+              <textarea class="prompt-editor" id="memoryGlobal" spellcheck="false" rows="4"></textarea>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.memoryProject">Memory, this project</label>
+              <textarea class="prompt-editor" id="memoryProject" spellcheck="false" rows="4"></textarea>
+            </div>
+            <button class="btn primary" id="savePrompts" type="button" data-i18n="settings.savePrompts">Save prompts</button>
+          </section>
+
+          <section class="pane" id="pane-model" hidden>
+            <div class="field">
+              <label data-i18n="prompt.model">Default model</label>
+              <!-- The same chooser the composer uses, opening the same menu. -->
+              <button class="model-chip settings-model-chip" id="settingsModelChip" type="button">
+                <span id="settingsModelName">model</span>
+                <span class="chip-effort" id="settingsModelEffort"></span>
+              </button>
+              <p class="hint" data-i18n="prompt.modelHint">Click to choose the model; the same menu the composer uses.</p>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.subagent">Subagent model</label>
+              <!-- A CARD, NOT A BOX FOR AN ID. A model is chosen from the ones this machine
+                   knows; a bare text input asked the reader to remember an exact id for a
+                   setting they touch a few times a year. Empty means "same as the default",
+                   which the chip says rather than showing nothing. -->
+              <button class="model-chip settings-model-chip" id="subagentModelChip" type="button">
+                <span id="subagentModelName"></span>
+              </button>
+              <p class="hint" data-i18n="prompt.subagentHint">Used for delegated work. Leave it on the default unless a cheaper model is enough.</p>
+            </div>
+            <div class="field">
+              <label data-i18n="prompt.secondary">Secondary model</label>
+              <button class="model-chip settings-model-chip" id="secondaryModelChip" type="button">
+                <span id="secondaryModelName"></span>
+              </button>
+              <p class="hint" data-i18n="prompt.secondaryHint">Used for side questions and recaps.</p>
+            </div>
+            <!-- PROMPT CACHING AND DEFAULT REASONING ARE NOT SETTINGS.
+
+                 Caching is on whenever the provider supports it; `prompt_cache = false` in
+                 config.toml is the only way to turn it off, and there is no reason to want it
+                 off. The switch here offered a way to make every turn slower and dearer, and its
+                 default state displayed the opposite of what was in force.
+
+                 Reasoning has its own control where the model is chosen, the effort levels, and a
+                 second global switch fought with it: a session could carry a grade AND
+                 `reasoning = false`, and then nothing asked the model to think. -->
+            <button class="btn primary" id="saveModelSettings" type="button" data-i18n="settings.saveModelSettings">Save model settings</button>
+          </section>
+
+          <section class="pane" id="pane-models" hidden>
+            <div class="field">
+              <label data-i18n="settings.modelList">Models</label>
+              <p class="hint" data-i18n="settings.modelListHint">Every model hncode knows about. Click one to see what is stored and edit its display name, context window or output limit.</p>
+              <div class="model-list-view" id="modelListView"></div>
+            </div>
+            <!-- The editor is also the PREVIEW: the read-only rows say what is actually in
+                 force for this model, which is the question that sends people to config.toml. -->
+            <div class="field" id="modelEditBox" hidden>
+              <label id="modelEditTitle" data-i18n="settings.modelEdit">Edit model</label>
+              <div class="model-facts" id="modelFacts"></div>
+              <div class="model-edit-fields">
+                <label data-i18n="settings.modelDisplay">Display name</label>
+                <input class="form-input" id="modelDisplayName" type="text" spellcheck="false">
+                <label data-i18n="settings.modelContext">Context window</label>
+                <input class="form-input" id="modelContext" type="text" inputmode="numeric" spellcheck="false">
+                <label data-i18n="settings.modelOutput">Max output tokens</label>
+                <input class="form-input" id="modelOutput" type="text" inputmode="numeric" spellcheck="false">
+              </div>
+              <button class="btn primary" id="modelSaveEdit" type="button" data-i18n="settings.save">Save</button>
+            </div>
+          </section>
+
+          <section class="pane" id="pane-providers" hidden>
+            <div class="provider-tools">
+              <button class="btn primary" id="providerAdd" type="button" data-i18n="settings.providerAdd">Add provider</button>
+              <button class="btn secondary" id="providerSave" type="button" data-i18n="settings.save">Save</button>
+              <span class="provider-tools-note" id="providerNote"></span>
+            </div>
+            <div class="provider-list" id="providerList"></div>
+          </section>
+
+          <section class="pane" id="pane-permissions" hidden>
+            <div class="field">
+              <label data-i18n="settings.permissions">Permission rules</label>
+              <p class="hint" data-i18n="settings.permissionsHint">Standing rules checked before every tool call. One rule per line.</p>
+            </div>
+            <div class="field">
+              <label data-i18n="perm.allow">Always allow</label>
+              <textarea class="rule-editor" id="rulesAllow" spellcheck="false" rows="4"></textarea>
+            </div>
+            <div class="field">
+              <label data-i18n="perm.ask">Always ask</label>
+              <textarea class="rule-editor" id="rulesAsk" spellcheck="false" rows="4"></textarea>
+            </div>
+            <div class="field">
+              <label data-i18n="perm.deny">Always deny</label>
+              <textarea class="rule-editor" id="rulesDeny" spellcheck="false" rows="4"></textarea>
+            </div>
+            <p class="hint" data-i18n="perm.syntax"></p>
+            <button class="btn primary" id="saveRules" type="button" data-i18n="settings.saveRules">Save rules</button>
+          </section>
+
+          <section class="pane" id="pane-about" hidden>
+          <button class="btn secondary" id="runDoctor" type="button" data-i18n="settings.runDoctor">Run diagnostics</button>
+          <pre class="doctor-output" id="doctorOutput" hidden></pre>
+            <div class="about" id="aboutText"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Adding a provider asks for all four fields in one dialog.
+       The list itself only shows what is already configured; a new provider is a small form, not
+       an empty row pushed into the list, because every one of base URL, protocol and key has to
+       be set before it works and a blank card gave no hint of that. -->
+  <div class="sheet" id="providerSheet" hidden>
+    <div class="sheet-card" role="dialog" aria-modal="true">
+      <header class="sheet-head">
+        <h2 data-i18n="settings.providerAdd">Add provider</h2>
+        <button class="icon-btn" id="providerCancel" type="button" aria-label="Close">×</button>
+      </header>
+      <div class="sheet-body">
+        <!-- TWO PATHS, the same two the terminal offers. A KNOWN provider comes from the
+             models.dev catalog: its base URL and wire format arrive with the entry, so the only
+             thing to type is the key. A CUSTOM provider needs all four fields. The catalog used
+             to be eight hardcoded names, which meant anything else required knowing its URL. -->
+        <div class="field">
+          <label data-i18n="provider.source">Where from</label>
+          <div class="segment" id="npSource">
+            <button type="button" data-value="catalog" data-i18n="provider.fromCatalog">From the catalog</button>
+            <button type="button" data-value="custom" data-i18n="provider.custom">Custom</button>
+          </div>
+        </div>
+        <div class="field" id="npCatalogField">
+          <label data-i18n="provider.catalogLabel">Provider</label>
+          <input class="form-input" id="npCatalogSearch" type="text" spellcheck="false" data-i18n-ph="provider.searchCatalog" placeholder="Search providers…">
+          <div class="catalog-list" id="npCatalogList"></div>
+        </div>
+        <div class="field">
+          <label data-i18n="settings.providerName">Name</label>
+          <input class="form-input" id="npName" type="text" spellcheck="false" placeholder="my-provider">
+        </div>
+        <div class="field" id="npUrlField">
+          <label data-i18n="settings.baseUrl">Base URL</label>
+          <input class="form-input" id="npUrl" type="text" spellcheck="false" placeholder="https://api.example.com/v1">
+        </div>
+        <div class="field" id="npProtocolField">
+          <label data-i18n="settings.protocol">Protocol</label>
+          <div class="segment" id="npProtocol">
+            <button type="button" data-value="openai">OpenAI</button>
+            <button type="button" data-value="responses">Responses</button>
+            <button type="button" data-value="anthropic">Anthropic</button>
+          </div>
+        </div>
+        <div class="field">
+          <label data-i18n="settings.apiKey">API key</label>
+          <input class="form-input" id="npKey" type="text" spellcheck="false" placeholder="sk-…">
+        </div>
+      </div>
+      <footer class="sheet-foot">
+        <button class="btn secondary" id="providerCancel2" type="button" data-i18n="settings.cancel">Cancel</button>
+        <button class="btn primary" id="providerCreate" type="button" data-i18n="settings.create">Add</button>
+      </footer>
+    </div>
+  </div>
+
+  <div class="confirm-backdrop" id="confirmSheet" hidden>
+    <div class="confirm-card" role="alertdialog" aria-labelledby="confirmText">
+      <p class="confirm-text" id="confirmText"></p>
+      <div class="confirm-foot">
+        <button class="btn secondary" id="confirmNo" type="button"></button>
+        <button class="btn primary" id="confirmYes" type="button"></button>
+      </div>
+    </div>
+  </div>
+
+<!-- KEYBOARD SHORTCUTS. One sheet, opened with `?` (shift+/): the same list /help prints in
+     the terminal, so the two surfaces never disagree about what a key does. -->
+<div class="sheet" id="keysSheet" hidden>
+  <div class="sheet-card keys-card" role="dialog" aria-modal="true">
+    <header class="sheet-head">
+      <h2 data-i18n="keys.title">Keyboard shortcuts</h2>
+      <button class="sheet-x" id="keysClose" type="button" aria-label="Close">&times;</button>
+    </header>
+    <div class="keys-list" id="keysList"></div>
+  </div>
+</div>
+  <div class="sheet" id="captureSheet" hidden>
+    <div class="sheet-card capture-card" role="dialog" aria-modal="true">
+      <header class="sheet-head">
+        <h2 data-i18n="capture.title">Save conversation as image</h2>
+        <button class="icon-btn" id="captureClose" type="button" aria-label="Close">×</button>
+      </header>
+      <div class="sheet-body">
+        <p class="hint" data-i18n="capture.hint">Choose which messages to include.</p>
+        <label class="capture-row master"><input type="checkbox" id="captureAll" checked> <span data-i18n="capture.all">All messages</span></label>
+        <div id="captureList" class="capture-list"></div>
+      </div>
+      <footer class="sheet-foot">
+        <button class="btn" id="captureCancel" type="button" data-i18n="settings.cancel">Cancel</button>
+        <label class="capture-format"><input type="checkbox" id="captureMd"> <span data-i18n="capture.asMarkdown">Markdown</span></label>
+        <button class="btn primary" id="captureSave" type="button" data-i18n="capture.save">Save as image</button>
+      </footer>
+    </div>
+  </div>
+
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

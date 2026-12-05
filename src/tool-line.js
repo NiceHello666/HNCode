@@ -55,7 +55,7 @@ const MAX_ARG = 60;
  * of characters, and printing it whole wrapped the row across the screen for every call. Ctrl+O is the escape hatch —
  * whoever expands tool output to read it wants to see the command they are reading the output OF.
  */
-export function keyArgument(name, args, workspace, expanded = false) {
+export function keyArgument(name, args, workspace, expanded = false, budget = MAX_ARG) {
   if (!args || typeof args !== 'object') return '';
   const keys = KEY_ARG[name] || Object.keys(args);
   // Expanded: the whole value, with newlines kept, so a multi-line script shows as the lines it was written as rather
@@ -81,15 +81,15 @@ export function keyArgument(name, args, workspace, expanded = false) {
     while (valueLines.length > 1 && valueLines[valueLines.length - 1].trim() === '') valueLines.pop();
     let text = valueLines[0];
     const rest = valueLines.length > 1 ? valueLines.length - 1 : 0;
-    if (text.length > MAX_ARG) {
+    if (text.length > budget) {
       text = (k === 'path' || k === 'file_path')
-          ? '…' + text.slice(text.length - (MAX_ARG - 1))
-          : text.slice(0, MAX_ARG - 1) + '…';
+          ? '…' + text.slice(text.length - (budget - 1))
+          : text.slice(0, budget - 1) + '…';
     } else if (rest) {
       // Make room for the marker before adding it, so the row never overflows: the count is dropped first because the
       // ellipsis already carries the important half of the message.
       const withCount = `… (+${rest} line${rest === 1 ? '' : 's'})`;
-      text += text.length + withCount.length <= MAX_ARG
+      text += text.length + withCount.length <= budget
         ? withCount
         : '…';
     }
@@ -109,7 +109,14 @@ export function keyArgument(name, args, workspace, expanded = false) {
  */
 export function formatToolLine(msg, workspace, spin, pulseStart, shimmerEdge, expanded = false, reducedMotion = false, width = 0) {
   const name = msg.toolName || '';
-  const arg = keyArgument(name, msg.toolArgs, workspace, expanded);
+  // THE ARGUMENT IS CUT TO WHAT IS LEFT OF THE ROW.
+  //
+  // It was cut to a hardcoded 60 characters, so `● Using Bash (…)` measured 13 + 60 = 73
+  // columns on every terminal. Anything narrower than that was wrapped BY THE TERMINAL,
+  // taking two display rows where the frame counted one, and every row below moved down.
+  // `width` is the row the caller has; the verb and the name come out of it first.
+  const argBudget = Math.max(8, (width || 0) - (msg.pending ? 'Using' : 'Used').length - 1 - name.length - 3);
+  const arg = keyArgument(name, msg.toolArgs, workspace, expanded, argBudget);
   const verb = msg.pending ? 'Using' : 'Used';
   let nameDisplay;
   if (msg.pending) {

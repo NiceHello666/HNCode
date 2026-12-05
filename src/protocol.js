@@ -1,0 +1,184 @@
+// The wire protocol between a front end and a running hncode session.
+//
+// WHY A PROTOCOL FILE
+// -------------------
+// The events used to be an informal set of shapes: the CLI wrote `{"type":"data","text":…}`
+// to stdout and the window read them with a switch. Nothing said which fields each type
+// carries, what a front end may send, or what the answer to a request looks like — so a new
+// event meant guessing, and a wrong guess was a field that was silently `undefined` on the
+// other side.
+//
+// This file is the ONE place that says it. Every event has a name and a fixed field list; every
+// request has a name and an answer shape. Both ends read this, so a field cannot be added on
+// one side and forgotten on the other.
+//
+// THE ENVELOPE
+// ------------
+// Everything on the wire is one JSON object per line (NDJSON). A line is a complete message, so
+// a reader never has to guess where a message ends, and a writer never has to frame one.
+//
+//   SERVER -> CLIENT
+//     { "type": "event", "event": { … } }     a thing happened
+//     { "type": "reply", "id": "…", "ok": true, "result": … }
+//     { "type": "hello", "session": { … } }   the first line, once
+//
+//   CLIENT -> SERVER
+//     { "id": "…", "op": "submit", "text": "…" }
+//     { "id": "…", "op": "interrupt" }
+//
+// Every request carries an `id`, and the reply carries the same one: a front end that sends
+// three things at once can tell which answer belongs to which.
+//
+// WHY ONE DIRECTION OF TRUTH
+// --------------------------
+// The session is the only authority. The front end holds a COPY of what it has seen, and the
+// server pushes the authoritative state whenever it changes. The front end never merges its own
+// idea of the conversation with the server's: that is how two views of one conversation drift
+// apart and start disagreeing about what was said.
+
+// The events the session publishes. Each entry says what the event means and which fields it
+// carries; a field that is not listed does not exist.
+export const EVENTS = {
+  // A chunk of the reply's text.
+  data: { fields: ['text'] },
+  // A chunk of the model's reasoning.
+  think: { fields: ['text'] },
+  // The reasoning finished for this step.
+  thinking_done: { fields: [] },
+  // A tool call started; `id` identifies it for everything that follows.
+  tool_start: { fields: ['id', 'name'] },
+  // The tool's arguments, arriving in pieces.
+  tool_args: { fields: ['id', 'chunk'] },
+  // The tool's arguments, complete.
+  tool_use: { fields: ['id', 'name', 'args'] },
+  // A piece of the tool's output.
+  tool_output: { fields: ['id', 'chunk'] },
+  // The tool finished. `failed` is true when it did not succeed.
+  tool_result: { fields: ['id', 'name', 'output', 'failed', 'diff', 'editDiff', 'content', 'text'] },
+  // The tool wants the person to type something.
+  tool_stdin_waiting: { fields: ['id', 'waiting'] },
+  // A round of the agent's loop began.
+  step_start: { fields: ['step', 'round'] },
+  // The context window's current state.
+  context: { fields: ['tokens', 'max', 'breakdown'] },
+  // Token and cost accounting.
+  usage: { fields: ['usage', 'total'] },
+  // The plan the agent is working through.
+  todos: { fields: ['todos'] },
+  // The turn's prose is complete.
+  done: { fields: [] },
+  // The turn was stopped by the person.
+  stopped: { fields: [] },
+  // The turn ended because the provider aborted it.
+  aborted: { fields: [] },
+  // Something went wrong. `error` says what.
+  error: { fields: ['error'] },
+  // A line was steered into the running turn.
+  steer: { fields: ['text'] },
+  // The history was compacted.
+  compacting: { fields: ['before', 'keep', 'dropped'] },
+  // The compaction was called off.
+  compaction_cancelled: { fields: ['reason'] },
+  // Old tool results were dropped to make room.
+  results_trimmed: { fields: ['elided', 'elidedBytes'] },
+  // The provider's response was truncated and the turn was retried.
+  truncation_recovery: { fields: ['attempt'] },
+  // The session's objective changed.
+  goal: { fields: ['goal', 'owner', 'round'] },
+  // The tool wants permission to run.
+  // HYPHENATED, matching the window's own switch. The underscore spelling never matched, so a
+  // tool waiting for permission was invisible and its turn hung.
+  'approval-request': { fields: ['id', 'name', 'args'] },
+  // The tool wants the person to answer a question.
+  'question-request': { fields: ['id', 'questions'] },
+  // The status sentence for the session's footer.
+  status: { fields: ['status'] },
+};
+
+// The requests a front end may make.
+//
+//   submit    — run a turn with this text
+//   dispatch  — run a slash command
+//   interrupt — stop the running turn
+//   enqueue   — queue a line for after the current turn
+//   set_mode  — change the permission mode
+//   approve   — answer a permission request
+//   answer    — answer a question request
+//   ping      — keep the connection alive
+export const REQUESTS = {
+  // Which conversation this connection is watching. Answered with its current state, so a front
+  // end that just connected does not start from an empty window.
+  // `workspace` is the folder the caller wants a NEW conversation to work in. The catalogue strips
+  // any field it does not name, so leaving it out here dropped the window's chosen folder before
+  // the server ever saw it.
+  open: { fields: ['sessionId', 'workspace'], result: 'object' },
+  submit: { fields: ['text'], result: 'null' },
+  dispatch: { fields: ['cmd', 'arg'], result: 'any' },
+  interrupt: { fields: [], result: 'null' },
+  enqueue: { fields: ['text'], result: 'boolean' },
+  set_mode: { fields: ['mode'], result: 'string' },
+  // The folder a conversation works in. The chip can change it mid-session, and every tool
+  // resolves a path against it.
+  set_workspace: { fields: ['workspace'], result: 'boolean' },
+  // Re-read config.toml. The window owns the model picker, and every choice writes that file;
+  // without this the server keeps the model it resolved at startup.
+  reload_config: { fields: [], result: 'object' },
+  approve: { fields: ['target', 'approved'], result: 'null' },
+  answer: { fields: ['target', 'answers'], result: 'null' },
+  ping: { fields: [], result: 'string' },
+};
+
+/**
+ * Build a server-to-client message.
+ *
+ * `event` is checked against the catalogue: an event nobody declared is a mistake, and it is
+ * worth saying so where it happened rather than letting the other end read a missing field.
+ */
+export function eventMessage(name, payload = {}) {
+  const spec = EVENTS[name];
+  if (!spec) throw new Error(`unknown event: ${name}`);
+  const event = { type: name };
+  for (const f of spec.fields) {
+    if (payload[f] !== undefined) event[f] = payload[f];
+  }
+  return { type: 'event', event };
+}
+
+/**
+ * Build a client-to-server message.
+ *
+ * The same check as the events: an unknown operation is rejected at the boundary, with a reason
+ * the caller can show, rather than being ignored and leaving the caller waiting for an answer
+ * that will never come.
+ */
+export function requestMessage(id, op, payload = {}) {
+  const spec = REQUESTS[op];
+  if (!spec) throw new Error(`unknown operation: ${op}`);
+  const msg = { id: String(id || ''), op };
+  for (const f of spec.fields) {
+    if (payload[f] !== undefined) msg[f] = payload[f];
+  }
+  return msg;
+}
+
+/** Is this a well-formed request? Returns an error string, or '' when it is fine. */
+export function validateRequest(msg) {
+  if (!msg || typeof msg !== 'object') return 'not an object';
+  if (typeof msg.op !== 'string') return 'no op';
+  const spec = REQUESTS[msg.op];
+  if (!spec) return `unknown operation: ${msg.op}`;
+  if (msg.id === undefined || msg.id === null || msg.id === '') return 'no id';
+  if (msg.op === 'submit' && !(typeof msg.text === 'string' && msg.text.trim())) {
+    return 'submit needs a text';
+  }
+  if (msg.op === 'dispatch' && !(typeof msg.cmd === 'string' && msg.cmd.trim())) {
+    return 'dispatch needs a command';
+  }
+  if (msg.op === 'enqueue' && !(typeof msg.text === 'string' && msg.text.trim())) {
+    return 'enqueue needs a text';
+  }
+  if (msg.op === 'set_mode' && !['ask', 'yolo', 'auto'].includes(msg.mode)) {
+    return `unknown mode: ${msg.mode}`;
+  }
+  return '';
+}

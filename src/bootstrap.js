@@ -26,7 +26,7 @@ let pluginsLoaded = false;
 export function pluginsAlreadyLoaded() { return pluginsLoaded; }
 export function markPluginsLoaded() { pluginsLoaded = true; }
 
-export async function bootstrap({ loadPlugins = true } = {}) {
+export async function bootstrap({ loadPlugins = true, surface = 'tui' } = {}) {
   // Patch loader first, but never let it break startup: installPatchLoader is
   // already non-throwing, and we belt-and-brace with try/catch here.
   try {
@@ -39,11 +39,18 @@ export async function bootstrap({ loadPlugins = true } = {}) {
   if (!loadPlugins) return { pluginDir: null, loaded: [] };
 
   try {
+    // WHICH SURFACE THE PLUGINS ARE LOADING INTO, set before anything else can matter.
+    //
+    // A plugin reads `api.surface` during install() to decide whether to register a rail row or a
+    // status-bar widget, so the answer has to be in place before the first install runs. It is set
+    // even when there is no plugin directory: `setPluginSurface` is cheap, and leaving it at the
+    // default would make a later `/reload` inherit the wrong surface.
+    const { setPluginSurface, loadPlugins: load } = await import('./plugin.js');
+    setPluginSurface(surface);
     const { resolveConfig } = await import('./config.js');
     const cfg = resolveConfig();
     if (!cfg.pluginDir) return { pluginDir: null, loaded: [] };
 
-    const { loadPlugins: load } = await import('./plugin.js');
     const loaded = await load(cfg.pluginDir);
     markPluginsLoaded();
     return { pluginDir: cfg.pluginDir, loaded };

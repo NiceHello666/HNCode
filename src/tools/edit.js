@@ -28,7 +28,8 @@ import { hashRegion as hashLines } from './read.js';
 
 export const spec = {
   name: 'Edit',
-  description: `Edit a file. Three shapes: LINE-RANGE (path + start_line + end_line + new_string),
+  description: `READ THE FILE FIRST. Never edit what you have not read this turn — the contents move, and an edit against a remembered version fails or lands in the wrong place. Read a file again after anything else has changed it.
+Edit a file. Three shapes: LINE-RANGE (path + start_line + end_line + new_string),
 SUBSTRING (path + old_string + new_string, unique unless replace_all), RANGED SUBSTRING (the same plus
 start_line + end_line, which narrows where old_string is searched).
 
@@ -173,8 +174,10 @@ duplicate, the fix is to remove the duplicated line — never to restate another
     let rangeHandled = hasSubKeys;
     if (hasRangeKeys && hasSubKeys && hasNewString) {
       if ((start_line != null) !== (end_line != null)) {
-        // Ignore the unpaired bound; `searchFrom`/`searchTo` stay at the whole file and `rangedToWindow`
-        // was already set above.
+        // Ignore the unpaired bound: `searchFrom`/`searchTo` stay at the whole file, so the
+        // snippet is searched everywhere. `rangeHandled` is already true from `hasSubKeys`, which
+        // is what keeps the line-range guard below from seeing the same half-given bound and
+        // rejecting a call that was already complete.
         searchFrom = 0;
         searchTo = 0;
       } else {
@@ -258,7 +261,8 @@ duplicate, the fix is to remove the duplicated line — never to restate another
       if (ctx) ctx.lastEditDiff = buildEditDiff({ fileLines: lines, oldText: replacedText, newText: inserted.join('\n'), startLine: start, filePath: p });
       const written = Math.max(1, inserted.length);
       const excerpt = readAfterEdit(p, start, written, ctx);
-      return `Edited ${args.path}: replaced lines ${start}-${end} (${removed} line${removed === 1 ? '' : 's'}) with ${inserted.length} line${inserted.length === 1 ? '' : 's'}.\n\n${excerpt}`.trimEnd();
+      // THE CHANGED REGION IS THE ANSWER. See the note in write.js.
+      return excerpt.trimEnd();
     }
 
     // ---- SUBSTRING mode (old_string -> new_string) --------------------------
@@ -415,7 +419,8 @@ duplicate, the fix is to remove the duplicated line — never to restate another
     const writtenLines = normalizeText(new_string).split('\n').length;
     const excerpt = readAfterEdit(p, editedAt, writtenLines, replace_all ? null : ctx);
     if (replace_all && ctx && ctx.readPool) ctx.readPool.delete(p);
-    return `Edited ${args.path}: replaced ${occurrences} occurrence(s).\n\n${excerpt}`.trimEnd();
+    // THE CHANGED REGION IS THE ANSWER. See the note in write.js.
+    return excerpt.trimEnd();
   },
 };
 

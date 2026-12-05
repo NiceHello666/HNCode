@@ -1,0 +1,96 @@
+{
+  "name": "hncode-desktop",
+  "version": "1.0.0",
+  "description": "Desktop GUI for hncode 1.0.0",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.mjs",
+    "sync-version": "node scripts/sync-version.mjs",
+    "icons": "electron scripts/make-icons.cjs",
+    "dist": "npm run sync-version && npm run check-deps && electron-builder --publish never",
+    "dist:dir": "npm run sync-version && electron-builder --dir --publish never",
+    "check-deps": "node scripts/check-deps.mjs"
+  },
+  "dependencies": {
+    "@hncode/hncode": "^1.0.0",
+    "electron-updater": "6.1.7",
+    "katex": "^0.16.11",
+    "mermaid": "^10.9.8",
+    "pseudocode": "^2.4.1"
+  },
+  "devDependencies": {
+    "electron": "22.3.27",
+    "electron-builder": "24.13.3"
+  },
+  "build": {
+    "appId": "com.hncode.gui",
+    "productName": "HNCode",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "directories": {
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "HNCode",
+      "multiLanguageInstaller": true,
+      "installerLanguages": [
+        "zh_CN",
+        "en_US"
+      ],
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.icns"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Development",
+      "icon": "build/icons",
+      "desktop": {
+        "Name": "HNCode",
+        "Comment": "Desktop GUI for the hncode coding agent"
+      }
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/NiceHello666/HNCode/releases/latest/download/",
+        "channel": "latest"
+      }
+    ],
+    "asarUnpack": [
+      "**/node_modules/@hncode/hncode/**"
+    ]
+  },
+  "allowScripts": {
+    "electron": true
+  }
+}

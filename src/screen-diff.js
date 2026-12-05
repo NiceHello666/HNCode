@@ -491,7 +491,20 @@ export function placementRows(img, height) {
 function rowText(screen, y, from, to) {
   let out = '';
   let styleId = -1;
-  for (let x = from; x < to; x++) {
+  // A RUN STARTS ON A CHARACTER, NEVER ON THE SECOND HALF OF A WIDE ONE.
+  //
+  // The second half of a wide glyph — the `spacer` cell a CJK character occupies beside
+  // its first — holds no character of its own. Writing the run from there would emit the
+  // following character INTO the middle of the wide one, and the terminal would put it one
+  // column to the left of where the grid says it goes: the row came out one character wide
+  // and everything after it shifted, which is how a tool line came to read `BBash`.
+  //
+  // So the run starts at the wide character's FIRST half when the range begins in its
+  // second, and the wide character's own second half is skipped as it always was — the
+  // terminal advances the cursor over it by itself.
+  let start = from;
+  while (start > 0 && screen.isSpacer(start, y)) start--;
+  for (let x = start; x < to; x++) {
     if (screen.isSpacer(x, y)) continue;
     const cell = screen.at(x, y);
     if (cell.styleId !== styleId) {

@@ -17,6 +17,7 @@
 // tolerant: a plan is free-form Markdown, so a missed file reference degrades to
 // "fewer files listed", never to an error.
 
+import { uiText, t, getUiLang } from './i18n.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -113,16 +114,17 @@ export function reviewLines(plan, workspace) {
   const stats = planStats(plan);
   const files = filesReferenced(plan);
   const lines = [];
-  lines.push(`Steps: ${stats.steps}   Lines: ${stats.lines}   Files mentioned: ${files.length}`);
+  lines.push(t(getUiLang(), 'plan.summary',
+    { steps: stats.steps, lines: stats.lines, files: files.length }));
   lines.push('');
   if (files.length) {
-    lines.push('Files this plan will touch:');
+    lines.push(uiText('Files this plan will touch:'));
     for (const f of files.slice(0, 40)) lines.push(`  ${f}`);
-    if (files.length > 40) lines.push(`  … and ${files.length - 40} more`);
+    if (files.length > 40) lines.push('  ' + t(getUiLang(), 'plan.andMore', { n: files.length - 40 }));
   } else {
-    lines.push('No specific files named in the plan.');
+    lines.push(uiText('No specific files named in the plan.'));
   }
   lines.push('');
-  lines.push('Enter = approve & execute   e = edit the plan   Esc = keep planning');
+  lines.push(uiText('Enter = approve & execute   e = edit the plan   Esc = keep planning'));
   return lines;
 }

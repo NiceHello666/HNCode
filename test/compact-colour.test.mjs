@@ -81,3 +81,29 @@ test('the return to orange fades too, rather than snapping', () => {
   assert.ok(row.rgb[0] > BLUE[0] && row.rgb[0] < ORANGE[0],
     `on the way back the red channel is between blue and orange: ${row.rgb[0]}`);
 });
+
+test('a compaction is not painted as a stalled model', () => {
+  // THE STALL WARNING IS FOR A MODEL THAT WENT QUIET. A manual /compact runs its summariser
+  // as a separate one-shot request, so `lastTokenAt` is never stamped and the row looked
+  // stalled for the whole round trip — the spinner glyph turned the warning red while the
+  // one thing that was actually happening was working normally.
+  const row = workingRow((s) => {
+    s.compacting = true;
+    s.compactingSince = Date.now() - 5000;
+    s.lastTokenAt = Date.now() - 20000;   // no output for twenty seconds
+    s.hasActiveTools = false;
+  });
+  assert.deepEqual(row.rgb, BLUE, `the glyph stays on the compaction blue: ${JSON.stringify(row.rgb)}`);
+  assert.match(row.plain, /Compacting/, 'and the words say what is happening');
+});
+
+test('a quiet WORKING turn still turns the glyph toward the warning colour', () => {
+  // The other half of the rule: silencing the warning for a compaction must not silence it
+  // for the case it was written for.
+  const row = workingRow((s) => {
+    s.compacting = false;
+    s.lastTokenAt = Date.now() - 20000;
+    s.hasActiveTools = false;
+  });
+  assert.ok(row.rgb[0] > 200, `the glyph moved toward red: ${JSON.stringify(row.rgb)}`);
+});

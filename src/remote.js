@@ -118,6 +118,30 @@ function rawUrl(repo, ref, file) {
   return `https://raw.githubusercontent.com/${repo}/${ref}/${file}`;
 }
 
+/**
+ * One file's text, through the CONTENTS API.
+ *
+ * `raw.githubusercontent.com` is a separate host, and on some networks it is unreachable while
+ * `api.github.com` answers fine — which is the state this was found in: the plugin list loaded and every
+ * row came back without a description, because the description needs the file and the file needed the
+ * blocked host. The contents API returns the same bytes as base64 from the host that already works.
+ *
+ * Falls back to the raw URL so a network where the opposite is true still gets its descriptions.
+ */
+async function fetchFileText(repo, ref, file, { timeoutMs = 20000 } = {}) {
+  try {
+    const r = await ghJson(`https://api.github.com/repos/${repo}/contents/${file}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`);
+    if (r.ok && r.data && typeof r.data.content === 'string') {
+      // THE API WRAPS THE BASE64 IN NEWLINES, which `atob` rejects.
+      const clean = r.data.content.replace(/\s+/g, '');
+      try {
+        return { ok: true, text: Buffer.from(clean, 'base64').toString('utf8') };
+      } catch { /* fall through to the raw host */ }
+    }
+  } catch { /* fall through */ }
+  return fetchText(rawUrl(repo, ref, file), { timeoutMs });
+}
+
 // Each item is a DIRECTORY in the repo (skills/<name>/, plugins/<name>/). A loose file
 // at the top level is ignored: the convention is the contract, and accepting both
 // would make the listing ambiguous about what a name refers to.
@@ -133,6 +157,82 @@ export async function listRemoteSkills({ repo = DEFAULT_REPO, ref = DEFAULT_REF 
   const r = await ghJson(apiContents(repo, ref, 'skills'));
   if (!r.ok) return r;
   return { ok: true, items: dirsOnly(r.data) };
+}
+
+/**
+ * The one-line summary at the top of a plugin file.
+ *
+ * A plugin has no front-matter, so the header comment is the only place the author says what it does.
+ * The first sentence of the first block comment is taken as-is; a file with no comment returns an empty
+ * string rather than a guess.
+ */
+function describePlugin(text) {
+  const src = String(text || '');
+  // THE FIRST COMMENT, WHICHEVER FORM IT TAKES.
+  //
+  //   // alias plugin — user-defined command aliases   ← this repository
+  //   /** Echo back the given text. */                  ← a library-style file
+  //
+  // Reading only the block form found nothing for most plugins, and a catalogue of blank rows is the
+  // same as no catalogue.
+  let body = [];
+
+  const blockMatch = /\/\*\*?([\s\S]*?)\*\//.exec(src);
+  const lineMatch = /^(?:\s*\/\/[^\n]*\n?)+/.exec(src);
+  // WHICHEVER COMES FIRST is the header; a file may legitimately have a leading `//` run before a
+  // block comment, and the first one written is the one that says what the file is.
+  const blockAt = blockMatch ? blockMatch.index : -1;
+  const lineAt = lineMatch ? lineMatch.index : -1;
+
+  if (lineAt >= 0 && (blockAt < 0 || lineAt < blockAt)) {
+    body = lineMatch[0]
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^\s*\/\/\s?/, '').trim())
+      .filter(Boolean);
+  } else if (blockAt >= 0) {
+    body = blockMatch[1]
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^\s*\*?\s?/, '').trim())
+      .filter(Boolean);
+  }
+  if (!body.length) return '';
+
+  // THE FIRST PARAGRAPH, JOINED: a description wrapped over three lines is still one sentence.
+  const para = [];
+  for (const line of body) {
+    // A blank line ends it, and so does a tag or a heading — those start something else.
+    if (!line) break;
+    if (/^[@#]/.test(line) || /^[A-Z][A-Za-z ]+:$/.test(line)) break;
+    para.push(line);
+  }
+  const joined = para.join(' ').trim();
+  if (!joined) return '';
+  // UP TO THE FIRST FULL STOP, so a long header does not overflow a list row.
+  const stop = joined.search(/[.!?](\s|$)/);
+  return stop > 0 ? joined.slice(0, stop + 1) : joined;
+}
+
+/**
+ * List the plugins in the repo WITH what each one is for.
+ *
+ * One request per plugin, the same shape as `listRemoteSkillsDetailed`: a failure leaves that entry
+ * without a description instead of dropping it, because a plugin you cannot describe is still a plugin
+ * you can install.
+ */
+export async function listRemotePluginsDetailed({ repo = DEFAULT_REPO, ref = DEFAULT_REF } = {}) {
+  const listed = await listRemotePlugins({ repo, ref });
+  if (!listed.ok) return listed;
+  const items = await Promise.all((listed.items || []).map(async (it) => {
+    // THE ENTRY FILE, by either layout: a directory with `index.js`, or a single `.js` beside it.
+    const candidates = [`${it.path}/index.js`, `${it.path}.js`];
+    for (const file of candidates) {
+      const r = await fetchFileText(repo, ref, file);
+      if (!r.ok) continue;
+      return { ...it, file, description: describePlugin(r.text), readable: true };
+    }
+    return { ...it, file: candidates[0], description: '', readable: false };
+  }));
+  return { ok: true, items };
 }
 
 /** List the plugins available in the repo: [{ name, path }]. */
@@ -168,7 +268,7 @@ export async function listRemoteSkillsDetailed({ repo = DEFAULT_REPO, ref = DEFA
   if (!listed.ok) return listed;
   const items = await Promise.all(listed.items.map(async (it) => {
     const file = `${it.path}/SKILL.md`;
-    const r = await fetchText(rawUrl(repo, ref, file));
+    const r = await fetchFileText(repo, ref, file);
     return { ...it, file, description: r.ok ? describeSkill(r.text) : '', readable: r.ok };
   }));
   return { ok: true, items };
@@ -191,7 +291,7 @@ export async function installRemoteSkill(name, { repo = DEFAULT_REPO, ref = DEFA
   }
 
   const file = `skills/${clean}/SKILL.md`;
-  const r = await fetchText(rawUrl(repo, ref, file));
+  const r = await fetchFileText(repo, ref, file);
   if (!r.ok) {
     return { ok: false, error: r.error === 'HTTP 404'
       ? `No SKILL.md at ${file} (each skill directory must contain SKILL.md).`
@@ -261,7 +361,7 @@ export async function installRemotePlugin(name, { repo = DEFAULT_REPO, ref = DEF
 
   const written = [];
   for (const f of files) {
-    const r = await fetchText(rawUrl(repo, ref, f.path));
+    const r = await fetchFileText(repo, ref, f.path);
     if (!r.ok) return { ok: false, error: `Could not download ${f.path}: ${r.error}` };
     const out = path.join(destDir, path.basename(f.path));
     try {
@@ -289,6 +389,18 @@ export function removeLocalPlugin(name) {
   return false;
 }
 
+/** The header comment of a plugin file on disk, as one line. Empty when there is none. */
+function describeLocalPlugin(file) {
+  try {
+    // ONLY THE HEAD of a plugin is a comment; reading whole files to list a directory would be a
+    // needless read of everything installed.
+    const fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(4096);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    fs.closeSync(fd);
+    return describePlugin(buf.subarray(0, n).toString('utf8'));
+  } catch { return ''; }
+}
 /** Installed plugin names, read from the plugin directory. */
 export function listLocalPlugins() {
   let entries;
@@ -299,8 +411,8 @@ export function listLocalPlugins() {
     const full = path.join(pluginsDir(), e);
     let st;
     try { st = fs.statSync(full); } catch { continue; }
-    if (st.isDirectory()) out.push({ name: e, kind: 'dir', path: full });
-    else if (/\.(mjs?|cjs)$/i.test(e)) out.push({ name: e.replace(/\.[^.]+$/, ''), kind: 'file', path: full });
+    if (st.isDirectory()) out.push({ name: e, kind: 'dir', path: full, description: describeLocalPlugin(path.join(full, 'index.js')) });
+    else if (/\.(mjs?|cjs)$/i.test(e)) out.push({ name: e.replace(/\.[^.]+$/, ''), kind: 'file', path: full, description: describeLocalPlugin(full) });
   }
   out.sort((a, b) => a.name.localeCompare(b.name));
   return out;
