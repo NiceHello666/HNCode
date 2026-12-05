@@ -8,7 +8,7 @@
     "test": "node --test test/*.test.mjs",
     "sync-version": "node scripts/sync-version.mjs",
     "icons": "electron scripts/make-icons.cjs",
-    "dist": "npm run sync-version && npm run check-deps && npm run icons && electron-builder --publish never",
+    "dist": "npm run sync-version && npm run check-deps && electron-builder --publish never",
     "dist:dir": "npm run sync-version && electron-builder --dir --publish never",
     "check-deps": "node scripts/check-deps.mjs"
   },

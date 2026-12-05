@@ -11,6 +11,12 @@
 !include "StrFunc.nsh"
 ${StrStr}
 ${StrRep}
+; THE UNINSTALL SECTION NEEDS ITS OWN DECLARATIONS. NSIS resolves a `Call` inside `un.` code to a
+; function whose name starts with `un.`, and the plain forms above only declare the installer-side
+; ones — the uninstaller then fails at compile time with "Call must be used with function names
+; starting with un.".
+${UnStrStr}
+${UnStrRep}
 
 !macro customInstall
   ; A COMMAND FOR PEOPLE WHO DID NOT TAKE THE SHORTCUT.
@@ -51,12 +57,12 @@ ${StrRep}
   Delete "$INSTDIR\hncode-gui.cmd"
 
   ReadRegStr $1 HKCU "Environment" "Path"
-  ${StrStr} $2 "$1" "$INSTDIR"
+  ${UnStrStr} $2 "$1" "$INSTDIR"
   StrCmp $2 "" pathClean
     ; REMOVE ONLY OUR ENTRY. The rest of the user's PATH is theirs and must come back as it went in.
-    ${StrRep} $3 "$1" ";$INSTDIR" ""
+    ${UnStrRep} $3 "$1" ";$INSTDIR" ""
     StrCmp $3 "$1" 0 +2
-      ${StrRep} $3 "$1" "$INSTDIR;" ""
+      ${UnStrRep} $3 "$1" "$INSTDIR;" ""
     WriteRegExpandStr HKCU "Environment" "Path" "$3"
   pathClean:
 
