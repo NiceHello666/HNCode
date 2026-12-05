@@ -8,15 +8,16 @@
 ; package.json. What is added here is the one thing the template cannot know: a command, so the
 ; window is reachable from a terminal when the shortcut was declined.
 
-!include "StrFunc.nsh"
-${StrStr}
-${StrRep}
-; THE UNINSTALL SECTION NEEDS ITS OWN DECLARATIONS. NSIS resolves a `Call` inside `un.` code to a
-; function whose name starts with `un.`, and the plain forms above only declare the installer-side
-; ones — the uninstaller then fails at compile time with "Call must be used with function names
-; starting with un.".
-${UnStrStr}
-${UnStrRep}
+; NO STRING LIBRARY, AND NO STRING SURGERY ON THE USER'S PATH.
+;
+; Two attempts were wrong before this one. `StrFunc`'s macros declare helper functions that this
+; build treats as errors when unreferenced (warning 6010), and a hand-written replace that removes
+; one segment from a semicolon-separated list has three shapes to get right — first, middle, last —
+; and breaks somebody's PATH when it gets one wrong. Neither is worth it for a convenience.
+;
+; What is left: a marker file says whether this directory is already on the PATH, and the uninstaller
+; deletes only the file it created. An entry left behind points at a directory that no longer exists,
+; which Windows ignores.
 
 !macro customInstall
   ; A COMMAND FOR PEOPLE WHO DID NOT TAKE THE SHORTCUT.
@@ -29,23 +30,24 @@ ${UnStrRep}
   FileWrite $0 "start $\"$\" $\"%~dp0HNCode.exe$\" %*$\r$\n"
   FileClose $0
 
-  ; THE USER PATH, NOT THE MACHINE ONE. This installer is per-user and must not need an
-  ; administrator, so the entry goes in HKCU.
-  ;
-  ; A PATH that already has the directory is left alone: appending it again on every update would
-  ; grow the string without end.
-  ReadRegStr $1 HKCU "Environment" "Path"
-  ${StrStr} $2 "$1" "$INSTDIR"
-  StrCmp $2 "" 0 pathDone
+  ; ONCE, NOT ONCE PER UPDATE. An update runs this same macro, and appending the directory again
+  ; would grow the user's PATH by one entry every time.
+  IfFileExists "$INSTDIR\.on-path" pathDone
+    FileOpen $0 "$INSTDIR\.on-path" w
+    FileClose $0
+
+    ; THE USER PATH, NOT THE MACHINE ONE. This installer is per-user and must not need an
+    ; administrator, so the entry goes in HKCU.
+    ReadRegStr $1 HKCU "Environment" "Path"
     StrCmp $1 "" 0 +3
       WriteRegExpandStr HKCU "Environment" "Path" "$INSTDIR"
       Goto pathDone
     WriteRegExpandStr HKCU "Environment" "Path" "$1;$INSTDIR"
-  pathDone:
 
-  ; Tell the shell the environment changed, or a terminal opened before the install keeps the old
-  ; PATH and the command appears not to exist.
-  System::Call 'user32::SendMessageTimeoutW(i ${HWND_BROADCAST}, i ${WM_SETTINGCHANGE}, i 0, w "Environment", i 0, i 5000, *i .r0)'
+    ; Tell the shell the environment changed, or a terminal opened before the install keeps the old
+    ; PATH and the command appears not to exist.
+    System::Call 'user32::SendMessageTimeoutW(i ${HWND_BROADCAST}, i ${WM_SETTINGCHANGE}, i 0, w "Environment", i 0, i 5000, *i .r0)'
+  pathDone:
 !macroend
 
 !macro customUnInstall
@@ -55,16 +57,9 @@ ${UnStrRep}
   ; TAKE THE COMMAND BACK OUT. A shim left pointing at a deleted executable makes every later
   ; `hncode-gui` fail with a message about a missing file.
   Delete "$INSTDIR\hncode-gui.cmd"
+  Delete "$INSTDIR\.on-path"
 
-  ReadRegStr $1 HKCU "Environment" "Path"
-  ${UnStrStr} $2 "$1" "$INSTDIR"
-  StrCmp $2 "" pathClean
-    ; REMOVE ONLY OUR ENTRY. The rest of the user's PATH is theirs and must come back as it went in.
-    ${UnStrRep} $3 "$1" ";$INSTDIR" ""
-    StrCmp $3 "$1" 0 +2
-      ${UnStrRep} $3 "$1" "$INSTDIR;" ""
-    WriteRegExpandStr HKCU "Environment" "Path" "$3"
-  pathClean:
-
-  System::Call 'user32::SendMessageTimeoutW(i ${HWND_BROADCAST}, i ${WM_SETTINGCHANGE}, i 0, w "Environment", i 0, i 5000, *i .r0)'
+  ; THE PATH ENTRY STAYS. Removing one segment of a semicolon list correctly needs a string replace
+  ; this installer does not have, and getting it wrong damages a variable the whole system reads.
+  ; A path to a directory that no longer exists is ignored by every shell.
 !macroend
