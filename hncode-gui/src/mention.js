@@ -61,7 +61,13 @@ export function createMention({ t, $, state }) {
   function place() {
     const panel = $('#mentionPanel');
     panel.hidden = false;
-    const anchor = $('#composer') || $('#newComposer');
+    // THE VISIBLE COMPOSER. `#composer` is always in the DOM — hidden while the new-session pane
+    // is up — so `$('#composer') || …` always took the hidden one and positioned the panel from a
+    // zero rect, off screen. That reads exactly like `@` doing nothing.
+    const anchor = $('#newPane').hidden
+      ? ($('#composer') || $('#newComposer'))
+      : ($('#newComposer') || $('#composer'));
+    if (!anchor) { panel.hidden = true; return; }
     const r = anchor.getBoundingClientRect();
     panel.style.left = Math.round(r.left) + 'px';
     panel.style.bottom = (window.innerHeight - r.top + 8) + 'px';

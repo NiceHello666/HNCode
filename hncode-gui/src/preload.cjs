@@ -9,6 +9,9 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('hncode', {
   sessions: {
     list: () => ipcRenderer.invoke('sessions:list'),
+    // THE STORE CHANGED ON DISK, often because the terminal wrote it. The rail listens to this
+    // instead of polling: a conversation running in `hncode` shows up here as it is saved.
+    onStoreChanged: (fn) => ipcRenderer.on('sessions:changed', () => fn()),
     messages: (id, limit, before) => ipcRenderer.invoke('sessions:messages', id, limit, before),
     read: (id) => ipcRenderer.invoke('sessions:read', id),
     setGoal: (id, patch) => ipcRenderer.invoke('sessions:setGoal', id, patch),
@@ -37,6 +40,34 @@ contextBridge.exposeInMainWorld('hncode', {
     onDone: (fn) => ipcRenderer.on('turn-done', (_e, p) => fn(p)),
     onError: (fn) => ipcRenderer.on('turn-error', (_e, p) => fn(p)),
     onStderr: (fn) => ipcRenderer.on('turn-stderr', (_e, p) => fn(p)),
+  },
+  // WHAT THE PLUGINS ASKED THE WINDOW TO ADD. The install() ran in the main process, so this is
+  // the list it collected; a click is reported back by id and the plugin's own function runs
+  // there, where it lives.
+  plugins: {
+    gui: () => ipcRenderer.invoke('plugins:gui'),
+    railClick: (id) => ipcRenderer.invoke('plugins:railClick', id),
+    paletteRun: (name, arg) => ipcRenderer.invoke('plugins:paletteRun', name, arg),
+    onNotice: (fn) => ipcRenderer.on('plugin-notice', (_e, p) => fn(p)),
+    onRepaint: (fn) => ipcRenderer.on('plugin-repaint', () => fn()),
+  },
+  // The plugins and skills pages. TWO CALLS, not one: the local listing is a directory read and
+  // the remote one is a GitHub fetch, and the page must be usable before the fetch answers.
+  registry: {
+    local: (kind) => ipcRenderer.invoke('registry:local', kind),
+    remote: (kind) => ipcRenderer.invoke('registry:remote', kind),
+    install: (kind, name) => ipcRenderer.invoke('registry:install', kind, name),
+    remove: (kind, name) => ipcRenderer.invoke('registry:remove', kind, name),
+    reload: () => ipcRenderer.invoke('registry:reload'),
+  },
+  // The CLIPBOARD GOES THROUGH THE MAIN PROCESS. `navigator.clipboard` is the DOM API, and the DOM
+  // API refuses to work unless the DOCUMENT has focus: a copy button in a window that lost focus
+  // fails with "Document is not focused" and, because the failure was swallowed into a quiet
+  // exclamation mark, looked like a button that did nothing. Electron's own clipboard module has
+  // no such requirement.
+  clipboard: {
+    write: (text) => ipcRenderer.invoke('clipboard:write', String(text == null ? '' : text)),
+    read: () => ipcRenderer.invoke('clipboard:read'),
   },
   models: {
     read: () => ipcRenderer.invoke('models:read'),
@@ -98,7 +129,19 @@ contextBridge.exposeInMainWorld('hncode', {
     save: (dataUrl, name, workspace) => ipcRenderer.invoke('media:save', dataUrl, name, workspace),
   },
   highlight: {
-    lines: (lines, lang) => ipcRenderer.invoke('highlight:lines', lines, lang),
+    // THE WINDOW'S THEME GOES WITH THE REQUEST. The tokenizer's palette is chosen per theme, and a light
+    // page needs the light palette's deep cyan and dark orange — the dark theme's bright ones are invisible
+    // on white.
+    lines: (lines, lang, theme) => ipcRenderer.invoke('highlight:lines', lines, lang, theme),
+  },
+  // The CLI's own diagram renderer — the same layout engine the terminal uses, so a fence looks
+  // the same in both front ends. `null` means there is nothing to draw and the caller shows the
+  // source instead.
+  mermaid: {
+    render: (source) => ipcRenderer.invoke('mermaid:render', source),
+  },
+  tex: {
+    render: (tex, opts) => ipcRenderer.invoke('tex:render', tex, opts),
   },
   diff: {
     rows: (diff) => ipcRenderer.invoke('diff:rows', diff),
@@ -132,6 +175,11 @@ contextBridge.exposeInMainWorld('hncode', {
     pick: () => ipcRenderer.invoke('ws:pick'),
     use: (dir) => ipcRenderer.invoke('ws:use', dir),
     pickExtra: () => ipcRenderer.invoke('ws:pickExtra'),
+  },
+  // A font FILE, as bytes. The window builds the @font-face from what comes back, because a path
+  // is not a family name and the interface has to be able to use the face immediately.
+  ui: {
+    pickFont: () => ipcRenderer.invoke('ui:pickFont'),
   },
   files: {
     mention: (root, query) => ipcRenderer.invoke('files:mention', root, query),

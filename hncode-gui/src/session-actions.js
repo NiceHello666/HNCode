@@ -29,7 +29,7 @@ export function lastReply(messages) {
   return null;
 }
 
-export function createSessionActions({ t, $, state, openCapture, exportMd }) {
+export function createSessionActions({ t, $, state, openCapture, exportMd, copyText }) {
   /** Append an action bar under the last message, or do nothing if there is no reply. */
   function paint() {
     const existing = $('#sessionActions');
@@ -44,14 +44,15 @@ export function createSessionActions({ t, $, state, openCapture, exportMd }) {
     const copy = el('button', 'sa-btn', '⧉', t('action.copyLast'));
     copy.type = 'button';
     copy.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(reply.text);
+      // THE CLIPBOARD IS THE MAIN PROCESS'S. `navigator.clipboard` throws "Document is not
+      // focused" when the window is not the focused one, and the catch turned that into a quiet
+      // "!" — a button that had failed looked exactly like one that had done nothing.
+      if (await copyText(reply.text)) {
         copy.textContent = '✓';
-        setTimeout(() => { copy.textContent = '⧉'; }, 1400);
-      } catch {
+      } else {
         copy.textContent = '!';
-        setTimeout(() => { copy.textContent = '\u2a09'; }, 1400);
       }
+      setTimeout(() => { copy.textContent = '⧉'; }, 1400);
     });
     bar.appendChild(copy);
 

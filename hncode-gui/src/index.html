@@ -36,8 +36,13 @@
       <nav class="rail-actions">
         <button class="rail-action primary" id="newSession" type="button" data-i18n="sessions.new">New session</button>
         <button class="rail-action" id="openMcp" type="button" data-i18n="nav.mcp">MCP</button>
+        <button class="rail-action" id="openPlugins" type="button" data-i18n="nav.plugins">Plugins</button>
+        <button class="rail-action" id="openSkills" type="button" data-i18n="nav.skills">Skills</button>
         <button class="rail-action" id="openSchedule" type="button" data-i18n="nav.schedule">Schedules</button>
         <button class="rail-action" id="openSettings" type="button" data-i18n="settings">Settings</button>
+        <!-- Rows a plugin asked for. Filled by paintPluginRail from `plugins:gui`; the click is
+             reported back by id so the plugin's own function runs in the main process. -->
+        <div class="rail-plugin" id="pluginRail" hidden></div>
       </nav>
       <input class="rail-search-input" id="searchInput" type="search" autocomplete="off" data-i18n-ph="sessions.searchPh">
       <div class="rail-list" id="sessionList" role="listbox"></div>
@@ -98,6 +103,49 @@
         </div>
       </div>
 
+      <!-- PLUGINS AND SKILLS ARE THEIR OWN PLACES, not panes inside Settings. Both are things you
+           browse and act on — install, remove, reload — the way MCP servers are, so they get the
+           conversation's space and a row in the rail rather than another page of switches. -->
+      <div class="page" id="pluginsPage" hidden>
+        <div class="page-inner">
+          <div class="field">
+            <label data-i18n="plugins.title">Plugins</label>
+            <p class="hint" data-i18n="plugins.hint">Code that adds tools, commands, panels and rail rows. Install by name from the plugin repository, or drop a folder in the plugins directory.</p>
+            <!-- THE INSTALL BOX COMES FIRST. It was at the bottom, under a list that is often long
+                 enough to push it off the screen: the one control that ADDS something was the
+                 hardest to reach. -->
+            <div class="field">
+              <label data-i18n="plugins.installTitle">Install by name</label>
+              <div class="mcp-add">
+                <input class="form-input" id="pluginInstallName" type="text" spellcheck="false" placeholder="plugin name" data-i18n-ph="plugins.namePh">
+                <button class="btn primary" id="pluginInstall" type="button" data-i18n="plugins.install">Install</button>
+                <button class="btn secondary" id="pluginReload" type="button" data-i18n="plugins.reload">Reload</button>
+              </div>
+            </div>
+            <div class="plugin-tabs" id="pluginTabs"></div>
+            <div class="registry-list" id="pluginList"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="page" id="skillsPage" hidden>
+        <div class="page-inner">
+          <div class="field">
+            <label data-i18n="skills.title">Skills</label>
+            <p class="hint" data-i18n="skills.hint">Instructions the model can load on demand. Each one is a SKILL.md; activating it inserts its text into the conversation.</p>
+            <div class="field">
+              <label data-i18n="skills.installTitle">Install by name</label>
+              <div class="mcp-add">
+                <input class="form-input" id="skillInstallName" type="text" spellcheck="false" placeholder="skill name" data-i18n-ph="skills.namePh">
+                <button class="btn primary" id="skillInstall" type="button" data-i18n="skills.install">Install</button>
+              </div>
+            </div>
+            <div class="plugin-tabs" id="skillTabs"></div>
+            <div class="registry-list" id="skillList"></div>
+          </div>
+        </div>
+      </div>
+
       <div class="page" id="schedPage" hidden>
         <div class="page-inner">
         <div class="field">
@@ -153,11 +201,23 @@
           <h1 class="new-greeting" id="newGreeting">HNCode</h1>
 
           <div class="new-card">
+          <!-- THE SAME ROW, FOR THE EMPTY STATE. `#newPane` and `.composer-wrap` are siblings
+               and only one is displayed, so each card carries its own copy; the renderer drives
+               both through the `working-bar` class. -->
+          <div class="working working-bar" hidden>
+            <div class="working-inner">
+              <svg class="working-ring" viewBox="0 0 16 16" aria-hidden="true">
+                <circle class="working-track" cx="8" cy="8" r="6"/>
+                <circle class="working-arc" cx="8" cy="8" r="6"/>
+              </svg>
+              <span class="working-text" data-i18n="chat.working">Working…</span>
+              <span class="working-stat"></span>
+            </div>
+          </div>
             <div class="new-strip">
               <button class="strip-btn" id="wsChip" type="button">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 2H14v6.5H2z"/></svg>
                 <span id="wsName"></span>
-                <span class="chev">⌄</span>
               </button>
               <button class="strip-btn" id="permChip" type="button"></button>
             </div>
@@ -188,10 +248,20 @@
         </div>
       </div>
 
-      <!-- Lines typed while a turn runs wait here, so nobody wonders where their message went. -->
-      <div class="queue-bar" id="queueBar" hidden></div>
-
       <div class="composer-wrap">
+      <!-- THE STACK, IN DEPTH ORDER: the working row first, then the plan, then the queue, then
+           the card. Each one is a step darker than the one below it, and the order in the markup
+           is the order on screen. -->
+      <div class="working working-bar" id="workingBar" hidden>
+        <div class="working-inner">
+          <svg class="working-ring" viewBox="0 0 16 16" aria-hidden="true">
+            <circle class="working-track" cx="8" cy="8" r="6"/>
+            <circle class="working-arc" cx="8" cy="8" r="6"/>
+          </svg>
+          <span class="working-text" data-i18n="chat.working">Working…</span>
+          <span class="working-stat" id="workingStat"></span>
+        </div>
+      </div>
         <!-- AskUserQuestion docks here, directly above the input it takes over. -->
         <div class="ask-dock" id="questionSheet" hidden>
           <div class="ask-card" role="group" aria-labelledby="qHeader">
@@ -210,6 +280,25 @@
             </footer>
           </div>
         </div>
+        <!-- Approval docks here too, in the same place and the same shape as a question: the
+             decision belongs beside the box it is holding up, not over the whole window. A modal
+             covered the conversation the user needs in order to JUDGE the call. -->
+        <div class="ask-dock" id="approvalDock" hidden>
+          <div class="ask-card approve-card" role="group" aria-labelledby="approvalAsk">
+            <header class="ask-head">
+              <h2 id="approvalAsk"></h2>
+            </header>
+            <div class="ask-body">
+              <pre class="approval-detail" id="approvalDetail" hidden></pre>
+              <button class="link-btn" id="approvalDetailToggle" type="button" data-i18n="approval.detail">Show details</button>
+            </div>
+            <footer class="ask-foot">
+              <button class="btn secondary" id="approvalDeny" type="button" data-i18n="approval.deny">Deny</button>
+              <button class="btn secondary" id="approvalAlways" type="button" data-i18n="approval.always">Allow for this session</button>
+              <button class="btn primary" id="approvalAllow" type="button" data-i18n="approval.allow">Allow</button>
+            </footer>
+          </div>
+        </div>
         <!-- A running turn says so, in words, ABOVE the composer: the label describes what the
              input will do next, and below the box it read as a status of the box itself.
              The ring and the sweep are the same two primitives a mature agent UI uses: a quiet
@@ -222,15 +311,27 @@
         <div class="goal-line" id="goalBar" hidden>
           <span class="goal-k"></span><span class="goal-v"></span>
         </div>
-        <div class="working-todos" id="workingTodos" hidden></div>
-        <div class="working" id="workingBar" hidden>
-          <svg class="working-ring" viewBox="0 0 16 16" aria-hidden="true">
-            <circle class="working-track" cx="8" cy="8" r="6"/>
-            <circle class="working-arc" cx="8" cy="8" r="6"/>
-          </svg>
-          <span class="working-text" data-i18n="chat.working">Working…</span>
-          <span class="working-stat" id="workingStat"></span>
-        </div>
+        <!-- THE PLAN, as a dock that comes out from behind the card: one header line carrying
+             the per-status counts, folded by default, the list under it on click. A bare
+             "0/5 title" said how many were done but not what the others were, and an always-open
+             list pushed the composer down for a plan nobody was reading. -->
+        <section class="todo-dock" id="workingTodos" hidden>
+          <button class="todo-dock-head" id="todoDockHead" type="button" aria-expanded="false">
+            <span class="todo-dock-lead" aria-hidden="true">
+              <svg viewBox="0 0 16 16"><path d="M3 4.5h10M3 8h10M3 11.5h7"/></svg>
+            </span>
+            <span class="todo-dock-title" data-i18n="todo.title">Todo</span>
+            <span class="todo-dock-progress" id="todoDockProgress"></span>
+            <span class="todo-dock-chev" id="todoDockChev" aria-hidden="true"></span>
+          </button>
+          <ul class="todo-dock-list" id="todoDockList" hidden></ul>
+          <!-- A DRAG HANDLE, only while the list is open. The list has a capped height so a long
+               plan does not push the composer down; the reader decides how much of it to see. -->
+          <div class="todo-dock-grip" id="todoDockGrip" hidden title=""></div>
+        </section>
+        <!-- Lines typed while a turn runs wait here, so nobody wonders where their message went.
+             Between the plan and the card: the stack is ordered by depth. -->
+        <div class="queue-bar" id="queueBar" hidden></div>
         <div class="new-card">
           <div class="new-strip">
             <button class="strip-btn" id="wsChip2" type="button">
@@ -272,6 +373,19 @@
               </button>
             </div>
           </form>
+        </div>
+        <!-- THE TALLIES, UNDER THE CARD, where the terminal puts them: its status row sits below
+             the composer, not in the title bar. Two figures for one session in two places was the
+             bug — the header showed "27 turns" while this showed "30 turns | 33 steps", and the
+             header's copy only moved when the session was reopened. -->
+        <div class="status-line" id="convoStatus" hidden>
+          <span class="status-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2 8h2l1.5-4 2 8L9 6l1 2h4" fill="none" stroke="currentColor" stroke-width="1.2"
+                stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="status-text" id="convoStatusText"></span>
         </div>
       </div>
     </main>
@@ -330,6 +444,10 @@
   <div class="popover mention-panel" id="mentionPanel" hidden>
       <div class="mm-sub-head" data-i18n="mention.title">Files in workspace</div>
     <div class="mention-list" id="mentionList"></div>
+  </div>
+  <!-- Where short notices appear: on screen for a moment, then gone. They are NOT transcript
+       rows — nothing in the conversation produced them. -->
+  <div class="toast-host" id="toastHost"></div>
   <!-- The agent todo list, mirrored from its TodoList tool events. -->
   <div class="popover todo-panel" id="todoPanel" hidden>
     <div class="mm-sub-head" data-i18n="todo.title">Working plan</div>
@@ -340,8 +458,6 @@
   <div class="popover stats-panel" id="statsPanel" hidden>
     <div class="mm-sub-head" data-i18n="stats.title">Session</div>
     <div id="statsBody"></div>
-  </div>
-
   </div>
   <div class="popover ctx-panel" id="ctxPanel" hidden>
     <div class="mm-sub-head" data-i18n="ctx.title">Context window</div>
@@ -368,6 +484,14 @@
       <button class="mm-cell" id="mmEffortRow" type="button">
         <span class="mm-label" data-i18n="model.thinking">Thinking</span>
         <span class="mm-value" id="mmEffortValue"></span>
+        <span class="mm-chevron">›</span>
+      </button>
+      <!-- SHOWN FROM THE COMPOSER, HIDDEN FROM SETTINGS. In the composer this is the only route to
+           credential setup without leaving the conversation; in Settings there is a Providers pane
+           with the same name, and repeating it inside a three-row menu read as a third model
+           choice. renderModelRoot decides, from where the menu was opened. -->
+      <button class="mm-cell" id="configProviders" type="button">
+        <span class="mm-label" data-i18n="model.providers">Configure providers</span>
         <span class="mm-chevron">›</span>
       </button>
     </div>
@@ -439,6 +563,21 @@
                 <button type="button" data-value="zh">中文</button>
                 <button type="button" data-value="en">English</button>
               </div>
+            </div>
+            <!-- THE WHOLE INTERFACE, ONE FONT FAMILY INPUT. A window is one typeface away from
+                 feeling like a different program, and the fixed stack was the loudest thing nobody
+                 could change. The value is a CSS font-family list, so a name with spaces works and
+                 a fallback can be given; empty means the built-in stack. -->
+            <div class="field">
+              <label data-i18n="settings.uiFont">Interface font</label>
+              <p class="hint" data-i18n="settings.uiFontHint">A CSS font-family list, for example "Noto Sans SC, sans-serif". Empty uses the built-in stack.</p>
+              <div class="font-row">
+                <input class="form-input" id="uiFontInput" type="text" spellcheck="false" placeholder="Noto Sans SC, sans-serif">
+                <button class="btn" id="uiFontPick" type="button" data-i18n="settings.uiFontPick">Choose file…</button>
+              </div>
+              <!-- A .ttf/.otf/.woff on disk is not a CSS font-family, so picking one loads it as a
+                   face and writes a family name the rest of the interface can use. -->
+              <p class="hint font-loaded" id="uiFontLoaded" hidden></p>
             </div>
             <div class="field">
               <label data-i18n="settings.costCurrency">Cost currency</label>
@@ -714,20 +853,16 @@
               </button>
               <p class="hint" data-i18n="prompt.secondaryHint">Used for side questions and recaps.</p>
             </div>
-            <div class="field row">
-              <div>
-                <label data-i18n="settings.promptCache">Prompt caching</label>
-                <p class="hint" data-i18n="settings.promptCacheHint">Reuse the unchanged prefix of the conversation when the provider supports it.</p>
-              </div>
-              <input type="checkbox" class="switch" data-key="prompt_cache">
-            </div>
-            <div class="field row">
-              <div>
-                <label data-i18n="settings.reasoning">Reasoning by default</label>
-                <p class="hint" data-i18n="settings.reasoningHint">Ask the model to think before answering when the provider has a reasoning channel.</p>
-              </div>
-              <input type="checkbox" class="switch" data-key="reasoning">
-            </div>
+            <!-- PROMPT CACHING AND DEFAULT REASONING ARE NOT SETTINGS.
+
+                 Caching is on whenever the provider supports it; `prompt_cache = false` in
+                 config.toml is the only way to turn it off, and there is no reason to want it
+                 off. The switch here offered a way to make every turn slower and dearer, and its
+                 default state displayed the opposite of what was in force.
+
+                 Reasoning has its own control where the model is chosen, the effort levels, and a
+                 second global switch fought with it: a session could carry a grade AND
+                 `reasoning = false`, and then nothing asked the model to think. -->
             <button class="btn primary" id="saveModelSettings" type="button" data-i18n="settings.saveModelSettings">Save model settings</button>
           </section>
 
@@ -870,23 +1005,6 @@
     <div class="keys-list" id="keysList"></div>
   </div>
 </div>
-<div class="sheet" id="approvalSheet" hidden>
-    <div class="sheet-card approve-card" role="dialog" aria-modal="true">
-      <header class="sheet-head">
-        <h2 data-i18n="approval.title">Allow this action?</h2>
-      </header>
-      <div class="sheet-body">
-        <p id="approvalAsk"></p>
-        <pre class="approval-detail" id="approvalDetail" hidden></pre>
-        <button class="link-btn" id="approvalDetailToggle" type="button" data-i18n="approval.detail">Show details</button>
-      </div>
-      <footer class="sheet-foot">
-        <button class="btn secondary" id="approvalDeny" type="button" data-i18n="approval.deny">Deny</button>
-        <button class="btn secondary" id="approvalAlways" type="button" data-i18n="approval.always">Allow for this session</button>
-        <button class="btn primary" id="approvalAllow" type="button" data-i18n="approval.allow">Allow</button>
-      </footer>
-    </div>
-  </div>
   <div class="sheet" id="captureSheet" hidden>
     <div class="sheet-card capture-card" role="dialog" aria-modal="true">
       <header class="sheet-head">

@@ -37,6 +37,33 @@ function toIco(pngs) {
   return Buffer.concat([header, entries, ...pngs.map((p) => p.data)]);
 }
 
+/**
+ * Pack PNGs into an .icns container.
+ *
+ * The format is a header, then one entry per image: a four-byte type, the length, and the PNG itself. The
+ * type names the size, and the names are not the pixel counts — `ic07` is 128, `ic08` 256, `ic09` 512 —
+ * which is why this table exists rather than a loop over the sizes. macOS picks the entry it needs; a
+ * missing one is not an error, it just falls back to a smaller icon and looks soft on a Retina screen.
+ */
+function toIcns(pngs) {
+  const TYPE = { 16: 'icp4', 32: 'icp5', 64: 'icp6', 128: 'ic07', 256: 'ic08', 512: 'ic09' };
+  const chunks = [];
+  for (const p of pngs) {
+    const type = TYPE[p.size];
+    if (!type) continue;
+    const head = Buffer.alloc(8);
+    head.write(type, 0, 4, 'ascii');
+    // The length INCLUDES these eight bytes, which is the one detail that makes the file readable.
+    head.writeUInt32BE(p.data.length + 8, 4);
+    chunks.push(head, p.data);
+  }
+  const body = Buffer.concat(chunks);
+  const header = Buffer.alloc(8);
+  header.write('icns', 0, 4, 'ascii');
+  header.writeUInt32BE(body.length + 8, 4);
+  return Buffer.concat([header, body]);
+}
+
 app.disableHardwareAcceleration();
 
 app.whenReady().then(async () => {
@@ -89,12 +116,22 @@ app.whenReady().then(async () => {
 
   fs.writeFileSync(path.join(BUILD, 'icon.png'), pngs[pngs.length - 1].data);
   fs.writeFileSync(path.join(BUILD, 'icon.ico'), toIco(pngs));
+  // AND THE MAC ICON. Without one, `electron-builder --mac` refuses to run, so a cross-platform release
+  // could not be built at all from this tree. An .icns is a container of PNGs with a four-byte type per
+  // entry — no ImageMagick needed, which is the reason it is written here rather than in the build script.
+  //
+  // 512 is the size the container's `ic09` entry wants and it is not in SIZES, because nothing else needs
+  // it; the master capture is already that size, so it is added rather than resized up from 256.
+  fs.writeFileSync(
+    path.join(BUILD, 'icon.icns'),
+    toIcns([...pngs, { size: MASTER, data: nativeImage.createFromBuffer(master.toPNG()).toPNG() }]),
+  );
 
   const icons = path.join(BUILD, 'icons');
   fs.mkdirSync(icons, { recursive: true });
   for (const p of pngs) if (p.size >= 32) fs.writeFileSync(path.join(icons, `${p.size}x${p.size}.png`), p.data);
 
-  console.log('wrote icon.ico, icon.png and build/icons/');
+  console.log('wrote icon.ico, icon.icns, icon.png and build/icons/');
   win.destroy();
   app.quit();
 });

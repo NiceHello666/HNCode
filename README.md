@@ -88,7 +88,7 @@ hncode control prompt "run the tests"  # queue a prompt on the running session
 hncode control interrupt
 ```
 
-### Desktop window
+### GUI window
 
 The same CLI drives an Electron window, for the things a terminal cannot do: a
 conversation rail, images in the transcript, a conversation saved as a PNG, and

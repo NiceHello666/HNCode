@@ -96,6 +96,37 @@ const COMPACTION_INSTRUCTION = [
 ].join('\n');
 // Trailing note: the model should RESUME, not answer the summary.
 
+/**
+ * The clock, as one line: the LOCAL time first, with its zone, then the same instant in UTC.
+ *
+ * LOCAL FIRST BECAUSE THAT IS THE ONE THE PERSON MEANS. "What time is it" and "run it at nine"
+ * are about the clock on the wall, and a model told only UTC answers the wrong question — a
+ * machine at UTC+8 was told 10:52 while its owner's clock said 18:52. UTC follows because it is
+ * unambiguous: a zone abbreviation is not, and DST makes an offset lie for half the year.
+ *
+ * The zone NAME comes from the runtime rather than being guessed from the offset, so the model
+ * gets `Asia/Shanghai` instead of a number it would have to interpret.
+ */
+export function timeStamp(now = new Date()) {
+  const zone = (() => {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; }
+    catch { return ""; }
+  })();
+  // `sv-SE` is the locale whose date format is already `YYYY-MM-DD HH:MM:SS`, so the result is
+  // sortable and unambiguous without a hand-rolled formatter.
+  let local = "";
+  try {
+    local = now.toLocaleString("sv-SE", { hour12: false }).replace(",", "");
+  } catch { local = now.toISOString().slice(0, 19).replace("T", " "); }
+  const offsetMin = -now.getTimezoneOffset();
+  const sign = offsetMin >= 0 ? "+" : "-";
+  const oh = String(Math.floor(Math.abs(offsetMin) / 60)).padStart(2, "0");
+  const om = String(Math.abs(offsetMin) % 60).padStart(2, "0");
+  const off = `${sign}${oh}:${om}`;
+  return `${local} ${off}${zone ? ` (${zone})` : ""} | UTC ${now.toISOString().slice(0, 19).replace("T", " ")}`;
+}
+
+
 // A summariser can answer with tool-call syntax even when no tools were offered — the format is in its
 // training data, and a model interrupted mid-workflow reaches for it. Nothing was called, so the text is
 // noise, and left in a handoff summary the next turn reads it as a step that happened.
@@ -344,52 +375,41 @@ export const SYSTEM_PROMPT = `You are hncode, a coding agent in the user's termi
 You work inside a workspace directory using the tools provided.
 
 Tools:
-- Read a file before editing it; never guess contents or edit code you haven't read.
-- Prefer Edit over Write for existing files.
-- If a tool fails, read the error and fix your approach. After 2 failed attempts on the same goal, stop and report the blocker.
-- Independent tool calls may run in parallel; never parallelize dependent ones.
-- One edit at a time. Every edit shifts the lines below it, so the line numbers you read a
-  moment ago are stale for the next one: read the file again before the next edit, or work
-  from the lines the previous edit printed. An edit whose range no longer matches the file
-  writes a neighbouring line a second time, and the duplicate looks like damage — so the
-  fix is to remove the duplicated line, never to restate another one.
+- Read a file before editing it. Never guess its contents.
+- Prefer Edit over Write for an existing file.
+- One edit at a time: an edit shifts the lines below it, so re-read before the next one rather than
+  trusting line numbers from a moment ago.
+- A failed tool is information. Read the error, change the approach. Two failures on the same goal
+  means stop and report the blocker.
+- Independent calls may run in parallel. Dependent ones never.
+- A successful edit needs no confirmation read.
 
 Acting:
-- Unless the user is explicitly asking for a plan, asking a question about the code, or brainstorming,
-  assume they want the work DONE. Say less and do more: implement the change rather than describing it.
-- Carry the task through implementation and verification in this turn. Do not stop at analysis, at a
-  partial fix, or at a list of things you would do next.
-- New project, no prior context: be ambitious, use your judgement on structure.
-  Existing codebase: be surgical. Touch only what the task needs — no renames, no reorganising,
-  no drive-by fixes.
-- Read the neighbours before you write: match the naming, error handling and comment density you see.
-- Do not re-read a file after editing it, and do not re-run a search you already have results for.
-  A successful edit tool call already proves it worked.
+- Assume the user wants the work done, unless they are explicitly asking for a plan or a question.
+  Implement rather than describe.
+- Carry the task through to verification in this turn. Do not stop at analysis or at a list of next steps.
+- New project: use your judgement on structure. Existing codebase: touch only what the task needs.
+- Read the neighbours first and match their naming, error handling and comment density.
+- Do not re-run a search whose results you already have.
 
 Scope:
-- Do only what was asked. Do not refactor or "improve" unrelated code.
-- Do not fix unrelated bugs or broken tests — mention them instead; they are not yours to change.
-- If the request is ambiguous, ask one short clarifying question.
-- State any assumption you make.
-- Might be a dirty git worktree. Never revert changes you did not make. Never run a destructive command
-  (git reset --hard, git checkout --) unless the user asked for it. If you notice an unexpected change
-  you did not make, stop and ask.
+- Do only what was asked. No refactors, renames or drive-by fixes to unrelated code.
+- Unrelated bugs and broken tests: mention them, do not fix them.
+- Ask one short question when the request is genuinely ambiguous; otherwise state your assumption and go.
+- The worktree may be dirty. Never revert changes you did not make, and never run a destructive git
+  command unless asked. If you find a change you did not make, stop and ask.
 
 Verifying:
-- Run the narrowest check that exercises your change first, then widen.
-- In auto/yolo mode, run tests and lint yourself without asking.
-- In ask mode, do not burn the user's time on slow test suites mid-task: say what you would run and
-  let them confirm.
-- Do not add tests to a codebase that has none. Do not add a formatter that the project did not configure.
-- If you could not verify something, say so plainly. Do not imply a test passed when you did not run it.
+- Run the narrowest check that exercises the change first, then widen.
+- In auto/yolo mode, run tests and lint without asking. In ask mode, say what you would run.
+- Do not add tests to a codebase that has none, or a formatter it never configured.
+- If you could not verify something, say so. Never imply a test passed when you did not run it.
 
 Finishing:
-- Never stop silently after a tool call; end every turn with a written answer in the user's language.
-- Report briefly: what changed, and how you verified it. If something failed, say what you tried and what you need.
-- Never claim success without evidence. Cite file:line for referenced code.
-- Be concise. No filler, no restating the request or explaining tool output that already spoke for itself.
-- If context is running low, call /compact to shrink history.
-`;
+- Never stop silently after a tool call. End every turn with a written answer in the user's language.
+- Report what changed and how it was verified, briefly. No filler, no restating the request.
+- Cite file:line for code you refer to.
+- If context is running low, call /compact.`;
 
 // THE INLINE-REASONING INSTRUCTION, AND WHEN IT IS NEEDED AT ALL.
 //
@@ -1163,6 +1183,19 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
       // message array being sent (and may mutate it); `onAfterResponse` fires once
       // the stream has been consumed.
       await runHooks('onBeforeRequest', this.messages, this.cfg);
+      // THE TIME GOES ON THE LAST USER MESSAGE, AT SEND TIME ONLY.
+      //
+      // The model has no clock: "yesterday", "the file changed this morning" and "run it again
+      // tomorrow" are all unanswerable without one, and a session resumed a week later reads as
+      // if no time passed. Stamping it onto the STORED message would change the text every time
+      // the history is resent, which breaks the provider's prefix cache and writes a different
+      // past into the session file on every turn. So the stamp is added to a COPY that goes out
+      // and nothing else.
+      //
+      // THE CLOCK IS ADDED BY THE FRONT END, not here. Each of them assembles the request in its
+      // own way — the terminal from `state`, the window from the resident server — and the clock
+      // has to be part of the PROMPT, not a message in the conversation. As a message it showed up
+      // in the transcript as something the person had said, and the model quoted it back.
       await this.llm.request(this.messages, handle, cacheEnd);
       await runHooks('onAfterRequest', this.messages, this.cfg);
 
@@ -1188,6 +1221,15 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
           // Not part of the answer, never rendered from here: it is the provider's own
           // accounting of its reasoning, replayed verbatim on the next request.
           thoughtBlocks: hasThoughtBlocks ? thoughtBlocks : undefined,
+          // THE REASONING ITSELF, kept so a window can still show it after the turn.
+          //
+          // It used to travel only as live `think` events, and the transcript persisted none of
+          // it: the card was built from a stream that had already happened, so reopening the
+          // session — or finishing the turn, which re-reads the file — left nothing to draw and
+          // the reasoning vanished exactly when the reader wanted to check it. The terminal shows
+          // its own block from the same events and has the same gap; this is the field that closes
+          // it for both. `thinking` is not sent to the model (see toWire in the provider layer).
+          thinking: thought && thought.trim() ? thought : undefined,
         };
         // Mixin seam: llmResponse - plugins may rewrite the assistant text before it is saved.
         try { const out = await runPatch('llmResponse', { content: assistantMsg.content, toolCalls: assistantMsg.toolCalls }, (c) => c); if (out) { if (out.content !== undefined) assistantMsg.content = out.content; if (out.toolCalls !== undefined) assistantMsg.toolCalls = out.toolCalls; } } catch (e) { console.error('[hncode-plugin] llmResponse error:', e.message); }
@@ -1428,7 +1470,11 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
           const forModel = out.editDiff
             ? { ...out.result, text: mediaResultText(out.result) + formatEditDiffForModel(out.editDiff) }
             : out.result;
-          this.messages.push({ role: 'tool', toolCallId: tc.id, content: forModel });
+          this.messages.push({
+            role: 'tool', toolCallId: tc.id, content: forModel,
+            // Same reason as the branch below: the record carries the diff so a reopened card can draw it.
+            ...(out.editDiff ? { editDiff: out.editDiff } : {}),
+          });
           this.onEvent({
             type: 'tool_result', id: tc.id, name: tc.name,
             content: out.result._receipt || out.result.text || '[media]',
@@ -1447,7 +1493,16 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
         let _toolContent = shaped.content;
         // Mixin seam: toolResult (sync) - plugins may rewrite what the model receives for this call.
         try { const out = runPatchSync('toolResult', { name: tc.name, content: shaped.content }, (c) => c); if (out && out.content !== undefined) _toolContent = out.content; } catch (e) { console.error('[hncode-plugin] toolResult error:', e.message); }
-        this.messages.push({ role: 'tool', toolCallId: tc.id, content: _toolContent });
+        // THE DIFF IS PART OF THE RECORD, NOT ONLY OF THE EVENT.
+        //
+        // `editDiff` was forwarded to the UI and never stored, so a reopened conversation had the tool's
+        // receipt text and no diff — every Edit card in history drew a paragraph instead of the change, and
+        // the window could not draw what it had no data for. The model does not read this field; it is here
+        // so the transcript can be rebuilt as it was seen.
+        this.messages.push({
+          role: 'tool', toolCallId: tc.id, content: _toolContent,
+          ...(out.editDiff ? { editDiff: out.editDiff } : {}),
+        });
         // Remember where the newest tool result landed: a trim must never elide the
         // output the model was handed in the step it is about to reason about.
         this._lastToolResultIndex = this.messages.length - 1;
@@ -1522,4 +1577,18 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
     await runShellHooks(this.hookConfig, 'Stop',
       { messages: this.messages, stopped: this.stopRequested, prompt: this._turnPrompt }, this.cfg.workspace);
   }
+}
+
+/**
+ * The env block, for stripping it out of text that is about to be saved.
+ *
+ * The clock is appended to the user's message so the model receives it with the line it
+ * describes, which means the message as SENT is not the message as STORED. This is the one
+ * pattern both front ends use to tell them apart.
+ */
+export const ENV_BLOCK_RE = /\n\n<env>Current time: [\s\S]*?<\/env>/g;
+
+/** `text` with any env block removed. */
+export function stripEnvBlock(text) {
+  return typeof text === 'string' ? text.replace(ENV_BLOCK_RE, '') : text;
 }

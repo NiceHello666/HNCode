@@ -76,12 +76,15 @@ export function parseSearchResults(json, limit = 8) {
 export const spec = {
   name: 'WebSearch',
   description: [
-    'Search the web. Results are title/URL/snippet; snippets are summaries, so fetch a promising URL with',
-    'FetchURL. Cite sources.',
+    'Search the web. Use it whenever you do not know something and the answer is not in the repository:',
+    'a library version, an API you have not seen, an error you cannot place, anything after your training',
+    'cutoff. A guess presented as fact is worse than a search.',
     '',
-    'Use FEW words: two or three that name the thing. Adding generic terms ("下载", "热门", "官网",',
-    '"tutorial") does not narrow the search — it matches more unrelated pages, because those are the words',
-    'junk pages stuff into their titles.',
+    'Results are title/URL/snippet; snippets are summaries, so fetch a promising URL with FetchURL.',
+    'Cite the sources you use.',
+    '',
+    'Use FEW words: two or three that name the thing. Generic terms ("下载", "热门", "官网", "tutorial")',
+    'match more junk, not more relevant pages.',
   ].join('\n'),
   parameters: {
     type: 'object',

@@ -22,6 +22,28 @@ npm test
 
 From the repository root, the CLI suite is `node --test test/*.test.mjs`.
 
+## Build an installer
+
+```bash
+npm run dist
+```
+
+Produces `dist/HNCode Setup <version>.exe` and `dist/latest.yml`. The second file is what the updater
+reads: without it an installed copy checks for updates, finds nothing, and stays quiet forever.
+
+The NSIS installer creates a desktop shortcut and a Start menu entry, both named `HNCode`, and asks
+where to install. It does not need an administrator account and never touches the CLI: the agent is a
+separate package, and removing the window must not remove the thing it drives.
+
+`npm run dist:dir` builds `dist/win-unpacked/` without the installer, which is faster when you only
+want to look at a packaged run.
+
+### Other platforms
+
+The build config carries macOS (`dmg`) and Linux (`AppImage`) targets. Both need their own machine —
+electron-builder does not cross-compile a `.dmg` from Windows. `npm run icons` writes `icon.ico`,
+`icon.icns` and `build/icons/*.png` from one HTML source, so all three platforms share a mark.
+
 ## Rules
 
 - Do NOT publish or push. Work stays local until the user says otherwise.

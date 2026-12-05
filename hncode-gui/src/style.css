@@ -9,6 +9,8 @@
 
 :root {
   --bg: #F5F5F5;
+  /* `--code-bg` is declared at the END of this block, with the rest of the `--code-*` group. A second
+     declaration here would win over it and put the light surface back. */
   --panel: #FFFFFF;
   --panel-2: rgba(115, 115, 115, .08);
   --panel-3: rgba(115, 115, 115, .12);
@@ -16,10 +18,13 @@
   --line: rgba(115, 115, 115, .12);
   --line-soft: rgba(115, 115, 115, .08);
   --fg: #171717;
+  --tint-1: #e5e5e5;
+  --tint-2: #d8d8d8;
+  --tint-3: #c9c9c9;
   --fg-dim: #737373;
   --fg-faint: #A3A3A3;
   --bubble: #f5f8ff;          /* user bubble: nearly white with a hint of blue */
-  --bubble-fg: #1e3a8a;
+  --bubble-fg: #000000;
   --solid: #262626;          /* the one filled button in the whole interface */
   --solid-fg: #FFFFFF;
   --accent: #171717;         /* selection is emphasis, not colour */
@@ -30,11 +35,19 @@
   --ok: #0AB861;
   --err: #E5484D;
   --warn: #B7791F;
+  --warn-soft: rgba(183, 121, 31, .12);
   --r: 8px;
   --r-sm: 6px;
   --r-lg: 16px;
   --shadow: 0 8px 24px rgba(0, 0, 0, .10);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .06);
+  /* THE READING COLUMN, as a share of the space it sits in. One value for the transcript, the
+     composer and the new-session pane, so the composer cannot sit at a different width from the
+     messages it is answering.
+     A fixed 880px was wrong on a wide window: the column stayed narrow and centred while the
+     conversation had room it never used. 90% of the container leaves 5% on each side and follows a
+     resize without a second rule, and the 1600px cap stops a line getting too long to track back. */
+  --col: min(90%, 1600px);
   /* Motion. Two curves, both from the standard set: `standard` for something that settles
      into place, `enter` for something that arrives. Sharing them is what makes 20 separate
      transitions read as one interface instead of 20 opinions. */
@@ -48,10 +61,32 @@
   /* JetBrains Mono leads, Noto Sans SC catches every glyph it has no coverage for. */
   --font: 'JetBrains Mono', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono', 'Noto Sans SC', 'Cascadia Mono', Consolas, monospace;
+  /* WHICH RUNG. `paintStackDepth` points this at one of the three tints per layer; the value here
+     is the nearest, so the sheet never refers to an undefined property. */
+  --tint: var(--tint-1);
+  --q-depth: 22%;
+  /* CODE ONLY. Never follows the interface font: highlighting aligns by character. */
+  --code: 'JetBrains Mono', 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  /* THE CODE SURFACE IS DARK IN EVERY THEME.
+   *
+   * Not a theme choice: the tokenizer's palette is the terminal's, whose bright cyan and orange are chosen
+   * for a dark ground. On the light page they were invisible, and darkening the block only moved the
+   * problem — near-white text on a near-white block. Code keeps its own dark plane and its own light ink,
+   * like every editor, so the colours are legible whatever the page behind them is.
+   *
+   * `--code-*` are declared ONCE here and never overridden per theme, which is the point. */
+  --code-bg: #1F2127;
+  --code-fg: #D7DAE0;
+  --code-line: #2A2D35;
+  --code-muted: #6E7681;
+  --code-gutter: #5A616E;
 }
 
 html[data-theme="dark"] {
   --bg: #1A1A1A;
+  /* A DARK SURFACE, one step off the page. It was #ebebeb — a light grey — which put near-white code text
+     on a near-white block. The value is the terminal's own `surface` for this theme, so the syntax colours
+     were chosen against it. */
   --panel: #232323;
   --panel-2: rgba(255, 255, 255, .07);
   --panel-3: rgba(255, 255, 255, .11);
@@ -59,10 +94,13 @@ html[data-theme="dark"] {
   --line: rgba(255, 255, 255, .12);
   --line-soft: rgba(255, 255, 255, .07);
   --fg: #EDEDED;
+  --tint-1: #292929;
+  --tint-2: #353535;
+  --tint-3: #444444;
   --fg-dim: #A3A3A3;
   --fg-faint: #6E6E6E;
   --bubble: #1c2940;          /* user bubble: near-dark with a hint of blue */
-  --bubble-fg: #dbeafe;
+  --bubble-fg: #FFFFFF;
   --solid: #EDEDED;
   --solid-fg: #171717;
   --accent: #EDEDED;
@@ -74,6 +112,7 @@ html[data-theme="dark"] {
   --ok: #0AB861;
   --err: #FF6369;
   --warn: #D9A441;
+  --warn-soft: rgba(217, 164, 65, .12);
   --shadow: 0 10px 30px rgba(0, 0, 0, .34);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
 }
@@ -94,10 +133,13 @@ html[data-theme="nord"] {
   --line: rgb(94,129,172);
   --line-soft: rgb(129,135,148);
   --fg: rgb(216,222,233);
+  --tint-1: #3a404c;
+  --tint-2: #444a56;
+  --tint-3: #505662;
   --fg-dim: rgb(129,135,148);
   --fg-faint: rgb(96,102,114);
   --bubble: rgb(59,66,82);
-  --bubble-fg: rgb(236,239,244);
+  --bubble-fg: #FFFFFF;
   --solid: rgb(236,239,244);
   --solid-fg: rgb(46,52,64);
   --accent: rgb(136,192,208);
@@ -105,6 +147,7 @@ html[data-theme="nord"] {
   --ok: rgb(163,190,140);
   --err: rgb(191,97,106);
   --warn: rgb(235,203,139);
+  --warn-soft: rgba(235, 203, 139, .12);
   --shadow: 0 10px 30px rgba(0, 0, 0, .34);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
 }
@@ -118,10 +161,13 @@ html[data-theme="dracula"] {
   --line: rgb(98,114,164);
   --line-soft: rgb(98,114,164);
   --fg: rgb(248,248,242);
+  --tint-1: #373843;
+  --tint-2: #43454e;
+  --tint-3: #52535c;
   --fg-dim: rgb(98,114,164);
   --fg-faint: rgb(75,85,120);
   --bubble: rgb(68,71,90);
-  --bubble-fg: rgb(255,121,198);
+  --bubble-fg: #FFFFFF;
   --solid: rgb(255,121,198);
   --solid-fg: rgb(40,42,54);
   --accent: rgb(139,233,253);
@@ -129,6 +175,7 @@ html[data-theme="dracula"] {
   --ok: rgb(80,250,123);
   --err: rgb(255,85,85);
   --warn: rgb(241,250,140);
+  --warn-soft: rgba(241, 250, 140, .12);
   --shadow: 0 10px 30px rgba(0, 0, 0, .34);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
 }
@@ -142,10 +189,13 @@ html[data-theme="gruvbox"] {
   --line: rgb(146,131,116);
   --line-soft: rgb(146,131,116);
   --fg: rgb(235,219,178);
+  --tint-1: #363532;
+  --tint-2: #413f3a;
+  --tint-3: #4f4c44;
   --fg-dim: rgb(146,131,116);
   --fg-faint: rgb(104,95,86);
   --bubble: rgb(60,56,54);
-  --bubble-fg: rgb(250,189,47);
+  --bubble-fg: #FFFFFF;
   --solid: rgb(250,189,47);
   --solid-fg: rgb(40,40,40);
   --accent: rgb(142,192,124);
@@ -153,6 +203,7 @@ html[data-theme="gruvbox"] {
   --ok: rgb(184,187,38);
   --err: rgb(251,73,52);
   --warn: rgb(250,189,47);
+  --warn-soft: rgba(250, 189, 47, .12);
   --shadow: 0 10px 30px rgba(0, 0, 0, .34);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
 }
@@ -166,10 +217,13 @@ html[data-theme="mono"] {
   --line: rgb(110,110,110);
   --line-soft: rgb(130,130,130);
   --fg: rgb(230,230,230);
+  --tint-1: #212121;
+  --tint-2: #2e2e2e;
+  --tint-3: #3c3c3c;
   --fg-dim: rgb(130,130,130);
   --fg-faint: rgb(85,85,85);
   --bubble: rgb(60,60,60);
-  --bubble-fg: rgb(255,255,255);
+  --bubble-fg: #FFFFFF;
   --solid: rgb(255,255,255);
   --solid-fg: rgb(18,18,18);
   --accent: rgb(190,190,190);
@@ -177,6 +231,7 @@ html[data-theme="mono"] {
   --ok: rgb(140,190,140);
   --err: rgb(200,90,90);
   --warn: rgb(200,190,120);
+  --warn-soft: rgba(200, 190, 120, .12);
   --shadow: 0 10px 30px rgba(0, 0, 0, .34);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
 }
@@ -190,10 +245,13 @@ html[data-theme="catppuccin"] {
   --line: rgb(108,112,134);
   --line-soft: rgb(127,132,156);
   --fg: rgb(205,214,244);
+  --tint-1: #2a2b3c;
+  --tint-2: #353648;
+  --tint-3: #414356;
   --fg-dim: rgb(127,132,156);
   --fg-faint: rgb(88,91,112);
   --bubble: rgb(49,50,68);
-  --bubble-fg: rgb(203,166,247);
+  --bubble-fg: #FFFFFF;
   --solid: rgb(203,166,247);
   --solid-fg: rgb(30,30,46);
   --accent: rgb(137,180,250);
@@ -201,6 +259,7 @@ html[data-theme="catppuccin"] {
   --ok: rgb(166,227,161);
   --err: rgb(243,139,168);
   --warn: rgb(249,226,175);
+  --warn-soft: rgba(249, 226, 175, .12);
   --shadow: 0 10px 30px rgba(0, 0, 0, .34);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
 }
@@ -214,10 +273,13 @@ html[data-theme="tokyo"] {
   --line: rgb(86,95,137);
   --line-soft: rgb(86,95,137);
   --fg: rgb(192,202,245);
+  --tint-1: #262734;
+  --tint-2: #303241;
+  --tint-3: #3b3e4f;
   --fg-dim: rgb(86,95,137);
   --fg-faint: rgb(62,68,97);
   --bubble: rgb(41,46,66);
-  --bubble-fg: rgb(187,154,247);
+  --bubble-fg: #FFFFFF;
   --solid: rgb(187,154,247);
   --solid-fg: rgb(26,27,38);
   --accent: rgb(125,207,255);
@@ -225,6 +287,7 @@ html[data-theme="tokyo"] {
   --ok: rgb(158,206,106);
   --err: rgb(247,118,142);
   --warn: rgb(224,175,104);
+  --warn-soft: rgba(224, 175, 104, .12);
   --shadow: 0 10px 30px rgba(0, 0, 0, .34);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
 }
@@ -238,10 +301,13 @@ html[data-theme="solar"] {
   --line: rgb(147,161,161);
   --line-soft: rgb(147,161,161);
   --fg: rgb(101,123,131);
+  --tint-1: #f2eddc;
+  --tint-2: #e9e6d7;
+  --tint-3: #dfddd0;
   --fg-dim: rgb(147,161,161);
   --fg-faint: rgb(189,195,187);
   --bubble: rgb(238,232,213);
-  --bubble-fg: rgb(211,54,130);
+  --bubble-fg: #000000;
   --solid: rgb(211,54,130);
   --solid-fg: rgb(253,246,227);
   --accent: rgb(38,139,210);
@@ -249,6 +315,7 @@ html[data-theme="solar"] {
   --ok: rgb(133,153,0);
   --err: rgb(220,50,47);
   --warn: rgb(181,137,0);
+  --warn-soft: rgba(181, 137, 0, .12);
   --shadow: 0 10px 30px rgba(0, 0, 0, .34);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
 }
@@ -262,10 +329,13 @@ html[data-theme="rose"] {
   --line: rgb(110,106,134);
   --line-soft: rgb(110,106,134);
   --fg: rgb(224,222,244);
+  --tint-1: #272533;
+  --tint-2: #33313f;
+  --tint-3: #413f4e;
   --fg-dim: rgb(110,106,134);
   --fg-faint: rgb(76,73,95);
   --bubble: rgb(31,29,46);
-  --bubble-fg: rgb(196,167,231);
+  --bubble-fg: #FFFFFF;
   --solid: rgb(196,167,231);
   --solid-fg: rgb(25,23,36);
   --accent: rgb(196,167,231);
@@ -273,6 +343,7 @@ html[data-theme="rose"] {
   --ok: rgb(156,207,216);
   --err: rgb(215,130,126);
   --warn: rgb(234,157,173);
+  --warn-soft: rgba(234, 157, 173, .12);
   --shadow: 0 10px 30px rgba(0, 0, 0, .34);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, .24);
 }
@@ -302,7 +373,11 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px;
 }
+/* ICONS ARE DRAWN AS OUTLINES by default, which is right for the arrow, the folder and the mic.
+   A FILLED GLYPH HAS TO SAY SO: the stop square is a solid block, and `fill: none` from this rule
+   overrides the element's own attribute, so it rendered as an outline of nothing. */
 svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.send-round svg[data-filled] { fill: currentColor; stroke: none; }
 
 /* ---- title bar -------------------------------------------------------------- */
 
@@ -467,6 +542,15 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
   /* It is a button so the status panel is reachable, but it must not look like one. */
   border: 0; background: none; padding: 0; cursor: pointer;
 }
+/* THE SESSION TALLIES, as the terminal prints them. Quiet and tabular so the numbers do not
+   shift the row as they change; it sits before the mode badges because it is a reading, not a
+   control. */
+.convo-status {
+  font-size: 12px; color: var(--fg-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.convo-status[hidden] { display: none; }
 /* FIND IN THE CONVERSATION. A thin bar above the transcript, so the found row is still in view
    when it scrolls to centre. */
 .find-bar {
@@ -490,8 +574,14 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 /* A MATCH IS MARKED, AND THE ONE BEING READ IS DARKER: one tone for "here" and another for "all"
    is how a list of hits stays readable at a glance. */
 .find-hit { outline: 1px solid var(--warn); outline-offset: -1px; border-radius: var(--r-sm); }
-.find-on { outline-width: 2px; background: color-mix(in srgb, var(--warn) 10%, transparent); }
-.convo-body { flex: 1; overflow-y: auto; padding: 4px 20px 8px; min-height: 0; }
+/* AN ALPHA ON THE THEME COLOUR instead of `color-mix()`, which this Chromium does not have — the
+   highlight drew with no background at all. */
+.find-on { outline-width: 2px; background: var(--warn-soft); }
+/* NO HORIZONTAL SCROLLBAR, EVER. A long line in a reply wraps; a wide table or a code block
+   scrolls inside its own box. Anything that still overflows is a layout mistake, and turning it
+   into a scrollbar along the bottom of the conversation made the transcript look like a form that
+   had been laid out wrong. */
+.convo-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 20px 8px; min-height: 0; }
 /* A PILL OVER THE TAIL, not a banner: it appears where the eye already ends up, and it takes
    no room from the transcript. */
 .jump-latest {
@@ -512,7 +602,25 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
    stays right-aligned inside it, which `margin-inline: auto` on the row would not disturb but a
    full-width row would. */
 .convo-body > .msg,
-.convo-body > .tool { max-width: 880px; margin-inline: auto; }
+.convo-body > .tool { max-width: var(--col); margin-inline: auto; }.tool { max-width: var(--col); margin-inline: auto; }
+
+/* THE PARTS OF ONE ANSWER SIT CLOSE. It used to be that every part carried the full message gap, so a
+   step that reasoned, called a tool and then wrote read as unrelated boxes. The gap is on the message;
+   pulling the parts up inside it is what makes them one block.
+   
+   A row that ends with prose keeps its distance, because that is where the reader starts again — this
+   only tightens the rows that are pure reasoning or a pure tool card. */
+.msg.assistant > .think-row + .tool,
+.msg.assistant > .tool + .think-row,
+.think-row + .msg-text,
+.tool + .msg-text {
+  margin-top: 6px;
+}
+/* AND A MESSAGE MADE ONLY OF PARTS loses most of its own gap. The class is set by the renderer:
+   `:not(:has(.msg-text))` parses but matched nothing in this Chromium. */
+.msg.partial {
+  margin-bottom: 8px;
+}
 .convo-body[hidden] { display: none; }
 
 
@@ -524,9 +632,53 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 .msg-role { font-size: 11px; font-weight: 500; color: var(--fg-faint); margin-bottom: 4px; }
 .msg-text { white-space: pre-wrap; word-break: break-word; line-height: 1.72; font-size: 14px; }
 
+/* THE BUBBLE BOX IS `msg-body` NOW, because it holds the text and the copy button together. The
+   width cap and the alignment therefore move up one level: `.msg` aligns `msg-body`, and
+   `msg-text` fills it. Leaving the cap on `msg-text` made it 82% of a box that had already
+   shrunk to fit — the bubble collapsed to a narrow strip. */
+/* THE TEXT COLUMN IS LEFT-ALIGNED; A TOOL CARD IS NOT. `align-items: flex-start` makes every child take its
+   own content width, which is what a reply wants — a short answer should not stretch to the column — and
+   what a card cannot have: a card is a frame around a listing, drawn to the full width of the transcript.
+   While a turn ran, its cards were children of this box and came out a third narrower than the same cards
+   after the turn ended, when the transcript was rebuilt with the cards as siblings of the messages. */
 .msg.assistant { align-items: flex-start; }
-.msg.assistant .msg-text {
+/* AND THE SAME WIDTH AS A CARD BESIDE ONE.
+   `--col` is `min(90%, 1600px)` — a percentage of whatever contains the card. A card held inside a message
+   measured its 90% against the message's width; the same card after a rebuild is a sibling of the messages and
+   measures against the transcript's. Two different parents, two slightly different answers, which is the small
+   width shift left at the end of a turn. Inside a message the card takes its container's full width instead,
+   and that container is already as wide as the column. */
+.msg.assistant > .tool {
+  align-self: stretch;
+  max-width: none;
+  margin-inline: 0;
+}
+.msg.assistant /* POSITIONED, so the copy button inside it lands on the bubble's own corner. It holds the text
+   and that button together, which is the reason the box exists. */
+/* THE BUBBLE AND ITS COPY BUTTON, side by side. The column is capped so a reply does not run the
+   full width of the window, and the button gets its own narrow track beside it. */
+.msg-body {
   max-width: 82%;
+  display: flex;
+  flex-direction: column;
+}
+/* A MESSAGE THAT OWNS TOOL CARDS IS AS WIDE AS THEM.
+   The 82% cap is for prose: a line of text should not run the width of a wide window. A tool card is not
+   prose — it is a listing in a frame. While a turn ran, its cards were built inside this box and came out
+   narrower than the same cards after the turn ended and the transcript was rebuilt, so a card visibly
+   changed width at the moment it finished. The class is set by the renderer because `:has()` was unreliable
+   in this Chromium. */
+.msg-body.has-cards {
+  max-width: 100%;
+}
+.msg-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.msg-row .msg-text { flex: 0 1 auto; min-width: 0; }
+.msg.assistant .msg-text {
   background: var(--panel-2);
   border: 1px solid var(--line);
   /* Sharp corner at the TOP, on the side the speaker's name is, so the bubble appears to come
@@ -536,9 +688,9 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 }
 
 .msg.user { align-items: flex-end; }
+.msg.user .msg-body { max-width: 76%; }
 .msg.user .msg-text {
   color: var(--bubble-fg);
-  max-width: 76%;
   background: var(--bubble);
   border-radius: 12px 4px 12px 12px;
   padding: 10px 14px;
@@ -546,7 +698,11 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 
 .caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; background: var(--fg-dim); vertical-align: text-bottom; animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+/* THE CARET KEEPS BLINKING. It marks where the text is still arriving; frozen, it reads as a
+   cursor somebody left behind. It is a hard on/off, not motion. */
+@media (prefers-reduced-motion: reduce) {
+  .caret { animation: blink 1.4s steps(2) infinite; }
+}
 
 /* A tool call is one quiet line, on the assistant's side.
  *
@@ -589,8 +745,29 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 .tool-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
 .tool-chevron { color: var(--fg-faint); font-size: 10px; transition: transform var(--dur-base) var(--ease-standard); }
 .tool.open .tool-chevron { transform: rotate(90deg); }
+/* WHY IT FAILED, on the summary row. The reason also sits in the card body, but a folded card and
+   a column of cards both show only this line — a red dot there says something went wrong without
+   saying what. Truncated, with the whole line as the tooltip: the header is not the place to wrap. */
+.tool-fail {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--err);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* THREE STAGES, THREE COLOURS.
+
+   writing  — the model is still composing the call. Grey and STILL: nothing is running yet, so nothing
+              should look like it is.
+   running  — handed over to the tool. Orange and breathing; this is the state that means "wait".
+   ok / err — finished. Green, or red, and motionless.
+
+   Colour is never the only signal — the dot's motion carries the same three states. */
 .tool-status { width: 6px; height: 6px; border-radius: 50%; background: var(--fg-faint); flex: 0 0 auto; }
-.tool-status.running { background: var(--fg-dim); }
+.tool-status.writing { background: var(--fg-faint); }
+.tool-status.running { background: var(--warn); animation: breathe 1.2s ease-in-out infinite; }
 .tool-status.ok { background: var(--ok); }
 /* THE CARD THAT IS WAITING FOR A LINE. The composer switches to stdin mode, and this says WHICH
    command the line will reach: with several commands in the transcript, the composer alone does
@@ -614,13 +791,57 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 .tool-only-errors:hover { color: var(--fg); border-color: var(--panel-3); }
 .tool-only-errors.on { color: var(--warn); border-color: var(--warn); }
 .tool-detail.errors-only pre span:not([data-err]) { display: none; }
-.tool-detail { display: none; border-top: 1px solid var(--line-soft); padding: 10px 12px; max-height: 320px; overflow: auto; background: var(--bg); }
-.tool.open .tool-detail { display: block; animation: detail-open var(--dur-base) var(--ease-enter) both; }
-@keyframes detail-open {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: none; }
+/* THE DETAIL IS ALWAYS IN THE TREE, collapsed to a zero-height track. `display` cannot transition, so
+   the old pair could only animate inwards. */
+.tool-detail {
+  display: grid;
+  grid-template-rows: 0fr;
+  /* THE TRACK SIZES THE ROW; THIS CLIPS WHAT SPILLS OUT OF IT. Without it a collapsed card showed the
+     first line of its own command under the summary — a `0fr` row does not stop a child from painting. */
+  overflow: hidden;
+  border-top: 1px solid transparent;
+  /* A CODE SURFACE, not the page: the card's body is a listing, and the syntax palette needs a dark ground
+     in every theme. See `--code-bg` at the root. */
+  background: var(--code-bg);
+  transition: grid-template-rows var(--dur-base) var(--ease-standard),
+              border-color var(--dur-base) var(--ease-standard);
 }
-.tool-detail pre { margin: 0; font-family: var(--mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; color: var(--fg); }
+/* A CARD THAT WAS BUILT OPEN DOES NOT ANIMATE. The transcript rebuilds on every chunk, and each rebuild
+   made a fresh track go `0fr -> 1fr`, so an open card unrolled itself again on every update. The mark
+   is removed the moment a reader clicks, which is the one case that should move. */
+.tool.settled .tool-detail {
+  transition: none;
+}
+
+.tool.open .tool-detail {
+  grid-template-rows: 1fr;
+  border-top-color: var(--line-soft);
+}
+/* THE SCROLLER IS AN INNER BOX, so the track can clip while the content keeps its own max height. */
+.tool-detail-scroll {
+  /* NO PADDING HERE. A box cannot collapse below its own padding, so `10px` of it survived the `0fr`
+     track and showed the first line of the content under a closed card. The padding moves to the
+     content, which the track can clip. */
+  overflow: hidden;
+  max-height: 320px;
+  min-height: 0;
+}
+/* THE CONTENT CARRIES THE INSET, so a closed card is exactly zero tall. */
+.tool-detail-scroll > * {
+  margin: 0;
+  padding: 10px 12px;
+}
+/* A scroller that already has its own frame does not need a second inset around it. */
+.tool-detail-scroll > .md-pre-wrap,
+.tool-detail-scroll > .diff {
+  padding: 0;
+}
+/* OPENED: the content scrolls inside the card, which is what this box was for. */
+.tool.open .tool-detail-scroll {
+  overflow: auto;
+}
+
+.tool-detail pre { margin: 0; font-family: var(--code); font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; color: var(--code-fg); }
 .diff-add { color: var(--ok); }
 .diff-del { color: var(--err); }
 
@@ -641,9 +862,9 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
   min-height: 0;
 }
 .new-pane[hidden] { display: none; }
-/* One column for the whole application: the same 880px the transcript and the composer use,
-   so the field does not jump width and position between starting a session and continuing it. */
-.new-inner { width: 100%; max-width: 880px; margin: 0 auto; padding: 0 20px; }
+/* One column for the whole application: the same measure the transcript and the composer use, so
+   the field does not jump width and position between starting a session and continuing it. */
+.new-inner { width: 100%; max-width: var(--col); margin: 0 auto; padding: 0 20px; }
 
 /* The greeting types itself in once, on the frame the pane appears. It is centred to match the
    card beneath it: left-aligned, the group read as lopsided against a full-width card. */
@@ -839,6 +1060,11 @@ html.reduced-motion .model-menu, html.reduced-motion .model-menu .mm-sub { anima
   max-height: min(420px, calc(100vh - 120px));
   overflow-y: auto;
 }
+/* GROWING DOWNWARD, the root sits at the TOP of the box and the list hangs from the root's top
+   edge instead. Anchoring both to the bottom put the list's last row level with the root's last
+   row, which is right above the composer and wrong anywhere the menu opens downward. */
+.model-menu.down .mm-root { align-self: flex-start; }
+.model-menu.down .mm-sub { top: 0; bottom: auto; }
 /* `hidden` IS A DISPLAY RULE, and an author `display` outranks it: this box sets `display:
    flex`, so setting `hidden` on it changed the attribute and nothing else. Every close path —
    click outside, Escape, choosing a model — ran, and the menu stayed on screen. */
@@ -897,25 +1123,85 @@ html.reduced-motion .model-menu, html.reduced-motion .model-menu .mm-sub { anima
   background: var(--panel-3); color: var(--fg-dim); font-size: 11.5px;
 }
 .attach-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The kind marker: a filled square for an image's bytes, a hollow one for a file's path. */
+.attach-kind { color: var(--fg-faint); font-size: 10px; margin-right: 4px; }
 .attach-x {
   border: 0; background: none; color: var(--fg-faint); cursor: pointer;
   font-size: 13px; line-height: 1; padding: 0 3px; border-radius: 3px;
 }
 .attach-x:hover { background: var(--panel-2); color: var(--fg); }
 
-.composer-wrap { padding: 6px 20px 10px; }
-.composer-wrap .new-card { max-width: 880px; margin: 0 auto; }
+/* NO SIDE OR TOP PADDING. The layers inside size themselves against `--col` and the 40px inset,
+   and the stack has to touch at its joins — the wrapper only keeps room below the card. */
+.composer-wrap { padding: 0 0 10px; }
+.composer-wrap .new-card { max-width: var(--col); margin: 0 auto; }
+/* THE JOIN. With a dock above it the card gives up its top corners and its top border, so the two
+   form one outline: rounded at the dock's top, rounded at the card's bottom, nothing in between. */
+
 
 /* A running turn, said in words.
    Two primitives, both borrowed from mature agent UIs: a quiet ring (a 25%-opacity track with a
    single rotating arc that also breathes its dash) and a masked gradient sweeping the label. The
    ring sits in a fixed 16px slot so the label never shifts when the turn ends. */
+/* IN THE COMPOSER'S COLUMN, aligned with the input it describes. It used to be 82% wide with a
+   4px left margin, which put it in a different column from the box underneath — the two did not
+   line up at any window size, and it read as a floating label rather than as part of the composer. */
+/* A ROW INSIDE THE CARD, against its top edge. Absolute, so it takes no space in the layout: the
+   composer does not shift when a turn starts, and the row is free to slide. */
+/* A ROW THAT OWNS ITS SPACE. Absolute positioning put it on top of the folder strip — the marker
+   and the path were drawn in the same pixels. In normal flow it cannot overlap, and the height it
+   takes is animated so the card grows rather than jumps. */
 .working {
-  display: flex; align-items: center; gap: 8px;
-  max-width: 82%; margin: 0 0 6px 4px;
-  font-size: 12px; color: var(--fg-dim);
+  /* LAYER 1: one step off the card, which is layer 0. The mix direction matters — `--fg` into
+     the card colour darkens in a light theme and lightens in a dark one, so depth reads the same
+     way in both. */
+  background: var(--tint, var(--tint-1));
+  /* EXACTLY ZERO WHEN COLLAPSED. `grid-template-rows: 0fr` compresses the track but leaves the
+     row's own border and the child's padding contributing, which showed as a band of the row's
+     background above the folder strip while nothing was running. */
+  height: 0;
+  /* NO BORDER HERE. A 1px border on a 0px box is still a 1px band of background, which is the
+     hairline that showed between the plan and the card. It arrives with `.up`. */
+  overflow: hidden;
+  transition: height .22s var(--ease-standard), opacity .18s var(--ease-standard);
+  opacity: 0;
+  /* THE SAME WIDTH AS THE CARD AND THE ROWS BELOW IT, centred by its own margin, and joined to
+     the layer under it: no bottom margin and square corners at the seam, because the stack is one
+     object. */
+  width: min(var(--col), 100% - 40px);
+  max-width: min(var(--col), 100% - 40px);
+  margin: -1px auto;
+  border-radius: var(--r) var(--r) 0 0;
 }
-.working[hidden] { display: none; }
+/* THE INNER WRAPPER IS WHAT THE TRACK SIZES, so the padding lives on it rather than on the grid,
+   which would pin a minimum height and defeat the collapse. */
+.working > .working-inner {
+  display: flex; align-items: center; gap: 8px;
+  /* THE SAME HEIGHT AS THE BOX IT FILLS. As a flex child of a definite-height parent with
+     `overflow: hidden`, `min-height: 0` let it collapse to nothing — the row showed as a 1px
+     line, which is its border and no text. */
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0 12px;
+  font-size: 12px; color: var(--fg-dim);
+  overflow: hidden;
+}
+.working.up {
+  /* 33px: 13px of text, 13px of padding, 1px of border, plus rounding slack. A fixed height is
+     what makes the transition interpolable and keeps the collapsed state at exactly zero. */
+  height: 33px;
+  opacity: 1;
+  border-bottom: 1px solid var(--line-soft);
+}
+/* NO HEIGHT HERE. This rule weighs the same as `.working.up`, so a height declared here beat the
+   open state by source order and pinned the row at zero. `hidden` only hides it; the height is
+   `.working` (0) and `.up` (33px). */
+.working[hidden] { visibility: hidden; }
+/* Reduced motion: no growth, just the fade. */
+.working[hidden] {
+  display: flex;
+  visibility: hidden;
+}
 .working-ring { width: 14px; height: 14px; flex: 0 0 14px; }
 .working-track, .working-arc {
   fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round;
@@ -937,25 +1223,46 @@ html.reduced-motion .model-menu, html.reduced-motion .model-menu .mm-sub { anima
 }
 /* The label carries a travelling highlight. `background-clip: text` keeps the opacity of the
    surrounding text, so the sweep reads as light passing over it rather than as a second colour. */
+/* THE SWEEP NEEDS A COLOUR TO SWEEP. `text-fill-color: transparent` with no gradient behind it
+   draws nothing at all, which is how the label went missing while the marker itself was fine. */
 .working-text {
-/* The numbers sit after the label, dimmer: they are a reading, not a second headline. */
-.working-stat { font-size: 11px; color: var(--fg-faint); font-variant-numeric: tabular-nums; }
   background-image: linear-gradient(105deg,
     transparent 0%, transparent 40%, var(--fg) 50%, transparent 60%, transparent 100%);
   background-size: 250% 100%;
   background-repeat: no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
-  -webkit-text-fill-color: transparent;
+  /* A GRADIENT THAT FAILS TO PAINT MUST NOT TAKE THE TEXT WITH IT. */
+  color: var(--fg-dim);
   animation: working-sweep 1.5s steps(48, end) .3s infinite;
 }
+/* The numbers sit after the label, dimmer: they are a reading, not a second headline. */
+.working-stat { font-size: 11px; color: var(--fg-faint); font-variant-numeric: tabular-nums; }
 @keyframes working-sweep {
   0% { background-position: 150% 0; }
   66.6667%, 100% { background-position: -50% 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .working-arc { animation: none; stroke-dasharray: 16 28; stroke-dashoffset: -4; }
-  .working-text { animation: none; -webkit-text-fill-color: currentColor; background: none; }
+  /* A STATUS LIGHT DOES NOT GO OUT. The preference is about large movement across the screen, and
+     a 14px ring turning in place is the only thing that says a long turn is alive — a stopped one
+     is indistinguishable from a stuck window. It turns more slowly and stops dashing, which is
+     the part that actually catches the eye. */
+  .working-arc {
+    animation: working-spin 3s linear infinite;
+    stroke-dasharray: 16 28;
+    stroke-dashoffset: -4;
+  }
+  /* The text sweep is decoration and does stop; a slow pulse replaces it so the row still reads
+     as live. */
+  .working-text {
+    animation: working-breathe 2.4s ease-in-out infinite;
+    background: none;
+    color: var(--fg-dim);
+  }
+}
+@keyframes working-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .55; }
 }
 .composer textarea {
   display: block; width: 100%;
@@ -1200,7 +1507,7 @@ html.reduced-motion .mic-btn.on { animation: none; }
 .hint { margin: 3px 0 0; font-size: 12px; color: var(--fg-faint); line-height: 1.5; }
 
 /* A switch, drawn rather than a native checkbox: the native one does not follow the theme. */
-.switch {
+input.switch {
   appearance: none; -webkit-appearance: none;
   width: 36px; height: 20px; flex: 0 0 36px;
   border-radius: 10px;
@@ -1208,14 +1515,19 @@ html.reduced-motion .mic-btn.on { animation: none; }
   position: relative; cursor: pointer; margin: 0;
   transition: background var(--dur-base) var(--ease-standard);
 }
-.switch::after {
-  content: ''; position: absolute; top: 2px; left: 2px;
+input.switch::after {
+  content: ''; position: absolute;
+  /* CENTRED BY CONSTRUCTION: the track is 20px tall and the knob 16px, so 2px on each side. */
+  top: 2px; left: 2px;
   width: 16px; height: 16px; border-radius: 50%;
   background: var(--panel); box-shadow: var(--shadow-sm);
-  transition: transform var(--dur-base) var(--ease-standard);
+  /* ONE AXIS, ONE PROPERTY. `left` moves the knob; nothing else touches its position, so the vertical
+     offset cannot be reset by a later rule. */
+  transition: left var(--dur-base) var(--ease-standard), background var(--dur-base) var(--ease-standard);
 }
-.switch:checked { background: var(--solid); }
-.switch:checked::after { transform: translateX(16px); background: var(--solid-fg); }
+input.switch:checked { background: var(--solid); }
+/* 16px of travel: the track is 36px wide, the knob 16, and 2px of inset on each side. */
+input.switch:checked::after { left: 18px; background: var(--solid-fg); }
 
 /* ---- provider pane ---------------------------------------------------------
  *
@@ -1298,7 +1610,7 @@ html.reduced-motion .mic-btn.on { animation: none; }
 
 .approve-card p { margin: 0 0 10px; line-height: 1.6; }
 .link-btn { color: var(--accent); font-size: 11.5px; }
-.approval-detail { margin: 8px 0; max-height: 220px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px; font-family: var(--mono); font-size: 11px; color: var(--fg-dim); white-space: pre-wrap; word-break: break-word; }
+.approval-detail { margin: 8px 0; max-height: 220px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px; font-family: var(--code); font-size: 11px; color: var(--fg-dim); white-space: pre-wrap; word-break: break-word; }
 .approval-detail[hidden] { display: none; }
 .btn { padding: 7px 14px; border-radius: var(--r-sm); font-size: 12px; font-weight: 500; transition: opacity var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard); }
 .btn.secondary { background: var(--panel-2); color: var(--fg); border: 1px solid var(--line); }
@@ -1403,8 +1715,12 @@ html.reduced-motion .mic-btn.on { animation: none; }
 .msg.assistant.is-new { animation-name: fade-up; }
 
 /* A tool card opens and closes: the detail grows rather than appearing, which is what makes the
-   relationship between the row and what it revealed legible. */
-.tool { animation: fade-up .2s ease-out both; }
+   relationship between the row and what it revealed legible.
+ *
+ * THE ENTRANCE IS OPT-IN, like `.msg.is-new` above. It used to be unconditional, so every rebuild
+ * of the transcript replayed the fade on EVERY card — and a turn adds a card per tool call, so a
+ * rebuild happens constantly. The row that just arrived is the only one that should move. */
+.tool.is-new { animation: fade-up .2s ease-out both; }
 .tool-detail { animation: fade-in .16s ease-out both; }
 .tool-chevron { transition: transform var(--dur-base) var(--ease-enter); }
 
@@ -1444,12 +1760,11 @@ html.reduced-motion .mic-btn.on { animation: none; }
 .send-round:active { transform: scale(.94); }
 
 /* A running tool's dot and the working label breathe: the only two looping animations, and both
-   mean the same thing. */
+   mean the same thing. The dot's own duration is set with its colour, above. */
 @keyframes breathe {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: .35; transform: scale(.85); }
 }
-.tool-status.running { animation: breathe 1.4s ease-in-out infinite; }
 
 /* The context ring fills as the window does. */
 .ctx-fill { transition: stroke-dashoffset var(--dur-base) var(--ease-standard), stroke var(--dur-base) var(--ease-standard); }
@@ -1477,6 +1792,13 @@ html.reduced-motion .mic-btn.on { animation: none; }
 }
 
 /* ---- numeric settings ------------------------------------------------------- */
+
+/* THE FONT FIELD AND ITS PICKER, side by side: the field takes the room, the button stays its
+   own size, and neither wraps on a narrow window. */
+.font-row { display: flex; align-items: center; gap: 8px; }
+.font-row .form-input { flex: 1 1 auto; min-width: 0; }
+.font-row .btn { flex: 0 0 auto; white-space: nowrap; }
+.font-loaded { color: var(--ok); }
 
 .range-row { display: flex; align-items: center; gap: 14px; margin-top: 10px; max-width: 78%; }
 .range {
@@ -1531,26 +1853,42 @@ html.reduced-motion .mic-btn.on { animation: none; }
 /* ---- structured diff -------------------------------------------------------- */
 
 .diff {
-  font-family: var(--mono);
+  /* THE SAME FONT AS A CODE LISTING. A diff and a file listing sit in the same card and are read the same
+     way; two monospace stacks meant the two gutters lined up to different widths. */
+  font-family: var(--code);
   font-size: 12px;
   line-height: 1.55;
 }
 .diff-row { display: flex; gap: 8px; white-space: pre; }
-.diff-row.add { background: rgba(10, 184, 97, .10); }
-.diff-row.del { background: rgba(229, 72, 77, .10); }
+/* THE ROWS CARRY A TINT OF THEIR OWN SIDE, and the numbers are marks on the card rather than text — a gutter
+   grey, like every diff view. */
+.diff-row.add { background: rgba(10, 184, 97, .16); }
+.diff-row.del { background: rgba(229, 72, 77, .16); }
 .diff-num {
   width: 40px; flex: 0 0 40px;
   text-align: right;
-  color: var(--fg-faint);
+  color: var(--code-gutter);
   font-variant-numeric: tabular-nums;
   user-select: none;
 }
-.diff-sign { width: 10px; flex: 0 0 10px; color: var(--fg-faint); }
+.diff-sign { width: 10px; flex: 0 0 10px; color: var(--code-gutter); }
 .diff-row.add .diff-sign { color: var(--ok); }
 .diff-row.del .diff-sign { color: var(--err); }
-.diff-text { white-space: pre-wrap; word-break: break-word; color: var(--fg-dim); }
-.diff-row.add .diff-text { color: var(--fg); }
-.diff-row.del .diff-text { color: var(--fg); }
+/* LIGHT INK ON THE DARK CARD. `--fg` is the page's text colour, which is near-black on a light theme — the
+   same combination that made code unreadable. The row's own tint says which side it is on; the text only has
+   to be legible. */
+.diff-text { white-space: pre-wrap; word-break: break-word; color: var(--code-fg); }
+.diff-row.add .diff-text { color: var(--code-fg); }
+.diff-row.del .diff-text { color: var(--code-fg); }
+
+/* THE GUTTER OF A FILE LISTING, dim like a diff's line numbers. A Read's output is `<number>\t<code>`; the
+   number is a mark in the margin, not content, and it used to be painted the same bright ink as the code so
+   two cards in one transcript disagreed about what a line number looks like. */
+.code-gutter {
+  color: var(--code-gutter);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
 
 /* ---- update notice ---------------------------------------------------------- */
 
@@ -1613,14 +1951,63 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--panel-3);
-  font-family: var(--mono); font-size: 12.5px;
+  font-family: var(--code); font-size: 12.5px;
 }
+/* A FORMULA IS A PICTURE ONCE IT HAS BEEN TYPESET, and plain TeX until then — or for good, if it is
+   outside the renderer's subset. The pill is the fallback's shape, so the swap is visible and the
+   source never sits there looking like a rendering bug. */
 .md-math {
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--panel-3);
-  font-family: var(--mono); font-size: 12.5px;
+  font-family: var(--code); font-size: 12.5px;
   color: var(--fg-dim);
+  display: inline-block;
+  vertical-align: middle;
+}
+/* DRAWN: no box, no padding. The SVG carries its own dimensions and the text colour is inherited
+   through `currentColor`. */
+.md-math.md-tex-drawn {
+  padding: 0;
+  background: none;
+}
+.md-math.md-tex-drawn svg {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+}
+/* A DISPLAY FORMULA gets its own line, centred, and scrolls sideways when it is wider than the
+   reply rather than widening the reply. */
+.md-math-block {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--panel-3);
+  font-family: var(--code); font-size: 12.5px;
+  color: var(--fg-dim);
+  overflow-x: auto;
+  text-align: center;
+}
+.md-math-block.md-tex-drawn {
+  background: none;
+  padding: 4px 0;
+}
+.md-math-block.md-tex-drawn svg {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  height: auto;
+}
+/* AN ALGORITHM IS A BLOCK OF TEXT, LEFT-ALIGNED AND TYPESET. It brings its own table with rules and
+   numbering, so the only thing this adds is the frame: the same panel the display formula uses, so the
+   two kinds of fence look like they belong to the same reply. */
+.md-math-block.md-pseudocode {
+  text-align: left;
+  padding: 4px 0;
+  background: none;
+}
+.md-math-block.md-pseudocode .ps-algorithm {
+  margin: 0;
 }
 
 /* Task items: the checkbox is drawn, not an input, so it cannot be clicked by accident and
@@ -1634,32 +2021,98 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
    makes "which language is this" and "give me the text" reachable without selecting by hand. */
 .md-pre-wrap {
   margin: 0 0 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--code-line);
   border-radius: var(--r);
   overflow: hidden;
-  background: var(--bg);
+  /* THE DARK PLANE, in every theme. See `--code-bg` at the root: the tokenizer's palette is the terminal's
+     and its bright accents need a dark ground. */
+  background: var(--code-bg);
 }
 .md-pre-wrap:last-child { margin-bottom: 0; }
 .md-pre-bar {
   display: flex; align-items: center; justify-content: space-between;
   height: 28px; padding: 0 6px 0 10px;
-  background: var(--panel-2);
-  border-bottom: 1px solid var(--line-soft);
+  /* THE BAR IS PART OF THE BLOCK, one step off it rather than a light strip on a dark card. */
+  background: rgba(255, 255, 255, .04);
+  border-bottom: 1px solid var(--code-line);
 }
-.md-pre-lang { font-family: var(--mono); font-size: 11px; color: var(--fg-faint); }
+.md-pre-lang { font-family: var(--mono); font-size: 11px; color: var(--code-muted); }
 .md-copy {
   height: 22px; padding: 0 8px;
   border-radius: var(--r-sm);
   color: var(--fg-dim); font-size: 11px;
   transition: background var(--dur-base) var(--ease-standard), color var(--dur-base) var(--ease-standard);
 }
-.md-copy:hover { background: var(--panel-3); color: var(--fg); }
+.md-copy:hover { background: rgba(255, 255, 255, .10); color: var(--code-fg); }
 .md-pre {
   margin: 0; padding: 10px 12px;
   overflow-x: auto;
-  font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
-  color: var(--fg);
+  font-family: var(--code); font-size: 12.5px; line-height: 1.55;
+  /* LIGHT INK ON THE DARK PLANE. `--fg` is the page's colour, which is dark on a light theme — the
+     combination that made code unreadable. */
+  color: var(--code-fg);
 }
+
+/* A MERMAID FENCE. The drawing arrives from the CLI's own renderer, so the box mirrors the code
+   card's frame and the art inside carries the roles the renderer marked. Before it arrives — and
+   when the diagram type is one it does not draw — the box holds the source, which is why the
+   plain-text rule and the art rule share the same padding: the swap does not move the page. */
+/* A DRAWN DIAGRAM, centred in its card. The monospace font was for the terminal's box-drawing art;
+   mermaid emits its own SVG with its own text, so the font here no longer matters and the padding is
+   breathing room rather than a grid. */
+.md-mermaid {
+  padding: 12px;
+  /* THE BOX SCROLLS, THE DIAGRAM DOES NOT SHRINK. A wide timeline forced into the column becomes a
+     band of unreadable lines; at its own size it is legible and the reader drags sideways. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: left;
+  line-height: 1.35;
+}
+.md-mermaid svg {
+  /* NO `max-width`. mermaid already writes `width="100%"` into the element, and a second cap made the
+     drawing shrink to nothing while keeping its aspect ratio. `width: auto` lets the viewBox decide. */
+  max-width: none;
+  width: auto;
+  height: auto;
+  display: block;
+  margin: 0;
+}
+/* THE SOURCE, when mermaid cannot parse it. Monospace again, because that is what it is. */
+/* A DIAGRAM MAY BE WIDER THAN THE REPLY. The wrapper clips (`overflow: hidden`) so a code block's
+   corners stay round, and it sits inside a `.msg-body` capped at 82% — both of which would cut the
+   drawing. This one kind of fence is allowed past the column, and the message itself grows to hold it. */
+.md-pre-wrap:has(.md-mermaid) {
+  overflow: visible;
+}
+/* THE REPLY WIDENS FOR IT. A timeline is a picture of a timeline; held to a text column it is a strip
+   of lines nobody can read. */
+.msg.assistant:has(.md-mermaid) .msg-body {
+  max-width: 100%;
+}
+
+.md-mermaid-source {
+  font-family: var(--code);
+  font-size: 12px;
+  text-align: left;
+  white-space: pre;
+  color: var(--fg-dim);
+}
+.md-mermaid-source {
+  white-space: pre;
+  color: var(--fg-dim);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.md-diagram { margin: 0; }
+.md-diagram-row { white-space: pre; }
+/* The five roles the renderer emits. `border` and `edge` are structure, `text` is what a box says,
+   and `title` is the frontmatter heading — the same reading the terminal gives them. */
+.dg-border { color: var(--fg-faint); }
+.dg-edge { color: var(--fg-dim); }
+.dg-text { color: var(--fg); }
+.dg-title { color: var(--fg); font-weight: 600; }
+.dg-none { color: inherit; }
 
 /* Tables scroll rather than squashing: a wide table is still a table. */
 .md-table-wrap { margin: 0 0 10px; overflow-x: auto; }
@@ -1697,30 +2150,99 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
  * mistake it protects against.
  */
 /* ---- queued lines ---------------------------------------------------------------- */
-/* THE QUEUE CONTINUES THE COMPOSER'S OWN LINE. Each queued message sits on the same right-hand
-   edge as the input box, a little narrower and a little darker than the one before it, so the
-   stack reads as the input repeating downward rather than as a list bolted above it. */
+/* THE QUEUE IS THE CARD'S OWN WIDTH, centred like it. It used to be 82% of a padded strip, which
+   put a narrower stack off to one side — the input and the lines waiting behind it did not look
+   like the same object. */
 .queue-bar {
-  display: flex; flex-direction: column; align-items: flex-end; gap: 3px;
-  padding: 6px 20px 0;
+  display: flex; flex-direction: column; gap: 0;
+  /* THE CARD'S WIDTH. The wrapper no longer pads, so the inset is applied here. */
+  width: min(var(--col), 100% - 40px);
+  max-width: min(var(--col), 100% - 40px);
+  /* THE OUTERMOST LAYER KEEPS THE ROUNDED TOP: it is the only edge the reader sees against the
+     page. Everything below it joins square. */
+  margin: -1px auto; padding: 0;
+  box-sizing: border-box;
+  background: var(--tint, var(--tint-1));
+  border: 1px solid var(--line-soft);
+  border-bottom: 0;
+  border-radius: var(--r) var(--r) 0 0;
+  overflow: hidden;
 }
 .queue-bar[hidden] { display: none; }
 .queue-item {
-  /* The stagger index, overridden per row from the renderer. */
+  /* THE LAYER INDEX, from the renderer: the second queued line sits one step further out than
+     the first, so a queue of three reads as three layers rather than three identical bars. */
   --q-i: 0;
-  /* SAME WIDTH AS THE ONE BEFORE IT. The stagger is in the BACKGROUND only: the first queued
-     line is the lightest, each one after it a shade deeper. Narrowing the rows as well made
-     the stack look ragged rather than layered. */
-  width: min(82%, 720px);
-  max-width: 100%;
-  padding: 5px 10px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-sm);
-  background: rgba(115, 115, 115, calc(.03 + var(--q-i, 0) * .05));
-  color: var(--fg-dim); font-size: 12px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   display: flex; align-items: center; gap: 8px;
+  padding: 7px 12px;
+  color: var(--fg-dim); font-size: 12px;
+  /* A ROW INSIDE THE QUEUE sits one step out, like the drawer it belongs to. */
+  background: var(--tint, var(--tint-1));
+  border-bottom: 1px solid var(--line-soft);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.queue-item:last-child { border-bottom: 0; }
+/* THE CARD-INTERNAL COPY OF THE WORKING ROW IS SQUARE. There are two: the one above the card, which
+   is the top of the stack and keeps its rounded top, and the one inside `#newPane`'s card, which is
+   clipped by that card's own corners. Rounding it there cut a visible notch out of the card. */
+.new-card .working-bar {
+  border-radius: 0;
+}
+/* A LAYER ON TOP SQUARES THE CARD'S TOP CORNERS, and nothing else does.
+   
+   Two rounded cards meeting at a seam leave a lens of page showing at the left and right, because
+   each arc curves away from the edge it sits on. A straight join is the only clean one — but making
+   it straight always left a plain conversation with a card whose top corners were right angles in
+   the middle of a rounded window.
+   
+   The working row inside the card counts too: it is part of the same card, so its presence does not
+   square anything. */
+/* EVERY LAYER THAT CAN SIT ON THE CARD, the working row included: it is above the card and shows
+   during every turn, so leaving it out squared nothing for the commonest case. */
+.composer-wrap:has(.working-bar.up) .new-card,
+.composer-wrap:has(.todo-dock:not([hidden])) .new-card,
+.composer-wrap:has(.queue-bar:not([hidden])) .new-card {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+/* THE COMPOSER IS THE FRONT SURFACE; the rows extend out from behind it.
+   
+   The layers sit above the card in the document, and the card carries a box-shadow. Without a
+   stacking context the shadow and the card's own background painted OVER the drawer, which showed as
+   a light band across its bottom edge — the card leaking through, not a gap.
+   
+   So the card gets the highest number and each row below it a lower one: every row is visible only
+   where it sticks out past the composer, which is what "extending out of the input" means. */
+.composer-wrap .new-card {
+  position: relative;
+  z-index: 4;
+}
+.working-bar, .todo-dock, .queue-bar {
+  position: relative;
+}
+.queue-bar  { z-index: 3; }
+.todo-dock  { z-index: 2; }
+.working-bar { z-index: 1; }
+/* THE CARD SQUARES ITS TOP WHEN A DRAWER SITS ON IT.
+   
+   Overlapping by a pixel joins the straight edges; it cannot join two arcs of different curvature.
+   The dock is 8px and the card 16px, so the card's tighter curve pulls away from the dock's and the
+   page shows through the sliver between them — that sliver is the white line that looked like a gap.
+   
+   The bottom corners keep their rounding: nothing covers those. */
+
+/* EVERY LAYER OF THE COMPOSER STACK PAINTS ITSELF, from its own `--depth` — the number
+   `paintStackDepth` writes, counted outward from the card. `--tint-1/2/3` are literal colours
+   defined per theme (see the top of this file): `color-mix()` is not in this Chromium and relative
+   colour syntax is newer still, so the ladder cannot be derived here. */
+/* THE RUNG EACH LAYER STANDS ON comes from `paintStackDepth`, which counts what is visible and
+   points `--tint` at one of the theme's three literal colours. A state with only a plan and a
+   working row is two rungs; add a queue and the plan moves one step further out. */
+.working-bar, .todo-dock, .queue-bar {
+  background: var(--tint, var(--tint-1));
+}
+/* A row inside the queue sits on the queue's own rung. */
+.queue-item { background: var(--tint, var(--tint-3)); }
 
 /* ---- AskUserQuestion --------------------------------------------------------
  *
@@ -1758,18 +2280,33 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
  * Quiet until hovered: a reply is read far more often than copied, and a visible button on every
  * bubble would compete with the text. It appears on hover and stays visible while focused, so
  * keyboard users can reach it.
+ *
+ * IT DOES NOT TAKE A ROW. As a block under the bubble it added height to every reply, and the gap
+ * between messages read as broken spacing rather than as a button waiting to appear. Absolute
+ * positioning puts it at the bubble's trailing edge, over the empty corner that a short reply
+ * leaves anyway, and costs no layout.
  */
+.msg-body { position: relative; display: flex; flex-direction: column; }
+/* BOTTOM-RIGHT OF THE MESSAGE, flush against it. The button belongs where the eye finishes
+   reading: right-aligned in the message column, one tight line below the text. It is quiet until
+   the message is hovered, because a reply is read far more often than it is copied, and it keeps
+   its space so revealing it does not shift the transcript. */
+/* BESIDE THE BUBBLE, NOT OVER IT. A narrow track of its own, so it never covers a line of the
+   reply; aligned to the bottom so it reads as the end of what was said. */
 .msg-copy {
-  align-self: flex-start;
-  margin-top: 4px;
-  padding: 3px 6px;
+  flex: 0 0 auto;
+  align-self: flex-end;
+  margin-bottom: 2px;
+  padding: 1px 5px;
   border-radius: var(--r-sm);
-  color: var(--fg-faint); font-size: 11px;
+  color: var(--fg-faint); font-size: 10.5px;
+  white-space: nowrap;
   opacity: 0;
+  pointer-events: none;
   transition: opacity var(--dur-base) var(--ease-standard), background var(--dur-base) var(--ease-standard);
 }
-.msg:hover .msg-copy, .msg-copy:focus-visible { opacity: 1; }
-.msg-copy:hover { background: var(--panel-2); color: var(--fg); }
+.msg:hover .msg-copy, .msg-copy:focus-visible { opacity: 1; pointer-events: auto; }
+.msg-copy:hover { background: var(--panel-3); color: var(--fg); }
 
 /* ---- session-end actions ----------------------------------------------------
  *
@@ -1778,7 +2315,12 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
  */
 .session-actions {
   display: flex; justify-content: flex-start; gap: 4px;
-  max-width: 82%; margin: 0 0 14px 0;
+  /* IN THE READING COLUMN, like every other row. This was `max-width: 82%` with no centring, so
+     the three buttons hugged the pane's left edge while the reply above them sat in the middle —
+     the one row on the page that did not line up with anything. */
+  max-width: var(--col); margin: 0 auto 14px;
+  align-self: center;
+  width: 100%;
 }
 .sa-btn {
   width: 26px; height: 26px;
@@ -1809,15 +2351,24 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
 
 .queue-item { display: flex; align-items: center; gap: 8px; }
 .queue-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.queue-steer {
-  flex: 0 0 auto; padding: 2px 6px;
+/* ONE SHAPE FOR BOTH ROW ACTIONS. 16px icons, revealed on hover: a queued line is a piece of
+   text first, and two buttons sitting on every row would outnumber what the row says. */
+.queue-act {
+  flex: 0 0 auto;
+  display: grid; place-items: center;
+  width: 20px; height: 20px; padding: 0;
   border-radius: var(--r-sm);
-  color: var(--fg-dim); font-size: 11px;
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-standard), background var(--dur-base) var(--ease-standard);
+  color: var(--fg-faint);
+  /* ALWAYS VISIBLE. Hidden-until-hover meant the row looked like plain text and the two actions were
+     a discovery problem rather than an affordance; three 20px icons on a one-line row cost nothing. */
+  opacity: 1;
+  transition: background var(--dur-base) var(--ease-standard), color var(--dur-base) var(--ease-standard);
 }
-.queue-item:hover .queue-steer, .queue-steer:focus-visible { opacity: 1; }
-.queue-steer:hover { background: var(--panel-2); color: var(--fg); }
+.queue-act svg { width: 13px; height: 13px; display: block; }
+.queue-act:hover { background: var(--panel-3); color: var(--fg); }
+/* The remove action is destructive, and reads as such on hover. */
+.queue-drop:hover { color: var(--err); }
+.queue-edit:hover { color: var(--fg); }
 
 /* ---- context breakdown ------------------------------------------------------
  *
@@ -1830,6 +2381,26 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
 .ctx-head-k { font-size: 11px; color: var(--fg-faint); }
 .ctx-head-v { font-size: 12px; color: var(--fg); font-variant-numeric: tabular-nums; }
 .ctx-head-p { font-size: 11px; color: var(--fg-faint); margin-left: auto; font-variant-numeric: tabular-nums; }
+/* THE ONE BAR, in the terminal's order and colours. The five fills are the same navy-to-blue
+   ramp `src/colors.js` defines for ctxSystem…ctxTools, so a reader who moves between the two
+   front ends sees the same picture rather than two different charts of one number. */
+.ctx-bar-row { padding: 8px 0 10px; }
+.ctx-seg-bar {
+  display: flex; height: 8px; border-radius: 4px; overflow: hidden;
+  background: var(--panel-3);
+}
+/* `flex` is set per segment from its token count; the rule here must not override it. */
+.ctx-seg { height: 100%; flex: 0 1 auto; }
+.ctx-seg-system { background: rgb(35, 48, 95); }
+.ctx-seg-prompt { background: rgb(43, 61, 120); }
+.ctx-seg-assistant { background: rgb(52, 74, 146); }
+.ctx-seg-thinking { background: rgb(77, 107, 254); }
+.ctx-seg-tools { background: rgb(90, 124, 255); }
+.ctx-seg-free { flex: 1 1 auto; }
+.ctx-bar-note {
+  margin-top: 4px; font-size: 11px; color: var(--fg-faint);
+  font-variant-numeric: tabular-nums;
+}
 .ctx-tips { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line-soft); }
 .ctx-tip { font-size: 11px; color: var(--warn); line-height: 1.5; }
 .ctx-row { padding: 6px 0; }
@@ -1947,23 +2518,16 @@ button.convo-meta:hover { color: var(--fg); }
 .capture-what { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* A round check, drawn here rather than left to the OS control. */
-.capture-row input[type=checkbox] {
+.capture-row /* A CHECKBOX IS A SQUARE WITH A TICK, and one rule owns it. There used to be two — one round,
+   one square — and both matched every box, so each took half its shape from each and the tick was
+   painted twice at a slight offset. The switch is `.switch` and is styled on its own. */
+input[type=checkbox]:not(.switch) {
   appearance: none; -webkit-appearance: none;
   width: 15px; height: 15px; flex: 0 0 15px;
   margin: 0; border: 1.5px solid var(--line);
-  border-radius: 50%; background: var(--panel);
+  border-radius: 3px; background: var(--input);
   position: relative; cursor: pointer;
 }
-.capture-row input[type=checkbox]:checked {
-  background: var(--solid); border-color: var(--solid);
-}
-.capture-row input[type=checkbox]:checked::after {
-  content: ''; position: absolute;
-  left: 4px; top: 1.5px; width: 4px; height: 8px;
-  border: solid var(--solid-fg); border-width: 0 1.6px 1.6px 0;
-  transform: rotate(45deg);
-}
-
 /* ---- settings textareas ---------------------------------------------------------- */
 .prompt-editor, .settings-text {
   width: 100%; box-sizing: border-box;
@@ -1988,6 +2552,52 @@ select.form-input {
   cursor: pointer;
 }
 select.form-input:disabled { opacity: .45; cursor: default; }
+select.form-input:disabled { opacity: .45; cursor: default; }
+/* EVERY <select>, not only the ones with `.form-input`. A bare one in a provider card or the
+   presets bar was still the OS widget: its own arrow, a white field, and a focus ring from
+   another interface. */
+select {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 26px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--fg-dim) 50%),
+                    linear-gradient(135deg, var(--fg-dim) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+/* A NUMBER FIELD WITHOUT ITS SPINNERS. They are a Windows control drawn at the system size, and
+   they appear on hover, so the field changes shape as the pointer crosses it. The value is typed
+   or stepped with the arrow keys. */
+input[type=number] {
+  appearance: textfield; -moz-appearance: textfield;
+}
+input[type=number]::-webkit-outer-spin-button,
+input[type=number]::-webkit-inner-spin-button {
+  -webkit-appearance: none; appearance: none; margin: 0;
+}
+/* A SEARCH BOX DRAWS ITS OWN MAGNIFIER AND CLEAR BUTTON on some platforms, both in colours the
+   theme does not control. */
+input[type=search] {
+  appearance: none; -webkit-appearance: none;
+}
+input[type=search]::-webkit-search-decoration,
+input[type=search]::-webkit-search-cancel-button,
+input[type=search]::-webkit-search-results-button {
+  -webkit-appearance: none; appearance: none;
+}
+/* THE TIME FIELD KEEPS ITS PICKER — it is the only sane way to enter a clock time — but not the
+   chrome around it. */
+input[type=time] {
+  appearance: none; -webkit-appearance: none;
+}
+input[type=time]::-webkit-calendar-picker-indicator {
+  opacity: .55; cursor: pointer; filter: none;
+}
+input[type=time]::-webkit-calendar-picker-indicator:hover { opacity: 1; }
+/* A TEXTAREA IS NOT RESIZABLE BY HAND HERE: the composer sizes itself, and a drag handle in the
+   corner is a control nobody uses on a field that grows. */
+textarea { resize: none; }
 select.form-input option { background: var(--panel); color: var(--fg); }
 
 /* The two preset axes sit on one line, the Load button hugging the right edge. */
@@ -1998,13 +2608,6 @@ select.form-input option { background: var(--panel); color: var(--fg); }
 /* ---- bare checkboxes ---------------------------------------------------------------- */
 /* The capture dialog's select-all box was the only place still drawing the OS widget, which
    is a different size and colour in each theme. */
-input[type=checkbox]:not(.switch) {
-  appearance: none; -webkit-appearance: none;
-  width: 14px; height: 14px; flex: 0 0 14px;
-  border: 1px solid var(--line); border-radius: 3px;
-  background: var(--input); cursor: pointer;
-  position: relative;
-}
 input[type=checkbox]:not(.switch):checked {
   background: var(--solid); border-color: var(--solid);
 }
@@ -2017,7 +2620,10 @@ input[type=checkbox]:not(.switch):checked::after {
 /* ---- AskUserQuestion, docked above the input --------------------------------------- */
 /* A panel in the composer column, not a modal: the turn it blocks belongs to one session, and
    covering the window would make switching conversations to check something impossible. */
-.ask-dock { max-width: 82%; margin: 0 0 8px; }
+/* IN THE READING COLUMN, like the messages it interrupts. The dock used to be 82% wide and
+   left-aligned while the transcript sat in a centred column, so a question appeared to belong to
+   the page edge rather than to the conversation. */
+.ask-dock { max-width: var(--col); margin: 0 auto 8px; width: 100%; }
 .ask-dock[hidden] { display: none; }
 .ask-card {
   border: 1px solid var(--line); border-radius: var(--r);
@@ -2178,116 +2784,300 @@ input[type=checkbox]:not(.switch):checked::after {
   font-size: 13px; color: var(--fg);
 }
 .ctx-item:hover { background: var(--panel-3); }
-.ctx-item:last-child { color: var(--err); }
+/* DANGER IS A PROPERTY OF THE ACTION, NOT OF ITS POSITION. This used to be `:last-child`, which
+   was right for exactly one menu — the session one, where Delete sits last. The moment a second
+   menu reused the class, its last row turned red for no reason: "Select all" in the text menu
+   came out in the error colour. A row that destroys something says so itself. */
+.ctx-item.danger { color: var(--err); }
+.ctx-item.off { opacity: .45; }
 
-/* ---- thinking strip ------------------------------------------------------------------- */
-/* Reasoning arrives on its own stream and can run long with no reply text. A collapsed strip
-   above the reply says what is happening and holds the text, without pushing the conversation
-   down a screen for content most people skim past. */
-.think-strip {
-  /* A CARD, not a bare line: reasoning can run for a long time, and a strip that looked like
-     ordinary text made a working turn look like a stalled one. Dashed edge while it thinks,
-     quiet border once it is a collapsed summary of a finished thought. */
+/* ---- the plan dock, above the composer ------------------------------------------------ */
+/* OUT OF THE CARD, NOT FLOATING ABOVE IT. Full card width, it read as another block in the
+   column; narrowed on both sides and rounded like a panel behind the card, it reads as a drawer
+   that has come out of it. `--dock-inset` is how far it is pulled in, and the bottom corners are
+   square so it sits flush against the card below. */
+.todo-dock {
+  /* LAYER 2: one step darker than the working row above the card, continuous with it. */
+  width: min(var(--col), 100% - 40px);
+  max-width: min(var(--col), 100% - 40px);
+  /* SQUARE AT THE JOIN. The -1px overlap stops the two borders adding up into a seam, and the
+     top radius is gone because the queue above continues the same outline. */
+  margin: -1px auto;
+  box-sizing: border-box;
+  border: 1px solid var(--line-soft);
+  border-bottom: 0;
+  border-radius: var(--r) var(--r) 0 0;
+  background: var(--tint, var(--tint-1));
+  overflow: hidden;
+}
+.todo-dock[hidden] { display: none; }
+/* The header is the whole folded dock: one line, clickable, with the counts where a summary
+   belongs. */
+.todo-dock-head {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 7px 12px;
+  border: 0; background: transparent; cursor: pointer;
+  text-align: left;
+  font-size: 11.5px; color: var(--fg-faint);
+}
+.todo-dock-head:hover { color: var(--fg-dim); }
+.todo-dock-lead { display: inline-flex; flex: 0 0 auto; }
+.todo-dock-lead svg {
+  width: 13px; height: 13px;
+  fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round;
+}
+.todo-dock-title { flex: 0 0 auto; color: var(--fg-dim); font-weight: 500; }
+.todo-dock-progress {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.todo-dock-chev { flex: 0 0 auto; font-size: 9px; }
+/* THE LIST SCROLLS INSIDE A CAPPED BOX. A long plan must not push the composer down the page,
+   which is what happens when the list is laid out at its natural height. */
+.todo-dock-list {
+  list-style: none; margin: 0; padding: 0 12px 8px;
+  max-height: 180px; overflow-y: auto;
+}
+.todo-dock-list[hidden] { display: none; }
+/* THE DRAG HANDLE: a thin band under the list that says it can be pulled. It carries the only
+   affordance the row has, so it is a visible bar and a resize cursor rather than a bare strip. */
+.todo-dock-grip {
+  height: 8px;
+  cursor: ns-resize;
+  display: flex; align-items: center; justify-content: center;
+  touch-action: none;
+}
+.todo-dock-grip[hidden] { display: none; }
+.todo-dock-grip::after {
+  content: '';
+  width: 28px; height: 2px; border-radius: 1px;
+  background: var(--line);
+}
+.todo-dock-grip:hover::after { background: var(--fg-faint); }
+/* While dragging, the pointer must not select the text it passes over. */
+body.resizing-dock { user-select: none; cursor: ns-resize; }
+.todo-dock-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 3px 0;
+  font-size: 12px; color: var(--fg-dim);
+}
+/* A dot per state, the same language the tool cards use: filled for what is happening, hollow
+   for what has not started, muted for what is done. */
+.todo-dock-dot {
+  flex: 0 0 auto;
+  width: 6px; height: 6px; border-radius: 50%;
+  border: 1px solid var(--fg-faint);
+  box-sizing: border-box;
+}
+.todo-dock-row.in_progress .todo-dock-dot {
+  background: var(--accent-on, var(--fg));
+  border-color: var(--accent-on, var(--fg));
+}
+.todo-dock-row.done .todo-dock-dot {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.todo-dock-text {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.todo-dock-text.done { color: var(--fg-faint); text-decoration: line-through; }
+/* ---- notices -------------------------------------------------------------------------- */
+/* A SHORT LINE ABOVE THE COMPOSER, gone on its own. The transcript is for what was said and what
+   was done; a notice is neither, and a card for one pushed the conversation up for a message that
+   had already been read. */
+/* A FAILURE DOES NOT FADE. It is the message that says what to fix, so it stays until it is read —
+   with a tone that says so and room for the whole sentence. */
+.toast-error {
+  border-color: var(--err);
+  color: var(--err);
+  max-width: min(72ch, 88vw);
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+
+.toast-host {
+  position: fixed;
+  left: 50%; bottom: 96px;
+  transform: translateX(-50%);
+  display: flex; flex-direction: column; gap: 6px;
+  align-items: center;
+  z-index: 40;
+  pointer-events: none;
+}
+.toast {
+  max-width: min(70vw, 560px);
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
+  color: var(--fg-dim);
+  font-size: 12px;
+  white-space: pre-wrap; word-break: break-word;
+  animation: toast-in .16s var(--ease-enter) both;
+}
+.toast.out { animation: toast-out .5s var(--ease-standard) both; }
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes toast-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+/* ---- the session tallies, under the composer --------------------------------- */
+/* THE SAME COLUMN AS THE CARD ABOVE IT. `.composer-wrap .new-card` is `max-width: var(--col)`
+   with `margin: 0 auto`; a row with its own `max-width` and its own auto margins lands in a
+   DIFFERENT column as soon as the window is not exactly the design width — which is what put the
+   tallies 63px to the right of the input they belong to.
+   The icon is sized: an SVG with a viewBox and no width or height fills whatever box it is given,
+   so an unstyled one grew to 800-odd pixels and pushed the page apart. */
+.status-line {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  max-width: var(--col); margin: 6px auto 0;
+  padding: 0 15px;
+  box-sizing: border-box;
+  /* CENTRED, like the card above it. The row box already matches the card, but the text inside
+     started hard against the left edge while the card's own content is inset — so the row read
+     as hanging off to one side even though the two boxes were the same. */
+  font-size: 11.5px; color: var(--fg-faint);
+  font-variant-numeric: tabular-nums;
+}
+.status-line[hidden] { display: none; }
+.status-icon { display: inline-flex; flex: 0 0 auto; }
+.status-icon svg { width: 13px; height: 13px; }
+.status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- reasoning row -------------------------------------------------------------------- */
+/* ONE ROW, A FIXED HEIGHT, OPENED ON CLICK (dsh's shape). Two things make it a row rather than
+   a block:
+
+     1. WIDTH COMES FROM THE MESSAGE COLUMN, not from the text. The reply column is
+        `align-items: flex-start`, so a child sizes itself to its content — and a one-line
+        summary that must not wrap has no reason to stop. The row therefore takes 100% of the
+        column and the summary is the part that gives way.
+     2. HEIGHT COMES FROM THE ROW, not from the reasoning. Streaming text arrives constantly;
+        a block that grows with it moves everything below on every chunk.
+
+   The body is the only part that scrolls, and only when the reader opened it. */
+.think-row {
+  display: flex; flex-direction: column;
+  /* THE PARENT ALIGNS ITS CHILDREN TO flex-start, which sizes a child to its CONTENT. That is
+     right for the reply bubble and wrong for this row: a summary that must not wrap has no
+     reason to stop, and the row grew far wider than the message it belongs to. `align-self`
+     overrides the parent for this child alone. */
+  align-self: stretch;
+  width: 100%; max-width: 100%;
+  box-sizing: border-box;
   margin: 0 0 8px;
   border: 1px solid var(--line-soft); border-radius: var(--r-sm);
   background: var(--panel-2);
   overflow: hidden;
 }
-.think-strip.thinking {
-  border-style: dashed;
-  border-color: var(--accent-on, var(--line));
-}
+/* The head sets the collapsed height with its own line box, so the row follows the reader's
+   font size instead of a pixel count that is right for exactly one. */
 .think-head {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: 6px;
   padding: 6px 10px; cursor: pointer;
-  font-size: 11px; color: var(--fg-faint);
+  font-size: 12px; color: var(--fg-dim);
   user-select: none;
-}
-.think-head:hover { color: var(--fg-dim); }
-/* A folded card shows only its label, so the head reads as a summary line rather than as the
-   panel it is. The caret is the affordance. */
-.think-strip.collapsed .think-head { color: var(--fg-faint); }
-.think-strip:not(.collapsed) .think-head { border-bottom: 1px solid var(--line-soft); }
-
-.think-label { font-weight: 500; }
-.think-strip.thinking .think-label { color: var(--accent-on, var(--fg-dim)); }
-.think-dots::after {
-  content: '…';
-  display: inline-block;
-  animation: think-dots 1.2s steps(4, end) infinite;
-}
-@keyframes think-dots {
-  0% { content: ''; }
-  25% { content: '·'; }
-  50% { content: '··'; }
-  75% { content: '···'; }
-}
-html.reduced-motion .think-dots::after { animation: none; }
-.think-body {
-  padding: 8px 10px;
-  border-top: 1px solid var(--line-soft);
-  font-size: 12px; line-height: 1.6; color: var(--fg-dim);
-  white-space: pre-wrap; word-break: break-word;
-  max-height: 300px; overflow-y: auto;
-}
-
-/* The plan a Plan-mode reply produced. Bordered like a decision, not like prose: the reader has
-   to do something with it, and a bold paragraph is not something a reader can approve. */
-.plan-card {
-  margin-top: 10px;
-  border: 1px solid var(--line); border-radius: var(--r-sm);
+  /* NO WRAPPING: a head that wraps is a row that changes height. */
+  min-width: 0; max-width: 100%;
+  box-sizing: border-box;
   overflow: hidden;
 }
-.plan-card.approved { border-color: var(--line-soft); }
-/* THE HEADER IS THE TOGGLE. One line that names the thing and says how big it is, so a plan
-   costs a row until it is asked for. */
-.plan-head { cursor: pointer; }
-.plan-head .plan-size { margin-left: auto; font-size: 11px; color: var(--fg-faint);
-  font-variant-numeric: tabular-nums; }
-.plan-head .plan-chev { color: var(--fg-faint); transition: transform var(--dur-base) var(--ease-standard); }
-.plan-card.open .plan-chev { transform: rotate(90deg); }
-.plan-card:not(.open) { padding-bottom: 0; }
-html.reduced-motion .plan-chev { transition: none; }
-.plan-head {
-  padding: 7px 12px;
-  background: var(--panel-2);
-  font-size: 11px; font-weight: 500; letter-spacing: .02em;
-  color: var(--fg-dim);
-  border-bottom: 1px solid var(--line-soft);
+.think-head:hover { color: var(--fg); }
+.think-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.think-icon { width: 14px; height: 14px; flex: 0 0 14px; color: var(--fg-faint); }
+.think-row.running .think-icon { color: var(--accent-on, var(--fg-dim)); }
+.think-label { flex: 0 0 auto; font-weight: 400; white-space: nowrap; }
+/* A dot between the label and the prose: it separates two kinds of text without a border, the
+   same way the terminal separates fields with a pipe. */
+.think-dot {
+  flex: 0 0 auto;
+  width: 2px; height: 2px; border-radius: 1px;
+  background: var(--fg-faint);
+  margin: 0 2px;
 }
-.plan-body { padding: 10px 12px; font-size: 13px; line-height: 1.6; }
-/* A plan is longer than a chat message by nature; scrolling keeps the buttons reachable. */
-.plan-body { max-height: 420px; overflow-y: auto; }
-.plan-foot {
-  display: flex; gap: 8px; justify-content: flex-end;
-  padding: 9px 12px;
-  border-top: 1px solid var(--line-soft);
-  background: var(--panel-2);
+/* THE SUMMARY IS WHAT GIVES WAY. It takes whatever the label left, never wraps and fades at its
+   right edge while text is still arriving — "there is more coming" is the honest thing to show,
+   where an ellipsis says the line is complete. */
+/* A LIVE PREVIEW SHOWS THE TAIL. While the reasoning streams, the new text is at the END of the
+   line; freezing the head with an ellipsis made the row look stuck. The inner span is nudged left
+   by its own overflow, so the start slides away as the rest arrives. */
+.think-summary {
+  flex: 1 1 0; min-width: 0;
+  overflow: hidden; white-space: nowrap;
+  color: var(--fg-faint);
+  position: relative;
 }
-.plan-foot .btn { padding: 5px 12px; }
-.plan-done {
-  padding: 8px 12px;
-  border-top: 1px solid var(--line-soft);
-  font-size: 12px; color: var(--fg-faint);
+.think-summary > span {
+  display: inline-block;
+  will-change: transform;
 }
-.think-body[hidden] { display: none; }
-.think-head {
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px 10px; cursor: pointer;
-  font-size: 11px; color: var(--fg-faint);
-  user-select: none;
+/* THE OFFSET IS SET BY `alignThinkTail`, in pixels — it is the only way to say "slide by my
+   overflow", because a percentage in `translateX` refers to the element being moved, not to the
+   window it is moving through. The transition is what makes successive chunks read as travel
+   instead of a jump. */
+.think-row.running .think-summary > span {
+  transition: transform .25s linear;
 }
-.think-head:hover { color: var(--fg-dim); }
-.think-label { font-weight: 500; }
+.think-row:not(.running) .think-summary {
+  text-overflow: ellipsis;
+}
+.think-row.running .think-summary {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+/* The body, opened: indented under the title so it reads as belonging to it. It is the only
+   thing that scrolls, and only because the reader asked for the whole block. */
+/* THE SAME INSETS AS A TOOL CARD'S BODY: `10px 12px`. The reasoning block had its own —
+   indented 30px to sit under the title — which made an opened row look like a different kind of
+   thing from the tool card beside it. Both are the body of a card in the same column. */
+/* THE DISCLOSURE ANIMATES, like the tool cards beside it. `grid-template-rows: 0fr -> 1fr` is the
+   one way to grow to the content's own height without measuring it in script; `overflow: hidden` on
+   the inner box is what lets the track clip while it grows. The old `hidden` toggle was a
+   `display: none`, and nothing transitions from that. */
+.think-body-shell {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows .22s var(--ease-standard);
+}
+.think-row.expanded .think-body-shell {
+  grid-template-rows: 1fr;
+}
+.think-body-inner {
+  overflow: hidden;
+  min-height: 0;
+  /* NO PADDING HERE EITHER. This is the box the track sizes, and a padded box cannot reach zero —
+     which is how a closed reasoning row kept showing its first line. */
+}
+
+/* THE INSET, on the innermost box — the one the track is free to clip. */
+.think-pad {
+  padding: 10px 12px;
+}
+
 .think-body {
-  padding: 8px 10px;
   border-top: 1px solid var(--line-soft);
+  /* NO PADDING ANYWHERE ABOVE `.think-pad`. A padded box cannot collapse below its own padding, and
+     every one of these sits inside the animated track — which is why a closed row showed its first
+     line. The inset belongs only to the innermost box. */
   font-size: 12px; line-height: 1.6; color: var(--fg-dim);
   white-space: pre-wrap; word-break: break-word;
-  max-height: 300px; overflow-y: auto;
+  max-height: 320px; overflow-y: auto; overflow-x: hidden;
+  background: var(--bg);
+  box-sizing: border-box; max-width: 100%;
 }
 .think-body[hidden] { display: none; }
-
+/* An open row would otherwise have its toggle scroll away with a long body. */
+.think-row.expanded .think-head {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line-soft);
+}
 /* ---- stdin mode ---------------------------------------------------------------------- */
 /* While a foreground command owns the composer, the card says so: an orange outline (the same
    accent the terminal gives its stdin mode) and the placeholder naming what typing does. The
@@ -2339,6 +3129,40 @@ html.reduced-motion *::after {
 .mcp-add { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
 .mcp-add .form-input { flex: 1 1 0; min-width: 0; }
 .mcp-add .btn { flex: 0 0 auto; }
+
+/* ---- plugins and skills ----------------------------------------------------------------
+   The same shape as the MCP list, because it answers the same kind of question: what is here,
+   what state is it in, and what can I do about it. The tabs carry their own counts so a reader
+   can see that a repository tab is empty without opening it. */
+.plugin-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.reg-tab {
+  height: 26px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel);
+  color: var(--fg-dim); font-size: 12px; cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.reg-tab:hover { color: var(--fg); }
+.reg-tab.on { background: var(--panel-3); color: var(--fg); border-color: var(--fg-faint); }
+.registry-list { margin-bottom: 8px; }
+.reg-row {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 7px 0; border-bottom: 1px solid var(--line-soft);
+  font-size: 12px;
+}
+.reg-row:last-child { border-bottom: 0; }
+.reg-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.reg-name { color: var(--fg); font-family: var(--mono); font-size: 12px; }
+.reg-desc {
+  color: var(--fg-dim); font-size: 11.5px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.reg-badge { flex: 0 0 auto; color: var(--fg-faint); font-size: 11px; }
+/* THE REPOSITORY COULD NOT BE READ. Silence would look like an empty repository, and the next
+   question would be "is the name wrong?" when the truth is that the list never arrived. */
+.reg-error {
+  padding: 6px 0; margin-bottom: 8px;
+  font-size: 12px; color: var(--err);
+}
 
 /* ---- scheduled prompts ---------------------------------------------------------------- */
 /* One row: name, when it runs, what it asks, then two quiet text actions. The cron is shown as

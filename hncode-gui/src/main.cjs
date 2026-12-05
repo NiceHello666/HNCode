@@ -15,7 +15,7 @@
 // leave Win7 users with no GUI at all. The trade-off is a frozen renderer, so the frontend
 // avoids modern-only CSS deliberately.
 
-const { app, BrowserWindow, ipcMain, dialog, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, nativeTheme, clipboard } = require('electron');
 // EVERY TURN IS A CHILD PROCESS. This line was replaced by a comment in an earlier edit, and the
 // absence is silent until the first send: `spawn is not defined`, reported as "could not start
 // hncode" — which reads like a missing install rather than a missing import.
@@ -25,6 +25,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const readline = require('node:readline');
+// The resident server speaks over a socket, not stdout; see the resident block below.
+const net = require('node:net');
 const { readModels, saveModelChoice, listProviders, readTheme, saveTheme, readProviders, saveProvider, readSettings, saveSetting } = require('./config-read.cjs');
 const configRead = require('./config-read.cjs');
 const { pathToFileURL } = require('node:url');
@@ -127,7 +129,9 @@ function readSession(id) {
  * A tool call carries its name and arguments so the renderer can draw a one-line card
  * ("Edited a.js +12 −3") instead of dumping its output into the transcript.
  */
-function sessionMessages(id, limit = 300, before = null) {
+// A HUNDRED BY DEFAULT. A session opened without a limit is the transcript the window draws first,
+// and 300 rows of it is ~27,000 DOM nodes to build before anything can be typed into.
+function sessionMessages(id, limit = 100, before = null) {
   const doc = readSession(id);
   // AN UNREADABLE SESSION SAYS SO. The terminal marks the session and starts a fresh one
   // rather than showing a blank conversation; a window that returned zero rows left the reader
@@ -154,10 +158,17 @@ function sessionMessages(id, limit = 300, before = null) {
       const meta = calls.get(x.toolCallId) || {};
       return {
         role: 'tool',
+        // THE CALL ID COMES BACK TOO. The window keys card caches and its "which card is this" lookups on
+        // it; without one, every card rebuilt from a saved session was anonymous — clicking one updated a
+        // `tool` object that no element could be found from, so nothing opened.
+        id: x.toolCallId || '',
         name: meta.name || x.toolName || x.name || '',
         args: meta.args || {},
         text: typeof x.content === 'string' ? x.content : (typeof x.text === 'string' ? x.text : ''),
         failed: x.failed === true,
+        // AND THE DIFF. It is written to the record with the tool result, precisely so a reopened
+        // conversation can draw the same diff instead of a paragraph of receipt text.
+        diff: x.editDiff && typeof x.editDiff === 'object' ? x.editDiff : null,
         at: x.at || 0,
       };
     }
@@ -168,7 +179,10 @@ function sessionMessages(id, limit = 300, before = null) {
     else if (Array.isArray(x.content)) {
       text = x.content.filter((c) => c && c.type === 'text').map((c) => c.text).join('');
     }
-    return { role: x.role, text, at: x.at || 0 };
+    // THE REASONING IS PART OF THE RECORD. It travels as `thinking` so the window can rebuild its
+    // collapsed card when a session is reopened — without it the card existed only while the turn
+    // streamed, and finishing the turn re-read the file and erased it.
+    return { role: x.role, text, thinking: typeof x.thinking === 'string' ? x.thinking : '', at: x.at || 0 };
   });
   return { rows, total: all.length, start, end };
 }
@@ -272,19 +286,17 @@ const runtime = new Map();   // sessionId -> { active, startedAt, text, pid }
  */
 function runtimeSnapshot() {
   const out = {};
-  for (const [id, rec] of running) {
-    const st = runtime.get(id) || {};
+  // THE RECORDED STATE, VERBATIM. `runtime` is what `setRuntime` writes and what a turn's
+  // lifecycle actually changes; `running` only knows about per-turn child processes, which the
+  // resident server does not use. Deriving `active` from it meant every push claimed nothing was
+  // running — a marker that lit and went out in the same breath.
+  for (const [id, st] of runtime) {
     out[id] = {
-      active: true,
+      active: !!st.active,
       startedAt: st.startedAt || 0,
       text: st.text || "",
-      pid: (rec.child && rec.child.pid) || null,
+      pid: st.pid || null,
     };
-  }
-  // A session that just stopped is still worth one push with active:false, so a panel showing
-  // "working" hears that it is over even if the turn produced no other event.
-  for (const [id, st] of runtime) {
-    if (!out[id]) out[id] = { active: false, startedAt: st.startedAt || 0, text: st.text || "", pid: null };
   }
   return out;
 }
@@ -316,6 +328,315 @@ const running = new Map();   // sessionId -> { child, rl }
 // Coalesced logging for the token stream; see the data branch in startTurn.
 let dataLogCount = 0;
 let dataLogStarted = false;
+
+// ---- the resident session server --------------------------------------------
+//
+// THE WINDOW USED TO START A PROCESS PER MESSAGE. Every line typed spawned `hncode -p`, which
+// re-read the config, re-loaded every plugin and re-parsed the session file, then exited — so
+// nothing survived between turns, a running turn could not be talked to, and stopping meant
+// killing a process that might not have finished writing. A stopped turn could lose the whole
+// conversation because the save came after a title request that was cut off with it.
+//
+// Now one server process is started with the window and kept for its lifetime. Turns run in it,
+// events arrive over a long connection, and a stop is a request rather than a kill.
+const resident = {
+  proc: null,          // the child serving the socket
+  socket: null,        // net.Socket to it
+  buf: '',
+  seq: 0,
+  pending: new Map(),  // request id -> { resolve, reject, timer }
+  ready: false,
+  starting: null,
+  // The conversation this connection is watching. One connection watches one session at a time,
+  // which is what lets the event stream be per-session without every event carrying an id.
+  currentSession: '',
+  // The socket whose `data` listener is live. A reconnect replaces it; keeping the old listener
+  // attached doubled every event, so a four-character reply arrived twelve times.
+  readerSocket: null,
+};
+
+/** Where the server socket lives. Mirrors `serveSocketPath()` in the CLI. */
+/** Where the server records its own pid. Mirrors `servePidPath()` in the CLI. */
+function residentPidPath() {
+  if (process.platform === 'win32') return path.join(os.homedir(), '.hncode', 'serve.pid');
+  return path.join(os.homedir(), '.hncode', 'serve.pid');
+}
+
+/** The pid in the file, or 0 when it is missing or names a process that is gone. */
+function residentPid() {
+  try {
+    const n = Number(fs.readFileSync(residentPidPath(), 'utf8').trim());
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    // A pid file outlives a crash. `0` throws when the process is not there, which is exactly
+    // the test wanted: only a LIVE holder stops a new server from starting.
+    process.kill(n, 0);
+    return n;
+  } catch { return 0; }
+}
+
+function residentSocketPath() {
+  if (process.env.HNCODE_SERVE_SOCKET) return process.env.HNCODE_SERVE_SOCKET;
+  if (process.platform === 'win32') return '\\\\.\\pipe\\hncode-serve';
+  return path.join(os.homedir(), '.hncode', 'serve.sock');
+}
+
+/** Start the server child if it is not running, and wait until it accepts a connection. */
+// The last reason a connection attempt failed, reported when the child exits.
+let lastSocketError = '';
+async function ensureResident() {
+  if (resident.ready && resident.socket) return resident;
+  if (resident.starting) return resident.starting;
+
+  resident.starting = (async () => {
+    try {
+
+    const sockPath = residentSocketPath();
+
+    // ALREADY LISTENING? A pipe outlives the window that started it, and a second `serve` on the
+    // same path is a second server holding a second copy of the code. Connect to the one that is
+    // there instead of adding another.
+    try {
+      const existing = await connectOnce(sockPath);
+      resident.socket = existing;
+      resident.ready = true;
+      resident.starting = null;
+      installReader(existing);
+      rendererLog('[serve] attached to a running server');
+      return resident;
+    } catch { /* nothing there yet: start one */ }
+
+    const bin = hncodePath();
+    if (!bin) throw new Error('no hncode binary');
+    // A LIVE PID MEANS DO NOT START ANOTHER. The file is written by the server itself, so it
+    // says who is holding the pipe rather than guessing from a connection attempt.
+    const livePid = residentPid();
+    if (resident.proc && !livePid) {
+      // Our child is gone and nobody else holds the pipe: let the loop below start one.
+      resident.proc = null;
+    }
+    if (!resident.proc && !livePid) {
+      // THE SERVER IS STARTED THROUGH THE SAME SHIM THE TURNS USED. `hncode.cmd` is a batch
+      // file, so it needs cmd.exe on Windows — feeding it to a Node interpreter fails with
+      // ERR_UNKNOWN_FILE_EXTENSION before the server prints anything.
+      const isCmd = process.platform === 'win32' && /\.cmd$/i.test(bin);
+      const cmd = isCmd ? (process.env.ComSpec || 'cmd.exe') : process.execPath;
+      const args = isCmd ? ['/c', bin, 'serve'] : [bin, 'serve'];
+      const env = isCmd
+        ? { ...process.env, NODE_NO_WARNINGS: '1' }
+        : { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_NO_WARNINGS: '1' };
+      rendererLog('[serve] spawn ' + cmd + ' ' + args.slice(0, 2).join(' ') + ' (bin=' + bin + ')');
+      resident.proc = spawn(cmd, args, { cwd: process.cwd(), windowsHide: true, env });
+      rendererLog('[serve] started pid=' + resident.proc.pid);
+      resident.proc.stdout?.on('data', (d) => rendererLog('[serve:out] ' + String(d).trim()));
+      resident.proc.stderr?.on('data', (d) => rendererLog('[serve:err] ' + String(d).trim()));
+      resident.proc.on('error', (e) => rendererLog('[serve] spawn failed: ' + ((e && e.message) || e)));
+      resident.proc.on('exit', (code) => {
+        rendererLog('[serve] exited code=' + code + (lastSocketError ? ' (socket: ' + lastSocketError + ')' : ''));
+        resident.proc = null;
+        resident.ready = false;
+        resident.socket = null;
+      });
+    }
+
+    // WAIT FOR THE SOCKET, NOT FOR THE PROCESS. A named pipe exists only once the server has
+    // called listen(), and connecting before that fails with ENOENT — which is not a failure,
+    // it is "not yet".
+    let lastErr = null;
+    for (let i = 0; i < 100; i++) {
+      try {
+        const s = await connectOnce(sockPath);
+        resident.socket = s;
+        resident.ready = true;
+        installReader(s);
+        return resident;
+      } catch (e) {
+        lastErr = e;
+        lastSocketError = String((e && e.code) || (e && e.message) || e);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
+    throw lastErr || new Error('the server did not accept a connection');
+    } finally {
+      // WHATEVER HAPPENED. A start that threw used to leave this promise in place, and every
+      // later call awaited that same settled promise — one failed start poisoned the connection.
+      resident.starting = null;
+    }
+  })();
+  return resident.starting;
+}
+
+
+/** One connection attempt, as a promise. */
+function connectOnce(sockPath) {
+  return new Promise((resolve, reject) => {
+    const s = net.connect(sockPath);
+    const fail = (e) => { try { s.destroy(); } catch { /* gone */ } reject(e); };
+    s.once('connect', () => { s.removeListener('error', fail); resolve(s); });
+    s.once('error', fail);
+  });
+}
+
+/**
+ * Read protocol replies off the resident connection.
+ *
+ * Events are forwarded to the renderer in the SAME shape the per-turn process produced, so the
+ * window's switch does not change: it learned `{ type: 'data', text }` and it still does.
+ */
+function installReader(s) {
+  // ONE DATA HANDLER AT A TIME. A reconnect left the previous handler attached to its own socket
+  // and both appended to the same buffer, so every event was delivered once per connection and a
+  // four-character reply arrived twelve times.
+  //
+  // ONLY THE LISTENER IS REMOVED. Destroying the old socket killed the one `resident.socket` still
+  // pointed at, and every request after that failed with `connect ENOENT`.
+  // THE SAME SOCKET ALREADY HAS A READER. `ensureResident` runs on every request, and each run
+  // that reuses the established connection used to attach another `data` listener — so the second
+  // turn replied twice, the third three times.
+  if (resident.readerSocket === s) return;
+  if (resident.readerSocket) {
+    try { resident.readerSocket.removeAllListeners('data'); } catch { /* gone */ }
+  }
+  resident.readerSocket = s;
+  const activeSessions = new Set();
+  s.on('data', (chunk) => {
+    resident.buf += chunk.toString('utf8');
+    let nl;
+    while ((nl = resident.buf.indexOf('\n')) !== -1) {
+      const line = resident.buf.slice(0, nl).trim();
+      resident.buf = resident.buf.slice(nl + 1);
+      if (!line) continue;
+      let msg;
+      try { msg = JSON.parse(line); } catch { continue; }
+      if (msg.type === 'reply') {
+        const p = resident.pending.get(msg.id);
+        if (!p) continue;
+        resident.pending.delete(msg.id);
+        clearTimeout(p.timer);
+        rendererLog('[req] answer ' + msg.id + ' ok=' + msg.ok);
+        if (msg.ok) p.resolve(msg.result);
+        else p.reject(new Error(msg.error || 'request failed'));
+        continue;
+      }
+      if (msg.type === 'event' && msg.event) {
+        forwardResidentEvent(msg.event, activeSessions);
+      }
+    }
+  });
+  s.on('close', () => {
+    resident.ready = false;
+    resident.socket = null;
+    // THE BUFFER BELONGS TO THE CONNECTION, not to the process. Left over, a half-line from the old
+    // socket is prepended to the first line of the new one and both are discarded as bad JSON.
+    resident.buf = '';
+    rendererLog('[serve] connection closed');
+  });
+  s.on('error', (e) => rendererLog('[serve] socket error ' + (e && e.message)));
+}
+
+/** Send one request to the resident server. */
+function residentRequest(op, payload = {}, timeoutMs = 30_000) {
+  return ensureResident().then(() => new Promise((resolve, reject) => {
+    const id = `q${++resident.seq}`;
+    rendererLog('[req] ' + op + ' ' + id + ' ready=' + resident.ready);
+    const timer = setTimeout(() => {
+      resident.pending.delete(id);
+      reject(new Error(`no answer to ${op}`));
+    }, timeoutMs);
+    resident.pending.set(id, { resolve, reject, timer });
+    try {
+      resident.socket.write(JSON.stringify({ id, op, ...payload }) + '\n');
+    } catch (e) {
+      clearTimeout(timer);
+      resident.pending.delete(id);
+      reject(e);
+    }
+  }));
+}
+
+/**
+ * Translate one protocol event into the window's existing event shape.
+ *
+ * THE WINDOW IS NOT REWRITTEN FOR THIS. Its renderer learned `turn-event` with a `type` and the
+ * fields for that type; the resident server sends exactly those fields under the same names, so
+ * the switch in app.js is untouched. What changes is only who produced them.
+ */
+function forwardResidentEvent(ev, activeSessions) {
+  // THE EVENT SAYS WHICH CONVERSATION IT IS FROM. It carries `sessionId` (the server sets it on
+  // every message); reading it here is what stops an event from being attributed to whichever
+  // session this window happened to be looking at when it arrived.
+  const sid = String(ev.sessionId || resident.currentSession || '');
+  if (sid) activeSessions.add(sid);
+  const out = { ...ev };
+  delete out.sessionId;
+  // THE WINDOW KEYS EVERY EVENT ON A SESSION. The per-turn process put it there; the protocol
+  // knows which conversation the event belongs to, and this is where that is attached.
+  if (ev.type === 'data' || ev.type === 'think' || ev.type === 'done' || ev.type === 'error' || ev.type === 'usage'
+    || ev.type === 'tool_start' || ev.type === 'tool_use' || ev.type === 'tool_result') {
+    rendererLog('[in] ' + ev.type + ' id=' + JSON.stringify(out.id || '') + ' name=' + JSON.stringify(out.name || '')
+      + ' diff=' + (out.diff ? 'yes' : '-') + ' keys=' + JSON.stringify(Object.keys(out).join(','))
+      + ' sid=' + String(sid).slice(-8));
+  }
+  mainWindow?.webContents.send('turn-event', { sessionId: sid, event: out });
+  if (ev.type === 'done' || ev.type === 'stopped' || ev.type === 'error') {
+    mainWindow?.webContents.send('turn-done', { sessionId: sid, finalId: sid, code: ev.type === 'error' ? 1 : 0 });
+    setRuntime(sid, { active: false, pid: null });
+  }
+}
+
+/**
+ * Watch one conversation on the resident server, and hold what it says about itself.
+ *
+ * A window that opens an existing conversation calls this: the answer carries the messages so
+ * far, the mode, and whether a turn is already running, which is everything the transcript needs
+ * to draw itself before anything new arrives.
+ */
+async function openResident(sessionId, workspace) {
+  const want = String(sessionId || '');
+  resident.currentSession = want;
+  // THE FOLDER THE READER CHOSE. The server has no way to know it otherwise, and it decides where
+  // every tool resolves paths.
+  const state = await residentRequest('open', { sessionId: want, workspace: String(workspace || '') }, 30_000);
+  // THE PERMISSION MODE TRAVELS WITH THE OPEN. It belongs to the conversation, and the server
+  // has no other way to know which one the window is in.
+  if (state && state.id) {
+    // THE SERVER MAY HAVE NAMED THE SESSION. A new conversation has no id yet; the one it created
+    // is the id every later request and every saved file uses.
+    resident.currentSession = state.id;
+  }
+  return state;
+}
+
+/**
+ * Run one turn on the resident server.
+ *
+ * The events arrive on the long connection and go to the window through `forwardResidentEvent`;
+ * this only starts the turn and reports whether it was accepted.
+ */
+async function residentTurn(sessionId, text, mode, workspace) {
+  rendererLog('[resident] turn start sid=' + String(sessionId || '(new)').slice(-12));
+  await openResident(sessionId, workspace);
+  rendererLog('[resident] opened as ' + String(resident.currentSession).slice(-12));
+  const sid = resident.currentSession;
+  // UNDER THE ID THE WINDOW SENT TOO. It keys its own lookups on that one, and until
+  // `turn:start` answers it is the only id the window has — a snapshot keyed only by the
+  // server's name reads as "this conversation is not running" and ends the turn on screen.
+  if (sessionId) setRuntime(sessionId, { active: true, pid: resident.proc ? resident.proc.pid : null });
+  setRuntime(sid, { active: true, pid: resident.proc ? resident.proc.pid : null });
+  // SET BEFORE SUBMITTING: the turn reads the mode when it decides its first tool call.
+  if (mode) {
+    try { await residentRequest('set_mode', { mode }, 8_000); }
+    catch (e) { rendererLog('[resident] set_mode failed: ' + ((e && e.message) || e)); }
+  }
+  // A CHIP CHANGE ON AN EXISTING CONVERSATION. The server keeps the folder on the session, and
+  // a turn that runs after the reader moved it has to resolve against the new one.
+  if (workspace) {
+    try { await residentRequest('set_workspace', { workspace: String(workspace) }, 8_000); }
+    catch (e) { rendererLog('[resident] set_workspace failed: ' + ((e && e.message) || e)); }
+  }
+  await residentRequest('submit', { text: String(text) }, 20_000);
+  rendererLog('[resident] submitted');
+  return { ok: true, sessionId: sid };
+}
 
 /**
  * Start one turn as a child process.
@@ -725,6 +1046,14 @@ function createWindow() {
     },
   });
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  // THE TERMINAL WRITES HERE TOO. Watching the store is what makes a conversation started with
+  // `hncode` in a terminal appear in this window without it having to do anything first.
+  watchSessionStore();
+  mainWindow.on('closed', () => {
+    try { if (storeWatcher) storeWatcher.close(); } catch { /* gone */ }
+    storeWatcher = null;
+    if (storeTimer) { clearTimeout(storeTimer); storeTimer = null; }
+  });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
   // THE MICROPHONE IS A PERMISSION, and Electron denies every permission by default. Dictation
   // without this asks once, is refused, and looks like a button that does nothing.
@@ -752,7 +1081,9 @@ function createWindow() {
           fs.writeFileSync(logPath, text.slice(text.length - (LOG_MAX >> 1)));
         }
       } catch { /* no file yet */ }
-      fs.appendFileSync(logPath, s + '\n');
+      // A TIMESTAMP, because the useful question about a log is how long something took — the
+      // working marker's whole life is a few seconds and a bare transcript cannot show that.
+      fs.appendFileSync(logPath, new Date().toISOString().slice(11, 23) + ' ' + s + '\n');
     } catch { /* best effort */ }
   };
   rendererLog = logLine;
@@ -804,6 +1135,214 @@ function createWindow() {
   mainWindow.on('closed', () => { mainWindow = null; });
 }
 
+// ---- plugins -----------------------------------------------------------------
+//
+// THE WINDOW RUNS THE SAME PLUGINS AS THE TERMINAL, with one difference that shapes all of this:
+// install() runs HERE, in the main process, while the drawing happens in the renderer. So a
+// plugin's GUI registrations are COLLECTED here and the renderer asks for the list once it has a
+// DOM. That is why `api.gui.registerRailAction` returns an unregister function instead of
+// painting anything: it cannot paint, and pretending otherwise would put a plugin's code in a
+// process that has no document.
+//
+// A rail row's `onClick` cannot cross the process boundary, so it is stored beside the row and
+// invoked when the renderer reports the click. That is the same round trip the rest of the
+// window's IPC does, and it keeps a plugin's function in the only process that can run it.
+const guiRegistry = {
+  railActions: new Map(),      // id -> { spec, onClick }
+  messageActions: new Map(),   // id -> { spec, onClick }
+  paletteCommands: new Map(),  // name -> spec
+  settingsPanels: new Map(),   // id -> spec
+};
+
+/** Load the plugin directory with the window declared as the surface. Never throws. */
+async function loadPluginsForWindow() {
+  try {
+    const bootUrl = pathToFileURL(path.join(hncodeRoot(), 'src', 'bootstrap.js')).href;
+    const boot = await import(bootUrl);
+    const result = await boot.bootstrap({ surface: 'gui' });
+    rendererLog('[plugins] loaded ' + ((result && result.loaded && result.loaded.length) || 0) + ' from ' + (result && result.pluginDir));
+    // THE HOST IS WHAT MAKES api.gui WORK. Set after the load, because plugin.js reads `_host`
+    // lazily on each call rather than capturing it, so a plugin that registers during install()
+    // still reaches this object.
+    const pluginUrl = pathToFileURL(path.join(hncodeRoot(), 'src', 'plugin.js')).href;
+    const plugin = await import(pluginUrl);
+    plugin.setPluginHost({
+      registerRailAction(spec) {
+        if (!spec || !spec.id) throw new Error('registerRailAction: spec needs an `id`');
+        guiRegistry.railActions.set(spec.id, { spec, onClick: spec.onClick });
+        return () => guiRegistry.railActions.delete(spec.id);
+      },
+      removeRailAction(id) { guiRegistry.railActions.delete(id); },
+      registerMessageAction(spec) {
+        if (!spec || !spec.id) throw new Error('registerMessageAction: spec needs an `id`');
+        guiRegistry.messageActions.set(spec.id, { spec, onClick: spec.onClick });
+        return () => guiRegistry.messageActions.delete(spec.id);
+      },
+      registerPaletteCommand(spec) {
+        if (!spec || !spec.name) throw new Error('registerPaletteCommand: spec needs a `name`');
+        guiRegistry.paletteCommands.set(spec.name, spec);
+        return () => guiRegistry.paletteCommands.delete(spec.name);
+      },
+      registerSettingsPanel(spec) {
+        if (!spec || !spec.id) throw new Error('registerSettingsPanel: spec needs an `id`');
+        guiRegistry.settingsPanels.set(spec.id, spec);
+        return () => guiRegistry.settingsPanels.delete(spec.id);
+      },
+      notify(text, level) {
+        mainWindow?.webContents.send('plugin-notice', { text: String(text), level: level || 'info' });
+      },
+      repaint() { mainWindow?.webContents.send('plugin-repaint'); },
+    });
+  } catch (e) {
+    // A BROKEN PLUGIN MUST NOT STOP THE WINDOW FROM OPENING, exactly as in the terminal.
+    rendererLog('[plugins] load failed: ' + ((e && e.message) || e));
+  }
+}
+
+// What the renderer draws. Functions stay behind: `onClick` is reported back by id, so nothing
+// but serialisable data crosses.
+ipcMain.handle('plugins:gui', () => ({
+  rail: [...guiRegistry.railActions.values()].map(({ spec }) => ({
+    id: spec.id, label: spec.label || spec.id, icon: spec.icon || '',
+  })),
+  message: [...guiRegistry.messageActions.values()].map(({ spec }) => ({
+    id: spec.id, label: spec.label || spec.id,
+  })),
+  palette: [...guiRegistry.paletteCommands.values()].map((spec) => ({
+    name: spec.name, description: spec.description || '',
+  })),
+  settings: [...guiRegistry.settingsPanels.values()].map((spec) => ({
+    id: spec.id, title: spec.title || spec.id,
+  })),
+}));
+
+// A rail row was clicked. The plugin's own function runs HERE, in the process that owns it.
+ipcMain.handle('plugins:railClick', async (_e, id) => {
+  const hit = guiRegistry.railActions.get(String(id || ''));
+  if (!hit || typeof hit.onClick !== 'function') return { ok: false };
+  try { await hit.onClick(); return { ok: true }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+
+ipcMain.handle('plugins:paletteRun', async (_e, name, arg) => {
+  const spec = guiRegistry.paletteCommands.get(String(name || ''));
+  if (!spec || typeof spec.run !== 'function') return { ok: false };
+  try { await spec.run(String(arg || '')); return { ok: true }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+
+// ---- the plugins and skills pages ----------------------------------------------
+//
+// THE CLI OWNS BOTH LISTS. It already knows which plugins are loaded, which are on disk, and what
+// the repository offers — and the terminal's `/plugins` and `/skills` are the browsers built on
+// that. Reading them through the same modules is what keeps the window from growing a second
+// opinion about what is installed.
+
+/** The module the CLI uses, imported here rather than reimplemented. */
+async function srcModule(name) {
+  const url = pathToFileURL(path.join(hncodeRoot(), 'src', name)).href;
+  return import(url);
+}
+
+// THE LOCAL HALF. A directory listing and the running set: no network, so the page is usable
+// the moment it opens. It is a separate call from the remote one because the repository is a
+// GitHub round trip, and one slow or failed fetch must not hold the list of what is already
+// installed hostage — the page used to stay empty until the fetch came back, and stayed empty
+// for good when it did not.
+ipcMain.handle('registry:local', async (_e, kind) => {
+  try {
+    const remote = await srcModule('remote.js');
+    const out = { local: [], loaded: [] };
+    if (kind === 'skills') {
+      const skills = await srcModule('skills.js');
+      out.local = skills.listSkills().map((s) => ({
+        name: s.name, description: s.description || '', path: s.path || '',
+      }));
+    } else {
+      out.local = remote.listLocalPlugins();
+      // WHICH ONES ARE ACTUALLY RUNNING. A folder on disk and a loaded plugin are different
+      // states: the first needs a reload to take effect, and that is the one thing a list of
+      // files cannot tell you.
+      try {
+        const plugin = await srcModule('plugin.js');
+        out.loaded = plugin.loadedPluginList().map((p) => p.name);
+      } catch { out.loaded = []; }
+    }
+    return out;
+  } catch (e) { return { local: [], loaded: [], error: String((e && e.message) || e) }; }
+});
+
+// THE REMOTE HALF. A GitHub fetch, and the ONLY thing here that can fail slowly.
+ipcMain.handle('registry:remote', async (_e, kind) => {
+  try {
+    const remote = await srcModule('remote.js');
+    const out = { remote: [], remoteError: '' };
+    // THE REMOTE LIST IS `{ ok, items }`, not an array. Reading it as an array produced an empty
+    // tab with no error anywhere, which is why the repository looked like it had nothing in it.
+    const listed = kind === 'skills'
+      ? await remote.listRemoteSkillsDetailed()
+      : await remote.listRemotePlugins();
+    if (listed && listed.ok) {
+      out.remote = (listed.items || []).map((it) => ({
+        name: it.name, description: it.description || '', path: it.path || '',
+      }));
+    } else {
+      out.remote = [];
+      out.remoteError = (listed && listed.error) || 'the repository could not be read';
+    }
+    return out;
+  } catch (e) { return { remote: [], remoteError: String((e && e.message) || e) }; }
+});
+
+ipcMain.handle('registry:install', async (_e, kind, name) => {
+  try {
+    const remote = await srcModule('remote.js');
+    // OVERWRITE IS THE DEFAULT, and the answer has to say which happened. The installer returns
+    // `replaced` for a package that was already there; without it a fresh install and an update
+    // look identical, and "Install" on something already installed reads as if nothing changed.
+    const res = kind === 'skills'
+      ? await remote.installRemoteSkill(String(name))
+      : await remote.installRemotePlugin(String(name));
+    if (!res || res.ok === false) {
+      return { ok: false, error: (res && res.error) || 'install failed' };
+    }
+    return { ok: true, name: res.name, replaced: !!res.replaced, path: res.path || '' };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+
+ipcMain.handle('registry:remove', async (_e, kind, name) => {
+  try {
+    const remote = await srcModule('remote.js');
+    const ok = kind === 'skills' ? remote.removeLocalSkill(String(name)) : remote.removeLocalPlugin(String(name));
+    return { ok: !!ok };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+
+// RELOADING PLUGINS MEANS RELOADING THIS PROCESS'S COPY, so it goes through the same bootstrap
+// the window used at startup. A window that only reloads the list would report success over code
+// that is still the old version.
+ipcMain.handle('registry:reload', async () => {
+  try {
+    const plugin = await srcModule('plugin.js');
+    await plugin.unloadPlugins();
+    const boot = await srcModule('bootstrap.js');
+    boot.markPluginsLoaded && boot.markPluginsLoaded();
+    const res = await boot.bootstrap({ surface: 'gui' });
+    return { ok: true, loaded: (res && res.loaded) || [] };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+
+
+
+
+// THE TASKBAR GROUPS BY THIS ID, and without it Windows shows the Electron icon.
+//
+// A shortcut pins an application to the taskbar by AppUserModelID; the window's own icon is used only when
+// the process has one that matches the shortcut's. Unset, the id falls back to the executable path, the
+// running window does not match the shortcut that launched it, and the button shows Electron's atom instead
+// of this app's mark. The value must equal the `appId` in package.json, or the installed shortcut and the
+// running process disagree again.
+app.setAppUserModelId('com.hncode.gui');
 
 app.whenReady().then(async () => {
   // THE CONFIG PARSER IS AN ES MODULE and this process is CJS on Node 16, where `require()` of
@@ -813,6 +1352,11 @@ app.whenReady().then(async () => {
   configRead.setTomlModule(await import(pathToFileURL(path.join(hncodeRoot(), "src", "toml.js")).href));
   sweepPromptFiles();
   loadLang();
+  // PLUGINS LOAD IN THIS PROCESS, declared as the window surface. Their install() runs here — the
+  // same code the terminal runs — and anything they register for the window is collected by
+  // `guiRegistry` below, which the renderer asks for once it is up. A plugin that touches only
+  // `api.both` installs identically on both surfaces, which is the point of the split.
+  await loadPluginsForWindow();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   startAutoUpdate();
@@ -833,11 +1377,62 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
+/**
+ * Stop the resident server, and wait for it to go.
+ *
+ * A GRACEFUL STOP FIRST, A KILL AS THE FLOOR. The server is running turns; taking it down with
+ * a kill mid-turn is exactly the failure the resident process exists to avoid — the turn is lost
+ * and the session file may be half written. So it is asked to stop, given a moment, and only
+ * then killed if it is still there.
+ */
+function stopResident() {
+  const proc = resident.proc;
+  if (!proc) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      resident.proc = null;
+      resident.ready = false;
+      resident.socket = null;
+      resolve();
+    };
+    proc.once('exit', done);
+    // Close the connection first: the server's loop ends when its last client goes, which is a
+    // cleaner stop than a signal.
+    try { if (resident.socket) resident.socket.end(); } catch { /* gone */ }
+    try { if (resident.socket) resident.socket.destroy(); } catch { /* gone */ }
+    resident.socket = null;
+    // A server with no clients exits on its own; this is only for one that does not.
+    setTimeout(() => {
+      try { proc.kill(); } catch { /* already gone */ }
+      setTimeout(done, 600);
+    }, 1500);
+  });
+}
+
 // A QUIT THAT DOES NOT GO THROUGH window-all-closed — a menu Quit, an OS shutdown, an updater
 // restart — left every turn's process tree alive: the child keeps running, holding the session
 // file, and the next start finds it locked. `before-quit` fires on all of them.
-app.on('before-quit', () => {
+app.on('before-quit', (e) => {
   for (const id of [...running.keys()]) stopTurn(id, false);
+  // ANY SERVER ON THIS MACHINE, not just one this process spawned. A window that attaches to an
+  // already-listening server has `resident.proc === null`, and testing only that left the old
+  // process alive across every restart — running the code it loaded when it started.
+  const owned = !!resident.proc;
+  const other = owned ? 0 : residentPid();
+  if (!owned && !other) return;
+  // THE QUIT IS HELD UNTIL THE SERVER IS DOWN. A turn's last write happens as the server stops;
+  // quitting underneath it is what loses a conversation someone just watched finish.
+  e.preventDefault();
+  if (resident.stopping) return;
+  resident.stopping = true;
+  void stopResident().then(() => {
+    // ONE THIS WINDOW DID NOT START IS KILLED BY PID: it has no `exit` event here to wait for.
+    if (!owned) { try { process.kill(other); } catch { /* already gone */ } }
+    app.exit(0);
+  });
 });
 // The last resort: an uncaught throw still has to take its children with it. `spawn` cannot be
 // used here — the event loop has stopped — so this is the synchronous form, and it is the plain
@@ -847,10 +1442,50 @@ process.on('exit', () => {
     const rec = running.get(id);
     try { if (rec && rec.child) rec.child.kill(); } catch { /* going down anyway */ }
   }
+  try { if (resident.socket) resident.socket.destroy(); } catch { /* gone */ }
+  try { if (resident.proc) resident.proc.kill(); } catch { /* gone */ }
 });
 
 // ---- IPC ---------------------------------------------------------------------
 
+/**
+ * Watch the session store, and tell the window when it changed on disk.
+ *
+ * THE TERMINAL WRITES THE SAME FILES THIS WINDOW READS. A conversation started with `hncode` in a
+ * terminal is a record in this directory, saved every couple of seconds while a turn runs — but
+ * nothing looked at the directory, so the rail only refreshed when this window did something of its
+ * own. Watching it is the whole mechanism: no child process, no pipe to parse, no second protocol.
+ *
+ * DEBOUNCED, because one save is several events (write, rename) and a turn saves repeatedly. A
+ * repaint per event would rebuild the rail dozens of times for one turn.
+ */
+let storeWatcher = null;
+let storeTimer = null;
+function watchSessionStore() {
+  if (storeWatcher) return;
+  const dir = sessionsDir();
+  try {
+    storeWatcher = fs.watch(dir, { persistent: false }, (_event, name) => {
+      // ONLY SESSION RECORDS. The directory also holds history files and temp files from the
+      // atomic write, and a repaint for those is a repaint with nothing new in it.
+      if (name && !String(name).endsWith('.json')) return;
+      if (storeTimer) clearTimeout(storeTimer);
+      storeTimer = setTimeout(() => {
+        storeTimer = null;
+        try { mainWindow?.webContents.send('sessions:changed'); } catch { /* window gone */ }
+      }, 400);
+    });
+    storeWatcher.on('error', (e) => {
+      rendererLog('[watch] ' + ((e && e.message) || e));
+      try { storeWatcher.close(); } catch { /* gone */ }
+      storeWatcher = null;
+    });
+  } catch (e) {
+    // A MISSING DIRECTORY IS NORMAL ON A FRESH INSTALL, and watching is an optimisation: the
+    // window still refreshes on its own actions.
+    rendererLog('[watch] could not watch the store: ' + ((e && e.message) || e));
+  }
+}
 ipcMain.handle('sessions:list', async () => {
   try {
     const sess = await loadHncodeSession();
@@ -1102,8 +1737,39 @@ ipcMain.handle('sessions:setFlag', async (_e, id, flag, value) => {
   if (value) for (const other of ['plan', 'focus', 'swarm']) if (other !== flag) patch[other] = false;
   return patchSessionFields(id, patch);
 });
-ipcMain.handle('turn:start', (_e, sessionId, text, opts) => startTurn(sessionId, text, opts || {}));
-ipcMain.handle('turn:stop', (_e, sessionId) => stopTurn(sessionId));
+// THE TURN RUNS ON THE RESIDENT SERVER, not in a process of its own.
+//
+// The old path spawned `hncode -p` per message; see the note above `resident`. The answer says
+// which session the turn is running in, because a new conversation has no id until the server
+// names it, and the window keys everything on that id.
+ipcMain.handle('turn:start', async (_e, sessionId, text, opts) => {
+  try {
+    // THE MODE THE READER CHOSE. The server keeps it on the session, so the turn it runs applies
+    // the same policy the chip advertises.
+    const mode = opts && ['ask', 'yolo', 'auto'].includes(opts.permission) ? opts.permission : '';
+    // THE WORKSPACE TOO. See `openResident`: it is what every tool resolves a path against.
+    const workspace = opts && typeof opts.workspace === 'string' ? opts.workspace : '';
+    return await residentTurn(sessionId, text, mode, workspace);
+  } catch (e) {
+    const why = String((e && e.message) || e);
+    rendererLog('[turn] resident start failed: ' + why);
+    mainWindow?.webContents.send('turn-error', { sessionId, error: why });
+    return { ok: false, error: why };
+  }
+});
+// A STOP IS A REQUEST, NOT A KILL. The old path took the whole process tree down, which could
+// take a turn's save with it; the server interrupts its own agent first, exactly as the
+// terminal's Esc does, and writes the session down before it answers.
+ipcMain.handle('turn:stop', async (_e, sessionId) => {
+  try {
+    await openResident(sessionId);
+    await residentRequest('interrupt', {}, 10_000);
+    return true;
+  } catch (e) {
+    rendererLog('[turn] resident stop failed: ' + ((e && e.message) || e));
+    return false;
+  }
+});
 // A first turn was started under a transient `new-…` key, because the CLI only knows its
 // real id once it writes the session. Move the running child to that id so the next stop,
 // steer or approval still reaches it after the renderer switches to the real session.
@@ -1184,10 +1850,26 @@ function splitAnsiRuns(text) {
   return runs;
 }
 
-ipcMain.handle('highlight:lines', async (_e, lines, lang) => {
+// Which theme's palette the tokenizer is currently using. See `highlight:lines`.
+let appliedHighlightTheme = '';
+
+ipcMain.handle('highlight:lines', async (_e, lines, lang, theme) => {
   try {
     const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'highlight.js')).href;
     const mod = await import(url);
+    // THE CODE SURFACE IS DARK IN EVERY THEME, so the palette is the terminal's dark one — always.
+    //
+    // The window's own theme decides what the page looks like; code is a plane of its own, and it does not
+    // follow. Applying the light palette put its deep cyan and dark orange on a dark block, which is the
+    // same unreadable pairing in the other direction. One palette, one ground, in every theme.
+    if (appliedHighlightTheme !== 'dark') {
+      try {
+        const colorsUrl = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'colors.js')).href;
+        const colors = await import(colorsUrl);
+        if (colors.setTheme('dark')) appliedHighlightTheme = 'dark';
+      } catch { /* the default palette is already the dark one */ }
+    }
+    void theme;
     // `lang` arrives as a fence label ('js', 'rust') or a path; both are resolved through the
     // CLI's own table so the desktop never keeps a second name->language map. An OBJECT is
     // rejected on purpose: a profile cannot survive the IPC hop intact, and the earlier version
@@ -1208,6 +1890,53 @@ ipcMain.handle('highlight:lines', async (_e, lines, lang) => {
       out.push(splitAnsiRuns(r.text));
     }
     return out;
+  } catch { return []; }
+});
+
+// THE DIAGRAM IS DRAWN BY THE CLI'S OWN RENDERER, not by a second implementation here.
+//
+// `src/mermaid/` is a complete layout engine that turns a fence into box-drawing art, and the
+// terminal has used it since long before this window existed. Adding mermaid.js to the window
+// would be a second renderer with a different look for the same source — and the point of the two
+// front ends is that they show the same thing.
+//
+// The renderer answers `{ plain, styled, width }`: `plain` is the art as text (what a copy button
+// wants), `styled` is the same rows as runs carrying a ROLE that the renderer maps to theme
+// colours. `null` means there is nothing to draw — an unsupported diagram type, or a source where
+// no statement parsed — and the caller shows the source instead.
+/**
+ * A TeX formula, as an SVG document.
+ *
+ * THE CLI ALREADY TYPESETS TEX, and its SVG exporter draws every glyph as a path from the bundled STIX
+ * Two Math outlines — no font references, nothing that depends on what the machine has installed. That is
+ * the same output MathJax produces, and it is already in the repository: a second TeX engine in the
+ * window would be a second set of rendering bugs for the same source.
+ *
+ * `null` means the formula is outside the supported subset; the caller shows the TeX instead, which is
+ * what a half-drawn formula is not.
+ */
+ipcMain.handle('tex:render', async (_e, tex, opts) => {
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'tex', 'svg.js')).href;
+    const mod = await import(url);
+    const px = Number(opts && opts.px) || 16;
+    // COLOUR COMES FROM THE THEME. `currentColor` would work in an <svg> but not inside an <img>, and
+    // the renderer puts this in the DOM as inline markup, so it is resolved here.
+    const colour = String((opts && opts.colour) || 'currentColor');
+    return mod.texToSvg(String(tex || ''), { px, colour });
+  } catch (e) {
+    rendererLog('[tex] ' + ((e && e.message) || e));
+    return null;
+  }
+});
+
+ipcMain.handle('mermaid:render', async (_e, source) => {
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'mermaid', 'index.js')).href;
+    const mod = await import(url);
+    const art = mod.render(String(source || ''));
+    if (!art) return null;
+    return { width: art.width, plain: art.plain, styled: art.styled, warnings: art.warnings || [] };
   } catch { return null; }
 });
 
@@ -1406,6 +2135,25 @@ ipcMain.handle('app:openExternal', (_e, url) => {
 });
 ipcMain.handle('dialog:error', (_e, message) => dialog.showErrorBox('HNCode', String(message || '')));
 
+// THE CLIPBOARD, THROUGH THE MAIN PROCESS.
+//
+// The renderer could have used `navigator.clipboard`, and did. That API is the DOM one, and the DOM
+// one refuses to work unless the DOCUMENT has focus — so a copy button in a window that had lost
+// focus failed with "Document is not focused", and the failure was swallowed into a quiet
+// exclamation mark on the button. It read as a button that did nothing.
+//
+// Electron's own clipboard module has no such requirement, and it is the same clipboard the
+// terminal's copy uses.
+ipcMain.handle('clipboard:write', (_e, text) => {
+  try {
+    clipboard.writeText(String(text == null ? '' : text));
+    return true;
+  } catch { return false; }
+});
+ipcMain.handle('clipboard:read', () => {
+  try { return clipboard.readText(); } catch { return ''; }
+});
+
 // Model and provider configuration. The renderer sees only these three calls — it never
 // reads config.toml itself.
 ipcMain.handle('models:read', () => readModels());
@@ -1486,7 +2234,17 @@ ipcMain.handle('models:saveModelEntry', async (_e, provider, modelId) => {
   }
 });
 
-ipcMain.handle('models:save', (_e, choice) => saveModelChoice(choice || {}));
+ipcMain.handle('models:save', async (_e, choice) => {
+  const ok = saveModelChoice(choice || {});
+  // THE SERVER RE-READS ITS CONFIG. It holds the one resolved at startup, so a picker that only
+  // writes the file changes what the NEXT launch sends to, not the turn the reader asks for now.
+  try {
+    if (resident.socket || resident.proc) await residentRequest('reload_config', {}, 8_000);
+  } catch (e) {
+    rendererLog('[models] reload failed: ' + ((e && e.message) || e));
+  }
+  return ok;
+});
 
 // Window controls. The frame is ours, so minimise/maximise/close have to be wired up.
 ipcMain.handle('win:minimize', () => { mainWindow && mainWindow.minimize(); });
@@ -1514,12 +2272,20 @@ ipcMain.handle('app:reload', () => {
 ipcMain.handle('app:doctor', () => new Promise((resolve) => {
   const bin = hncodePath();
   if (!bin) return Promise.resolve('no CLI binary: doctor unavailable');
-  const child = spawn(process.execPath, [bin, 'doctor'], {
-    cwd: process.cwd(), windowsHide: true,
-      // process.execPath is electron.exe here; ELECTRON_RUN_AS_NODE makes it a real node so the
-      // CLI's ESM bin is parsed as JavaScript instead of as an Electron app entry.
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_NO_WARNINGS: '1' },
-  });
+  // A `.cmd` IS A BATCH FILE, NOT A SCRIPT. Feeding it to a Node interpreter as an argument
+  // fails with `ERR_UNKNOWN_FILE_EXTENSION` before any diagnosis runs, which is exactly what the
+  // button reported. On Windows the shim is run the way a person runs it — through cmd.exe — and
+  // the interpreter is the system `node` the shim itself picks, not electron under
+  // ELECTRON_RUN_AS_NODE. Elsewhere the file IS the script and the old path is right.
+  const isCmd = process.platform === 'win32' && /\.cmd$/i.test(bin);
+  const cmd = isCmd ? (process.env.ComSpec || 'cmd.exe') : process.execPath;
+  const args = isCmd ? ['/c', bin, 'doctor'] : [bin, 'doctor'];
+  const env = isCmd
+    ? { ...process.env, NODE_NO_WARNINGS: '1' }
+    // process.execPath is electron.exe here; ELECTRON_RUN_AS_NODE makes it a real node so the
+    // CLI's ESM bin is parsed as JavaScript instead of as an Electron app entry.
+    : { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_NO_WARNINGS: '1' };
+  const child = spawn(cmd, args, { cwd: process.cwd(), windowsHide: true, env });
   let out = '';
   const cap = (d) => { out += d.toString('utf8'); };
   child.stdout.on('data', cap);
@@ -1637,6 +2403,33 @@ ipcMain.handle('ws:pickExtra', async () => {
   });
   if (res.canceled || !res.filePaths.length) return null;
   return res.filePaths[0];
+});
+/**
+ * Pick a font FILE, and turn it into something the interface can use.
+ *
+ * A `.ttf` on disk is not a font-family name, so the window cannot put the path in `--font`.
+ * What comes back is the PATH plus the family the window should declare it under: the renderer
+ * builds the `@font-face` from a `file://` URL, and the config keeps the path — readable, and
+ * nothing to keep in sync with a copy of the bytes.
+ */
+ipcMain.handle('ui:pickFont', async () => {
+  if (!mainWindow) return null;
+  const res = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    title: i18nValue('dialog.font') || 'Choose a font file',
+    filters: [{ name: 'Fonts', extensions: ['ttf', 'otf', 'woff', 'woff2'] }],
+  });
+  if (res.canceled || !res.filePaths.length) return null;
+  const file = res.filePaths[0];
+  try {
+    // THE FILE HAS TO BE THERE. A path is the whole setting now, so a missing file is an
+    // interface that falls back to nothing — say so here instead of in the window.
+    const size = fs.statSync(file).size;
+    if (!size) return { ok: false, error: 'empty' };
+    return { ok: true, path: file };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
 });
 ipcMain.handle('ws:use', (_e, dir) => {
   // A dropped folder arrives as a path; anything without one is not a workspace.
@@ -1985,17 +2778,34 @@ ipcMain.handle('settings:save', async (_e, key, value) => {
 // The slash-command list, filtered to what a window can actually run.
 let commandCache = null;
 ipcMain.handle('commands:list', async () => {
-  if (commandCache) return commandCache;
+  // THE CACHE IS PER LANGUAGE. It used to be one list for the process, so switching the
+  // interface language left every hint in the language it was first built in.
+  if (commandCache && commandCache.lang === uiLang) return commandCache.list;
+  let list = [];
   try {
     const mod = await import(pathToFileURL(path.join(hncodeRoot(), 'src', 'commands.js')).href);
-    commandCache = mod.commandsForSurface('gui').map((c) => ({
-      name: c.name, desc: c.desc, aliases: c.aliases || [], hint: c.argumentHint || '',
+    // THE SAME LOOKUP THE TERMINAL DOES. `commands.js` carries English; the translations live in
+    // `i18n.js` under `cmd.<name>`, and `tOr` falls back to the English when a command has none.
+    const i18n = await import(pathToFileURL(path.join(hncodeRoot(), 'src', 'i18n.js')).href);
+    const tr = (key) => {
+      try {
+        const hit = i18n.t(uiLang, key);
+        // A missing key comes back as the key itself, which is not text anybody wants to read.
+        return hit && hit !== key ? String(hit) : '';
+      } catch { return ''; }
+    };
+    list = mod.commandsForSurface('gui').map((c) => ({
+      name: c.name,
+      desc: tr(`cmd.${c.name}`) || c.desc,
+      aliases: c.aliases || [],
+      hint: c.argumentHint || '',
     }));
   } catch (e) {
-    commandCache = [];
+    list = [];
     rendererLog('[commands] ' + e.message);
   }
-  return commandCache;
+  commandCache = { lang: uiLang, list };
+  return list;
 });
 /**
  * /schedule, through the CLI's own describer.

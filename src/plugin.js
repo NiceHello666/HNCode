@@ -53,6 +53,10 @@ import { addPatch, listPatchTargets, clearPatches, LEGACY_SEAMS, installPatchLoa
 // THEME_NAMES only. colors.js has no imports of its own, so this cannot create a cycle —
 // which matters because this module is loaded very early, by bootstrap.
 import { THEME_NAMES } from './colors.js';
+// The shared message table. i18n.js has no imports of its own, so this cannot close a cycle
+// either — and both front ends read this same table, which is what makes a plugin's own copy
+// appear translated in the terminal and the window without two registrations.
+import { registerPluginMessages } from './i18n.js';
 
 // ---------------------------------------------------------------------------
 // Internal registries — these are the "live" state that plugins mutate.
@@ -357,6 +361,26 @@ const API = {
     return addSkillFromText(content, name);
   },
 
+  // ----- The plugin's own translations -----
+  /**
+   * Hand over the copy this plugin's UI shows.
+   *
+   * `table` is `{ 'my.key': { zh: '…', en: '…' } }` — the shape hncode's own strings use. The
+   * entries go into the same table both front ends read, so `t('zh', 'my.key')` and a window's
+   * `data-i18n="my.key"` both resolve without the plugin knowing which surface is running.
+   *
+   * The translation of a plugin's own words has to travel WITH the plugin: hncode has never seen
+   * those strings, so it cannot translate them. Returns an unregister function, and the loader
+   * calls it on unload — a disabled plugin's text must not stay in the table.
+   */
+  registerMessages(table) {
+    const owner = (currentUnit && currentUnit.name) || 'plugin';
+    // Through `track`, so unloadPlugins() removes the entries the same way it removes everything
+    // else this plugin registered. A plugin's install() may call this more than once; each call
+    // owns its own keys and its own teardown.
+    return track(registerPluginMessages(owner, table));
+  },
+
   // ----- Runtime control -----
   sendPrompt(text, opts) { return _host.sendPrompt ? _host.sendPrompt(text, opts || {}) : null; },
   addMessage(role, text) { return _host.addChat ? _host.addChat(role, text) : null; },
@@ -498,6 +522,167 @@ const API = {
   get config() { return { ...registeredConfig }; },
   get plugins() { return [...loadedPlugins]; },
 };
+
+// ---------------------------------------------------------------------------
+// The three namespaces
+// ---------------------------------------------------------------------------
+//
+// WHAT THIS IS FOR
+// ----------------
+// `api` above grew one method at a time, so a plugin author had no way to tell which half of it
+// applied to the surface they were running on. `openEditor` opens a terminal editor and means
+// nothing in a window; `registerTuiWidget` paints a string into a status row that a window does
+// not have. Offering both in one flat object meant every plugin had to know, from memory, which
+// methods were dead where.
+//
+// So the surface is split three ways, and the split is the DOCUMENTATION:
+//
+//   api.both  works on either surface. Tools, hooks, services, config, skills, files, notices.
+//             A plugin that only ever touches `both` runs unchanged in the terminal and the window.
+//   api.tui   only meaningful with a terminal attached. Returns a no-op or a clear refusal on the
+//             window rather than pretending, so a plugin can also test `api.surface` first.
+//   api.gui   only meaningful with a window attached.
+//
+// `api.surface` is `'tui'` or `'gui'`, set by the host before plugins load. A headless run with no
+// front end is `'tui'` for compatibility: that is the surface every existing plugin was written
+// against, and the methods it uses either work or degrade the way they always did.
+//
+// NOTHING IS REMOVED FROM `api`. Every method above keeps its place, because plugins in the wild
+// call it directly and a move would break them without saying so. The namespaces are views onto
+// the same functions — one implementation, two ways to reach it.
+
+/** Which surface plugins are running on: 'tui' or 'gui'. Host sets it; defaults to 'tui'. */
+let _surface = 'tui';
+
+/** Point the namespaces at the surface that is actually running. */
+export function setPluginSurface(surface) {
+  _surface = surface === 'gui' ? 'gui' : 'tui';
+}
+
+/** Refuse a call that has no meaning here, saying so instead of doing nothing silently. */
+function refuseHere(what) {
+  return () => { throw new Error(`${what} is not available on the ${_surface} surface; check api.surface first`); };
+}
+
+const BOTH = {
+  // Registration that works wherever hncode runs.
+  registerTool: (spec) => API.registerTool(spec),
+  registerCommand: (cmd) => API.registerCommand(cmd),
+  registerHook: (name, fn) => API.registerHook(name, fn),
+  registerConfig: (defaults) => API.registerConfig(defaults),
+  provide: (name, value) => API.provide(name, value),
+  get: (name) => API.get(name),
+  has: (name) => API.has(name),
+  require: (name) => API.require(name),
+  onDispose: (fn) => API.onDispose(fn),
+  // Runtime control that has a meaning on both surfaces.
+  sendPrompt: (text, opts) => API.sendPrompt(text, opts),
+  addMessage: (role, text) => API.addMessage(role, text),
+  getMessages: () => API.getMessages(),
+  clearSession: () => API.clearSession(),
+  saveSession: (s) => API.saveSession(s),
+  quit: () => API.quit(),
+  // A notice is a line the user reads, wherever they are reading.
+  notice: (text, kind) => API.notice(text, kind),
+  // Config, files, skills.
+  getConfig: (key) => API.getConfig(key),
+  setConfig: (key, val) => API.setConfig(key, val),
+  persistConfig: (key, val) => API.persistConfig(key, val),
+  readFile: (f, enc) => API.readFile(f, enc),
+  writeFile: (f, d, enc) => API.writeFile(f, d, enc),
+  readJSON: (f, fb) => API.readJSON(f, fb),
+  writeJSON: (f, o) => API.writeJSON(f, o),
+  addSkill: (content, name) => API.addSkill(content, name),
+  get skills() { return API.skills; },
+  removeSkill: (name) => API.removeSkill(name),
+  // A plugin's own copy, into the table both front ends read.
+  registerMessages: (table) => API.registerMessages(table),
+  // Patching, for the seams each surface publishes.
+  patch: (target, handler) => API.patch(target, handler),
+  get patchSeams() { return API.patchSeams; },
+  log: pluginLogger,
+  // Introspection.
+  get tools() { return API.tools; },
+  get commands() { return API.commands; },
+  get hooks() { return API.hooks; },
+  get config() { return API.config; },
+  get plugins() { return API.plugins; },
+  get ctx() { return API.ctx; },
+  get serviceNames() { return API.serviceNames; },
+};
+
+const TUI_ONLY = {
+  openEditor: (opts) => API.openEditor(opts),
+  openPicker: (opts) => API.openPicker(opts),
+  openForm: (opts) => API.openForm(opts),
+  openPanel: (content) => API.openPanel(content),
+  openFileTree: (filter) => API.openFileTree(filter),
+  closeFileTree: () => API.closeFileTree(),
+  openTasksPanel: () => API.openTasksPanel(),
+  openRegistryBrowser: (kind) => API.openRegistryBrowser(kind),
+  get themeNames() { return API.themeNames; },
+  getTheme: () => API.getTheme(),
+  setTheme: (n) => API.setTheme(n),
+  subagents: () => API.subagents(),
+  messageSubagent: (ref, text) => API.messageSubagent(ref, text),
+  interruptSubagent: (ref) => API.interruptSubagent(ref),
+  closeSubagent: (ref) => API.closeSubagent(ref),
+  isKeyBound: (key) => API.isKeyBound(key),
+  get boundKeys() { return API.boundKeys; },
+  registerKeybind: (key, fn) => API.registerKeybind(key, fn),
+  registerTuiWidget: (fn) => API.registerTuiWidget(fn),
+};
+
+// The window's own surface. Every entry is a REGISTRATION the window answers to, not a paint
+// call: a plugin's install() runs in the main process while the drawing happens in the renderer,
+// so these record what the window should add and the renderer asks for the list.
+// A host that cannot take the registration (an older window, a headless run) throws with the
+// reason, so a plugin author learns it at install time rather than from a rail row that never
+// appeared.
+const GUI_ONLY = {
+  /** Add a row to the rail, above the session list: `{ id, label, icon?, onClick }`. */
+  registerRailAction(spec) { return needHost('registerRailAction')(spec); },
+  /** Remove a rail row by id. */
+  removeRailAction(id) { if (_host.removeRailAction) _host.removeRailAction(id); },
+  /** Add a button to a message's action row: `{ id, label, when?, onClick(message) }`. */
+  registerMessageAction(spec) { return needHost('registerMessageAction')(spec); },
+  /** Add an entry to the command palette: `{ name, description, run(arg, ctx) }`. */
+  registerPaletteCommand(spec) { return needHost('registerPaletteCommand')(spec); },
+  /** Add a pane to the settings sheet: `{ id, title, render(container) }`. */
+  registerSettingsPanel(spec) { return needHost('registerSettingsPanel')(spec); },
+  /** Show a line in the window's own notice area. */
+  notify(text, level) { if (_host.notify) _host.notify(text, level); },
+  /** Ask the window to repaint, after a plugin changed something it draws. */
+  repaint() { if (_host.repaint) _host.repaint(); },
+};
+
+/** The host's collector, or a function that says why it is missing when it is CALLED. */
+function needHost(name) {
+  const fn = _host[name];
+  if (typeof fn === 'function') return fn;
+  return () => { throw new Error(`api.gui.${name} is not available: this host does not take GUI registrations`); };
+}
+
+// A plugin can reach ANY of the three from one object, and `surface` tells it which applies.
+// `tui` and `gui` are always present so `if (api.surface === 'gui') api.gui.notify(...)` reads as
+// one thought; the methods on the wrong one refuse rather than vanish, so a mistake says so.
+Object.defineProperties(API, {
+  surface: { get: () => _surface, enumerable: true },
+  both: { get: () => BOTH, enumerable: true },
+  tui: { get: () => (_surface === 'tui' ? TUI_ONLY : refuseNamespace('tui', TUI_ONLY)), enumerable: true },
+  gui: { get: () => (_surface === 'gui' ? GUI_ONLY : refuseNamespace('gui', GUI_ONLY)), enumerable: true },
+});
+
+/** The wrong surface's namespace: every method refuses with the reason, rather than being absent. */
+function refuseNamespace(name, real) {
+  const out = {};
+  for (const key of Object.keys(real)) {
+    const desc = Object.getOwnPropertyDescriptor(real, key);
+    if (desc && desc.get) { out[key] = undefined; continue; }
+    out[key] = refuseHere(`${name}.${key}`);
+  }
+  return out;
+}
 
 // The agent context is injected lazily; plugins that need it read api.ctx
 // during their hook callbacks.
@@ -851,6 +1036,15 @@ if (typeof installFn !== 'function') {
 
   return [...loadedPlugins];
 }
+
+/**
+ * The plugins running right now: `{ id, name, version }` each.
+ *
+ * `loadPlugins` returns the same list, but only to whoever just called it. A page that draws the
+ * plugin list needs it at any moment, and "a folder on disk" and "a plugin running in this
+ * process" are different states — the first needs a reload to take effect.
+ */
+export function loadedPluginList() { return [...loadedPlugins]; }
 
 // ---------------------------------------------------------------------------
 // Hook runner — called by the core from the TUI / agent loop.

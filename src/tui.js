@@ -171,7 +171,7 @@ import { LLM } from './llm.js';
 import * as sess from './session.js';
 import { convRowFor } from './session.js';
 import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, effortOptions, effortWire, effortsFromReasoning, rememberModel, hncodeConfigFile, resolveConfig, setConfigString, setConfigBool, readPersonalPrompt, readPersonalPromptRaw, writePersonalPrompt, personalPromptFile, readAgentsMd, agentsFilesFor, readMemory, readMemoryRaw, writeMemoryRaw, memoryFile, ensureWebToken, effectiveSnapshot, costFromCatalog, modelCost, usageCost } from './config.js';
-import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui, unloadPlugins, loadPlugins, takePluginNotices } from './plugin.js';
+import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui, unloadPlugins, loadPlugins, takePluginNotices, setPluginHost, setPluginSurface } from './plugin.js';
 import { OTHER_LABEL, SUPPLEMENT_LABEL } from './tools/ask-user-question.js';
 import { render as renderTodos } from './tools/todo.js';
 // `latex.js` is NOT imported here. `renderLatex` had no call site in this file — the same dead import mermaid had, and
@@ -200,10 +200,12 @@ import { diffScreens, placementKey, placementRows, setImageRegenerator } from '.
 // module evaluation, the single largest item on the path to the first frame.
 import { getTool, toolNames } from './tools/index.js';
 import { installGoalStore, getGoal } from './tools/goal.js';
-import { decideFromRules, describeRules, selfTestRules, describeSelfTest } from './permissions.js';
+import { describeRules, selfTestRules, describeSelfTest } from './permissions.js';
 import { isDestructiveCommand as shellIsDestructiveCommand, isReadOnlyCommand as shellIsReadOnlyCommand } from './shell-safety.js';
-import { usdRate, syncRate, convert, normalizeCurrency, SUPPORTED_CURRENCIES } from './fx.js';
-import { approvalKey, sessionApprovalLabel, isApprovedForSession, rememberApproval, describeSessionApprovals } from './session-approvals.js';
+import { usdRate, syncRate, convert, normalizeCurrency, SUPPORTED_CURRENCIES, costCurrency } from './fx.js';
+import { approvalKey, sessionApprovalLabel, rememberApproval, describeSessionApprovals } from './session-approvals.js';
+import { decideApproval } from './permission-gate.js';
+import { statusTallyText, setStatusLang } from './status-line.js';
 import { listStyles, findStyle, styleReminder, writeStyleTemplate, styleDirs, nameFromFile } from './output-styles.js';
 import { EXPERIMENTS, experimentState, enabledExperiments, mergeExperiments, pruneUnknown, describeExperiments, isExperiment } from './experiments.js';
 import { forkMessages, SideThread, recapMessages, digestStats, SIDE_RO_TOOLS, SIDE_TOOL_REFUSAL, sideToolAllowed } from './side-thread.js';
@@ -316,7 +318,7 @@ function costEntry(cost) {
 let uiLang = 'en';
 
 /** Point the UI at a language id. Called once, from startTUI. */
-export function setUiLang(lang) { uiLang = lang === 'zh' ? 'zh' : 'en'; i18nSetUiLang(uiLang); }
+export function setUiLang(lang) { uiLang = lang === 'zh' ? 'zh' : 'en'; i18nSetUiLang(uiLang); setStatusLang(uiLang); }
 /** The language the UI is currently speaking. */
 export function getUiLang() { return i18nGetUiLang(); }
 
@@ -2765,7 +2767,7 @@ export function refreshCost(state, cfg) {
 // environment, or USD. Persisted by `/cost usd|cny`, so the switch survives a
 // restart and the status row follows it.
 // ONE IMPLEMENTATION, in fx.js: the window and the cost endpoint ask the same question.
-export { costCurrency } from './fx.js';
+export { costCurrency };
 
 // (Number, money and time formatting live in src/format.js.)
 
@@ -5452,19 +5454,15 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // AND the model must have prices (its own entry or the models.dev catalog). Either one
   // missing would mean inventing the number, so it is omitted rather than shown as `0$`,
   // which reads as "this was free".
-  const costSeg = state._costText ? `${state._costText} ${uiText('cost')} | ` : '';
-  // THE TALLIES ARE COUNTED NOUNS, so they go through `tr` rather than `uiText`: a template
-  // can sit the number where the language wants it, and the plural only exists in English.
+  // THE TALLIES COME FROM ONE FUNCTION, so the text a window shows and the text this row draws
+  // cannot drift apart. It is the same sentence with the colour around it.
   const countsRight = col(
-    `${costSeg}`
-    + (state.rounds === 1
-      ? tr('status.turnsOne', '{n} turn', { n: state.rounds })
-      : tr('status.turns', '{n} turns', { n: state.rounds }))
-    + ' | '
-    + (state.steps === 1
-      ? tr('status.stepsOne', '{n} step', { n: state.steps })
-      : tr('status.steps', '{n} steps', { n: state.steps }))
-    + ` | ${Math.round(state.tokRate)} tok/s`,
+    statusTallyText({
+      rounds: state.rounds || 0,
+      steps: state.steps || 0,
+      tokRate: state.tokRate || 0,
+      cost: state._costText || '',
+    }),
     C.white,
   );
   const statusRight = countsRight;
@@ -6407,6 +6405,9 @@ export function makeState({ cfg, session, opts }) {
     _costText: null,        // the amount as printed, in the display currency
     _costCurrency: 'USD',
     _costRate: null,        // the rate used, or null when the figure is USD
+    // The last rate MEASURED, kept so it survives the end of the turn that produced it. The
+    // live window is a second wide; see the timer that reads it.
+    _lastTokRate: 0,
   };
 }
 
@@ -7864,6 +7865,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       state.ctxMax = cfg.maxContextTokens || state.ctxMax;
       state.tokRate = 0;
       state._tokTimes = [];
+      // The last measured rate belongs to the conversation that just ended, for the same
+      // reason the spend does: a new session starts from zero.
+      state._lastTokRate = 0;
       // The spend belongs to the session that is ending, so a new session starts
       // from zero. The session object is reused, so `usage` must be CLEARED here
       // rather than just left out.
@@ -11334,6 +11338,23 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         : uiText('Prompt caching disabled — every request sends the full prompt as fresh input.'));
       return;
     }
+    case 'time': {
+      // THE CLOCK IN THE PROMPT.
+      //
+      // A model has no clock of its own, so the current local time rides along with the turn:
+      // "yesterday", "this morning" and "run it at nine" are unanswerable without it. It also
+      // carries the machine's zone, which is a fingerprint — a request from +08:00 says where its
+      // owner is — so it can be turned off here and stays off.
+      const a = String(raw || '').toLowerCase();
+      const want = a === 'on' ? true : a === 'off' ? false : !(cfg.injectTime !== false);
+      cfg.injectTime = want;
+      try { setConfigString('inject_time', want ? 'true' : 'false'); } catch { /* best-effort persist */ }
+      app(`${uiText('Time in prompt')}: ${want ? uiText('ON') : uiText('OFF')}`);
+      sayPanel(want
+        ? 'Each turn carries the machine\'s local time and zone, so the model can answer "what time is it" and "run it tomorrow".'
+        : 'No clock is sent. The model cannot tell the date or the hour, and nothing in the request names a time zone.');
+      return;
+    }
     case 'worktree': {
       const cwd = state.cwd || cfg.workspace || process.cwd();
       if (!gitmod.isRepo(cwd)) { appErr(`Not a git repository: ${cwd}`); return; }
@@ -12387,7 +12408,7 @@ export function csiName(params, fin) {
 //
 // `viewArg` overrides `deps.view` for one call, which is how a caller holding both a terminal and
 // a browser reaches the right one per turn.
-async function runTurn(deps, text, opts = {}, viewArg) {
+export async function runTurn(deps, text, opts = {}, viewArg) {
   const { state, cfg, session, host, spawn } = deps;
   const sessHost = host;
   // `dispatch` needs the terminal-side surface (notice, openPanel, …); the headless caller
@@ -12395,6 +12416,13 @@ async function runTurn(deps, text, opts = {}, viewArg) {
   // stubs SessionHost working.
   const cmdHost = deps.cmdHost || host;
   const viewCur = viewArg || deps.view;
+  // THE SESSION'S FOLDER, not the process's. `Agent` resolves every tool path against
+  // `cfg.workspace`, and a server runs many conversations from one config object — so without
+  // this the turn read and wrote in the directory the server was started from.
+  if (session && session.workspace) {
+    cfg.workspace = session.workspace;
+    if (state) state.workspace = session.workspace;
+  }
     // Drop any compaction row left dangling by an interrupted turn so the next
     // auto-compaction starts clean (no ghost 'running' row that blinks with nothing
     // behind it). The live reference is dropped too.
@@ -12434,11 +12462,11 @@ async function runTurn(deps, text, opts = {}, viewArg) {
     // that exists — truncated, one line, at the same 20 characters the desktop uses so the two
     // front ends show the same name for the same session.
     if (session && cfg.autoTitle === false && !session.title) {
-      const fallback = titleFromPrompt(text);
+      const fallback = sess.titleFromPrompt(text);
       if (fallback) {
         session.title = fallback;
-        try { saveSession(session); } catch { /* cosmetic */ }
-        writeWindowTitle(session, stdout);
+        try { sess.saveSession(session); } catch { /* cosmetic */ }
+        writeWindowTitle(session, process.stdout);
       }
     }
     state.running = true;
@@ -12633,6 +12661,38 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     else if (isSkill && !argsText) { /* body-only activation: nothing for the user turn */ }
     else messages.push({ role: 'user', content: opts.modelText != null ? opts.modelText : (argsText || text) });
 
+    // THE CLOCK, AS PART OF THE REQUEST AND NOT OF THE CONVERSATION.
+    //
+    // A model has no clock of its own: "yesterday", "this morning" and "run it at nine" are all
+    // unanswerable without one, so the current local time rides along with the turn. It is a
+    // SYSTEM message here, which is the difference between a note about the turn and something
+    // the person said — as a user message it was drawn in the transcript as the person's words and
+    // the model quoted it back.
+    //
+    // It is added AFTER the history loop, which drops system messages: the clock describes THIS
+    // request, not the conversation so far. And it can be turned off — the stamp carries the
+    // machine's zone, which is a fingerprint as well as a convenience.
+    if (cfg.injectTime !== false) {
+      const { timeStamp } = await import('./agent.js');
+      // APPENDED TO THE USER'S OWN MESSAGE, in the tagged form harnesses use for environment
+      // facts. A system message landing between the user's line and the request is an unusual
+      // shape — providers put system content at the head — so the model read it as a fresh
+      // instruction and answered it. It is also where the clock belongs: it describes the
+      // moment that line was sent.
+      //
+      // It is NOT marked `_timestamp`, because it is no longer a message of its own: the text
+      // is part of what the person sent, and stripping it would change their own line.
+      for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i] && messages[i].role === 'user') {
+          messages[i] = {
+            ...messages[i],
+            content: `${messages[i].content}\n\n<env>Current time: ${timeStamp()}</env>`,
+          };
+          break;
+        }
+      }
+    }
+
     // What the TEAM has said to the lead since the last turn.
     //
     // The lead is this session, and its inbox is the only channel an agent has for reaching
@@ -12748,6 +12808,10 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
 
     // Approval callback: called before every tool execution
     const onApproval = async (toolName, args) => {
+      // A CALLER WITH ITS OWN FRONT END ANSWERS FIRST. `deps.onApproval` is how a resident server
+      // puts the question to its window; without it the promise below waits on a keypress that
+      // will never come and the whole turn stops there.
+      if (typeof deps.onApproval === 'function') return await deps.onApproval(toolName, args);
       // Read the mode LIVE: /permission, /yolo and /auto can change while the
       // turn runs, and the decision must follow the CURRENT setting.
       const cur = state.mode || 'ask';
@@ -12766,106 +12830,16 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
 
 
 
-      // Standing rules come FIRST, before every mode rule, so:
-      //   * a `deny` cannot be escaped by switching to Auto / Yolo;
-      //   * an explicit `ask` still prompts even in a mode that auto-approves;
-      //   * an `allow` spares the user the same prompt on every turn.
-      const rule = decideFromRules(cfg.permissions, toolName, args);
-      if (rule === 'deny') {
+      // Standing rules, session grants, the safe-tool list and the three modes are ONE decision, in
+      // permission-gate.js: the headless run asks the same question and must get the same answer.
+      const verdict = decideApproval({
+        mode: cur, toolName, args, rules: cfg.permissions, sessionApprovals: session.sessionApprovals,
+      });
+      if (verdict === 'deny') {
         viewCur.err(`${toolName} is blocked by a permission rule (deny).`);
         return false;
       }
-      // A destructive Bash command is never auto-approved, not even by an `allow`
-      // rule — a rule is written for the command the user had in mind, and a line
-      // can carry a second command the rule never described. `ruleMatches` splits
-      // segments for the same reason; this is the second half of that guard, for
-      // commands where no rule matched at all.
-      const destructive = toolName === 'Bash'
-        && isDestructiveCommand(String((args && (args.command || args.cmd)) || ''));
-      if (rule === 'allow' && !destructive) return true;
-      // `ask` falls through to the prompt below, skipping the mode shortcuts.
-
-      // AUTO MODE ANSWERS HERE, and it answers everything.
-      //
-      // The mode means "nothing asks": the user has already said they do not want to be interrupted
-      // for this session. So nothing below may send them a prompt — not a destructive-looking
-      // command, not a heuristic that misfired. Getting this wrong is worse than the risk it guards
-      // against, because a mode that claims to ask nothing and then asks anyway teaches the user to
-      // hold down Enter, which destroys the value of every prompt that follows.
-      //
-      // `deny` above is checked BEFORE this and still wins, which is the one answer that is meant to
-      // hold regardless of mode — the user wrote that rule down deliberately.
-      //
-      // An explicit `ask` rule is checked just above and skips this, because a rule naming a command
-      // to ask about is also deliberate, and it outranks a mode chosen in a menu.
-      if (rule !== 'ask' && cur === 'auto') return true;
-      // Session approvals (Ctrl+A on a prompt) come AFTER the configured rules and BEFORE the mode
-      // shortcuts:
-      //   * after, so a `deny` or an explicit `ask` rule still wins — a transient grant must not
-      //     override a decision the user wrote down;
-      //   * before, so an approval covers the modes that would otherwise ask again.
-      //
-      // `destructive` is passed in because the approval is keyed on it: approving one `rm -rf build`
-      // must not silently cover every later command that looks similar.
-      if (rule !== 'ask' && isApprovedForSession(session.sessionApprovals, toolName, args, destructive)) {
-        return true;
-      }
-      // Read-only tools never need permission in any mode. AskUserQuestion is on
-      // this list because ASKING the user is not a side effect — gating it behind
-      // an approval prompt would mean answering two prompts to ask one question.
-      // (In auto mode the TOOL refuses itself before any UI; see ctx.permissionMode.)
-      // Tools that act ONLY inside the session: the roster, the mailbox, the task list, the memories.
-      // `isInsideWorkspace` answers `false` for any tool it does not know, so without this they all asked for
-      // approval in yolo — the one mode whose point is not asking.
-      // A PLUGIN'S TOOL ANSWERS FOR ITSELF.
-      //
-      // The list below covers the tools this program ships. A plugin's tools cannot be added to it from outside,
-      // and `isInsideWorkspace` does not know them — so every one of them asked for approval whatever it did. A
-      // spec declaring `autoApprove: true` now says so itself, which is the only place that knows whether the
-      // tool touches anything.
-      if (rule !== 'ask') {
-        const own = getTool(toolName);
-        if (own && own.autoApprove === true) return true;
-      }
-      const safeTools = ['Read', 'Grep', 'Glob', 'FetchURL', 'WebSearch', 'TaskOutput', 'TaskList', 'TaskStop', 'TaskWait', 'TodoList', 'Goal', 'ActivateSkill', 'PTC', 'FileLines', 'AgentList', 'AgentMessage', 'AgentInterrupt', 'AgentClose', 'TaskInput', 'SendMessage', 'TeamTaskCreate', 'TeamTaskUpdate', 'TeamTaskList', 'ListTeammates', 'Memory', 'AskUserQuestion'];
-      if (rule !== 'ask' && safeTools.includes(toolName)) return true;
-      // A read-only SHELL COMMAND (ls/git status/rg/cat …) is as safe as a
-      // read-only TOOL, so it runs without a prompt in Ask mode too — the user
-      // has no decision to make about `git log`. Only in `ask`; an explicit
-      // `ask` rule above still wins, and YOLO/AUTO never reach here anyway.
-      if (cur === 'ask' && rule !== 'ask' && toolName === 'Bash') {
-        const c = String((args && (args.command || args.cmd)) || '');
-        if (isReadOnlyCommand(c) && !isDestructiveCommand(c)) return true;
-      }
-
-
-      // ASK: an ordinary action runs, anything with a consequence asks.
-      //
-      // This is the only mode that gates FILE work, which is the point of it — the other two exist for people who
-      // have decided not to be asked.
-      if (cur === 'ask' && rule !== 'ask') {
-        // A read-only shell command is as safe as a read-only tool: there is no decision to make about `git log`.
-        if (toolName === 'Bash') {
-          const c = String((args && (args.command || args.cmd)) || '');
-          if (isReadOnlyCommand(c) && !isDestructiveCommand(c)) return true;
-        }
-      }
-
-      // YOLO: routine work runs. FILES ARE NOT A REASON TO ASK.
-      //
-      // A user in yolo has said they do not want to confirm edits, and a path outside the workspace is still just a
-      // path. What still asks is DESTRUCTION — a command that deletes, rewrites history or kills a process — because
-      // that is the one class of action nobody means to authorise wholesale.
-      if (cur === 'yolo' && rule !== 'ask') {
-        if (toolName === 'Bash') {
-          const cmd = String((args && (args.command || args.cmd)) || '');
-          if (!isDestructiveCommand(cmd)) return true;
-        } else {
-          // Every non-shell tool: no path test. `isInsideWorkspace` was the thing asking about `/goal` and about a
-          // Read elsewhere, neither of which is a decision.
-          return true;
-        }
-      }
+      if (verdict === 'allow') return true;
       return new Promise((resolve) => {
         let desc = '';
         if (args && typeof args === 'object') {
@@ -12897,7 +12871,11 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     // AskUserQuestion bridge: the tool calls ctx.askQuestion(questions, ctx) and
     // awaits the answers. Same promise-handshake the approval prompt uses, so the
     // agent simply blocks while the user reads and chooses.
-    cfg.askQuestion = (questions, ctx) => new Promise((resolve) => {
+    cfg.askQuestion = (questions, ctx) => {
+      // A CALLER WITH ITS OWN FRONT END ANSWERS. Without this a question blocks on a keypress
+      // that a headless caller can never deliver, and the turn waits out its timeout.
+      if (typeof deps.askQuestion === 'function') return deps.askQuestion(questions, ctx);
+      return new Promise((resolve) => {
       state.question = {
         items: questions,
         index: 0,
@@ -12939,7 +12917,8 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         sig.addEventListener('abort', onAbort, { once: true });
       }
       viewCur.render();
-    });
+      });
+    };
     // Open a file-history turn BEFORE the agent can write anything (file-history.js):
     // the first write to a file in this turn snapshots its pre-turn content, which
     // is exactly what /undo restores. Recorded even when nothing is written, so the
@@ -12972,6 +12951,11 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       // change) takes effect on the next message without restarting.
       hookConfig: loadHooks(cfg.workspace).hooks,
       onEvent: (e) => {
+        // TELL THE HOST FIRST. `sessHost.onEvent` is the seam a non-terminal front end
+        // subscribes through, and nothing called it: this loop drove the view and stopped
+        // there, so a resident server received no events at all — a turn that ran to
+        // completion reported only `done`, and the window showed an unanswered request.
+        try { sessHost.onEvent(e); } catch { /* a subscriber must not break the turn */ }
         // Everything the MODEL streams counts toward the tok/s meter: reasoning
         // chunks carry `text` just like answer chunks do.
         //
@@ -13465,8 +13449,15 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // that say nothing about what the model did. The receipt line ("File
           // written: … N bytes") already reports the outcome, and the Write row
           // itself streams the content while it arrives.
+          // ONE OF THEM IS THE RESULT. An Edit answers with the file's lines around the change, because the
+          // MODEL has to see what it wrote; the reader does not — the diff below already shows it in place.
+          // A FAILED edit keeps its text: that is the reason the change did not land, and it is the only
+          // place the reason appears.
+          const editHasDiff = !!(entry && entry.diff) && !failedRun;
           const resultMsg = sessHost.normalizeMsg({
-            role: 'tool_result', text: e.content, failed: failedRun,
+            role: 'tool_result',
+            text: editHasDiff ? '' : e.content,
+            failed: failedRun,
             diff: e.name === 'Write' ? undefined : (entry && entry.diff),
             // `bodyOnToolRow`: the TOOL row already drew this result's body (a Write
             // streams the file's content there), so the receipt below it must not
@@ -13762,7 +13753,19 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     // `session.messages` now holds the full request, system prompt included, so the bar
     // reads the real text from here on and the turn-scoped copy must not be counted too.
     state.turnSystemPrompt = null;
-    session.messages = messages;
+    // THE CLOCK IS NOT PART OF THE CONVERSATION. It is appended to the user's message on the
+    // way out; saving the array as it stood kept it, so every later turn replayed a time that
+    // had already passed and the transcript showed a clock nobody typed.
+    {
+      const { stripEnvBlock } = await import('./agent.js');
+      session.messages = messages
+        // THE PROMPT IS REBUILT EVERY TURN, so storing it would keep a stale copy of the
+        // instructions — and a tool definition — in the middle of the transcript.
+        .filter((m) => m && m.role !== 'system' && !m._timestamp)
+        .map((m) => (m && m.role === 'user' && typeof m.content === 'string'
+          ? { ...m, content: stripEnvBlock(m.content) }
+          : m));
+    }
     session.rounds = state.rounds;
     session.steps = state.steps;
     // THE GAUGE TRAVELS WITH THE MESSAGES.
@@ -15310,6 +15313,92 @@ export async function startTUI(opts) {
   // `setCtxTokens`. Reached directly it threw `noteCtxAfterShrink is not defined` — the exact
   // mistake the note above describes, made once more.
   sessHost.noteCtxAfterShrink = noteCtxAfterShrink;
+
+  // ---- capabilities a plugin can drive ----
+  //
+  // THIS IS THE OTHER END OF `api`. Without it every method on the plugin API answers "not
+  // supported by this host" while looking correctly implemented: `plugin.js` forwards each one to
+  // `_host`, and nothing had ever set `_host`. A plugin that opened a file tree or read a bound key
+  // got a refusal from a feature that was finished.
+  //
+  // The surface is 'tui': a plugin reads `api.surface` to choose between a status-bar widget and a
+  // rail row, and this is the process with a terminal.
+  setPluginSurface('tui');
+  const host = {
+    openFileTree(filter) {
+      // The same guard `/files` uses: a workspace with nothing in it says so rather than opening an
+      // empty panel the user has to dismiss.
+      try {
+        const cwd = state.cwd || cfg.workspace || process.cwd();
+        const files = walkFiles(cwd, { includeIgnored: false });
+        const root = buildTree(files, cwd);
+        if (!root.children.length) return false;
+        // ONE OVERLAY AT A TIME. Opening the tree on top of a picker leaves two things owning the
+        // keys, and the one underneath never gets a chance to close.
+        const expanded = new Set();
+        for (const c of root.children) if (c.dir) expanded.add(c.rel);
+        state.fileTree = { root, expanded, sel: 0, scroll: 0, filter: String(filter || ''), cwd };
+        state.picker = null; state.form = null; state.panel = null; state.menuOpen = false;
+        renderFrame();
+        return true;
+      } catch { return false; }
+    },
+    closeFileTree() {
+      if (!state.fileTree) return;
+      state.fileTree = null;
+      renderFrame();
+    },
+    openPanel: (content) => openPanel(content),
+    openEditor: (opts) => openEditor(opts),
+    openPicker: (opts) => openPicker(opts),
+    openForm: (opts) => openForm(opts),
+    openTasksPanel: () => openTasksPanel(),
+    openRegistryBrowser: (kind) => openRegistryBrowser(kind),
+    notice: (text, kind) => notice(text, kind),
+    addChat: (role, text) => addChat({ role, text }),
+    getMessages: () => state.chat || [],
+    sendPrompt: (text) => submit(typeof text === 'string' ? text : undefined),
+    saveSession: (s) => sess.saveSession(s || session),
+    quit: () => quit(0),
+    getTheme() { return currentTheme(); },
+    setTheme(name) {
+      if (!hasTheme(name)) return false;
+      setTheme(name);
+      state.theme = name;
+      // THE DIFFERENTIAL PAINTER COMPARES AGAINST THE FRAME IT BELIEVES IT PAINTED. `setTheme`
+      // alone leaves every cached cell carrying the old escapes, so the new theme appears only on
+      // the rows that happen to change next.
+      lastFrame = null;
+      renderFrame();
+      return true;
+    },
+    // A PLUGIN GETS A READING, NOT THE LIVE HANDLE. The steer and interrupt functions belong to the
+    // TUI's task registry and would let a plugin drive an agent around the runtime's back.
+    subagents() {
+      return listRuns().map((r) => ({ id: r.agentId, name: r.name, type: r.type, status: r.status }));
+    },
+    messageSubagent(ref, text) { return sendToRun(ref, text); },
+    interruptSubagent(ref) { return interruptRun(ref); },
+    closeSubagent(ref) { return closeRun(ref); },
+    // THREE SOURCES, ALL CHECKED. "Is this key already taken?" needs the built-ins and the user's
+    // own file as well as what other plugins claimed; checking only the plugin list let a plugin
+    // silently steal Ctrl+B.
+    //
+    // `keybindings` is declared LATER in this function than this object, so it is read at CALL time
+    // rather than captured here — a direct reference would hit the temporal dead zone the first time
+    // a plugin asked, which is a crash inside a screen nobody is looking at.
+    isKeyBound(key) {
+      const k = normalizeKey(key);
+      if (keybindings.bindings.has(k)) return true;
+      if (pluginKeybinds().includes(k)) return true;
+      return BUILTIN_KEYS.has(k);
+    },
+    boundKeys() {
+      return [...new Set([...keybindings.bindings.keys(), ...pluginKeybinds(), ...BUILTIN_KEYS])];
+    },
+  };
+  setPluginHost(host);
+
   // The Goal tool writes the SAME objective field /goal does, so the status panel and the turn loop cannot
   // disagree about what the agent is working towards. `runTurn` reaches both through `sessHost`, which is why
   // the store is installed here rather than inside the tool.
@@ -15456,7 +15545,9 @@ export async function startTUI(opts) {
     try {
       const listed = kind === 'skills'
         ? await remote.listRemoteSkillsDetailed()
-        : await remote.listRemotePlugins();
+        // THE PLUGIN LIST CARRIES DESCRIPTIONS TOO. A remote catalogue of bare directory names told the
+        // reader nothing about what any of them did.
+        : await remote.listRemotePluginsDetailed();
       b.data.remote = listed.ok ? listed.items : [];
       b.data.remoteError = listed.ok ? '' : listed.error;
     } catch (e) {
@@ -16184,7 +16275,10 @@ export async function startTUI(opts) {
   const tokTimer = setInterval(() => {
     const times = state._tokTimes;
     if (!times || !times.length) {
-      if (state.tokRate !== 0) { state.tokRate = 0; renderSoon(); }
+      // THE LAST MEASUREMENT SURVIVES THE TURN. The window is a second wide, so a turn that
+      // ended emptied it — and the row dropped to `0 tok/s`, which reads as "nothing happened"
+      // rather than "that was how fast it went". The next turn replaces it.
+      if (state._lastTokRate) { state.tokRate = state._lastTokRate; renderSoon(); }
       return;
     }
     const cutoff = Date.now() - TOK_WINDOW_MS;
@@ -16192,6 +16286,7 @@ export async function startTUI(opts) {
     while (drop < times.length && times[drop] < cutoff) drop++;
     if (drop) times.splice(0, drop);
     const rate = times.length;
+    if (rate > 0) state._lastTokRate = rate;
     if (rate !== state.tokRate) { state.tokRate = rate; renderSoon(); }
   }, 50);
 
@@ -19355,47 +19450,11 @@ function wheelStep(state, family) {
     // The draft belongs to the history walk that just ended; the next ↑ starts fresh.
     state.draftInput = '';
     if (!text) { renderFrame(); return; }
-    // `@name message` sends STRAIGHT to a teammate, without the model.
-    //
-    // This is Claude Code's `parseDirectMemberMessage`, and the reason it exists: routing a one-line
-    // instruction through the conversation costs a full model turn for the lead, and the lead may reword
-    // it. When you already know who should do it and what to say, the mailbox is the shorter path — and
-    // it is the only way to steer a member while the lead is mid-turn.
-    if (text.startsWith('@')) {
-      const m = /^@([\w-]+)\s+([\s\S]+)$/.exec(text);
-      if (!m) {
-        notice(uiText('Use `@name message` to send straight to a member.'), 'error');
-        renderFrame();
-        return;
-      }
-      const [, who, body] = m;
-      const teamName = leadTeam();
-      if (!teamName) {
-        notice(uiText('No team. Create one: /team create <name>'), 'error');
-        renderFrame();
-        return;
-      }
-      const roster = teamMod.readRoster(teamName);
-      const names = String(roster || '').split('\n').map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
-      // The user is not on the roster, so `@team-lead` would look unknown — it is accepted because a
-      // member's own sends use that alias and it is the box the person reads.
-      if (!names.includes(who) && who !== TEAM_LEAD_NAME) {
-        notice(`No member "${who}". On this team: ${names.join(', ') || '(nobody)'}`, 'error');
-        renderFrame();
-        return;
-      }
-      try {
-        mailMod.writeToMailbox(teamName, who, { from: TEAM_LEAD_NAME, text: body.trim() });
-        // Shown in the transcript so the instruction is part of the record: a message that only exists in
-        // someone's inbox is one the person cannot see themselves having sent.
-        addChat({ role: 'system', text: `[you → ${who}] ${body.trim()}` });
-        notice(`sent to ${who}`);
-      } catch (e) {
-        notice(`could not send: ${(e && e.message) || e}`, 'error');
-      }
-      renderFrame();
-      return;
-    }
+    // `@` belongs to FILE REFERENCES here, so it must not also route to a teammate. The two collided:
+    // typing `@src/tui.js` was read as `@member` and refused with "Use `@name message`", so the
+    // composer could not mention a file at all. Sending to a member has a command of its own,
+    // `/team msg <name> <text>`, which is what the prompt and the roster point at.
+
 
     if (!state.running) {
       state.turnStart = Date.now();
@@ -20059,3 +20118,4 @@ function quit() {
   // resolves immediately and Node exits (the "flash of UI then quit" bug).
   return new Promise(() => {});
 }
+//（注：内容由AI生成）

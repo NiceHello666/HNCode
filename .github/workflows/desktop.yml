@@ -1,0 +1,98 @@
+# Build the desktop window on all three platforms and attach what each one produces to the release.
+#
+# ELECTRON IS CROSS-PLATFORM; THE BUILD IS NOT. A `.dmg` needs macOS tooling and an `AppImage` needs Linux
+# ones — electron-builder does not cross-compile either from Windows. Running one job per platform is the
+# only way the release holds all three, and it is why this exists rather than a script that runs locally.
+#
+# The CLI is not built here. It is a published npm package, and the GUI pulls it as a dependency, so every
+# platform packages the same version of the agent.
+name: desktop
+
+on:
+  push:
+    tags:
+      - 'gui-v*'
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      # One platform failing must not cancel the others: a release with two of three artifacts is worth
+      # looking at, and cancelling hides which platform broke.
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+          - os: macos-latest
+            platform: mac
+          - os: ubuntu-latest
+            platform: linux
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install the CLI toolchain
+        working-directory: hncode-gui
+        run: npm ci
+
+      # THE DEPENDENCY MUST BE A PUBLISHED VERSION, not the local `file:..` link the repository uses.
+      # A packaged app built from a path dependency carries a copy of the whole checkout, and the release
+      # would be several hundred megabytes of source nobody else can install.
+      - name: Pin the bundled CLI to its published version
+        working-directory: hncode-gui
+        run: node scripts/check-deps.mjs --fix && npm install
+
+      - name: Build
+        working-directory: hncode-gui
+        env:
+          # NO CODE SIGNING. A certificate is a paid account and a secret this repository does not carry;
+          # unsigned builds install with a warning on Windows and are quarantined on macOS. Signing is a
+          # later step, and pretending otherwise fails the build instead of shipping it.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --${{ matrix.platform }} --publish never
+
+      - name: Keep the artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          # The installer AND the update manifest. `latest.yml` is what electron-updater reads to decide
+          # there is a new version; without it an installed copy checks forever and finds nothing.
+          path: |
+            hncode-gui/dist/*.exe
+            hncode-gui/dist/*.dmg
+            hncode-gui/dist/*.AppImage
+            hncode-gui/dist/latest*.yml
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/gui-v')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Gather every platform into one folder
+        run: |
+          mkdir -p release
+          find artifacts -type f -exec cp {} release/ \;
+          ls -la release
+
+      - name: Attach to the release for this tag
+        uses: softprops/action-gh-release@v2
+        with:
+          # THE FEED THE UPDATER POINTS AT is `releases/download/<tag>/`, so every platform's files have to
+          # land on one release. `gui-v…` matches the url in package.json's publish block.
+          files: release/*
+          draft: false
+          generate_release_notes: false

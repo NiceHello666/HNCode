@@ -174,8 +174,10 @@ duplicate, the fix is to remove the duplicated line — never to restate another
     let rangeHandled = hasSubKeys;
     if (hasRangeKeys && hasSubKeys && hasNewString) {
       if ((start_line != null) !== (end_line != null)) {
-        // Ignore the unpaired bound; `searchFrom`/`searchTo` stay at the whole file and `rangedToWindow`
-        // was already set above.
+        // Ignore the unpaired bound: `searchFrom`/`searchTo` stay at the whole file, so the
+        // snippet is searched everywhere. `rangeHandled` is already true from `hasSubKeys`, which
+        // is what keeps the line-range guard below from seeing the same half-given bound and
+        // rejecting a call that was already complete.
         searchFrom = 0;
         searchTo = 0;
       } else {
@@ -259,7 +261,8 @@ duplicate, the fix is to remove the duplicated line — never to restate another
       if (ctx) ctx.lastEditDiff = buildEditDiff({ fileLines: lines, oldText: replacedText, newText: inserted.join('\n'), startLine: start, filePath: p });
       const written = Math.max(1, inserted.length);
       const excerpt = readAfterEdit(p, start, written, ctx);
-      return `Edited ${args.path}: replaced lines ${start}-${end} (${removed} line${removed === 1 ? '' : 's'}) with ${inserted.length} line${inserted.length === 1 ? '' : 's'}.\n\n${excerpt}`.trimEnd();
+      // THE CHANGED REGION IS THE ANSWER. See the note in write.js.
+      return excerpt.trimEnd();
     }
 
     // ---- SUBSTRING mode (old_string -> new_string) --------------------------
@@ -416,7 +419,8 @@ duplicate, the fix is to remove the duplicated line — never to restate another
     const writtenLines = normalizeText(new_string).split('\n').length;
     const excerpt = readAfterEdit(p, editedAt, writtenLines, replace_all ? null : ctx);
     if (replace_all && ctx && ctx.readPool) ctx.readPool.delete(p);
-    return `Edited ${args.path}: replaced ${occurrences} occurrence(s).\n\n${excerpt}`.trimEnd();
+    // THE CHANGED REGION IS THE ANSWER. See the note in write.js.
+    return excerpt.trimEnd();
   },
 };
 

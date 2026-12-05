@@ -77,7 +77,8 @@ export const spec = {
       fs.writeFileSync(p, args.content, { flag });
     } catch (e) { return `Error writing ${path_}: ${e.message}`; }
     const size = fs.statSync(p).size;
-    const verb = mode === 'append' ? 'appended to' : 'written';
-    return `File ${verb}: ${path_} (${size} bytes)`;
+    // THE ONE FACT THE CALLER CANNOT SEE: the file's size after the write. The path and the
+    // verb are theirs already, and a sentence around it is a line of transcript for nothing.
+    return `${size} bytes`;
   },
 };

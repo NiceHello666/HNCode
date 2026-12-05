@@ -666,6 +666,7 @@ export const MESSAGES = {
   'cmd.stash': { zh: '暂存改动：list / push / pop' },
   'cmd.rebase': { zh: '把当前分支变基到另一个分支（会先问）' },
   'cmd.cache': { zh: '开关长稳定前缀的提示缓存（省输入 token）' },
+  'cmd.time': { zh: '开关把当前时间注入提示词（默认开，关掉可避免暴露时区）' },
   'cmd.logout': { zh: '退出已配置的服务商登录' },
   'cmd.feedback': { zh: '打开预填好的 GitHub issue（标题 + 正文）' },
   'cmd.update': { zh: '检查并安装新版本' },
@@ -687,6 +688,9 @@ export const MESSAGES = {
   'status.turnsOne': { zh: "{n} 轮", en: "{n} turn" },
   'status.steps': { zh: "{n} 步", en: "{n} steps" },
   'status.stepsOne': { zh: "{n} 步", en: "{n} step" },
+  // The spend, as the status row labels it. It lived only in the notice table, which `t()` does
+  // not read, so the row printed the English word under a Chinese interface.
+  cost: { zh: "花费", en: "cost" },
 };
 
 
@@ -705,6 +709,50 @@ export function t(lang, key, vars) {
   }
   return s;
 }
+
+// ---- what a plugin added ----
+//
+// The entries a plugin registered, so unloading can take exactly those away. Kept apart from
+// MESSAGES rather than merged with a marker, because a plugin may legitimately register a key
+// that shadows nothing today and must not be left behind when it is disabled.
+const pluginEntries = new Map();   // key -> Set of owner ids
+
+/**
+ * Add translations for a plugin's own keys.
+ *
+ * A plugin's copy has to travel with the plugin: its command descriptions, its panel titles and
+ * its notices are written by the plugin, so hncode cannot translate them. This is where they go,
+ * and the table is the SAME one both front ends read — a key registered here is translated in the
+ * terminal and in the window without the plugin knowing which one is running.
+ *
+ * @param {string} owner - an id that identifies the plugin, used to undo the registration.
+ * @param {object} table - `{ 'my.key': { zh: '…', en: '…' } }`, the shape MESSAGES uses.
+ * @returns {() => void} an unregister function.
+ */
+export function registerPluginMessages(owner, table) {
+  const id = String(owner || 'plugin');
+  const keys = [];
+  for (const [key, entry] of Object.entries(table || {})) {
+    if (!entry || typeof entry !== 'object') continue;
+    MESSAGES[key] = entry;
+    if (!pluginEntries.has(key)) pluginEntries.set(key, new Set());
+    pluginEntries.get(key).add(id);
+    keys.push(key);
+  }
+  return () => {
+    for (const key of keys) {
+      const owners = pluginEntries.get(key);
+      if (!owners) continue;
+      owners.delete(id);
+      // A key another plugin still claims stays: two plugins may share a prefix, and dropping it
+      // because one unloaded would blank the other's text.
+      if (!owners.size) { pluginEntries.delete(key); delete MESSAGES[key]; }
+    }
+  };
+}
+
+/** Every key a plugin registered, for /plugins and for tests. */
+export function pluginMessageKeys() { return [...pluginEntries.keys()]; }
 
 /**
  * Look up a string that may be TRANSLATED-OR-NOT, returning `fallback` when there is no
@@ -767,13 +815,13 @@ export const NOTICE_ZH = {
   'Nothing to steer into (the agent is idle)': '没有正在进行的回合可以注入（agent 空闲）',
   'Nothing queued to steer': '排队里没有内容可以注入',
   'Interrupted': '已中断',
+  'cost': '花费',
   'Pick at least one option with Space, or type an answer under Other.': '至少用空格选中一个选项，或在 Other 下自己输入答案',
   'No provider selected — use /model to pick one.': '没有选择服务商，用 /model 选一个',
   'Nothing to select': '没有可选中的内容',
   'Nothing selected to cut': '没有选中可剪切的内容',
   'Nothing to copy — select text first (or use the right-click menu)': '没有可复制的内容，先选中文字（或用右键菜单）',
   'Nothing is waiting for input — no command is running in the foreground': '没有在等待输入，前台没有正在运行的命令',
-  'Use `@name message` to send straight to a member.': '用 `@名字 消息` 直接发给某个成员',
   'No team. Create one: /team create <name>': '还没有团队。用 /team create <名字> 创建一个',
   'That command has finished — input goes to the model again': '该命令已结束，输入重新交给模型',
   'Add members with /team add <name>; it asks which model each should run.': '用 /team add <名字> 添加成员，会询问每个人用哪个模型',

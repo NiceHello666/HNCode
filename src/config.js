@@ -596,6 +596,17 @@ const b = baseUrl.replace(/\/+$/, '');
     promptCache: process.env.HNCODE_PROMPT_CACHE
       ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_PROMPT_CACHE)
       : (root.prompt_cache === false || root.prompt_cache === 'false' ? false : true),
+    // THE CLOCK IN THE PROMPT, ON BY DEFAULT.
+    //
+    // A model has no clock of its own: "yesterday", "this morning" and "run it at nine" are all
+    // unanswerable without one, so the current time rides along with the turn. That is also a
+    // fingerprint — a request carrying the machine's local zone tells the provider where the
+    // person is — so it can be turned off, per machine, and stays off until it is turned back on.
+    // `inject_time = false` in config.toml, `/time off` in the terminal, or the switch in the
+    // window's settings.
+    injectTime: process.env.HNCODE_INJECT_TIME
+      ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_INJECT_TIME)
+      : (root.inject_time === false || root.inject_time === 'false' ? false : true),
     // REDUCED MOTION (/reduced-motion, config.toml or the environment). When on,
     // every animation is replaced by a static or slow-breathing form: the spinner
     // does not rotate, the sweeps do not run, and the pulse does not cycle. For a
