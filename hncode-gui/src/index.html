@@ -603,6 +603,27 @@
             </div>
             <div class="field row">
               <div>
+                <label data-i18n="settings.injectTime">Send the current time</label>
+                <p class="hint" data-i18n="settings.injectTimeHint">Adds a timestamp to each request, so the model knows the date. Turn it off to stop telling the provider which time zone you are in.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="inject_time">
+            </div>
+            <!-- WINDOWS ONLY. A POSIX box has one kind of shell, so there is nothing to choose; the
+                 renderer removes this row on other platforms. -->
+            <div class="field row" data-win-only hidden>
+              <div>
+                <label data-i18n="settings.shell">Shell for commands</label>
+                <p class="hint" data-i18n="settings.shellHint">Pick cmd if a command's output arrives but the call never finishes. Windows PowerShell 2 has that bug; 5.1 and cmd do not.</p>
+              </div>
+              <div class="segment" data-enum="shell">
+                <button type="button" data-value="auto">Auto</button>
+                <button type="button" data-value="pwsh">pwsh</button>
+                <button type="button" data-value="powershell">PowerShell</button>
+                <button type="button" data-value="cmd">cmd</button>
+              </div>
+            </div>
+            <div class="field row">
+              <div>
                 <label data-i18n="settings.calmMode">Calm mode</label>
                 <p class="hint" data-i18n="settings.calmModeHint">Drop the encouragement and restate each request in one line before working on it.</p>
               </div>

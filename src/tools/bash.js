@@ -181,7 +181,12 @@ timeout: { type: 'integer', minimum: 1, description: 'NOT USED. A foreground com
     // no way to answer. A background run is fed through TaskInput, a foreground one through the composer's
     // Ctrl+G mode. When nobody writes, the command blocks exactly as it would in a terminal.
     let shell;
-    try { shell = shellSpawnArgs(command); } catch (e) { return `Error: ${e.message}`; }
+    // THE READER'S CHOICE OF SHELL, WHEN THE HOST HAS ONE.
+    //
+    // Windows PowerShell 2 never reports a child as finished (a known Node defect on that combination), so a
+    // machine that cannot upgrade needs cmd.exe — and that has to be a setting, not a guess. The host passes it
+    // down; absent, the search finds the best available shell as before.
+    try { shell = shellSpawnArgs(command, { shell: ctx && ctx.shell }); } catch (e) { return `Error: ${e.message}`; }
     // Check the turn's signal BEFORE spawning. The check below ran only after the
     // child existed: an abort landing in that window returned "Interrupted by user"
     // while leaving the child RUNNING with open pipes until the timeout timer fired,
@@ -438,7 +443,7 @@ function spawnBackground(args, cwd, ctx) {
   // what makes a job outlive headless `-p`, so it is kept.
   const canDetach = process.platform !== 'win32' && !args.interactive;
   let shell;
-  try { shell = shellSpawnArgs(command, { interactive: args.interactive }); } catch (e) { return `Error: ${e.message}`; }
+  try { shell = shellSpawnArgs(command, { interactive: args.interactive, shell: ctx && ctx.shell }); } catch (e) { return `Error: ${e.message}`; }
   const child = cp.spawn(shell.bin, shell.args, {
     cwd, detached: canDetach, stdio: [args.interactive ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env },
   });

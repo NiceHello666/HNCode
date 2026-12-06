@@ -11,6 +11,7 @@ import * as todoMod from './todo.js';
 import * as fetchUrlMod from './fetch-url.js';
 import * as webSearchMod from './web-search.js';
 import * as readMediaFileMod from './read-media-file.js';
+import * as generateImageMod from './generate-image.js';
 import * as fileLinesMod from './file-lines.js';
 import * as gitMod from './git.js';
 import * as askUserQuestionMod from './ask-user-question.js';
@@ -41,6 +42,7 @@ const builtinTools = [
   fetchUrlMod.spec,
   webSearchMod.spec,
   readMediaFileMod.spec,
+  generateImageMod.spec,
   fileLinesMod.spec,
   gitMod.spec,
   askUserQuestionMod.spec,

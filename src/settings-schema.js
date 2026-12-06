@@ -133,6 +133,12 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'model', group: 'Thinking', label: 'Context window', hint: 'Override the model window when the catalog is wrong; 0 means use it' } },
   { key: 'prompt_cache', ...bool(true),
     ui: { tab: 'model', group: 'Provider', label: 'Prompt caching', hint: 'Ask the provider to cache the request prefix' } },
+  // THE CLOCK IN THE PROMPT. On by default — a model has no clock, so "yesterday" and "at nine" are
+  // unanswerable without one — but it also tells the provider which zone the machine is in, so it is a
+  // switch rather than a fixed behaviour. `config.js` has read `inject_time` all along; without this entry
+  // the setting existed only for someone editing config.toml by hand.
+  { key: 'inject_time', ...bool(true),
+    ui: { tab: 'appearance', group: 'Display', label: 'Send the current time', hint: 'Adds a timestamp to each request, so the model knows the date' } },
   { key: 'sampling', ...bool(true),
     label: 'Send sampling parameters',
     help: 'Off sends no temperature/top_p at all, for a provider that rejects them (several do, for reasoning models).' },
@@ -198,8 +204,14 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'advanced', group: 'Features', label: 'Telemetry', hint: 'Send anonymous usage counts' } },
   { key: 'vim_mode', ...bool(false),
     ui: { tab: 'advanced', group: 'Editor', label: 'Vim mode', hint: 'Modal keys in the composer' } },
-  { key: 'shell', ...str(''),
-    ui: { tab: 'advanced', group: 'Editor', label: 'Shell', hint: 'Program used by the Bash tool; empty means auto-detect' } },
+  // WHICH SHELL THE BASH TOOL RUNS. Windows only: a POSIX box has one kind of shell, so the row is hidden
+  // there (`platforms`) rather than offering a control that does nothing.
+  //
+  // The choice exists because Windows PowerShell 2 — what a fresh Windows 7 ships with — never reports a child
+  // process as finished, so every call waits out its full timeout even though the output arrived in a second.
+  // cmd.exe has no such problem, and 5.1 fixes it.
+  { key: 'shell', ...en('auto', ['auto', 'pwsh', 'powershell', 'cmd']), platforms: ['win32'],
+    ui: { tab: 'advanced', group: 'Editor', label: 'Shell', hint: 'Use cmd if a command output arrives but the call never finishes' } },
   { key: 'mcp_config_path', ...str(''),
     ui: { tab: 'advanced', group: 'MCP', label: 'MCP config path', hint: 'Defaults to ~/.hncode/mcp.json' } },
   { key: 'checkpoints_max', ...int(500, 1, 100000),
@@ -241,7 +253,11 @@ export const SETTING_BY_KEY = new Map(SETTINGS_SCHEMA.map((d) => [d.key, d]));
 
 /** The settings that get a row, grouped by tab, in schema order. */
 export function settingsForTab(tab) {
-  return SETTINGS_SCHEMA.filter((d) => d.ui && d.ui.tab === tab);
+  return SETTINGS_SCHEMA.filter((d) =>
+    d.ui && d.ui.tab === tab
+    // A PLATFORM-SPECIFIC SETTING GETS NO ROW ELSEWHERE. The schema still knows it, so a config file written on
+    // Windows keeps its value when read on Linux; it simply is not offered as a control that would do nothing.
+    && (!d.platforms || d.platforms.includes(process.platform)));
 }
 
 /** Tabs that actually have at least one row, so the rail never shows an empty section. */
@@ -251,7 +267,11 @@ export function populatedTabs() {
 
 /** Every key `/set` accepts — including the ones with no row. */
 export function settableKeys() {
-  return SETTINGS_SCHEMA.map((d) => d.key);
+  return SETTINGS_SCHEMA
+    // A SETTING CAN BE FOR ONE PLATFORM. `shell` only means something on Windows — a POSIX box has one kind of
+    // shell — so offering it elsewhere is a control that changes nothing.
+    .filter((d) => !d.platforms || d.platforms.includes(process.platform))
+    .map((d) => d.key);
 }
 
 /**

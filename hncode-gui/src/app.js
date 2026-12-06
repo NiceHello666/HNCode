@@ -6370,6 +6370,12 @@ async function loadSwitches() {
   // read the config outside the settings sheet, and a second IPC call to answer that would be
   // a round trip per tool.
   state.cfg = settings || {};
+  // A WINDOWS-ONLY ROW APPEARS ONLY ON WINDOWS.
+  //
+  // The settings sheet is static markup, and `shell` means nothing on a POSIX box: there is one kind of shell
+  // there. The row ships hidden and is revealed here, so no other platform has to know the setting exists.
+  const onWindows = /Win/i.test(navigator.platform || navigator.userAgent || '');
+  document.querySelectorAll('[data-win-only]').forEach((row) => { row.hidden = !onWindows; });
   applyDisplaySettings();
   paintModelSlots();
   document.querySelectorAll('.prompt-editor[data-key]').forEach((box) => { box.value = String(settings[box.dataset.key] ?? ''); });

@@ -1,7 +1,7 @@
 {
   "name": "hncode-desktop",
-  "version": "1.0.4",
-  "description": "Desktop GUI for hncode 1.0.4",
+  "version": "1.0.5",
+  "description": "Desktop GUI for hncode 1.0.5",
   "main": "src/main.cjs",
   "scripts": {
     "start": "electron .",
