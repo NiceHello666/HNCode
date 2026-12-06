@@ -22,7 +22,7 @@ const el = (tag, cls, text) => {
  * confirm dialog — deleting a provider takes its models with it, so it has to ask first, and the
  * dialog belongs to the window rather than to this pane.
  */
-export function createProviderPane({ bridge, t, state, $, askConfirm }) {
+export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved }) {
   async function load() {
     const providers = await bridge.models.readProviders();
     state.providerDraft = providers.map((p) => ({
@@ -294,6 +294,10 @@ export function createProviderPane({ bridge, t, state, $, askConfirm }) {
       .catch(() => ({ ok: false, count: 0 }));
     closeAdd();
     await load();
+    // THE PICKER TOO: a provider added through discovery is not in the list the composer is holding.
+    if (found && found.ok && onSaved) {
+      try { await onSaved(); } catch { /* the picker keeps what it has */ }
+    }
     if (note) {
       note.textContent = found && found.ok
         ? t(found.source === 'catalog' ? 'provider.discoveredCatalog' : 'provider.discovered', { n: found.count })
@@ -324,6 +328,15 @@ export function createProviderPane({ bridge, t, state, $, askConfirm }) {
       setTimeout(() => { note.textContent = ''; }, 2600);
     }
     await load();
+    // THE MODEL PICKER READS ITS OWN LIST, and a provider saved here is in neither.
+    //
+    // `load()` above refreshes this pane only: which providers exist, and what they are called. The
+    // composer's picker holds the models it was given when the window opened, so a provider added here
+    // stayed invisible there until the next launch — the one moment a user is certain it worked and sees
+    // nothing new. This callback is what makes the two lists agree again.
+    if (!failed && onSaved) {
+      try { await onSaved(); } catch { /* the picker keeps what it has */ }
+    }
   }
 
   return { load, paint, add, save, create, closeAdd };

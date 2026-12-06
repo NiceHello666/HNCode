@@ -188,7 +188,18 @@ timeout: { type: 'integer', minimum: 1, description: 'NOT USED. A foreground com
     // and Esc could not stop it.
     if (ctx.signal && ctx.signal.aborted) return 'Interrupted by user';
     const child = cp.spawn(shell.bin, shell.args, {
-      cwd, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env },
+      cwd,
+      // STDIN IS CLOSED UNLESS A CALLER ASKED FOR IT, AND THAT IS A WINDOWS FIX RATHER THAN A STYLE ONE.
+      //
+      // Windows PowerShell 5.1 given `-Command` and a pipe on stdin waits for that pipe to close before it
+      // runs anything — measured on such a machine: every call hung, `echo hi` included, and adding
+      // `exit 0` did not help. PowerShell 7 has no such behaviour, which is why this only appeared where
+      // pwsh is not installed. `interactive` is the one caller that wants a pipe; nothing else pays for one.
+      stdio: [args.interactive ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+      env: { ...process.env },
+      // NO CONSOLE WINDOW OF ITS OWN. On Windows an unparented spawn from a windowed process opens a black
+      // box over the app; the output is captured through the pipes, so the window carries nothing.
+      windowsHide: true,
     });
 
     const chunks = [];
@@ -337,7 +348,16 @@ if (child.stdout) child.stdout.on('data', push);
         // buffer, no kill.
         autoDetach = () => ctx._foreground && ctx._foreground.detach();
       }
-      child.on('close', (code) => {
+      // A CHILD THAT EXITS IS FINISHED, even if a handle it left behind is still open.
+      //
+      // `close` waits for every stdio stream to shut, which is the right signal for a well-behaved command
+      // and the wrong one for a program that starts something which inherits those pipes — a launcher, a
+      // GUI, a daemon. There the process is long gone, the output is all in, and `close` may never come: the
+      // call sat until the five-minute timer moved it to the background, or until the reader interrupted.
+      //
+      // So `exit` is the signal this waits for, and `close` only ever finishes the job faster. The short
+      // delay on the exit path lets the last chunk of stdout arrive, which almost always lands first.
+      const finish = (code) => {
         cleanup();
         if (ctx && ctx._foreground && ctx._foreground.child === child) ctx._foreground = null;
         if (settled) return;
@@ -354,7 +374,12 @@ if (child.stdout) child.stdout.on('data', push);
         if (chunksDropped) out = `...[dropped ${chunksDropped} bytes of earlier output]\n` + out;
         out += `\n[exit code: ${code === null ? 'killed' : code}]`;
         resolve(out);
+      };
+      child.on('exit', (code) => {
+        // Give the pipes a moment to drain, then finish regardless.
+        setTimeout(() => finish(code), 150).unref?.();
       });
+      child.on('close', (code) => finish(code));
       child.on('error', (e) => {
         cleanup();
         // Same identity check as `close`: a failing command must not take another command's hook with it.

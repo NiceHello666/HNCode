@@ -39,6 +39,9 @@ import { SessionHost } from './session-host.js';
 import { HEADLESS_VIEW } from './session-view.js';
 import { eventMessage, validateRequest } from './protocol.js';
 import { decideApproval } from './permission-gate.js';
+// THE TERMINAL'S FAILURE PREDICATE, imported rather than re-guessed. `tool_result` needs a verdict on this
+// path too, and a second regex would be a second opinion about what "failed" means.
+import { isFailureResult } from './tool-status.js';
 
 /** Where the socket lives. An env override is what lets a test use its own. */
 export function serveSocketPath() {
@@ -229,6 +232,13 @@ class LiveSession {
       if (e.editDiff && payload.editDiff) { payload.diff = payload.editDiff; delete payload.editDiff; }
       const text = e.content != null ? e.content : e.text;
       payload.content = text;
+      // THE FAILURE VERDICT, COMPUTED HERE BECAUSE THIS IS WHERE THE TURN LIVES.
+      //
+      // `index.js` marks failures on the pipe a `hncode -p` child writes to; a resident session runs
+      // through this class instead and never touched that code, so nothing set `failed` and the window drew
+      // a green dot over an `ENOENT`, a refused edit, and every other failure alike. The predicate is the
+      // terminal's own, so the two front ends cannot disagree about what counts.
+      payload.failed = isFailureResult(text, e.name);
     }
     // THE AGENT'S `done` IS NOT THE TURN'S END. It reports one round's stream finishing and is
     // re-armed for the next step, so a multi-step turn emits it after its first step — forwarding
