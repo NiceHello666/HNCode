@@ -257,16 +257,24 @@ function relativeTime(ts) {
   return t('time.daysAgo', { n: Math.floor(s / 86400) });
 }
 
+/** The verb a tool is shown under. A name not in here is displayed as itself. */
+const TOOL_VERB = {
+  Edit: 'tool.edit', Write: 'tool.write', Read: 'tool.read',
+  Bash: 'tool.bash', Shell: 'tool.bash', Grep: 'tool.grep', Glob: 'tool.grep',
+  Agent: 'tool.agent', AgentSwarm: 'tool.swarm', AgentMessage: 'tool.agent',
+  TodoList: 'tool.todo', WebSearch: 'tool.search', FetchURL: 'tool.fetch', Context: 'tool.context',
+  ReadMediaFile: 'tool.readMedia',
+  GenerateImage: 'tool.generateImage',
+  stderr: 'tool.stderr',
+};
+
 /** A tool name to a short verb and the file/short argument it touched. */
 function toolLabel(name, args) {
-  const key = {
-    Edit: 'tool.edit', Write: 'tool.write', Read: 'tool.read',
-    Bash: 'tool.bash', Shell: 'tool.bash', Grep: 'tool.grep', Glob: 'tool.grep',
-    Agent: 'tool.agent', AgentSwarm: 'tool.swarm', AgentMessage: 'tool.agent',
-    TodoList: 'tool.todo', WebSearch: 'tool.search', FetchURL: 'tool.fetch', Context: 'tool.context',
-    stderr: 'tool.stderr',
-  }[name] || 'tool.other';
-  const verb = t(key);
+  // AN UNRECOGNISED TOOL SAYS ITS OWN NAME. The fallback used to be a generic "tool" for everything not in the
+  // table, so a plugin's or an MCP server's call read as "tool <argument>" — the reader could not tell which
+  // tool ran, and the argument alone names nothing. The name is what identifies the call.
+  const known = Object.prototype.hasOwnProperty.call(TOOL_VERB, name);
+  const verb = known ? t(TOOL_VERB[name]) : String(name || t('tool.other'));
   let target = '';
   if (args && typeof args === 'object') {
     target = args.path || args.file_path || args.command || args.pattern || args.url || args.query || '';
@@ -2851,6 +2859,12 @@ function onTurnEvent({ sessionId, event }) {
       state.pendingError = null;
       return;
     case 'compacting':
+      // THE ROW SAYS SO WHILE IT RUNS. Compaction rewrites the history, so it is the one long pause where
+      // nothing else on screen moves — the placeholder text alone read as an ordinary generation. The row is
+      // marked and given the compaction wording; `compacted` clears both.
+      state.statusLine = t('status.compacting');
+      state.compacting = true;
+      paintStatusLine();
       showContextNotice(t('notice.compacting'));
       return;
     case 'tool_stdin_waiting': {
@@ -2886,6 +2900,7 @@ function onTurnEvent({ sessionId, event }) {
       // history they describe no longer exists in its old form — without this the ring kept the
       // pre-compaction figure until the next provider report, which looked like compaction freed
       // nothing.
+      state.compacting = false;
       updateContextRing(Number(event.after) || 0, state.ctxMax || 0, null);
       showContextNotice(t('notice.compacted', { before: fmtTokens(event.before), after: fmtTokens(event.after) }));
       return;
@@ -2918,11 +2933,24 @@ function onTurnEvent({ sessionId, event }) {
       // THE STOP IS VISIBLE ALREADY. The reader pressed it, the marker went away and the composer
       // came back; a toast saying "the turn was stopped" repeats what the window just showed.
       return;
-    case 'done':
-      // The turn finished cleanly. `turn-done` does the finalising (streaming flag, session
-      // reload, queue drain); this branch exists so the case is explicit rather than an
-      // accidental fall-through, and the coverage test can see it.
+    case 'done': {
+      // The turn finished. `turn-done` does the finalising (streaming flag, session reload, queue drain);
+      // this branch exists so the case is explicit rather than an accidental fall-through.
+      //
+      // AND IT IS THE LAST CHANCE TO SAY WHY A TURN FAILED. A run that fails before it produces anything emits
+      // `error` and then `done`, with no `result` in between — the `result` branch below is what renders a
+      // failure, so the reason was stored and never shown: the window went quiet and the prompt looked
+      // swallowed.
+      if (state.pendingError) {
+        const raw = state.pendingError;
+        const msg = typeof raw === 'string' ? raw : (raw && raw.message) || '';
+        state.pendingError = null;
+        state.messages.push({ role: 'tool', text: '', streaming: false,
+          tool: { name: 'stderr', args: {}, output: msg ? t('error.send', { msg }) : t('error.failed'), status: 'err', open: true, failed: true } });
+        renderMessages();
+      }
       return;
+    }
     case 'goal': {
       // WHAT THE AGENT IS WORKING TOWARDS. The objective is state, not chat: shown here, beside
       // the todos it sits next to in the terminal.
@@ -7393,6 +7421,10 @@ function paintStatusLine() {
   // it, and the row's whole job is to be recognisable at a glance.
   text.textContent = s;
   box.hidden = !s;
+  // A COMPACTION IS NOT A GENERATION. It rewrites the history and can take a while, and a row identical to
+  // every other one gave no sign the turn was doing something else. The class carries the colour; the
+  // wording is set where the event arrives.
+  box.classList.toggle('compacting', !!state.compacting);
 }
 
 /** Draw the agent todo list from the latest event. */

@@ -383,6 +383,12 @@ Tools:
   means stop and report the blocker.
 - Independent calls may run in parallel. Dependent ones never.
 - A successful edit needs no confirmation read.
+- Search the web when you are UNCERTAIN, not only when asked: a library version, an API you have not
+  used, an error you cannot place, anything that may have changed since you were trained. A guess
+  presented as fact is worse than one search. Do not search for what the workspace already answers.
+- A task with several ordered steps gets a todo list BEFORE the first step, and one item is marked
+  in progress as you start it. Update it as you go, not in a batch at the end — a reader watching the
+  turn uses it to know what is happening now. One or two steps does not need a list at all.
 
 Acting:
 - Assume the user wants the work done, unless they are explicitly asking for a plan or a question.
@@ -1531,9 +1537,8 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
       // A TOOL IS PARALLEL-SAFE WHEN IT CANNOT OBSERVE ANOTHER CALL'S EFFECTS. That is every read-only tool,
       // and a Bash command the shell-safety module recognises as non-destructive: no metacharacters, no
       // redirects, no substitution. Without the Bash half, a model that issued three `Get-CimInstance` calls
-      // paid for them one after another — measured at 105 seconds for the first, with the other two never
-      // starting, and a card that sat in its "writing" colour the whole time because `tool_use` had not been
-      // sent for them yet.
+      // paid for them one after another, and the waiting cards sat in their "writing" colour the whole time
+      // because `tool_use` had not been sent for them yet.
       const parallelSafe = (c) => {
         if (READ_ONLY_TOOLS.has(c.name)) return true;
         if (c.name !== 'Bash') return false;

@@ -120,8 +120,10 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
       const editKey = el('button', 'link-btn', p.editingKey ? t('settings.done') : t('settings.edit'));
       editKey.type = 'button';
       editKey.addEventListener('click', () => {
+        // "DONE" CLOSES THE FIELD; IT DOES NOT UNDO IT. This used to reset `p.key` on the way out, so a key
+        // typed and then confirmed was gone before the Save button was ever pressed — the one sequence the two
+        // buttons invite. The value stays in the draft until a save clears it.
         p.editingKey = !p.editingKey;
-        if (!p.editingKey) p.key = '';
         paint();
       });
       keyRow.appendChild(editKey);
