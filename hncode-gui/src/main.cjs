@@ -2956,14 +2956,27 @@ ipcMain.handle('hooks:read', async () => {
 });
 
 ipcMain.handle('settings:save', async (_e, key, value) => {
+  let ok = false;
   try {
     const root = hncodeRoot();
     const url = require("node:url").pathToFileURL(path.join(root, "src", "settings-schema.js")).href;
     const { coerceSetting } = await import(url);
     const r = coerceSetting(key, value);
     if (!r.ok) return false;
-    return saveSetting(key, r.value);
-  } catch { return saveSetting(key, value); }
+    ok = saveSetting(key, r.value);
+  } catch { ok = saveSetting(key, value); }
+  // THE SERVER RE-READS ITS CONFIG. It resolved one at startup and keeps it, so a setting written here changed
+  // what the NEXT launch would use and nothing about the turn the reader runs now — `shell` being the clearest
+  // case: the picker said cmd while the resident server still ran PowerShell. `models:save` already did this;
+  // every setting goes through the same file, so every setting needs it.
+  if (ok) {
+    try {
+      if (resident.socket || resident.proc) await residentRequest('reload_config', {}, 8_000);
+    } catch (e) {
+      rendererLog('[settings] reload failed: ' + ((e && e.message) || e));
+    }
+  }
+  return ok;
 });
 
 // The slash-command list, filtered to what a window can actually run.
