@@ -17,13 +17,11 @@ import { listSkills, readSkill, normalizeSkillName } from '../skills.js';
 export const spec = {
   name: 'ActivateSkill',
   description: [
-    'Load a skill — a stored procedure for a particular kind of work — and return its instructions.',
+    'Load a skill — a stored procedure for a kind of work — and return its instructions.',
     '',
-    'The available skills are listed in the system prompt under "# Skills", with a one-line description each.',
-    'Call this when one of them fits the job in front of you, then follow the returned instructions.',
-    '',
-    'The body is the skill\'s full text. It is NOT a summary: read it and do what it says.',
-    'Use `list` to see everything installed, including anything added since the prompt was built.',
+    'The skills are listed in the system prompt under "# Skills". Call this when one fits, then follow what',
+    'it returns: the body is the full text, not a summary.',
+    'Use `list` to see everything installed.',
   ].join('\n'),
   parameters: {
     type: 'object',

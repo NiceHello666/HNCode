@@ -53,7 +53,7 @@ test('the two families may be combined', async () => {
     { path: file, start_line: 4, end_line: 6, old_string: '  return 1;', new_string: '  return 2;' }, ctx,
   );
   assert.doesNotMatch(out, /do not mix/i, `the combination is accepted: ${out}`);
-  assert.match(out, /replaced 1 occurrence/);
+  assert.match(out, /^\d+\t/m, `an excerpt with line numbers: ${out}`);
 });
 
 test('the range CONTAINS the replacement — copies outside it are untouched', async () => {
@@ -80,7 +80,7 @@ test('a snippet that is ambiguous file-wide becomes unambiguous inside a range',
   const ranged = await spec.execute(
     { path: file, start_line: 7, end_line: 9, old_string: 'return 1;', new_string: 'return 3;' }, ctx,
   );
-  assert.match(ranged, /replaced 1 occurrence/, 'and settled with one');
+  assert.match(ranged, /return 3;/, `the new text is in the excerpt: ${ranged}`);
 
   const lines = read(file).split('\n');
   assert.equal(lines[7], '  return 3;', 'the LAST copy changed, the one the range named');
@@ -129,7 +129,7 @@ test('replace_all inside a range changes every copy in the range, and no others'
   const out = await spec.execute(
     { path: file, start_line: 1, end_line: 2, old_string: 'a = 1;', new_string: 'a = 2;', replace_all: true }, ctx,
   );
-  assert.match(out, /replaced 2 occurrence/);
+  assert.match(out, /^\d+\t/m, `an excerpt with line numbers: ${out}`);
   assert.equal(read(file), 'a = 2;\na = 2;\n\nb = 1;\n', 'line 4 was outside the range');
 });
 
@@ -178,7 +178,7 @@ test('a half-given range beside a UNIQUE old_string simply works', async () => {
   const out = await spec.execute(
     { path: file, start_line: 2, old_string: 'const target = 2;', new_string: 'const target = 20;' }, ctx,
   );
-  assert.match(out, /replaced 1 occurrence/, `edit applied: ${out}`);
+  assert.match(out, /^\d+\t/m, `an excerpt with line numbers: ${out}`);
   assert.match(read(file), /const target = 20;/, 'and the file changed');
 });
 
@@ -187,7 +187,7 @@ test('pure line-range mode still replaces whole lines', async () => {
   const file = threeCopies();
   const ctx = await prepare(file);
   const out = await spec.execute({ path: file, start_line: 2, end_line: 2, new_string: '  return 42;' }, ctx);
-  assert.match(out, /replaced lines 2-2/);
+  assert.match(out, /2\t  return 42;/, `the excerpt carries the new line: ${out}`);
   assert.equal(read(file).split('\n')[1], '  return 42;');
 });
 
@@ -197,7 +197,7 @@ test('pure substring mode still works across the whole file', async () => {
   const out = await spec.execute(
     { path: file, old_string: '  return 1;', new_string: '  return 2;', replace_all: true }, ctx,
   );
-  assert.match(out, /replaced 3 occurrence/);
+  assert.match(out, /^\d+\t/m, `an excerpt with line numbers: ${out}`);
   assert.equal((read(file).match(/return 2;/g) || []).length, 3, 'all three changed');
 });
 

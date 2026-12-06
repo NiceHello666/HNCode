@@ -26,7 +26,7 @@ export const TaskListSpec = {
 
 export const TaskOutputSpec = {
   name: 'TaskOutput',
-  description: 'Read what a background task has printed so far, and its status. Call this FIRST — before TaskWait, and again after it. head_limit caps the lines returned; omit it to see everything.',
+  description: 'Read what a background task has printed so far, and its status. head_limit caps the lines returned; omit it to see everything.',
   parameters: {
     type: 'object',
     properties: {

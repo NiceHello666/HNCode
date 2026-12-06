@@ -28,54 +28,27 @@ import { hashRegion as hashLines } from './read.js';
 
 export const spec = {
   name: 'Edit',
-  description: `READ THE FILE FIRST. Never edit what you have not read this turn — the contents move, and an edit against a remembered version fails or lands in the wrong place. Read a file again after anything else has changed it.
-Edit a file. Three shapes: LINE-RANGE (path + start_line + end_line + new_string),
-SUBSTRING (path + old_string + new_string, unique unless replace_all), RANGED SUBSTRING (the same plus
-start_line + end_line, which narrows where old_string is searched).
+  description: `Edit a file. Three shapes:
 
-BOTH BOUNDS ARE INCLUSIVE: start_line=3, end_line=5 covers lines 3, 4 and 5 — three lines, so new_string must
-have exactly three lines.
+- LINE-RANGE: path + start_line + end_line + new_string
+- SUBSTRING: path + old_string + new_string (unique unless replace_all)
+- RANGED SUBSTRING: the same plus start_line + end_line, which narrows the search
 
-TO DELETE, SEND AN EMPTY new_string. start_line=7, end_line=7 with new_string="" removes line 7 and nothing
-else. That is the ONLY correct way to delete. Restating the next line as the replacement COPIES it, the file
-then holds that line twice, and because the duplicate looks like damage the retry restates another neighbour —
-the duplicates multiply. Never copy a neighbouring line into new_string to stand in for deleting.
+Read the file first. Never edit what you have not read this turn: the contents move, and an edit against a
+remembered version fails or lands in the wrong place.
 
-new_string is written VERBATIM — no indentation is added, removed or re-derived. Every line carries its own
-leading whitespace, the FIRST one included; copy it from the Read output after the tab that follows each line
-number (Read prints '12' then a tab, then the indented code, so you send the leading spaces yourself).
+BOTH BOUNDS ARE INCLUSIVE. start_line=3, end_line=5 covers three lines, so new_string must have exactly
+three lines. In every mode new_string holds ONLY the replacement: no line above or below old_string belongs
+in it, and restating one writes it a second time.
 
-COUNT FIRST: in line-range mode new_string must have exactly end_line - start_line + 1 lines, and every line
-you write must be one you are replacing. A line outside the range is not deleted and survives as a duplicate.
+new_string is written verbatim. Every line carries its own leading whitespace, the first one included.
 
-SUBSTRING MODE — new_string CONTAINS ONLY THE REPLACEMENT FOR old_string, NOTHING BEFORE OR AFTER IT.
-If old_string is one line, new_string is one line, or "" to delete that line. NEVER place the line ABOVE or
-BELOW old_string into new_string "for context" or "as replacement" — those lines are not part of old_string, so
-they get written a SECOND time. Example: to change line 12 to "x = 1", send old_string = "  x = 2" and
-new_string = "  x = 1" — just that one line. Sending new_string = "  y = 0\\n  x = 1" duplicates "  y = 0",
-because "  y = 0" was never in old_string. If the result shows a duplicated line, the cause is almost always
-this: you restated a neighbour. Fix it by removing that neighbour from new_string, NOT by restating another
-one — that multiplies the duplicates.
+TO DELETE, send an empty new_string: start_line=7, end_line=7 with new_string="" removes line 7.
 
-Omitting new_string entirely is an error — pass "" to delete.
+ONE EDIT AT A TIME. Every edit shifts the lines below it, so read again before the next one rather than
+trusting numbers from a moment ago.
 
-AFTER A SUCCESSFUL EDIT, the result quotes the file around what you wrote — five lines either side, in the same
-numbered form Read uses. So editing a region you have just edited does NOT need another Read of it: the previous
-Edit already shows you those lines as they are on disk now. Read again when you need a part of the file the edit
-did not show, or when a different tool or the user has changed the file since.
-
-LINE NUMBERS GO STALE THE MOMENT YOU EDIT. Every edit shifts the lines below it, so the numbers you read
-a moment ago are wrong for the next one. Read the file again before the NEXT edit, or work from the lines
-the previous edit printed — those are current.
-
-THE FAILURE THIS PREVENTS: an edit whose range was off by a line or two wrote the neighbouring line a second
-time, because the range covered a line the replacement did not. The file then held a duplicate, the
-duplicate looked like damage, and the fix restated another neighbour — the duplicates multiplied until the
-file was unusable. The cause is almost never the content; it is a range that no longer matched the file.
-
-SO: one edit at a time. Make ONE change, look at the result, then make the next. Several edits in a row
-without a Read in between are several chances to act on stale line numbers. And if an edit produced a
-duplicate, the fix is to remove the duplicated line — never to restate another one.`,
+A file with CRLF line endings needs those in a multi-line match, or it will not match at all.`,
   parameters: {
     type: 'object',
     properties: {

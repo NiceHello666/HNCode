@@ -3508,6 +3508,15 @@ function renderWorkspace() {
     n.title = dir || t('ws.none');
   }
   updateComposer();
+  // BOTH COMPOSERS START AT THE SAME HEIGHT.
+  //
+  // `autosizeComposer` only ran on `input`, so a box nobody had typed into kept the browser default for a
+  // two-row textarea — 53px — while the other, having been typed into once, sat at the minimum 44px. The two
+  // are the same field in two places, and they were nine pixels apart for as long as neither had focus.
+  for (const id of ['#prompt', '#newPrompt']) {
+    const box = $(id);
+    if (box) autosizeComposer(box);
+  }
 }
 
 function renderPermission() {
@@ -4408,9 +4417,18 @@ window.hncode.theme.onChange((next) => {
 window.hncode.app.onReloaded(async () => {
   try {
     state.commands = await window.hncode.commands.list();
-    state.models = await window.hncode.models.read();
-    state.selectedModel = state.models.current;
-    state.selectedEffort = state.models.effort || '';
+    // A READ THAT CAME BACK EMPTY DOES NOT CLEAR THE CHOICE.
+    //
+    // This fires right after a save, and it used to assign whatever it got: when the read raced the write,
+    // `current` and `effort` both came back empty and the chip fell back to the placeholder — a model that
+    // HAD been saved looked lost, which is exactly the "I picked one and it says model again" report. An
+    // empty answer here means "nothing to say yet", not "the user has no model".
+    const pack = await window.hncode.models.read().catch(() => null);
+    if (pack && pack.current) {
+      state.models = pack;
+      state.selectedModel = pack.current;
+      state.selectedEffort = pack.effort || '';
+    }
     renderModelChip();
     renderPermission();
     applyTheme((await window.hncode.theme.get()).configured);
@@ -4993,13 +5011,6 @@ function paintContextBreakdown() {
  * all: it told the reader to go and find the menu above the composer.
  */
 function renderModelChip() {
-  // THE MODEL, NOT ONLY THE EFFORT. This line reported the thinking level twice and the model never, so a
-  // report of "the chip says model" could not be confirmed from the log at all — the only way to see what the
-  // renderer had was to read the DOM on the machine in question.
-  console.log('[chip] selectedModel=' + JSON.stringify(state.selectedModel)
-    + ' pack.current=' + JSON.stringify(state.models && state.models.current)
-    + ' selectedEffort=' + JSON.stringify(state.selectedEffort)
-    + ' pack.effort=' + JSON.stringify(state.models && state.models.effort));
   const m = state.selectedModel || state.models.current || 'model';
   const rawEffort = state.selectedEffort && state.selectedEffort !== 'off' ? state.selectedEffort : '';
   // The TUI prints a readable level, not the config key; the menu uses the same labels.
@@ -5217,7 +5228,10 @@ function renderModelList(filter) {
         // page keep marking the OLD one — which reads as "the choice did not save" — and left its
         // "use as default" button offering a model that was already default.
         window.hncode.models.read().then((pack) => {
-          if (pack) state.models = pack;
+          // A PACK WITH NO `current` IS A READ THAT LOST A RACE, not a user who unset the model. Assigning
+          // it moved the catalogue's mark to nothing and the chip to the placeholder, right after a click
+          // that had just written a value.
+          if (pack && pack.current) state.models = pack;
           renderModelList(q);
           renderModelRoot();
           renderModelChip();
@@ -5254,7 +5268,8 @@ function renderModelList(filter) {
       // Same reason as the list rows: the catalogue reads `state.models.current`, which only
       // moves when the pack is re-read.
       window.hncode.models.read().then((pack) => {
-        if (pack) state.models = pack;
+        // Same guard as the list rows: a pack with no `current` is a read that raced the write.
+        if (pack && pack.current) state.models = pack;
         renderModelList('');
         renderModelRoot();
         renderModelChip();
@@ -7791,6 +7806,14 @@ async function startApp() {
   try {
     state.commands = await window.hncode.commands.list();
     state.models = await window.hncode.models.read();
+    // ONE RETRY WHEN THE ANSWER IS EMPTY. A read that races the server's own config reload comes back
+    // with no `current`, and a window starting on that answer shows the placeholder for a model that IS
+    // configured. The second read is cheap and lands after the write it raced.
+    if (!state.models || !state.models.current) {
+      await new Promise((r) => setTimeout(r, 400));
+      const again = await window.hncode.models.read().catch(() => null);
+      if (again && again.current) state.models = again;
+    }
   } catch { /* the palette and the chip show what they can */ }
   state.selectedModel = state.models.current;
   state.selectedEffort = state.models.effort;

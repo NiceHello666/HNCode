@@ -20,7 +20,7 @@ test('the excerpt returned by a range Edit authorizes a follow-up Edit without R
   const first = await edit.execute({ path: file, start_line: 10, end_line: 10, new_string: 'changed 10' }, ctx);
   assert.match(first, /10\tchanged 10/);
   const second = await edit.execute({ path: file, start_line: 11, end_line: 11, new_string: 'changed 11' }, ctx);
-  assert.match(second, /replaced lines 11-11/);
+  assert.match(second, /11\tchanged 11/, `the second edit answers with its own region: ${second}`);
   const unseen = await edit.execute({ path: file, start_line: 20, end_line: 20, new_string: 'wrong' }, ctx);
   assert.match(unseen, /Edit rejected/);
   assert.equal(fs.readFileSync(file, 'utf8').split('\n')[19], 'line 20');
@@ -42,7 +42,7 @@ test('a substring Edit also authorizes the lines it quotes', async (t) => {
   await read.execute({ path: file, start_line: 10, end_line: 10 }, ctx);
   await edit.execute({ path: file, old_string: 'line 10', new_string: 'changed 10' }, ctx);
   const second = await edit.execute({ path: file, old_string: 'line 11', new_string: 'changed 11' }, ctx);
-  assert.match(second, /replaced 1 occurrence/);
+  assert.match(second, /^\d+\t/m, `an excerpt with line numbers: ${second}`);
 });
 
 
