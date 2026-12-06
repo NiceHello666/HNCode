@@ -681,19 +681,22 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   // as a user message it was drawn in the transcript as the person's words and the model quoted
   // it back. It can be turned off: the stamp carries the machine's zone, which is a fingerprint
   // as well as a convenience.
-  if (cfg.injectTime !== false) {
-    const { timeStamp } = await import('./agent.js');
+  // ONE SWITCH EACH: the clock and the place are separate facts, and a reader may want the date without sending
+  // the machine's whereabouts on every request.
+  if (cfg.injectTime !== false || cfg.injectPlace !== false) {
+    const { envBlock } = await import('./agent.js');
     // APPENDED TO THE USER'S OWN MESSAGE, in the tagged form harnesses use for environment
     // facts. A system message between the user's line and the request reads as a fresh
     // instruction, and the model answers it instead of the question.
+    const env = envBlock({ time: cfg.injectTime !== false, place: cfg.injectPlace !== false });
     const last = messages.length - 1;
-    if (last >= 0 && messages[last] && messages[last].role === 'user') {
+    if (env && last >= 0 && messages[last] && messages[last].role === 'user') {
       const m = messages[last];
       if (typeof m.content === 'string') {
-        messages[last] = { ...m, content: `${m.content}\n\n<env>Current time: ${timeStamp()}</env>` };
+        messages[last] = { ...m, content: `${m.content}${env}` };
       } else if (Array.isArray(m.content)) {
-        // An image message carries structured parts; the clock becomes one more text part.
-        messages[last] = { ...m, content: [...m.content, { type: 'text', text: `<env>Current time: ${timeStamp()}</env>` }] };
+        // An image message carries structured parts; the block becomes one more text part.
+        messages[last] = { ...m, content: [...m.content, { type: 'text', text: env.trim() }] };
       }
     }
   }

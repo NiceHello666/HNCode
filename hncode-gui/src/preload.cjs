@@ -192,6 +192,25 @@ contextBridge.exposeInMainWorld('hncode', {
   update: {
     onReady: (fn) => ipcRenderer.on('update:ready', (_e, v) => fn(v)),
     install: () => ipcRenderer.invoke('update:install'),
+    check: () => ipcRenderer.invoke('update:check'),
+  },
+  collab: {
+    share: () => ipcRenderer.invoke('collab:share'),
+    stopSharing: () => ipcRenderer.invoke('collab:stopSharing'),
+    join: (opts) => ipcRenderer.invoke('collab:join', opts),
+    leave: () => ipcRenderer.invoke('collab:leave'),
+    request: (op, payload) => ipcRenderer.invoke('collab:request', op, payload),
+    inspect: (certPem) => ipcRenderer.invoke('collab:inspect', certPem),
+    ownCert: () => ipcRenderer.invoke('collab:ownCert'),
+    openCertDir: () => ipcRenderer.invoke('collab:openCertDir'),
+    onClosed: (fn) => ipcRenderer.on('collab:closed', (_e, p) => fn(p || {})),
+    // What the peer is showing, pushed when it changes rather than polled.
+    onInfo: (fn) => ipcRenderer.on('collab:info', (_e, p) => fn(p || {})),
+    // A link the operating system handed to this window. It already carries the whole invitation.
+    onInvite: (fn) => ipcRenderer.on('collab:invite', (_e, p) => fn(p || {})),
+    // Build the link to send someone. `packed` is the invitation base64url-encoded, because a certificate
+    // is long and a URL that breaks across lines is one nobody can paste whole.
+    link: (invite) => ipcRenderer.invoke('collab:link', invite),
   },
   info: () => ipcRenderer.invoke('app:info'),
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),

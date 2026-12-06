@@ -126,6 +126,103 @@ export function timeStamp(now = new Date()) {
   return `${local} ${off}${zone ? ` (${zone})` : ""} | UTC ${now.toISOString().slice(0, 19).replace("T", " ")}`;
 }
 
+/**
+ * Where this machine is, as a country and the language its people write in.
+ *
+ * THE ZONE IS THE ONLY EVIDENCE AVAILABLE, so a zone this table does not know reports nothing rather than
+ * guessing a neighbour: telling a model to answer in the wrong language is worse than telling it nothing, because
+ * the instruction in the prompt is followed and the reader cannot see where it came from.
+ *
+ * A country can have several languages and this returns the one the interface is likely to be read in. It is a
+ * default for the model to use unless the reader asks for something else, not a rule about them.
+ */
+const ZONE_PLACES = {
+  'Asia/Shanghai': { country: 'China', language: 'Chinese' },
+  'Asia/Chongqing': { country: 'China', language: 'Chinese' },
+  'Asia/Harbin': { country: 'China', language: 'Chinese' },
+  'Asia/Urumqi': { country: 'China', language: 'Chinese' },
+  'Asia/Hong_Kong': { country: 'Hong Kong', language: 'Chinese' },
+  'Asia/Macau': { country: 'Macau', language: 'Chinese' },
+  'Asia/Taipei': { country: 'Taiwan', language: 'Chinese' },
+  'Asia/Tokyo': { country: 'Japan', language: 'Japanese' },
+  'Asia/Seoul': { country: 'South Korea', language: 'Korean' },
+  'Asia/Singapore': { country: 'Singapore', language: 'English' },
+  'Asia/Kolkata': { country: 'India', language: 'English' },
+  'Asia/Calcutta': { country: 'India', language: 'English' },
+  'Asia/Dubai': { country: 'United Arab Emirates', language: 'English' },
+  'Europe/London': { country: 'United Kingdom', language: 'English' },
+  'Europe/Dublin': { country: 'Ireland', language: 'English' },
+  'Europe/Paris': { country: 'France', language: 'French' },
+  'Europe/Berlin': { country: 'Germany', language: 'German' },
+  'Europe/Madrid': { country: 'Spain', language: 'Spanish' },
+  'Europe/Rome': { country: 'Italy', language: 'Italian' },
+  'Europe/Moscow': { country: 'Russia', language: 'Russian' },
+  'Europe/Lisbon': { country: 'Portugal', language: 'Portuguese' },
+  'Europe/Amsterdam': { country: 'Netherlands', language: 'Dutch' },
+  'Europe/Warsaw': { country: 'Poland', language: 'Polish' },
+  'Europe/Stockholm': { country: 'Sweden', language: 'Swedish' },
+  'Europe/Oslo': { country: 'Norway', language: 'Norwegian' },
+  'Europe/Copenhagen': { country: 'Denmark', language: 'Danish' },
+  'Europe/Helsinki': { country: 'Finland', language: 'Finnish' },
+  'Europe/Istanbul': { country: 'Turkey', language: 'Turkish' },
+  'Europe/Kyiv': { country: 'Ukraine', language: 'Ukrainian' },
+  'Europe/Kiev': { country: 'Ukraine', language: 'Ukrainian' },
+  'America/New_York': { country: 'United States', language: 'English' },
+  'America/Chicago': { country: 'United States', language: 'English' },
+  'America/Denver': { country: 'United States', language: 'English' },
+  'America/Los_Angeles': { country: 'United States', language: 'English' },
+  'America/Phoenix': { country: 'United States', language: 'English' },
+  'America/Toronto': { country: 'Canada', language: 'English' },
+  'America/Vancouver': { country: 'Canada', language: 'English' },
+  'America/Mexico_City': { country: 'Mexico', language: 'Spanish' },
+  'America/Sao_Paulo': { country: 'Brazil', language: 'Portuguese' },
+  'America/Argentina/Buenos_Aires': { country: 'Argentina', language: 'Spanish' },
+  'America/Santiago': { country: 'Chile', language: 'Spanish' },
+  'America/Bogota': { country: 'Colombia', language: 'Spanish' },
+  'Australia/Sydney': { country: 'Australia', language: 'English' },
+  'Australia/Melbourne': { country: 'Australia', language: 'English' },
+  'Pacific/Auckland': { country: 'New Zealand', language: 'English' },
+  'Africa/Cairo': { country: 'Egypt', language: 'Arabic' },
+  'Africa/Johannesburg': { country: 'South Africa', language: 'English' },
+  'Africa/Lagos': { country: 'Nigeria', language: 'English' },
+  'Africa/Nairobi': { country: 'Kenya', language: 'English' },
+};
+
+/** The country and language for a zone, or null when the zone is not one this table knows. */
+export function placeOf(zone) {
+  const key = String(zone || '');
+  if (!key) return null;
+  if (ZONE_PLACES[key]) return ZONE_PLACES[key];
+  // A zone with a sub-region this table has no entry for still names its area: `Europe/Oslo` split at the slash
+  // is `Europe`, which is not a country and is not returned.
+  return null;
+}
+
+/**
+ * The block appended to the turn's last message.
+ *
+ * ONE PLACE, because two front ends append it and both must say the same thing. The place is inside the block
+ * rather than in the system prompt: it changes when someone travels, and a prompt that has to be rewritten for
+ * that is a prompt nobody rewrites.
+ *
+ * The language line is deliberately an instruction about the READER, not about the machine: a Chinese reader on an
+ * English system still expects Chinese back, so the line says what to answer in and leaves the system locale to
+ * describe the system.
+ */
+export function envBlock({ time = true, place = true, now = new Date() } = {}) {
+  const parts = [];
+  if (time) parts.push(`Current time: ${timeStamp(now)}`);
+  if (place) {
+    const zone = (() => {
+      try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
+    })();
+    const here = placeOf(zone);
+    if (here) parts.push(`Location: ${here.country} — answer in ${here.language} unless the user writes in another language`);
+  }
+  if (!parts.length) return '';
+  return `\n\n<env>${parts.join('\n')}</env>`;
+}
+
 
 // A summariser can answer with tool-call syntax even when no tools were offered — the format is in its
 // training data, and a model interrupted mid-workflow reaches for it. Nothing was called, so the text is

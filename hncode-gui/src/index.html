@@ -39,6 +39,7 @@
         <button class="rail-action" id="openPlugins" type="button" data-i18n="nav.plugins">Plugins</button>
         <button class="rail-action" id="openSkills" type="button" data-i18n="nav.skills">Skills</button>
         <button class="rail-action" id="openSchedule" type="button" data-i18n="nav.schedule">Schedules</button>
+        <button class="rail-action" id="openCollab" type="button" data-i18n="nav.collab">Collaborate</button>
         <button class="rail-action" id="openSettings" type="button" data-i18n="settings">Settings</button>
         <!-- Rows a plugin asked for. Filled by paintPluginRail from `plugins:gui`; the click is
              reported back by id so the plugin's own function runs in the main process. -->
@@ -193,6 +194,63 @@
         </div>
       </div>
 
+      <!-- COLLABORATION. One conversation, two windows. The server owns the turn and the model; whoever joins
+           follows it and can act on it. See src/collab-crypto.js for what crosses the wire. -->
+      <div class="page" id="collabPage" hidden>
+        <div class="page-inner">
+
+          <div class="field">
+            <label data-i18n="collab.shareTitle">Share this conversation</label>
+            <p class="hint" data-i18n="collab.shareHint">Others on this network can join and take part. What is sent is encrypted; they must confirm this machine's fingerprint.</p>
+
+            <!-- THE INVITATION, IN PIECES. Each value is a card of its own: they are read one at a time and
+                 compared out loud, and one long run of text makes that the hardest thing on the page. -->
+            <div class="collab-grid">
+              <div class="collab-card">
+                <span class="collab-label" data-i18n="collab.ownFingerprint">This machine</span>
+                <code class="collab-value" id="collabOwnFingerprint"></code>
+                <span class="collab-note" data-i18n="collab.fingerprintHint">Read this out; the other window must show the same.</span>
+              </div>
+              <div class="collab-card">
+                <span class="collab-label" data-i18n="collab.addresses">Listening on</span>
+                <code class="collab-value" id="collabAddresses"></code>
+                <span class="collab-note" data-i18n="collab.needPortForward">Across networks, forward this port to this machine on the router.</span>
+              </div>
+            </div>
+
+            <!-- THE LINK IS LONG AND NOBODY READS IT, so it is one line in a field with a button beside it. -->
+            <div class="collab-link-row">
+              <input class="form-input mono" id="collabInviteLink" type="text" readonly>
+              <button class="btn" id="collabCopyLink" type="button" data-i18n="collab.copyLink">Copy link</button>
+            </div>
+          </div>
+
+          <div class="field-footer">
+            <button class="link-btn" id="collabInfoBtn" type="button" data-i18n="collab.info">Session info</button>
+<button class="link-btn" id="collabOpenCertDir" type="button" data-i18n="collab.openCertDir">Certificate folder</button>
+            <button class="btn primary" id="collabShareBtn" type="button" data-i18n="collab.startSharing">Start sharing</button>
+          </div>
+
+          <div class="field">
+            <label data-i18n="collab.joinTitle">Join someone else's</label>
+            <p class="hint" data-i18n="collab.joinHint">Paste what the other window is showing. Nothing is sent until you have compared the fingerprint with them.</p>
+            <textarea class="form-input mono" id="collabPaste" rows="3" spellcheck="false" placeholder="hncode://…"></textarea>
+            <div class="collab-card" id="collabFingerprintNote" hidden>
+              <span class="collab-label" data-i18n="collab.theirFingerprintLabel">Their fingerprint</span>
+              <code class="collab-value" id="collabTheirFp"></code>
+            </div>
+            <p class="hint" id="collabJoinNote"></p>
+            <button class="btn" id="collabJoinBtn" type="button" data-i18n="collab.join">Join</button>
+          </div>
+
+          <div class="field" id="collabJoinedField" hidden>
+            <label data-i18n="collab.joined">Joined</label>
+            <p class="hint" id="collabJoinedText"></p>
+            <button class="btn" id="collabLeaveBtn" type="button" data-i18n="collab.leave">Leave</button>
+          </div>
+        </div>
+      </div>
+
       <!-- The empty state is where a session BEGINS. The greeting, then a strip of the two
            session-wide choices, then the composer they belong to. The strip reads as the
            composer's own header: same width, attached to it, one shade greyer. -->
@@ -239,6 +297,16 @@
                   <span id="newModelName">model</span>
                   <span class="model-effort" id="newModelEffort"></span>
                 </button>
+                <!-- DICTATION, the same control the conversation carries. The empty state is where a session
+                     BEGINS, so a reader who came here to say something had one fewer way to say it. -->
+                <button class="mic-btn" id="newMicBtn" type="button" aria-pressed="false"
+                  data-i18n-title="voice.title">
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M8 2.5a2 2 0 0 1 2 2v3a2 2 0 0 1-4 0v-3a2 2 0 0 1 2-2z"/>
+                    <path d="M4.5 7.5v.5a3.5 3.5 0 0 0 7 0v-.5M8 11.5v2"/>
+                  </svg>
+                </button>
+                <span class="mic-note" id="newMicNote" hidden></span>
                 <button class="send-round" id="newSendBtn" type="submit" data-i18n-title="chat.send">
                   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5V3.5M4 7.5L8 3.5l4 4"/></svg>
                 </button>
@@ -439,6 +507,48 @@
     </div>
   </div>
 
+
+  <!-- JOINING IS A DECISION, SO IT IS ASKED FOR. The fingerprint is the whole point: a link carries the
+       certificate with it, so confirming AFTER connecting is confirming something already trusted. -->
+  <div class="confirm-backdrop" id="collabJoinSheet" hidden>
+    <div class="confirm-card collab-join-card">
+      <h2 data-i18n="collab.joinConfirmTitle">Join this conversation?</h2>
+      <div class="collab-card">
+        <span class="collab-label" data-i18n="collab.theirFingerprintLabel">Their fingerprint</span>
+        <code class="collab-value" id="cjFingerprint"></code>
+        <span class="collab-note" data-i18n="collab.compareNow">Compare this with what the other person reads out. If it is not the same, do not join.</span>
+      </div>
+      <div class="field">
+        <label data-i18n="collab.yourName">Your name</label>
+        <p class="hint" data-i18n="collab.yourNameHint">Shown in the shared conversation so the others know who is speaking.</p>
+        <input class="form-input" id="cjName" type="text" maxlength="40">
+      </div>
+      <div class="field-footer">
+        <button class="btn" id="cjCancel" type="button" data-i18n="collab.cancel">Cancel</button>
+        <button class="btn primary" id="cjConfirm" type="button" data-i18n="collab.join">Join</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WHAT THIS CONNECTION IS: whose machine, which certificate, who is in it. -->
+  <div class="confirm-backdrop" id="collabInfoSheet" hidden>
+    <div class="confirm-card collab-info-card">
+      <h2 data-i18n="collab.infoTitle">Session</h2>
+      <div class="collab-grid collab-info-grid">
+        <div class="collab-card"><span class="collab-label" data-i18n="collab.host">Host</span><code class="collab-value" id="ciHostName"></code></div>
+        <div class="collab-card"><span class="collab-label" data-i18n="collab.hostFingerprint">Host fingerprint</span><code class="collab-value" id="ciHostFp"></code></div>
+        <div class="collab-card"><span class="collab-label" data-i18n="collab.you">You</span><code class="collab-value" id="ciMe"></code></div>
+        <div class="collab-card"><span class="collab-label" data-i18n="collab.session">Conversation</span><code class="collab-value" id="ciSession"></code></div>
+        <div class="collab-card"><span class="collab-label" data-i18n="collab.model">Model</span><code class="collab-value" id="ciModel"></code></div>
+      </div>
+      <label data-i18n="collab.people">In this session</label>
+      <div class="ci-people" id="ciPeople"></div>
+      <div class="field-footer">
+        <button class="btn" id="collabInfoClose" type="button" data-i18n="collab.close">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- slash-command palette: appears when the composer starts with "/" -->
   <!-- @ file references and the context breakdown are popovers above the composer. -->
   <div class="popover mention-panel" id="mentionPanel" hidden>
@@ -608,6 +718,13 @@
               </div>
               <input type="checkbox" class="switch" data-key="inject_time">
             </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.injectPlace">Send the location</label>
+                <p class="hint" data-i18n="settings.injectPlaceHint">Tells the model which country this is, so it answers in that language unless you write in another one. Turn it off to stop sending it.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="inject_place">
+            </div>
             <!-- WINDOWS ONLY. A POSIX box has one kind of shell, so there is nothing to choose; the
                  renderer removes this row on other platforms. -->
             <div class="field row" data-win-only hidden>
@@ -685,6 +802,13 @@
                 <p class="hint" data-i18n="settings.autoUpdateHint">Install new versions in the background.</p>
               </div>
               <input type="checkbox" class="switch" data-key="auto_update">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.updateCheck">Check for updates</label>
+                <p class="hint" id="updateCheckNote" data-i18n="settings.updateCheckHint">Installed: {v}</p>
+              </div>
+              <button class="btn" id="updateCheck" type="button" data-i18n="settings.updateCheckNow">Check now</button>
             </div>
             <div class="field row">
               <div>

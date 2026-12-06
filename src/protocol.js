@@ -126,6 +126,13 @@ export const REQUESTS = {
   approve: { fields: ['target', 'approved'], result: 'null' },
   answer: { fields: ['target', 'answers'], result: 'null' },
   ping: { fields: [], result: 'string' },
+  // Moving a running foreground command out of the turn's way — the terminal's Ctrl+B.
+  background: { fields: [], result: 'boolean' },
+  // Collaboration. `share_start` opens a TLS listener carrying this conversation and answers with what a peer
+  // needs to join: the port, the token, and this machine's fingerprint. A peer then reads `share_info`.
+  share_start: { fields: ['port', 'token', 'cert'], result: 'object' },
+  share_stop: { fields: [], result: 'boolean' },
+  share_info: { fields: [], result: 'object' },
 };
 
 /**

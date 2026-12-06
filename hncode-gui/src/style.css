@@ -727,6 +727,17 @@ html.reduced-motion {
   overflow: hidden;
 }
 .tool-summary { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; font-size: 13px; cursor: pointer; user-select: none; }
+/* LEAVING A COMMAND RUNNING WITHOUT THE TURN WAITING FOR IT. Quiet until pointed at: it is an escape
+   hatch, not an action anybody takes often. */
+.tool-detach {
+  margin-left: auto;
+  font: inherit; font-size: 11px;
+  padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--line); background: transparent;
+  color: var(--fg-dim); cursor: pointer;
+}
+.tool-detach:hover { color: var(--fg); border-color: var(--fg-faint); }
+.tool-detach:disabled { opacity: .6; cursor: default; }
 .tool-summary:hover { background: var(--panel-2); }
 .tool-kind { color: var(--fg-dim); white-space: nowrap; }
 .tool-name { color: var(--fg); font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
@@ -1645,14 +1656,24 @@ input.switch:checked::after { left: 18px; background: var(--solid-fg); }
 .onboard-card { width: 420px; max-width: calc(100vw - 48px); }
 .onboard-step[hidden] { display: none; }
 .onboard-step h1 { margin: 0 0 22px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
-.onboard-options { display: flex; flex-direction: column; gap: 8px; margin-bottom: 22px; }
+/* FOUR TO A ROW, AND FEWER WHEN THE PANE IS NARROW. A column of eleven buttons runs off the bottom of a
+   laptop screen before the Start button is reachable, and the choice is a look, not a reading task. */
+.onboard-options {
+  display: grid;
+  /* 85px is what four fit in the 420px card with its own padding; `auto-fit` drops to three, then two, as the
+     window narrows, so nothing is ever cut off. */
+  grid-template-columns: repeat(auto-fit, minmax(85px, 1fr));
+  gap: 8px;
+  margin-bottom: 22px;
+}
 .onboard-options button {
   padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--panel);
   font-size: 13px;
-  text-align: left;
+  /* Centred: at a quarter of the pane a left-aligned label in a wide button reads as a misaligned row. */
+  text-align: center;
 }
 .onboard-options button:hover { border-color: var(--accent); }
 .onboard-options button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
@@ -2802,6 +2823,41 @@ input[type=checkbox]:not(.switch):checked::after {
 .ctx-item.danger { color: var(--err); }
 .ctx-item.off { opacity: .45; }
 
+
+/* ---- collaboration --------------------------------------------------------------------------- */
+/* A JOINED CONVERSATION IS NOT ONE OF OURS, and the row says so rather than pretending to be local: its
+   record lives on the other machine and will never appear in this one's session list. */
+.collab-row { border-left: 2px solid var(--accent, var(--fg-faint)); padding-left: 10px; }
+.collab-row .session-meta { color: var(--accent, var(--fg-faint)); opacity: .85; }
+.collab-row .session-title::before { content: "\25CF"; margin-right: 6px; color: var(--accent, var(--fg-faint)); }
+
+/* ONE CARD PER VALUE. They are compared out loud, one at a time, so each gets its own box and its own line
+   rather than being run together into a paragraph. */
+.collab-grid {
+  display: grid; gap: 10px; margin: 12px 0;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.collab-card {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 10px 12px;
+  background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--r);
+}
+.collab-label { font-size: 11px; color: var(--fg-faint); text-transform: uppercase; letter-spacing: .04em; }
+/* THE VALUE IS WHAT GETS READ. Mono, selectable, and it may break only between its own groups. */
+.collab-value {
+  font-family: var(--mono); font-size: 12px; line-height: 1.5;
+  color: var(--fg); word-break: break-all; user-select: all;
+}
+.collab-note { font-size: 11px; color: var(--fg-faint); line-height: 1.45; }
+
+/* THE LINK IS LONG AND NOBODY READS IT: one line, clipped, with the button beside it. */
+.collab-link-row { display: flex; gap: 8px; align-items: stretch; margin-top: 10px; }
+.collab-link-row .form-input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; }
+.collab-link-row .btn { white-space: nowrap; }
+
+#collabPaste { font-family: var(--mono); font-size: 12px; resize: vertical; }
+.collab-card + #collabJoinNote { margin-top: 8px; }
+#collabFingerprintNote { margin: 10px 0; }
 /* ---- the plan dock, above the composer ------------------------------------------------ */
 /* OUT OF THE CARD, NOT FLOATING ABOVE IT. Full card width, it read as another block in the
    column; narrowed on both sides and rounded like a panel behind the card, it reads as a drawer
