@@ -100,19 +100,51 @@ export function detectShell() {
   return null;
 }
 
+/**
+ * Find a shell, honouring a Windows preference.
+ *
+ * THE CHOICE EXISTS BECAUSE ONE OF THEM CANNOT FINISH A QUICK COMMAND. Windows PowerShell 2 — what a fresh
+ * Windows 7 ships with — never reports a child process as finished: the output arrives in a second, and the
+ * call sits until its five-minute timer. That is a known Node defect on that combination, fixed by PowerShell
+ * 5.1. A machine that cannot upgrade still has cmd.exe, which has no such problem, so the window offers the
+ * choice where the choice can matter: on Windows only.
+ *
+ * `prefer` is 'auto' (the search above), 'pwsh', 'powershell' or 'cmd'. A preference naming something that is
+ * not installed falls back to the search, because a setting must not leave the tool unable to run anything.
+ */
+export function detectShellWith(prefer = 'auto') {
+  if (process.platform !== 'win32' || !prefer || prefer === 'auto') return detectShell();
+  if (prefer === 'cmd') {
+    const cmd = findCmdExe();
+    return cmd ? { path: cmd, name: 'cmd', edition: 'cmd' } : detectShell();
+  }
+  if (prefer === 'pwsh' || prefer === 'powershell') {
+    const path = whichSync(prefer);
+    if (path) return { path, name: prefer, edition: prefer === 'pwsh' ? 'core' : 'desktop' };
+    return detectShell();
+  }
+  return detectShell();
+}
+
 let cached;          // undefined = not probed yet; null = probed, none found
 let cachedEnvKey;    // re-probe if PATH changes (a /env PATH=… must take effect)
 
 /**
- * Cached detectShell(). The probe spawns a process, so it runs once per PATH.
+ * Cached detectShellWith(). The probe spawns a process, so it runs once per PATH.
  * Re-probing when PATH changes means an in-session PATH fix (`/env PATH=…`, which
  * is exactly what a user with a stripped PATH would do) can rescue the tool.
+ *
+ * The preference is part of the cache key: switching it must re-probe, or a window that changed the setting
+ * keeps running the shell it picked on the previous one.
  */
-export function getShell() {
+let cachedPrefer = '';
+
+export function getShell(prefer = 'auto') {
   const key = String(process.env.PATH || '');
-  if (cached === undefined || cachedEnvKey !== key) {
-    cached = detectShell();
+  if (cached === undefined || cachedEnvKey !== key || cachedPrefer !== prefer) {
+    cached = detectShellWith(prefer);
     cachedEnvKey = key;
+    cachedPrefer = prefer;
   }
   return cached;
 }
@@ -144,7 +176,7 @@ export function resetShellCache() {
  * `Bash {interactive: true}` to mean anything.
  */
 export function shellSpawnArgs(command, opts = {}) {
-  const shell = getShell();
+  const shell = getShell(opts.shell || 'auto');
   if (!shell) {
     throw new Error(
       process.platform === 'win32'

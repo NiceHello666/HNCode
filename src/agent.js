@@ -884,6 +884,16 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
               // partial payload was, which is what tells the model to split it.
               tc.args = { raw: tc.argsJson, _rawLen: tc.argsJson ? tc.argsJson.length : 0 };
             }
+            // THE CARD CAN SHOW ITS ARGUMENTS BEFORE THE CALL RUNS.
+            //
+            // `tool_use` used to be emitted from inside `prepareToolCall`, i.e. at the moment that call started.
+            // When a step issues several calls they run in order, so the later ones sat with no arguments at
+            // all — a row of identical empty cards — until the one before them finished. The stream has the
+            // complete arguments here, for every call in the step, so each card is told now.
+            //
+            // `prepareToolCall` still sends it, for the paths that reject a call before running it; the window
+            // takes the newest arguments for an id it already knows.
+            this.onEvent({ type: 'tool_use', id: tc.id, name: tc.name, args: tc.args });
           }
           break;
         }
@@ -1518,21 +1528,29 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
       };
 
 
+      // A TOOL IS PARALLEL-SAFE WHEN IT CANNOT OBSERVE ANOTHER CALL'S EFFECTS. That is every read-only tool,
+      // and a Bash command the shell-safety module recognises as non-destructive: no metacharacters, no
+      // redirects, no substitution. Without the Bash half, a model that issued three `Get-CimInstance` calls
+      // paid for them one after another — measured at 105 seconds for the first, with the other two never
+      // starting, and a card that sat in its "writing" colour the whole time because `tool_use` had not been
+      // sent for them yet.
+      const parallelSafe = (c) => {
+        if (READ_ONLY_TOOLS.has(c.name)) return true;
+        if (c.name !== 'Bash') return false;
+        const cmd = c.args && c.args.command;
+        if (typeof cmd !== 'string' || !cmd.trim()) return false;
+        try { return isReadOnlyCommand(cmd); } catch { return false; }
+      };
+
       for (let i = 0; i < toolCalls.length; i++) {
         if (this.stopRequested) break;
         const tc = toolCalls[i];
-        // A RUN of consecutive read-only calls goes out in parallel. Non-
-        // destructive by construction (see READ_ONLY_TOOLS), so none of them can
-        // observe another's effects. The system prompt has always promised this
-        // ("Run independent tool calls in parallel; never parallelize dependent
-        // ones") but the loop executed every call one at a time, so a model that
-        // issued four Reads paid for four round-trips in sequence.
-        if (!READ_ONLY_TOOLS.has(tc.name)) {
+        if (!parallelSafe(tc)) {
           postToolResult(tc, await prepareToolCall(tc));
           continue;
         }
         const batch = [tc];
-        while (i + 1 < toolCalls.length && READ_ONLY_TOOLS.has(toolCalls[i + 1].name)) batch.push(toolCalls[++i]);
+        while (i + 1 < toolCalls.length && parallelSafe(toolCalls[i + 1])) batch.push(toolCalls[++i]);
         if (batch.length === 1) {
           postToolResult(tc, await prepareToolCall(tc));
           continue;

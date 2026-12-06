@@ -607,6 +607,13 @@ const b = baseUrl.replace(/\/+$/, '');
     injectTime: process.env.HNCODE_INJECT_TIME
       ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_INJECT_TIME)
       : (root.inject_time === false || root.inject_time === 'false' ? false : true),
+    // WHICH SHELL THE BASH TOOL RUNS, on Windows only.
+    //
+    // A fresh Windows 7 carries Windows PowerShell 2, and on that combination Node never reports a child
+    // process as finished: the command's output arrives in a second and the call sits until its five-minute
+    // timer. The defect is fixed in PowerShell 5.1, which some machines cannot install; cmd.exe has no such
+    // problem, so the choice matters there. Elsewhere it is ignored — there is only one kind of shell.
+    shell: /^(pwsh|powershell|cmd|auto)$/.test(String(root.shell || '')) ? String(root.shell) : 'auto',
     // REDUCED MOTION (/reduced-motion, config.toml or the environment). When on,
     // every animation is replaced by a static or slow-breathing form: the spinner
     // does not rotate, the sweeps do not run, and the pulse does not cycle. For a
@@ -836,6 +843,35 @@ export function addProvider(name, { base_url, api_key, protocol, known, catalog 
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { /* new file */ }
   const lines = text.split(/\r?\n/);
+  // THE EXISTING KEY SURVIVES AN EDIT THAT DID NOT BRING ONE.
+  //
+  // This rewrites the whole `[providers.<name>]` block from the arguments, so a caller that passes
+  // `api_key: undefined` — the window, which only ever reads a MASKED hint and cannot echo the real key —
+  // erased a working credential on any save. That is what "refresh the models and the API key is empty" was:
+  // the refresh saves the provider first, then discovers.
+  //
+  // The block is deleted below, so the old value has to be captured before that happens.
+  if (!api_key) {
+    const provRe = /^\s*\[providers\.\s*(?:"((?:[^"\\]|\\.)*)"|([^\]]+))\s*\]\s*$/;
+    let inside = false;
+    for (const ln of lines) {
+      const m = provRe.exec(ln);
+      if (m) {
+        const found = String(m[1] !== undefined ? m[1] : m[2]).replace(/\\(.)/g, '$1');
+        inside = found === name;
+        continue;
+      }
+      if (/^\s*\[/.test(ln)) { inside = false; continue; }
+      if (!inside) continue;
+      const k = /^\s*(?:api_key|apiKey)\s*=\s*(.*)$/.exec(ln);
+      if (!k) continue;
+      const raw = k[1].trim();
+      const q = /^"((?:[^"\\]|\\.)*)"$/.exec(raw);
+      // A bare value is legal TOML too; only the quoted form needs unescaping.
+      api_key = q ? q[1].replace(/\\(.)/g, '$1') : raw;
+      break;
+    }
+  }
   // Drop any existing [providers.<name>] block (and its key lines) so it is
   // replaced rather than duplicated. Accepts the BARE and QUOTED header forms
   // (this function writes the quoted one) and unescapes before comparing.

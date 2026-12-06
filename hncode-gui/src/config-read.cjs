@@ -49,7 +49,9 @@ function parseToml(text) {
 function readModels() {
   const cfgPath = process.env.HNCODE_CONFIG || path.join(process.env.HNCODE_HOME || path.join(os.homedir(), '.hncode'), 'config.toml');
   let doc = {};
-  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.  try { doc = parseToml(fs.readFileSync(cfgPath, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
+  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows
+  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.
+  try { doc = parseToml(fs.readFileSync(cfgPath, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
 
   const providers = doc.providers || {};
   const models = doc.models || {};
@@ -163,7 +165,9 @@ function saveModelChoice({ model, effort }) {
 function listProviders() {
   const file = configPath();
   let doc = {};
-  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
+  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows
+  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.
+  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
   return Object.keys(doc.providers || {});
 }
 
@@ -171,7 +175,9 @@ function listProviders() {
 function readTheme() {
   const file = configPath();
   let doc = {};
-  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
+  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows
+  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.
+  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
   const v = String(doc.theme || 'auto').toLowerCase();
   return v === 'light' || v === 'dark' ? v : 'auto';
 }
@@ -191,7 +197,9 @@ function saveTheme(theme) {
 function readProviders() {
   const file = configPath();
   let doc = {};
-  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
+  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows
+  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.
+  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
   const providers = doc.providers || {};
   const out = [];
   for (const [name, p] of Object.entries(providers)) {
@@ -279,7 +287,7 @@ const SETTING_KEYS = [
   'swarm_instructions', 'subagent_model', 'secondary_model', 'web_search_api_key',
   'prompt_cache', 'reasoning',
   // appearance
-  'reduced_motion', 'title_display', 'calm_mode', 'show_tool_details',
+  'reduced_motion', 'title_display', 'calm_mode', 'show_tool_details', 'inject_time', 'shell',
   // tools and limits
   'tool_allow_external_paths', 'auto_compact', 'auto_trim', 'compact_threshold',
   'compact_keep_ratio', 'auto_update', 'render_fps', 'cost_currency',
@@ -291,7 +299,9 @@ const SETTING_KEYS = [
 function readSettings() {
   const file = configPath();
   let doc = {};
-  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
+  // A MISSING FILE IS AN EMPTY CONFIG; A MISSING PARSER IS NOT. `readConfigDoc` rethrows
+  // anything that is not the file, so a broken preload cannot masquerade as 'no settings'.
+  try { doc = parseToml(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { readConfigDocCatch(e); }
   const out = {};
   for (const k of SETTING_KEYS) if (doc[k] !== undefined) out[k] = doc[k];
   return out;
