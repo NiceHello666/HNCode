@@ -44,18 +44,36 @@ function providerFor(cfg, wanted) {
  *
  * `b64_json` and `url` are both legal, and which one arrives depends on a request field the gateway may ignore.
  */
-async function readImage(json) {
+/**
+ * What these bytes actually are, from their magic number.
+ *
+ * A gateway's `b64_json` is whatever its backend produced, and writing `image/png` for all of them puts a JPEG
+ * behind a PNG content type — which the window renders as a broken image, with nothing saying why.
+ */
+function sniffMime(buf) {
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  if (buf.length >= 3 && buf.toString('ascii', 0, 3) === 'GIF') return 'image/gif';
+  return 'image/png';
+}
+
+export async function readImage(json) {
   const first = Array.isArray(json && json.data) ? json.data[0] : null;
   if (!first) return null;
   if (typeof first.b64_json === 'string' && first.b64_json) {
-    return { data: first.b64_json, mimeType: 'image/png' };
+    const buf = Buffer.from(first.b64_json, 'base64');
+    if (!buf.length) return null;
+    return { data: first.b64_json, mimeType: sniffMime(buf) };
   }
   if (typeof first.url === 'string' && first.url) {
     // A HOSTED URL IS FETCHED ONCE, HERE. The window would show it until it expired and then never again.
     const res = await fetch(first.url, { signal: AbortSignal.timeout(120_000) });
     if (!res.ok) return null;
     const buf = Buffer.from(await res.arrayBuffer());
-    const mimeType = res.headers.get('content-type') || 'image/png';
+    if (!buf.length) return null;
+    // THE BYTES DECIDE, NOT THE HEADER. A gateway that proxies another host often reports the wrong type.
+    const mimeType = sniffMime(buf) || res.headers.get('content-type') || 'image/png';
     return { data: buf.toString('base64'), mimeType };
   }
   return null;

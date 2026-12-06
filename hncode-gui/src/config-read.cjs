@@ -106,15 +106,26 @@ function configPath() {
  */
 function setRootKey(text, key, value) {
   const lines = text.split(/\r?\n/);
-  const re = new RegExp('^\\s*' + key + '\\s*=');
-  const at = lines.findIndex((l) => re.test(l));
+  // ROOT KEYS START AT COLUMN 0.
+  //
+  // `^\s*model\s*=` matched the `model = "…"` INSIDE a `[models."…"]` table as well, so writing the chosen
+  // model rewrote that provider's entry and left the file with no root `model` at all — the picker looked
+  // saved, and the next launch had no model. A root key is the one that is not indented, and a table header
+  // ends the root section.
+  const atRoot = (l) => !/^\s/.test(l);
+  const re = new RegExp('^' + key + '\\s*=');
+  let at = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*\[/.test(lines[i])) break;    // the root section is over
+    if (re.test(lines[i])) { at = i; break; }
+  }
   if (at >= 0) {
     // The value may span lines (a prompt, a list of keys): drop the whole block, up to the next
     // key at column 0 or a table header, or the leftovers become bare lines and break the file.
     let last = at;
     for (let k = at + 1; k < lines.length; k++) {
       const l = lines[k];
-      if (/^[A-Za-z_][\w-]*\s*=/.test(l) || /^\s*\[/.test(l)) break;
+      if ((atRoot(l) && /^[A-Za-z_][\w-]*\s*=/.test(l)) || /^\s*\[/.test(l)) break;
       last = k;
     }
     lines.splice(at, last - at + 1, `${key} = ${JSON.stringify(value)}`);

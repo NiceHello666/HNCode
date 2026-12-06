@@ -129,37 +129,28 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
       keyRow.appendChild(editKey);
       card.appendChild(keyRow);
 
-      // RE-FETCH THE MODELS. The terminal has Ctrl+R for this on the provider list; its use is
-      // the same one: a key that just changed, or an endpoint that was unreachable when the
-      // provider was added, and the picker is still empty. Saved first, because discovery reads
-      // what is on disk.
+      // RE-FETCH THE MODELS. The terminal has Ctrl+R for this on the provider list; its use is the same
+      // one: an endpoint that was unreachable when the provider was added, and the picker is still empty.
       const actionRow = el('div', 'provider-row');
       const refresh = el('button', 'link-btn', t('provider.refreshModels'));
       refresh.type = 'button';
       refresh.addEventListener('click', async () => {
         refresh.disabled = true;
         refresh.textContent = t('provider.discovering');
-        await bridge.models.saveProvider({
-          name: p.name,
-          renameFrom: p.originalName && p.originalName !== p.name ? p.originalName : undefined,
-          baseUrl: p.baseUrl,
-          protocol: p.protocol,
-          apiKey: p.key || undefined,
-          // Preserved across a save: without it the refresh would demote a catalog provider to a
-          // hand-entered one, and the next pull would lose the limits and prices with it.
-          known: p.known || undefined,
-          catalog: p.catalog || undefined,
-        });
-        // A CATALOG PROVIDER REFRESHES FROM THE CATALOG. Its model table, context windows, output
-        // limits, thinking levels and prices all come from models.dev; asking only the endpoint
-        // returns ids and nothing else, so the numbers would quietly degrade on every refresh.
+        // NO SAVE FIRST. This button asks the endpoint what it offers; the provider's own settings are the Save
+        // button's business, and saving here meant writing an entry whose key this pane cannot read — the only
+        // thing that erasure ever accomplished.
+        //
+        // A CATALOG PROVIDER REFRESHES FROM THE CATALOG. Its model table, context windows, output limits,
+        // thinking levels and prices all come from models.dev; asking only the endpoint returns ids and nothing
+        // else, so the numbers would quietly degrade on every refresh.
         let catalogModels;
         if (p.catalog) {
           const entries = await bridge.models.catalog().catch(() => []);
           const hit = (entries || []).find((e) => e.id === p.catalog);
           if (hit) catalogModels = hit.models;
         }
-        const found = await bridge.models.discover(p.name, p.baseUrl, p.key || '', p.protocol, catalogModels)
+        const found = await bridge.models.discover(p.name, p.baseUrl, '', p.protocol, catalogModels)
           .catch(() => ({ ok: false, count: 0 }));
         refresh.disabled = false;
         refresh.textContent = found && found.ok

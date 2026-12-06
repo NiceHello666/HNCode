@@ -1221,6 +1221,18 @@ export function upsertModel(provider, modelId, opts = {}) {
  * metadata (and covers the case where the endpoint reports nothing at all).
  */
 export async function importProviderModels(provider, { baseUrl, apiKey, protocol, catalogModels } = {}) {
+  // A CALLER THAT CANNOT NAME THE KEY MUST NOT BE TREATED AS HAVING NONE.
+  //
+  // The window only ever reads a MASKED hint of a provider's key — it is on screen, and a shoulder-surfer is a
+  // real reader — so it calls this with an empty string and every refresh authenticated as nobody. The file has
+  // the real key, and this runs in the process that can read it.
+  if (!apiKey) {
+    try {
+      const providers = (resolveConfig().raw || {}).providers || {};
+      const own = providers[provider] || {};
+      apiKey = own.api_key || own.apiKey || '';
+    } catch { /* no config to read: the request is anonymous either way */ }
+  }
   const cat = catalogModels && typeof catalogModels === 'object' ? catalogModels : {};
   let live = [];
   try {
