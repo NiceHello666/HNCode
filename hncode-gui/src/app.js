@@ -7,16 +7,26 @@
 // disagree about what was saved.
 
 import { t, setLang, getLang } from './i18n.js';
+// THE CLI's OWN MODULES, ADDRESSED THROUGH ITS PACKAGE DIRECTORY.
+//
+// These used to be `../../src/…`, a path that only resolves in a checkout: the window's `app.js` sits at
+// `<repo>/hncode-gui/src/`, so two levels up is the repository root. An installed copy has no such
+// directory — the CLI lives under the GUI's own `node_modules` — and a module import that fails takes the
+// WHOLE renderer with it. The window still drew (its HTML and CSS are separate files) but nothing was
+// bound: hover worked because CSS still applied, and every click did nothing because no script had run.
+//
+// `../node_modules/@hncode/hncode/src/…` resolves in both places: the dependency is a path into the
+// checkout while developing, and the installed package after a build.
 // NUMBER AND TIME FORMATTING COMES FROM THE CLI's own module, so a token count cannot read
 // two ways in the terminal and the window. The local copies this replaces disagreed with it:
 // 999999 printed as "1000.0k", which is a unit that does not exist.
-import { fmtTokens } from '../../src/format.js';
+import { fmtTokens } from '../node_modules/@hncode/hncode/src/format.js';
 // THE FINISHED-LIST RULE COMES FROM THE TERMINAL: a saved session whose todos are all done
 // shows no panel, there or here — the same predicate, not two opinions about what "over" means.
-import { todosAllComplete } from '../../src/panels.js';
+import { todosAllComplete } from '../node_modules/@hncode/hncode/src/panels.js';
 // THE STATUS SENTENCE IS THE TERMINAL'S, not a second spelling of it: the same function builds
 // it for both front ends, so the figures, their order and the words around them cannot drift.
-import { statusTallyText, setStatusLang } from '../../src/status-line.js';
+import { statusTallyText, setStatusLang } from '../node_modules/@hncode/hncode/src/status-line.js';
 import { createCommandRunner, NATIVE_COMMANDS } from './command-runner.js';
 import { createSessionActions } from './session-actions.js';
 import { createCapture } from './capture.js';
