@@ -91,6 +91,10 @@ class LiveSession {
       view: HEADLESS_VIEW,
       onEvent: (e) => this._onAgentEvent(e),
     });
+    // TEXT THAT MUST NOT BE READ AS A COMMAND, for the same reason the terminal needs one: an unknown slash
+    // command is sent to the model as a message, and routing it back through the command path recursed until
+    // the stack ran out. `runTurn` is what a normal message ends up calling anyway.
+    this.host.sendAsMessage = (text) => this.runTurn(String(text || ''));
   }
 
   /** Send one protocol event to every subscriber. */

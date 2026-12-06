@@ -31,6 +31,10 @@ function harness() {
       addChat: () => {}, openPicker: () => {}, openForm: () => {}, openEditor: () => {},
       notice: (text, kind) => notices.push({ text, kind }),
       sendPrompt: (text) => { sent.push(text); },
+      // THE MESSAGE PATH THAT SKIPS COMMAND PARSING. `sendPrompt` above is the terminal's `submit`, which
+      // routes a leading slash back into dispatch — using it here is what made an unknown command recurse
+      // into the stack limit. A host is expected to provide this one.
+      sendAsMessage: (text) => { sent.push(text); },
       quit: () => {}, saveSession: () => {},
       // `/help` and friends open a panel. Without it the command THREW, which the test then read as
       // "not a known command" — the harness was missing a dependency, not the router a branch.
@@ -81,13 +85,14 @@ test('the leading slash is preserved exactly once', () => {
   });
 });
 
-test('the user is told the command was not recognised', () => {
-  // Silent forwarding would be worse than the error was: a typo like `/hlep` would look like it ran.
+test('the user is NOT told anything — the message just goes', () => {
+  // A MESSAGE THAT WENT OUT IS NOT AN ERROR TO REPORT. The notice used to say "No such command: /hlep —
+  // sent as a message instead", which is a complaint about something that worked. The model answers `/hlep`
+  // by asking what was meant, and that answer is more useful than a line the reader can do nothing about.
   return run('/hlep', '').then((t) => {
     const said = t.notices.map((n) => n.text).join(' ');
-    assert.match(said, /No such command/, `the notice names the problem: ${said}`);
-    assert.match(said, /hlep/, 'and names what was not found');
-    assert.equal(t.notices[0].kind, 'info', 'as information, not an error — it still went through');
+    assert.doesNotMatch(said, /No such command/, `nothing is complained about: ${said}`);
+    assert.equal(t.sent.length, 1, 'the text still reached the model');
   });
 });
 

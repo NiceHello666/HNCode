@@ -1423,13 +1423,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
           // Aborting the signal now ends the wait immediately whatever the tool is doing. The abandoned
           // promise keeps running detached — a plugin that ignores the signal cannot be forced to stop —
           // but the TURN is no longer held by it, which is what pressing Esc actually asked for.
-          // A TOOL THAT NEVER RETURNS IS INVISIBLE. The window shows its card and nothing else, and the
-          // turn's own beat only reports the step count, which does not change while one call is in
-          // flight. These two lines say which call started and which finished, so a hang names itself.
-          const _toolT0 = Date.now();
-          process.stderr.write('[tool] start ' + tc.name + ' ' + tc.id + '\n');
           const raw = await raceWithAbort(tool.execute(_args, this.ctx), this.toolAbort.signal);
-          process.stderr.write('[tool] done  ' + tc.name + ' ' + (Date.now() - _toolT0) + 'ms\n');
           // `null` means the tool returned a structured MEDIA result: keep the object so the
           // image blocks can be built from it. Only a plain value is stringified.
           const text = toolResultText(raw);
