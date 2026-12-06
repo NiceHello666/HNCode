@@ -5,11 +5,11 @@ export const spec = {
   name: 'TodoList',
   description: `Track multi-step work. Pass the COMPLETE list; it replaces the current one.
 
-Use it for non-trivial work with several ordered steps, or a request asking for more than one thing. Not for a task you can finish in a step or two, and never for a single item.
+Use it for work with several ordered steps, or a request asking for more than one thing. Not for a task you can finish in a step or two, and never for a single item.
 
 - Exactly ONE item in_progress at a time.
-- Never pending → done: set in_progress first. Do not tick several off in one update after the fact.
-- Titles 5-7 words, one line. Update before starting the next step, not in a batch at the end.
+- Never pending -> done: set in_progress first. Do not tick several off in one update after the fact.
+- Update as each step starts and finishes, not in a batch at the end.
 - If your understanding changes, replace the whole list and say why.
 - Finish with every item done, or say which you abandoned and why — never leave it stale.
 - Do not repeat the list back to the user; the UI already shows it.`,

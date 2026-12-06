@@ -48,11 +48,15 @@
      conversation had room it never used. 90% of the container leaves 5% on each side and follows a
      resize without a second rule, and the 1600px cap stops a line getting too long to track back. */
   --col: min(90%, 1600px);
-  /* Motion. Two curves, both from the standard set: `standard` for something that settles
-     into place, `enter` for something that arrives. Sharing them is what makes 20 separate
-     transitions read as one interface instead of 20 opinions. */
+  /* Motion. Three curves, chosen by what the thing is doing rather than by taste:
+     `standard` settles into place, `enter` arrives with a slight overshoot so it lands instead of stopping
+     dead, and `exit` gathers speed on the way out. An overshooting enter is what reads as "responsive"
+     rather than "animated": the element is already past its target when the eye catches up, which is what
+     a physical object does when it is put down. Sharing these is what makes 20 separate transitions read
+     as one interface instead of 20 opinions. */
   --ease-standard: cubic-bezier(.4, 0, .2, 1);
-  --ease-enter: cubic-bezier(.2, .8, .2, 1);
+  --ease-enter: cubic-bezier(.34, 1.56, .64, 1);
+  --ease-exit: cubic-bezier(.4, 0, 1, 1);
   --dur-fast: .12s;
   --dur-base: .16s;
   --dur-slow: .22s;
@@ -551,6 +555,10 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
   white-space: nowrap;
 }
 .convo-status[hidden] { display: none; }
+/* A COMPACTION IS A DIFFERENT KIND OF WORK, and the row says so by colour. It rewrites the history instead of
+   generating text, and it is the one long pause where nothing else on screen moves. */
+.convo-status.compacting { color: var(--accent, var(--fg)); }
+.convo-status.compacting #convoStatusText { font-weight: 500; }
 /* FIND IN THE CONVERSATION. A thin bar above the transcript, so the found row is still in view
    when it scrolls to centre. */
 .find-bar {
@@ -1017,9 +1025,9 @@ html.reduced-motion {
 }
 /* THE MENU RISES FROM THE CHIP, and its list wipes out from the row it belongs to. One short
    travel and a fade on the house duration: the panel grows out of the control it belongs to. */
-.model-menu { animation: mm-in var(--dur-base) var(--ease-standard) both; transform-origin: bottom left; }
-.model-menu.closing { animation: mm-out 90ms var(--ease-standard) both; }
-.model-menu .mm-sub { animation: mm-sub-in var(--dur-base) var(--ease-standard) both; }
+.model-menu { animation: mm-in var(--dur-base) var(--ease-enter) both; transform-origin: bottom left; }
+.model-menu.closing { animation: mm-out 90ms var(--ease-exit) both; }
+.model-menu .mm-sub { animation: mm-sub-in var(--dur-base) var(--ease-enter) both; }
 .model-menu.closing .mm-sub { animation: none; }
 @keyframes mm-in {
   from { opacity: 0; transform: translateY(6px) scale(.98); }
@@ -2695,7 +2703,7 @@ input[type=checkbox]:not(.switch):checked::after {
   position: fixed; inset: 0; z-index: 40;
   display: flex; align-items: center; justify-content: center;
   background: rgba(0, 0, 0, .28);
-  animation: fade-in var(--dur-fast) var(--ease-standard) both;
+  animation: fade-in var(--dur-fast) var(--ease-enter) both;
 }
 .confirm-backdrop[hidden] { display: none; }
 .confirm-card {
@@ -2921,7 +2929,7 @@ body.resizing-dock { user-select: none; cursor: ns-resize; }
   white-space: pre-wrap; word-break: break-word;
   animation: toast-in .16s var(--ease-enter) both;
 }
-.toast.out { animation: toast-out .5s var(--ease-standard) both; }
+.toast.out { animation: toast-out .5s var(--ease-exit) both; }
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }

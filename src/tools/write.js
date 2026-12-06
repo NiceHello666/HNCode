@@ -76,9 +76,11 @@ export const spec = {
       const flag = mode === 'append' ? 'a' : 'w';
       fs.writeFileSync(p, args.content, { flag });
     } catch (e) { return `Error writing ${path_}: ${e.message}`; }
-    const size = fs.statSync(p).size;
-    // THE ONE FACT THE CALLER CANNOT SEE: the file's size after the write. The path and the
-    // verb are theirs already, and a sentence around it is a line of transcript for nothing.
-    return `${size} bytes`;
+    // A SENTENCE, NOT A MEASUREMENT. The row above already names the file and the verb; the size it used to
+    // report was the only extra fact, and a bare number under the card is a line of transcript for nothing.
+    //
+    // NOT EMPTY THOUGH. Some providers reject a tool message with no content at all, and a model that reads
+    // nothing back cannot tell a successful write from a call that was dropped.
+    return `Wrote ${path_}.`;
   },
 };
