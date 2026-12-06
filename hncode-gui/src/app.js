@@ -738,8 +738,19 @@ function renderSessions(reset = true) {
     state.sessionShown = 0;
   }
 
+  // THE JOINED CONVERSATION SITS ABOVE THIS MACHINE'S OWN. Its record lives on the peer and never appears in
+  // `sessions:list`, so nothing else would draw it — and a session the rail does not show is one the reader
+  // cannot return to after opening something else.
+  //
+  // ONLY ON A RESET. A non-reset pass appends the next page to the list it already has, so painting here again
+  // would add a second copy of the same row.
+  if (reset && !String($('#searchInput')?.value || '').trim()) paintJoinedRow(list);
+
   if (!shown.length) {
     list.textContent = '';
+    // The empty state still keeps the joined row: it is not one of this machine's sessions, so "no sessions"
+    // is true of the list below it and false of the conversation the reader is in.
+    if (reset && !String($('#searchInput')?.value || '').trim()) paintJoinedRow(list);
     const empty = el('div', 'rail-empty');
     const q = ($('#searchInput').value || '').trim();
     empty.appendChild(el('strong', '', q ? t('sessions.noMatch') : t('sessions.empty')));
@@ -2211,6 +2222,385 @@ function scrollToBottom() {
   body.scrollTop = body.scrollHeight;
 }
 
+
+
+// ---- collaboration -----------------------------------------------------------------------------
+//
+// ONE CONVERSATION, TWO WINDOWS. The server owns the turn and the model; whoever joins follows it and can act
+// on it. Every event arrives through the same turn-event channel the local server uses, so nothing below draws
+// anything new — this is the same transcript with a different transport.
+//
+// While joined, an op goes to the peer instead of this machine's server. The model is the server's to decide,
+// which is why the chip follows rather than offering a choice.
+let collab = null;   // { info, sessionId, model, effort, title } while joined
+let shareState = null;
+
+// A NAME, KEPT LOCALLY. The other window has to attribute a line to somebody, and "the other window" is not
+// that. It lives here rather than on the server: the server does not know who is at the keyboard.
+const PEER_NAME_KEY = 'hncode.collab.name';
+
+function peerDisplayName() {
+  try { return String(localStorage.getItem(PEER_NAME_KEY) || '').trim(); } catch { return ''; }
+}
+
+/** Store the name shown to the other window. Trimmed and bounded: it is a label, not a paragraph. */
+function setPeerDisplayName(name) {
+  const v = String(name || '').trim().slice(0, 40);
+  try { localStorage.setItem(PEER_NAME_KEY, v); } catch { /* a storage that refuses keeps nothing */ }
+  return v;
+}
+
+// Whose conversation is this, am I who I think I am, and who else is here. Opened from the panel, so it is
+// reachable from wherever the reader was looking.
+function openCollabInfo() {
+  const sheet = $('#collabInfoSheet');
+  if (!sheet) return;
+  const set = (id, text) => { const n = $(id); if (n) n.textContent = text == null ? '' : String(text); };
+  set('#ciHostName', collab ? (collab.info.host || '') : '');
+  set('#ciHostFp', collab ? (collab.fingerprint || collab.info.fingerprint || t('collab.noCert')) : '');
+  set('#ciMe', peerDisplayName() || t('collab.noName'));
+  set('#ciSession', collab ? (collab.title || collab.sessionId || '') : '');
+  set('#ciModel', collab ? (collab.model || '') : '');
+  // A PEER CONNECTION HAS NO ROSTER: the server holds one conversation and everyone joined is watching it, so
+  // the honest answer lists the windows this reader knows about.
+  const list = $('#ciPeople');
+  if (list) {
+    list.textContent = '';
+    list.appendChild(el('div', 'ci-person', (peerDisplayName() || t('collab.you')) + ' — ' + t('collab.thisWindow')));
+    if (collab) {
+      list.appendChild(el('div', 'ci-person', (collab.info.host || t('collab.host')) + ' — ' + t('collab.hostWindow')));
+    }
+  }
+  sheet.hidden = false;
+}
+
+$('#collabInfoBtn')?.addEventListener('click', openCollabInfo);
+$('#collabInfoClose')?.addEventListener('click', () => { $('#collabInfoSheet').hidden = true; });
+$('#collabInfoSheet')?.addEventListener('click', (e) => {
+  if (e.target === $('#collabInfoSheet')) $('#collabInfoSheet').hidden = true;
+});
+
+/** The rail row for the joined conversation, above this machine's own sessions. */
+function paintJoinedRow(list) {
+  if (!collab) return;
+  const row = el('div', 'session collab-row' + (state.currentId === collab.sessionId ? ' active' : ''));
+  row.setAttribute('role', 'option');
+  row.tabIndex = 0;
+  row.appendChild(el('div', 'session-title', collab.title || t('collab.peerSession')));
+  row.appendChild(el('div', 'session-preview', t('collab.joinedHint', { host: collab.info.host || '' })));
+  row.appendChild(el('div', 'session-meta', t('collab.remoteMeta')));
+  row.addEventListener('click', () => { openSession(collab.sessionId).catch(() => { /* the rail keeps its rows */ }); });
+  row.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); row.click(); }
+  });
+  list.appendChild(row);
+}
+
+/** The model chip follows the server's choice while joined. */
+function paintCollabChip() {
+  if (!collab) return;
+  for (const nameId of ['#modelName', '#newModelName', '#settingsModelName']) {
+    const n = $(nameId);
+    if (n && collab.model) n.textContent = collab.model;
+  }
+  for (const id of ['#modelChip', '#newModelChip', '#settingsModelChip']) {
+    const c = $(id);
+    if (c) c.title = t('collab.modelFollows');
+  }
+}
+
+/** Paint the panel from whatever this window knows. */
+function paintCollabPanel() {
+  const btn = $('#collabShareBtn');
+  if (btn) btn.textContent = t(shareState ? 'collab.stopSharing' : 'collab.startSharing');
+
+  // THIS MACHINE'S FINGERPRINT IS ALWAYS SHOWN: it is what the other person compares against, before or after
+  // anyone decides to share.
+  const ownFp = $('#collabOwnFingerprint');
+  if (ownFp && !ownFp.textContent) {
+    window.hncode.collab.ownCert()
+      .then((own) => { if (own && own.fingerprint) ownFp.textContent = own.fingerprint; })
+      .catch(() => { /* the card stays empty */ });
+  }
+  const addrCard = $('#collabAddresses')?.closest('.collab-card');
+  if (addrCard) addrCard.hidden = !shareState;
+  const linkRow = $('#collabInviteLink')?.closest('.collab-link-row');
+  if (linkRow) linkRow.hidden = !shareState;
+
+  if (shareState) {
+    const addrs = $('#collabAddresses');
+    if (addrs) {
+      addrs.textContent = (shareState.addresses && shareState.addresses.length)
+        ? shareState.addresses.map((ip) => ip + ':' + shareState.port).join('  ')
+        : (shareState.host || '') + ':' + (shareState.port || '');
+    }
+    // THE TOKEN IS NOT SHOWN: the link carries it, and retyping a long secret off a screen is the step that
+    // gets it wrong.
+    const link = $('#collabInviteLink');
+    if (link) {
+      window.hncode.collab.link({
+        host: (shareState.addresses && shareState.addresses[0]) || shareState.host || '127.0.0.1',
+        port: shareState.port,
+        token: shareState.token,
+        certPem: shareState.certPem,
+      }).then((url) => { link.value = url || ''; }).catch(() => { link.value = ''; });
+    }
+  }
+
+  const joined = $('#collabJoinedField');
+  if (joined) joined.hidden = !collab;
+  if (collab) {
+    const txt = $('#collabJoinedText');
+    if (txt) txt.textContent = t('collab.joinedText', { host: collab.info.host || '', port: String(collab.info.port || '') });
+  }
+}
+
+/** Read one message from the peer: what the panel and the rail need to know. */
+function applyCollabInfo(info) {
+  if (!collab || !info) return;
+  collab.sessionId = info.sessionId || collab.sessionId;
+  collab.title = info.title || '';
+  collab.model = info.model || '';
+  collab.effort = info.effort || '';
+  paintCollabChip();
+  paintCollabPanel();
+  renderSessions();
+}
+
+$('#openCollab')?.addEventListener('click', () => {
+  showPage('collab');
+  paintCollabPanel();
+});
+
+$('#collabShareBtn')?.addEventListener('click', async () => {
+  const btn = $('#collabShareBtn');
+  btn.disabled = true;
+  try {
+    if (shareState) {
+      await window.hncode.collab.stopSharing();
+      shareState = null;
+    } else {
+      shareState = await window.hncode.collab.share();
+      if (shareState && shareState.error) {
+        showContextNotice(t('collab.shareFailed', { msg: shareState.error }));
+        shareState = null;
+      }
+    }
+  } catch (e) {
+    showContextNotice(t('collab.shareFailed', { msg: (e && e.message) || e }));
+  } finally {
+    btn.disabled = false;
+    paintCollabPanel();
+  }
+});
+
+// THE CERTIFICATE IS A FILE, wanted for two things: to install it on the other machine so the trust prompt
+// stops, and to delete it, which is the only way to revoke a peer that has already pinned it.
+$('#collabOpenCertDir')?.addEventListener('click', async () => {
+  const r = await window.hncode.collab.openCertDir();
+  if (r && r.ok === false) showContextNotice(t('collab.openDirFailed', { msg: r.error || '' }));
+});
+
+// THE LINK IS THE WHOLE INVITATION, packed into the URL, so the other window needs nothing typed.
+$('#collabCopyLink')?.addEventListener('click', async () => {
+  const shown = $('#collabInviteLink');
+  const url = shown ? shown.value : '';
+  if (!url) return;
+  await copyToClipboard(url).then((ok) => { if (ok) showContextNotice(t('collab.linkCopied')); });
+});
+
+$('#collabLeaveBtn')?.addEventListener('click', async () => {
+  await window.hncode.collab.leave().catch(() => { /* already gone */ });
+  collab = null;
+  shareState = null;
+  paintCollabPanel();
+  renderSessions();
+  showPage(null);
+});
+
+// THE PEER WENT AWAY: say so where the reader is looking, and put the rail back the way it was.
+window.hncode.collab.onClosed(({ reason }) => {
+  collab = null;
+  paintCollabPanel();
+  renderSessions();
+  showContextNotice(t('collab.peerLeft', { reason: reason || '' }));
+});
+
+// WHAT THE PEER IS SHOWING: a title, a model, whether a turn is running.
+window.hncode.collab.onInfo((info) => applyCollabInfo(info));
+
+// SOMEONE SENT A LINK. It carries the whole invitation, so joining is one click: the panel is filled and the
+// join button pressed, rather than asking the reader to decode a URL by hand.
+window.hncode.collab.onInvite(async (invite) => {
+  if (!invite || !invite.port || !invite.token) return;
+  const box = $('#collabPaste');
+  if (box) box.value = JSON.stringify(invite);
+  showPage('collab');
+  paintCollabPanel();
+  $('#collabJoinBtn')?.click();
+});
+
+// WHAT THE PASTED INVITATION CLAIMS, before it is trusted.
+//
+// A fingerprint checked after connecting is one nobody checks. This runs on every change to the paste, so
+// the number is on screen while the reader is still talking to the person who sent it.
+$('#collabPaste')?.addEventListener('input', async (e) => {
+  const note = $('#collabFingerprintNote');
+  const raw = String(e.target.value || '').trim();
+  if (!raw || !note) return;
+  // EITHER FORM IS ACCEPTED: the invitation JSON, or the `hncode://` link that carries it packed. A reader
+  // pastes whichever they were given, and being told the link is "not valid" is a dead end they cannot fix.
+  let invite = null;
+  try { invite = JSON.parse(raw); } catch { invite = parseInviteLink(raw); }
+  const certPem = invite && invite.certPem ? String(invite.certPem) : '';
+  if (!certPem) { note.hidden = true; return; }
+  const got = await window.hncode.collab.inspect(certPem).catch(() => null);
+  // THE VALUE GOES IN ITS OWN BOX, and the box appears only when there is something in it.
+  const value = $('#collabTheirFp');
+  if (value) value.textContent = (got && got.fingerprint) || '';
+  note.hidden = !(got && got.fingerprint);
+});
+
+/**
+ * What an `hncode://join` link carries, or null when it carries something else.
+ *
+ * The main process packs the whole invitation into the query string: it can be long, and a link that breaks
+ * across lines is one nobody can send. Both forms are read — the packed one and the field-by-field one — so a
+ * link from an older window still opens.
+ */
+function parseInviteLink(raw) {
+  const text = String(raw || '');
+  const at = text.indexOf('hncode://');
+  if (at < 0) return null;
+  try {
+    const u = new URL(text.slice(at));
+    // A NON-SPECIAL SCHEME PARSES ITS AUTHORITY AS THE PATH: `hncode://join?x` gives hostname '' and
+    // pathname '/join'. Checking only `hostname` rejected every link this application produces.
+    const where = (u.hostname || u.pathname.replace(/^\/+/, '').split('?')[0]).toLowerCase();
+    if (where !== 'join') return null;
+    const get = (k) => u.searchParams.get(k) || '';
+    const payload = get('invite') || get('data');
+    if (payload) {
+      // base64url, unpadded: padded base64 has `+`, `/` and `=` for a chat client to eat.
+      const b64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+      // `atob`, NOT `Buffer`. This runs in the window, where Buffer does not exist — the throw landed in the
+      // catch below and every pasted link was reported as invalid while the same bytes decoded fine in the
+      // main process.
+      const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+      const bytes = Uint8Array.from(atob(padded), (ch) => ch.charCodeAt(0));
+      return JSON.parse(new TextDecoder().decode(bytes));
+    }
+    const port = Number(get('port'));
+    const token = get('token');
+    if (!port || !token) return null;
+    return { host: get('host') || '127.0.0.1', port, token, certPem: get('cert') || '' };
+  } catch {
+    return null;
+  }
+}
+
+// WHAT THE READER PASTED, held until they confirm.
+let pendingInvite = null;
+
+function closeJoinSheet() {
+  const sheet = $('#collabJoinSheet');
+  if (sheet) sheet.hidden = true;
+  pendingInvite = null;
+}
+
+$('#collabJoinBtn')?.addEventListener('click', () => {
+  const note = $('#collabJoinNote');
+  const raw = String($('#collabPaste').value || '').trim();
+  if (!raw) { $('#collabPaste').focus(); return; }
+
+  // EITHER FORM: the invitation JSON, or the link that carries it packed.
+  let invite = null;
+  try { invite = JSON.parse(raw); } catch { invite = parseInviteLink(raw); }
+  if (!invite || !invite.port || !invite.token) { if (note) note.textContent = t('collab.badInvite'); return; }
+
+  // ASK BEFORE CONNECTING. The link carries the certificate, so a fingerprint shown afterwards was trusted by
+  // the act of connecting.
+  pendingInvite = invite;
+  const fp = $('#cjFingerprint');
+  if (fp) {
+    fp.textContent = t('collab.computingFingerprint');
+    // THE FINGERPRINT IS COMPUTED FROM THE CERTIFICATE IN THE LINK, not read from a field: the field could say
+    // anything, and the certificate is what TLS will actually check.
+    if (invite.certPem) {
+      window.hncode.collab.inspect(invite.certPem)
+        .then((got) => { fp.textContent = (got && got.fingerprint) || t('collab.noCert'); })
+        .catch(() => { fp.textContent = t('collab.noCert'); });
+    } else {
+      fp.textContent = t('collab.noCert');
+    }
+  }
+  if (fp) fp.textContent = invite.fingerprint || t('collab.noCert');
+  const name = $('#cjName');
+  if (name) name.value = peerDisplayName();
+  const sheet = $('#collabJoinSheet');
+  if (sheet) sheet.hidden = false;
+  $('#cjConfirm')?.focus();
+});
+
+$('#cjCancel')?.addEventListener('click', closeJoinSheet);
+$('#collabJoinSheet')?.addEventListener('click', (e) => {
+  if (e.target === $('#collabJoinSheet')) closeJoinSheet();
+});
+
+$('#cjConfirm')?.addEventListener('click', async () => {
+  const invite = pendingInvite;
+  if (!invite) { closeJoinSheet(); return; }
+  const btn = $('#cjConfirm');
+  btn.disabled = true;
+  const note = $('#collabJoinNote');
+  const nameInput = $('#cjName');
+  // THE NAME IS STORED BEFORE THE JOIN: the other window may ask for it while this one is still connecting,
+  // and a name that arrives late is attached to nobody.
+  if (nameInput) setPeerDisplayName(nameInput.value);
+  try {
+    const r = await window.hncode.collab.join({
+      host: invite.host || '127.0.0.1',
+      port: Number(invite.port),
+      token: String(invite.token),
+      certPem: String(invite.certPem || ''),
+      name: peerDisplayName(),
+    });
+    if (!r || !r.ok) {
+      if (note) note.textContent = t('collab.joinFailed', { msg: (r && r.error) || '' });
+      // THE SHEET STAYS OPEN ON FAILURE so the reason can be read and retried without retyping.
+      return;
+    }
+    closeJoinSheet();
+    collab = {
+      info: invite,
+      sessionId: r.info.sessionId,
+      title: r.info.title || '',
+      model: r.info.model || '',
+      effort: r.info.effort || '',
+      // WHAT THE READER COMPARED, kept so the info sheet can show it again without recomputing.
+      fingerprint: String($('#collabTheirFp')?.textContent || invite.fingerprint || ''),
+    };
+    if (note) note.textContent = '';
+    applyCollabInfo(r.info);
+    showContextNotice(t('collab.joined'));
+    // THE TRANSCRIPT IS THE PEER'S, drawn by the same openSession the rail uses.
+    await openSession(collab.sessionId);
+  } catch (e) {
+    if (note) note.textContent = t('collab.joinFailed', { msg: (e && e.message) || e });
+  } finally {
+    btn.disabled = false;
+    paintCollabPanel();
+  }
+});
+
+// AN OP GOES TO THE PEER WHILE JOINED. One function, because the alternative is editing every call site.
+async function collabOp(op, payload) {
+  if (!collab) return null;
+  const r = await window.hncode.collab.request(op, payload);
+  if (!r || !r.ok) throw new Error((r && r.error) || 'the peer refused');
+  return r.result;
+}
+
 // ---- turn events -------------------------------------------------------------
 
 /**
@@ -3357,7 +3747,7 @@ function markCallDeclined(approval) {
  * on top of it. MCP and schedules are places you work, so they get the space the transcript
  * gets, and Esc or the rail's session list takes you back.
  */
-const PAGES = { mcp: '#mcpPage', schedule: '#schedPage', plugins: '#pluginsPage', skills: '#skillsPage' };
+const PAGES = { mcp: '#mcpPage', schedule: '#schedPage', plugins: '#pluginsPage', skills: '#skillsPage', collab: '#collabPage' };
 
 function showPage(name) {
   const id = name && PAGES[name];

@@ -12675,8 +12675,10 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     // It is added AFTER the history loop, which drops system messages: the clock describes THIS
     // request, not the conversation so far. And it can be turned off — the stamp carries the
     // machine's zone, which is a fingerprint as well as a convenience.
-    if (cfg.injectTime !== false) {
-      const { timeStamp } = await import('./agent.js');
+    // ONE SWITCH EACH: the clock and the place are separate facts, and a reader may want the date without
+    // wanting the machine's whereabouts sent along with every request.
+    if (cfg.injectTime !== false || cfg.injectPlace !== false) {
+      const { envBlock } = await import('./agent.js');
       // APPENDED TO THE USER'S OWN MESSAGE, in the tagged form harnesses use for environment
       // facts. A system message landing between the user's line and the request is an unusual
       // shape — providers put system content at the head — so the model read it as a fresh
@@ -12689,7 +12691,10 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         if (messages[i] && messages[i].role === 'user') {
           messages[i] = {
             ...messages[i],
-            content: `${messages[i].content}\n\n<env>Current time: ${timeStamp()}</env>`,
+            // BOTH FACTS IN ONE BLOCK. The time and the place are the same kind of thing — what is true right
+            // now and not part of the conversation — and `envBlock` is where the two front ends agree on how to
+            // say it.
+            content: `${messages[i].content}${envBlock({ time: cfg.injectTime !== false, place: cfg.injectPlace !== false })}`,
           };
           break;
         }
@@ -15292,14 +15297,8 @@ export async function startTUI(opts) {
         return takePluginNotices();
       } catch (e) { return [{ level: 'error', text: (e && e.message) || String(e) }]; }
     },
-    replaceSession: (next) => {
-      // `/move` hands back a NEW session object. Rebinding here is what makes every later save
-      // write that one instead of the session it was moved away from.
-      session = next;
-      state.session = next;
-      sessHost.session = next;
-      try { sessHost.persistState(); } catch { /* the move itself already succeeded */ }
-    },
+    // `/move` rebinds the closure's session, so every later save writes the new one — and the title bar follows.
+    replaceSession: (next) => { session = next; state.session = next; sessHost.session = next; writeWindowTitle(next, stdout); try { sessHost.persistState(); } catch { /* the move already succeeded */ } },
     persistState: () => sessHost.persistState(),
   });
   // The session-naming implementation, reached by `runTurn` THROUGH the host.

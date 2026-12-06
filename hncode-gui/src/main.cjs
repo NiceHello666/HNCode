@@ -339,6 +339,12 @@ let dataLogStarted = false;
 //
 // Now one server process is started with the window and kept for its lifetime. Turns run in it,
 // events arrive over a long connection, and a stop is a request rather than a kill.
+// Collaboration state. Declared here because the turn handlers read it, and they are declared above the
+// rest of the collaboration code.
+/** The peer this window is joined to, if any. One at a time: one window shows one conversation. */
+let peerConn = null;
+/** What this window is sharing: the port it listens on, and the token a peer needs. */
+let shareState = null;
 const resident = {
   proc: null,          // the child serving the socket
   socket: null,        // net.Socket to it
@@ -1226,6 +1232,18 @@ async function loadPluginsForWindow() {
       },
       repaint() { mainWindow?.webContents.send('plugin-repaint'); },
     });
+
+    // DRAIN WHAT THE LOADER COLLECTED.
+    //
+    // `notice()` in plugin.js does not print anything: it queues a line and the front end is expected to take
+    // it. The terminal drains the queue after loading; this window never did, so a plugin that failed to load,
+    // or a file with no `install`, reported the reason into a queue nobody read — the file was on disk, nothing
+    // appeared in the UI, and there was no way to tell a broken plugin from an ignored one.
+    const notices = plugin.takePluginNotices && plugin.takePluginNotices();
+    for (const n of notices || []) {
+      rendererLog('[plugins] ' + n.level + ': ' + n.text);
+      mainWindow?.webContents.send('plugin-notice', { text: n.text, level: n.level });
+    }
   } catch (e) {
     // A BROKEN PLUGIN MUST NOT STOP THE WINDOW FROM OPENING, exactly as in the terminal.
     rendererLog('[plugins] load failed: ' + ((e && e.message) || e));
@@ -1467,7 +1485,132 @@ function installLaunchCommand() {
   }
 }
 
+/**
+ * The `hncode://` link a peer can send.
+ *
+ * TWO JOBS, AND BOTH HAVE TO HAPPEN BEFORE THE WINDOW EXISTS. The scheme has to be registered with the OS while
+ * this process is not yet running as a server for anything else, and a link that arrives must reach THIS window
+ * rather than start a second copy of the app — which is what a scheme handler does by default. The single
+ * instance lock is what makes the second half true, and it has to be taken before `requestSingleInstanceLock`
+ * can deliver anything.
+ */
+const PROTOCOL = 'hncode';
+
+/** What a link carries, or null when it carries something else. */
+function parseCollabUrl(raw) {
+  const text = String(raw || '');
+  const at = text.indexOf(`${PROTOCOL}://`);
+  if (at < 0) return null;
+  try {
+    // `new URL` handles the shape a browser produces, including the trailing slash it sometimes adds.
+    const u = new URL(text.slice(at));
+    // A NON-SPECIAL SCHEME PARSES ITS AUTHORITY AS THE PATH: `hncode://join?x` gives hostname '' and
+    // pathname '/join'. Checking only `hostname` rejected every link this application produces.
+    const where = (u.hostname || u.pathname.replace(/^\/+/, '').split('?')[0]).toLowerCase();
+    if (where !== 'join') return null;
+    const get = (k) => u.searchParams.get(k) || '';
+    const payload = get('invite') || u.searchParams.get('data') || '';
+    if (payload) {
+      // THE WHOLE INVITATION, base64url, because it can be long and a link that breaks across lines is one
+      // nobody can send.
+      const json = Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+      return JSON.parse(json);
+    }
+    // The short form, one field at a time. Enough for a LAN join; a certificate needs the packed form.
+    const port = Number(get('port'));
+    const token = get('token');
+    if (!port || !token) return null;
+    return { host: get('host') || '127.0.0.1', port, token, certPem: get('cert') || '' };
+  } catch {
+    return null;
+  }
+}
+
+/** Hand a link to the window, or hold it until there is one. */
+let pendingLink = null;
+function deliverLink(raw) {
+  const invite = parseCollabUrl(raw);
+  if (!invite) return;
+  if (!mainWindow) { pendingLink = invite; return; }
+  mainWindow.webContents.send('collab:invite', invite);
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+}
+
+// A SECOND LAUNCH IS A LINK, NOT A WINDOW. Without the lock, clicking `hncode://…` starts another copy that has
+// no idea what the running one is doing — and the conversation the link points at is in the first one.
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+else {
+  app.on('second-instance', (_e, argv) => {
+    // The URL arrives as an argument of the second process, on every platform.
+    const link = (argv || []).find((a) => String(a).startsWith(`${PROTOCOL}://`));
+    if (link) deliverLink(link);
+    if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); }
+  });
+  // macOS delivers it as an event and never as an argument.
+  app.on('open-url', (e, url) => { e.preventDefault(); deliverLink(url); });
+}
+
+/** The command the OS currently runs for this scheme, or '' when it has none. */
+function registeredProtocolCommand() {
+  if (process.platform !== 'win32') return '';
+  try {
+    const { execFileSync } = require('node:child_process');
+    // `reg query` writes to stdout in the console code page; the value is an ASCII path, so a latin1 read is
+    // enough and a decode failure cannot lose it.
+    const out = execFileSync('reg', ['query', `HKCU\\Software\\Classes\\${PROTOCOL}\\shell\\open\\command`, '/ve'], {
+      encoding: 'latin1',
+      windowsHide: true,
+    });
+    const m = /REG_SZ\s+(\S[\s\S]*)/.exec(out);
+    return m ? m[1].trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Make sure this machine opens `hncode://` links with this window.
+ *
+ * ASK THE OPERATING SYSTEM, DO NOT ASSUME. `setAsDefaultProtocolClient` returns whether it wrote the
+ * registration, but calling it unconditionally on every launch also re-writes it every launch — and a user who
+ * deliberately pointed the scheme at this install's own executable gets it replaced by whatever this build
+ * resolves to. The check reads what the system actually has.
+ *
+ * A development run is skipped: it would register the electron binary, which is not the application and not
+ * something to leave behind in the registry.
+ */
+function ensureProtocol() {
+  if (!app.isPackaged) return;
+  try {
+    const have = registeredProtocolCommand();
+    const want = protocolRegisterCommand();
+    // A DIFFERENT INSTALL IS NOT OURS TO OVERWRITE unless it points at a path that no longer exists, which is
+    // the ordinary case after an uninstall or a move.
+    if (have && fs.existsSync(extractExePath(have))) return;
+    if (have === want) return;
+    const ok = app.setAsDefaultProtocolClient(PROTOCOL);
+    rendererLog('[link] registered ' + PROTOCOL + ':// = ' + ok + ' (was ' + (have || 'none') + ')');
+  } catch (e) {
+    rendererLog('[link] ' + e.message);
+  }
+}
+
+/** The executable inside a registration's command line, for the existence check. */
+function extractExePath(command) {
+  const m = /^"([^"]+)"/.exec(String(command || ''));
+  if (m) return m[1];
+  return String(command || '').split(' ')[0];
+}
+
 app.whenReady().then(async () => {
+  ensureProtocol();
+  // A LINK THAT STARTED THIS PROCESS. It is in argv, and there is no window yet to give it to, so it waits.
+  {
+    const link = (process.argv || []).find((a) => String(a).startsWith(`${PROTOCOL}://`));
+    if (link) deliverLink(link);
+  }
   // THE CONFIG PARSER IS AN ES MODULE and this process is CJS on Node 16, where `require()` of
   // one does not exist. It is loaded here, once, before the window can ask for the model list;
   // a copy in this directory is what drifted from the CLI in the first place.
@@ -1481,6 +1624,14 @@ app.whenReady().then(async () => {
   // `api.both` installs identically on both surfaces, which is the point of the split.
   await loadPluginsForWindow();
   createWindow();
+  // A LINK THAT ARRIVED WHILE THE WINDOW WAS BEING BUILT.
+  if (pendingLink && mainWindow) {
+    const held = pendingLink;
+    pendingLink = null;
+    mainWindow.webContents.once('did-finish-load', () => {
+      mainWindow.webContents.send('collab:invite', held);
+    });
+  }
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   startAutoUpdate();
   installLaunchCommand();
@@ -1867,6 +2018,13 @@ ipcMain.handle('sessions:setFlag', async (_e, id, flag, value) => {
 // which session the turn is running in, because a new conversation has no id until the server
 // names it, and the window keys everything on that id.
 ipcMain.handle('turn:start', async (_e, sessionId, text, opts) => {
+  // A JOINED WINDOW SENDS THE PROMPT TO THE PEER. This is the whole of "take part": the turn runs on the
+  // server that owns the conversation, and its events come back through `turn-event` like any other.
+  if (peerConn) {
+    const r = await collabForward('submit', { text: String(text || '') });
+    return r && r.ok ? { ok: true } : { ok: false, error: (r && r.error) || 'the peer refused' };
+  }
+
   try {
     // THE MODE THE READER CHOSE. The server keeps it on the session, so the turn it runs applies
     // the same policy the chip advertises.
@@ -1885,6 +2043,13 @@ ipcMain.handle('turn:start', async (_e, sessionId, text, opts) => {
 // take a turn's save with it; the server interrupts its own agent first, exactly as the
 // terminal's Esc does, and writes the session down before it answers.
 ipcMain.handle('turn:stop', async (_e, sessionId) => {
+  // STOPPING IS THE PEER'S TURN TO STOP. Sending it here would interrupt a session this window is not even
+  // watching, while the turn the reader wants stopped kept running on the other machine.
+  if (peerConn) {
+    const r = await collabForward('interrupt', {});
+    return !!(r && r.ok);
+  }
+
   try {
     await openResident(sessionId);
     await residentRequest('interrupt', {}, 10_000);
@@ -1912,6 +2077,11 @@ ipcMain.handle('turn:remap', (_e, from, to) => {
   return true;
 });
 ipcMain.handle('turn:approve', async (_e, sessionId, id, approved) => {
+  // AN APPROVAL BELONGS TO THE TURN THAT ASKED, and while joined that turn is the peer's.
+  if (peerConn) {
+    const r = await collabForward('approve', { target: String(id), approved: !!approved });
+    return !!(r && r.ok);
+  }
   // THE RESIDENT SERVER OWNS THE TURN IT STARTED, and its approvals are its own map.
   //
   // `answerApproval` writes to a child's stdin, which is the shape a per-turn `hncode` process uses. Under
@@ -1930,7 +2100,12 @@ ipcMain.handle('turn:approve', async (_e, sessionId, id, approved) => {
 });
 // A question asks for a map of answers, keyed by question text, exactly as the tool returns it.
 ipcMain.handle('turn:answer', async (_e, sessionId, id, answers) => {
-  // Same split as `turn:approve`: the resident server keeps its own pending-question map.
+  // Same split as `turn:approve`, and the same reason: the pending question is in the peer's list of them.
+  if (peerConn) {
+    const r = await collabForward('answer', { target: String(id), answers: answers || {} });
+    return !!(r && r.ok);
+  }
+  // The resident server keeps its own pending-question map.
   if (resident.ready) {
     try {
       await residentRequest('answer', { target: String(id), answers: answers || {} }, 10_000);
@@ -1946,8 +2121,9 @@ ipcMain.handle('turn:steer', (_e, sessionId, text) => writeToChild(sessionId, { 
 // Stdin to a foreground command. The CLI looks the process up on its agent's ctx and writes it,
 // so the window does not need to know which child is running — only that a line was typed.
 ipcMain.handle('turn:stdin', (_e, sessionId, text) => writeToChild(sessionId, { type: 'stdin', text: String(text || '') }));
-// Move a foreground command to the background — the terminal's Ctrl+B.
-ipcMain.handle('turn:background', (_e, sessionId) => writeToChild(sessionId, { type: 'background' }));
+// Move a foreground command to the background — the terminal's Ctrl+B. Registered further down, where the
+// resident-server call it needs is in scope; the per-turn `writeToChild` shape has no child to write to when the
+// turn runs inside the resident server, which is every turn this window starts.
 // The composer's `!` escape runs through the same shell a terminal would use.
 ipcMain.handle('shell:run', (_e, command, cwd) => runShell(command, cwd));
 
@@ -3231,17 +3407,238 @@ function startAutoUpdate() {
     if (mainWindow) mainWindow.webContents.send("update:ready", { version: i && i.version });
   });
 
-  // Once at launch, then every six hours. A tighter interval buys nothing: the release
-  // cadence is days.
+  // Once at launch, then every half hour. A release cadence measured in days does not need a tighter loop, and
+  // this one only reads a small manifest.
   autoUpdater.checkForUpdates().catch(() => {});
-  const timer = setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
+  const timer = setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 30 * 60 * 1000);
   if (timer.unref) timer.unref();
 }
 
 ipcMain.handle("update:install", () => {
   try {
     const { autoUpdater } = require("electron-updater");
-    autoUpdater.quitAndInstall();
+    // INSTALL ON THE WAY OUT, NOT UNDER THE READER. `quitAndInstall` closes the window immediately, and it does
+    // so whether or not a turn is running: the assembled prompt, the streaming reply and the running command all
+    // go with it. The downloaded build is already on disk and installs when the app quits on its own.
+    autoUpdater.autoInstallOnAppQuit = true;
+    mainWindow?.close();
     return true;
   } catch { return false; }
+});
+
+/**
+ * Move a running foreground command to the background.
+ *
+ * THE TERMINAL'S Ctrl+B. There is no child process here to signal — the turn runs inside the resident server —
+ * so this has to ask it. The command keeps running and becomes a task whose output TaskList / TaskOutput read.
+ */
+ipcMain.handle('turn:background', async (_e, sessionId) => {
+  try {
+    await openResident(sessionId);
+    return await residentRequest('background', {}, 10_000);
+  } catch (e) {
+    rendererLog('[turn] background failed: ' + ((e && e.message) || e));
+    return false;
+  }
+});
+
+
+/**
+ * Check for an update now, and say what happened.
+ *
+ * THE WINDOW HAS A BUTTON FOR THIS, and the launch-time check runs before anyone is looking: a reader who
+ * wants to know whether this build is current had to restart the app to find out. The answer comes back as a
+ * value rather than only as an event, because the caller is a click and needs something to show for it.
+ *
+ * `autoDownload` is on, so an available build starts downloading here and `update:ready` follows when it lands.
+ */
+ipcMain.handle('update:check', async () => {
+  try {
+    const { autoUpdater } = require('electron-updater');
+    const r = await autoUpdater.checkForUpdates();
+    const latest = r && r.updateInfo && r.updateInfo.version;
+    const current = app.getVersion();
+    return { ok: true, current, latest: latest || current, newer: !!latest && latest !== current };
+  } catch (e) {
+    // A dev run has no feed at all, which is the ordinary case for this answer rather than a fault.
+    return { ok: false, current: app.getVersion(), error: (e && e.message) || String(e) };
+  }
+});
+
+// ---- collaboration ---------------------------------------------------------------------------
+//
+// Two windows, one conversation. The server owns the turn; the peer follows it. Everything a peer sees arrives
+// through the same `turn-event` channel the local window uses, so the transcript, the tool cards and the model
+// chip are the same code — this process is only the transport.
+//
+// WHAT CROSSES THE NETWORK IS ENCRYPTED AND INVITED. See `src/collab-crypto.js`: the token is never sent, both
+// sides derive a key from it over a fresh nonce, and every frame is sealed with the sequence number as AAD.
+// TLS wraps the lot with this machine's own certificate, which the peer pins.
+
+
+/**
+ * Forward an op to the joined peer, when there is one.
+ *
+ * `null` means this window is not collaborating, and the caller should do what it always did. A joined window
+ * must NOT touch its own server for a turn op: the conversation is on the peer, and opening it locally would
+ * start a second, unrelated session that never answers.
+ */
+async function collabForward(op, payload) {
+  if (!peerConn) return null;
+  try {
+    return { ok: true, result: await peerConn.request(op, payload || {}, 60_000) };
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || String(e) };
+  }
+}
+
+/** Load the CLI's collaboration modules once. */
+async function collabModules() {
+  const cryptoUrl = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'collab-crypto.js')).href;
+  const peerUrl = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'collab-peer.js')).href;
+  const certUrl = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'collab-cert.js')).href;
+  const [crypto, peer, cert] = await Promise.all([import(cryptoUrl), import(peerUrl), import(certUrl)]);
+  return { crypto, peer, cert };
+}
+
+/**
+ * Start sharing this window's conversation.
+ *
+ * The port is picked by the OS, so two windows on one machine never fight over one. `listenNetwork` runs inside
+ * the resident server, which is where the conversation actually is — this window only asks it to.
+ */
+ipcMain.handle('collab:share', async () => {
+  try {
+    const { cert } = await collabModules();
+    const pair = cert.ensureCert();
+    // The server owns the turn and therefore the listener. `share_start` returns what a peer needs.
+    const info = await residentRequest('share_start', { cert: { certPem: pair.certPem, keyPem: pair.keyPem, fingerprint: pair.fingerprint } }, 15_000);
+    shareState = info || null;
+    rendererLog('[collab] sharing on port ' + (info && info.port));
+    return info;
+  } catch (e) {
+    rendererLog('[collab] share failed: ' + ((e && e.message) || e));
+    return { error: (e && e.message) || String(e) };
+  }
+});
+
+ipcMain.handle('collab:stopSharing', async () => {
+  try {
+    await residentRequest('share_stop', {}, 8_000);
+  } catch { /* the server is gone, which also ends the share */ }
+  shareState = null;
+  mainWindow?.webContents.send('collab:sharing', null);
+  return true;
+});
+
+/**
+ * Join another window's conversation.
+ *
+ * The certificate is pinned from the moment it is stored: the renderer shows the fingerprint first and stores it
+ * only after the reader confirms, so this call is the second half of a decision the reader already made.
+ */
+ipcMain.handle('collab:join', async (_e, { host, port, token, certPem } = {}) => {
+  if (peerConn) { try { peerConn.close(); } catch { /* gone */ } peerConn = null; }
+  try {
+    const { peer } = await collabModules();
+    const conn = new peer.PeerConn({
+      host,
+      port,
+      token,
+      certPem,
+      // EVERY EVENT FROM THE PEER ARRIVES HERE and is forwarded as it is. The renderer's turn-event switch has
+      // no idea whether a given event came from its own server or another one, which is the point.
+      onEvent: (ev) => {
+        const sid = String((ev && ev.sessionId) || '');
+        mainWindow?.webContents.send('turn-event', { sessionId: sid, event: ev });
+      },
+      onClose: (why) => {
+        peerConn = null;
+        mainWindow?.webContents.send('collab:closed', { reason: why || 'the peer disconnected' });
+      },
+    });
+    await conn.open();
+    peerConn = conn;
+    // WHAT THE PEER IS SHOWING, so the rail can name it without a second round trip.
+    const info = await conn.request('share_info', {}, 15_000);
+    rendererLog('[collab] joined ' + host + ':' + port);
+    mainWindow?.webContents.send('collab:info', { ...info, host, port });
+    return { ok: true, info };
+  } catch (e) {
+    peerConn = null;
+    rendererLog('[collab] join failed: ' + ((e && e.message) || e));
+    return { ok: false, error: (e && e.message) || String(e) };
+  }
+});
+
+ipcMain.handle('collab:leave', () => {
+  if (peerConn) { try { peerConn.close(); } catch { /* gone */ } }
+  peerConn = null;
+  return true;
+});
+
+/**
+ * Ask the peer to do something, the same ops the local window sends to its own server.
+ *
+ * A PEER IS NOT A VIEWER. `op` is forwarded as it stands, so submit, interrupt, approve and background work the
+ * same way they do locally — which is what "everybody can act" means.
+ */
+ipcMain.handle('collab:request', async (_e, op, payload) => {
+  if (!peerConn) return { ok: false, error: 'not joined' };
+  try {
+    const result = await peerConn.request(String(op), payload || {}, 60_000);
+    return { ok: true, result };
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || String(e) };
+  }
+});
+
+/** Inspect a certificate without connecting, so the reader can compare the fingerprint first. */
+ipcMain.handle('collab:inspect', async (_e, certPem) => {
+  try {
+    const { peer } = await collabModules();
+    return peer.inspectPeer(certPem);
+  } catch (e) {
+    return { error: (e && e.message) || String(e) };
+  }
+});
+
+/** This machine's own certificate and fingerprint, for the sharing dialog. */
+ipcMain.handle('collab:ownCert', async () => {
+  try {
+    const { cert } = await collabModules();
+    const pair = cert.ensureCert();
+    return { fingerprint: pair.fingerprint, name: pair.name, certPem: pair.certPem, dir: cert.certDir() };
+  } catch (e) {
+    return { error: (e && e.message) || String(e) };
+  }
+});
+
+/**
+ * Show the folder the certificate lives in.
+ *
+ * Two reasons a reader wants it: to install the certificate on another machine so the warning goes away, and to
+ * delete it — deleting it is the only way to stop a peer that pinned it from trusting this machine, and a file
+ * nobody can find is a control nobody has.
+ */
+/** The link a peer can be sent: the whole invitation, packed. */
+ipcMain.handle('collab:link', (_e, invite) => {
+  try {
+    const json = JSON.stringify(invite || {});
+    // base64url, unpadded: a URL-safe alphabet with no `+`, `/` or `=` to be eaten by a chat client.
+    const packed = Buffer.from(json, 'utf8').toString('base64')
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return `${PROTOCOL}://join?invite=${packed}`;
+  } catch { return ''; }
+});
+
+ipcMain.handle('collab:openCertDir', async () => {
+  try {
+    const { cert } = await collabModules();
+    const dir = cert.certDir();
+    const err = await shell.openPath(dir);
+    return err ? { ok: false, error: err } : { ok: true, dir };
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || String(e) };
+  }
 });

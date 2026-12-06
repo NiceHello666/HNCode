@@ -607,6 +607,12 @@ const b = baseUrl.replace(/\/+$/, '');
     injectTime: process.env.HNCODE_INJECT_TIME
       ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_INJECT_TIME)
       : (root.inject_time === false || root.inject_time === 'false' ? false : true),
+    // WHERE THIS MACHINE IS, and the language to answer in. Its own switch: the country is a stronger
+    // fingerprint than the zone alone, and a reader may want the date without sending their whereabouts on every
+    // request. Off means the model is told nothing rather than guessed at.
+    injectPlace: process.env.HNCODE_INJECT_PLACE
+      ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_INJECT_PLACE)
+      : (root.inject_place === false || root.inject_place === 'false' ? false : true),
     // WHICH SHELL THE BASH TOOL RUNS, on Windows only.
     //
     // A fresh Windows 7 carries Windows PowerShell 2, and on that combination Node never reports a child

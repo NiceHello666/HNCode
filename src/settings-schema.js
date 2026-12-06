@@ -139,6 +139,10 @@ export const SETTINGS_SCHEMA = [
   // the setting existed only for someone editing config.toml by hand.
   { key: 'inject_time', ...bool(true),
     ui: { tab: 'appearance', group: 'Display', label: 'Send the current time', hint: 'Adds a timestamp to each request, so the model knows the date' } },
+  // WHERE THIS MACHINE IS, and the language to answer in. A separate switch from the clock: the country is a
+  // stronger fingerprint than the zone alone, and a reader may want the date without sending the second one.
+  { key: 'inject_place', ...bool(true),
+    ui: { tab: 'appearance', group: 'Display', label: 'Send the location', hint: 'Tells the model which country this is, so it answers in that language unless asked otherwise' } },
   { key: 'sampling', ...bool(true),
     label: 'Send sampling parameters',
     help: 'Off sends no temperature/top_p at all, for a provider that rejects them (several do, for reasoning models).' },
