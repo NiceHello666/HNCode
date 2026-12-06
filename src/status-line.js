@@ -41,7 +41,12 @@ export function statusTallyText({ rounds = 0, steps = 0, tokRate = 0, cost = '' 
     : tr('status.steps', '{n} steps', { n: steps }));
   // THE RATE IS ALWAYS PRINTED, ZERO INCLUDED. Zero says the model is not producing right
   // now, which is a fact about the turn; dropping the part made the row look broken.
-  parts.push(`${Math.round(tokRate)} tok/s`);
+  //
+  // NOT WHEN IT IS NOT A NUMBER. A rate is measured over an interval, and an interval of zero — the first
+  // chunk of a turn, a resumed session with no timing — divides into NaN, which printed as "NaN tok/s".
+  // Zero says the same thing truthfully.
+  const rate = Number.isFinite(tokRate) ? Math.round(tokRate) : 0;
+  parts.push(`${rate} tok/s`);
   return parts.join(' | ');
 }
 

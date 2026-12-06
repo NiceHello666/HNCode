@@ -1338,7 +1338,13 @@ export async function fetchModels({ baseUrl, apiKey, protocol, throwOnError = fa
     if (throwOnError) throw new Error('no base URL');
     return [];
   }
-  const url = `${b}/models`;
+  // ANTHROPIC LISTS ITS MODELS UNDER /v1, like everything else it serves.
+  //
+  // The base URL is used exactly as configured — `https://api.anthropic.com` has no version segment, and
+  // `${b}/models` answered 404 there, so a provider added with that protocol discovered nothing at all. The
+  // same rule the chat endpoint already applies: add /v1 only when the base does not carry a version.
+  const versioned = protocol === 'anthropic' && !/\/v\d+$/.test(b) ? `${b}/v1` : b;
+  const url = `${versioned}/models`;
   const headers = { 'content-type': 'application/json' };
   if (protocol === 'anthropic') {
     if (apiKey) headers['x-api-key'] = apiKey;

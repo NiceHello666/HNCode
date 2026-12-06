@@ -1478,6 +1478,13 @@ function renderMessages() {
     return;
   }
 
+  // A REBUILD MUST NOT MOVE THE READER.
+  //
+  // Clearing the body resets `scrollTop` to 0, so a reader who had scrolled up was thrown to the top and then
+  // dragged to the bottom by the next paint. The tallies decide which path runs, and a tool card changing
+  // state is enough to choose this one — so it happened mid-turn, repeatedly, on the rows being read.
+  const keepTop = body.scrollTop;
+  const keepPinned = state.pinnedToBottom !== false;
   body.textContent = '';
   // One reflow for 300 rows instead of 300: build off-DOM, then append once.
   //
@@ -1487,6 +1494,14 @@ function renderMessages() {
   const frag = document.createDocumentFragment();
   for (const m of state.messages) renderMessageInto(frag, m);
   body.appendChild(frag);
+  // PUT IT BACK BEFORE ANYONE ELSE ADDS TO IT.
+  //
+  // Every caller that cares about the reader's place measures `scrollHeight` around this call and restores the
+  // offset itself — `loadEarlierMessages` prepends rows and then adds the height they introduced. Restoring
+  // here only undoes the reset, so those measurements describe the same anchor they would have without a
+  // rebuild. Following the tail is the one case where the caller wants the bottom instead, and it says so by
+  // leaving `pinnedToBottom` on.
+  body.scrollTop = keepPinned ? body.scrollHeight : keepTop;
   // NOW THEY HAVE WIDTHS. A rebuilt reasoning row was appended showing its opening; the offset needs
   // real widths, which only exist once the node is attached.
   for (const row of body.querySelectorAll('.think-row')) {
