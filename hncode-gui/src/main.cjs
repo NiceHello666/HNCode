@@ -441,8 +441,13 @@ async function ensureResident() {
     // WAIT FOR THE SOCKET, NOT FOR THE PROCESS. A named pipe exists only once the server has
     // called listen(), and connecting before that fails with ENOENT — which is not a failure,
     // it is "not yet".
+    //
+    // THE BUDGET IS 30 SECONDS, NOT 10. Measured on a cold start: the child was spawned at 06.493 and began
+    // listening at 17.800 — twelve seconds, most of it Node loading the CLI — and the loop gave up at 17.358,
+    // four hundred milliseconds short. The window then reported "connect ENOENT" for a server that was
+    // starting correctly, and the retry only worked because a second attempt found the pipe already there.
     let lastErr = null;
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 300; i++) {
       try {
         const s = await connectOnce(sockPath);
         resident.socket = s;
@@ -2390,7 +2395,9 @@ ipcMain.handle('models:save', async (_e, choice) => {
     const after = readModels();
     kept = !!choice && after.current === choice.model;
   } catch { /* the write is still what it was */ }
-  rendererLog('[model] save ' + JSON.stringify(choice && choice.model) + ' wrote=' + ok + ' kept=' + kept);
+  // LOGGED ONLY WHEN IT DID NOT STICK. A save that worked needs no line, and one that did not is the only
+  // case anybody reads this file for.
+  if (!ok || !kept) rendererLog('[model] save ' + JSON.stringify(choice && choice.model) + ' wrote=' + ok + ' kept=' + kept);
   // THE SERVER RE-READS ITS CONFIG. It holds the one resolved at startup, so a picker that only
   // writes the file changes what the NEXT launch sends to, not the turn the reader asks for now.
   try {

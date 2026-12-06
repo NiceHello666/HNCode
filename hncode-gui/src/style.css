@@ -864,7 +864,7 @@ html.reduced-motion {
 .new-pane[hidden] { display: none; }
 /* One column for the whole application: the same measure the transcript and the composer use, so
    the field does not jump width and position between starting a session and continuing it. */
-.new-inner { width: 100%; max-width: var(--col); margin: 0 auto; padding: 0 20px; }
+.new-inner { width: 100%; margin: 0 auto; padding: 0 20px; }
 
 /* The greeting types itself in once, on the frame the pane appears. It is centred to match the
    card beneath it: left-aligned, the group read as lopsided against a full-width card. */

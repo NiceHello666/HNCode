@@ -55,17 +55,14 @@ export function getGoalOwner() {
 export const spec = {
   name: 'Goal',
   description: [
-    'Set, read or clear the objective you are working towards across turns.',
+    'Set, read or clear the objective you work towards across turns.',
     '',
-    'A turn ends when you stop responding. While a goal is set the agent restarts you with it quoted back, so',
-    'use it for work that genuinely needs several turns — not for something you can finish now.',
+    'While a goal is set, the agent restarts you with it quoted back after each turn. Use it for work that',
+    'genuinely spans several turns, not for something you can finish now.',
     '',
-    '- set: start or replace it. Write a finishable outcome ("all callers of X migrated and the suite passes"),',
-    '  not an activity ("work on X").',
+    '- set: a finishable outcome ("all callers of X migrated, suite passes"), not an activity ("work on X").',
     '- status: read it back.',
-    '- clear: you are done. Call this the moment the goal is met; otherwise the loop restarts you again.',
-    '',
-    'The user can set the same goal with /goal and can pause it. Never clear a goal you have not met.',
+    '- clear: only once the goal is met.',
   ].join('\n'),
   parameters: {
     type: 'object',
