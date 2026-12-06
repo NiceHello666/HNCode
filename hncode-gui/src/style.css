@@ -700,7 +700,7 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 @keyframes blink { 50% { opacity: 0; } }
 /* THE CARET KEEPS BLINKING. It marks where the text is still arriving; frozen, it reads as a
    cursor somebody left behind. It is a hard on/off, not motion. */
-@media (prefers-reduced-motion: reduce) {
+html.reduced-motion {
   .caret { animation: blink 1.4s steps(2) infinite; }
 }
 
@@ -1165,11 +1165,12 @@ html.reduced-motion .model-menu, html.reduced-motion .model-menu .mm-sub { anima
   overflow: hidden;
   transition: height .22s var(--ease-standard), opacity .18s var(--ease-standard);
   opacity: 0;
-  /* THE SAME WIDTH AS THE CARD AND THE ROWS BELOW IT, centred by its own margin, and joined to
-     the layer under it: no bottom margin and square corners at the seam, because the stack is one
-     object. */
-  width: min(var(--col), 100% - 40px);
-  max-width: min(var(--col), 100% - 40px);
+  /* THE SAME WIDTH AS THE CARD BELOW IT, which is `max-width: var(--col)` on the card's own box.
+     This row used `min(var(--col), 100% - 40px)`, a second percentage subtracted from a value that was
+     already a percentage — the row came out narrower than the card and shifted off its left edge, so the
+     "working" strip hung past the composer instead of sitting on top of it. */
+  width: 100%;
+  max-width: var(--col);
   margin: -1px auto;
   border-radius: var(--r) var(--r) 0 0;
 }
@@ -1242,7 +1243,7 @@ html.reduced-motion .model-menu, html.reduced-motion .model-menu .mm-sub { anima
   0% { background-position: 150% 0; }
   66.6667%, 100% { background-position: -50% 0; }
 }
-@media (prefers-reduced-motion: reduce) {
+html.reduced-motion {
   /* A STATUS LIGHT DOES NOT GO OUT. The preference is about large movement across the screen, and
      a 14px ring turning in place is the only thing that says a long turn is alive — a stopped one
      is indistinguishable from a stuck window. It turns more slowly and stops dashing, which is
@@ -1313,7 +1314,7 @@ html.reduced-motion .model-menu, html.reduced-motion .model-menu .mm-sub { anima
 .ctx-ring.warn .ctx-fill { stroke: var(--warn); }
 .ctx-ring.hot .ctx-fill { stroke: var(--err); }
 .ctx-ring.hot { color: var(--err); }
-@media (prefers-reduced-motion: reduce) { .ctx-fill { transition: none; } }
+html.reduced-motion { .ctx-fill { transition: none; } }
 
 /* DICTATION. Same slot and height as the model chip beside it, because it is one more thing the
    next message carries — not a separate toolbar. The `on` state is the only colour it takes. */
@@ -1360,7 +1361,7 @@ html.reduced-motion .mic-btn.on { animation: none; }
 /* A running turn keeps this button as "stop", so it must not look inert: a slow breath says the
    thing it stops is still alive. Under reduced motion it is simply solid. */
 @keyframes send-live { from { opacity: .6; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .send-round.stop { animation: none; } }
+html.reduced-motion { .send-round.stop { animation: none; } }
 .send-round svg { width: 14px; height: 14px; }
 
 /* ---- model popover ---------------------------------------------------------- */
@@ -1778,7 +1779,7 @@ input.switch:checked::after { left: 18px; background: var(--solid-fg); }
  *
  * Redefining the keyframes is what does it: every rule that names fade-up, sheet-in, pop-in and
  * the two slides keeps its animation and loses only the geometry. */
-@media (prefers-reduced-motion: reduce) {
+html.reduced-motion {
   @keyframes fade-up { from { opacity: 0; } to { opacity: 1; } }
   @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
   @keyframes slide-in-left { from { opacity: 0; } to { opacity: 1; } }
@@ -2155,9 +2156,11 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
    like the same object. */
 .queue-bar {
   display: flex; flex-direction: column; gap: 0;
-  /* THE CARD'S WIDTH. The wrapper no longer pads, so the inset is applied here. */
-  width: min(var(--col), 100% - 40px);
-  max-width: min(var(--col), 100% - 40px);
+  /* THE CARD'S WIDTH, spelled the same way the card spells it. `min(var(--col), 100% - 40px)` nested a
+     percentage inside a value that is already one, so this layer came out narrower than the card and the
+     stack's left edge stepped in and out between rows. */
+  width: 100%;
+  max-width: var(--col);
   /* THE OUTERMOST LAYER KEEPS THE ROUNDED TOP: it is the only edge the reader sees against the
      page. Everything below it joins square. */
   margin: -1px auto; padding: 0;

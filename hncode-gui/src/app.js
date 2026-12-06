@@ -2465,9 +2465,25 @@ function paintStreamingTail(m) {
     // span kept across the call would be dropped with the rest.
     txt.textContent = '';
     try { txt.appendChild(cachedMarkdown(m.text)); } catch { txt.textContent = m.text; }
-  } else if (txt._mdPending !== m.text) {
-    // BETWEEN PARSES the plain tail is appended, so letters keep arriving without a re-parse.
-    txt._mdPending = m.text;
+    // WHAT WAS DRAWN IS NOW STALE, so the tail appended between parses has to start from this text.
+    txt._mdShown = String(m.text || '');
+  } else if (txt._mdShown != null && String(m.text || '').startsWith(txt._mdShown)) {
+    // THE LETTERS THAT ARRIVED SINCE THE LAST PARSE, APPENDED AS THEY ARE.
+    //
+    // This branch used to record `_mdPending` and append nothing, so the reply stood still for the whole
+    // interval and then jumped: every 90ms the entire subtree was cleared and rebuilt, which across a long
+    // answer reads as the message animating rather than growing. The new characters are now written in
+    // place, and the next parse replaces them with their Markdown form.
+    const added = String(m.text || '').slice(txt._mdShown.length);
+    if (added) {
+      let tail = txt._mdTail;
+      if (!tail || !tail.isConnected) {
+        tail = el('span', 'md-tail');
+        txt.appendChild(tail);
+      }
+      tail.textContent = String(tail.textContent || '') + added;
+      txt._mdShown = String(m.text || '');
+    }
   }
   if (m.streaming && String(m.text || '').trim()) attachCaret(txt);
 
@@ -2564,13 +2580,32 @@ function updateToolOutput(tool) {
     toolPaintQueued.delete(detail);
     if (!detail.isConnected) return;
     const pre = box.querySelector('pre');
+    const source = withCommandLine(tool);
     if (pre) {
-      pre.replaceWith(renderPlain(tool.output, tool.args));
+      pre.replaceWith(renderPlain(source, tool.args));
       return;
     }
     box.textContent = '';
-    box.appendChild(renderPlain(tool.output, tool.args));
+    box.appendChild(renderPlain(source, tool.args));
   });
+}
+
+/**
+ * The output a Bash card shows: the command as its first line, then what it printed.
+ *
+ * IT BELONGS ON BOTH PATHS. The full render prepended the command line and the streaming update did not, so
+ * the line appeared while the card was folded and vanished the moment the command produced its first output,
+ * leaving a page of text with nothing saying what produced it.
+ *
+ * The terminal does not need this: its command row unfolds in place. This is the window catching up to the
+ * same idea with the one tool it can.
+ */
+function withCommandLine(tool) {
+  const name = tool.name || '';
+  if (tool.diff || name !== 'Bash') return tool.output;
+  const cmd = tool.args && typeof tool.args.command === 'string' ? tool.args.command.trim() : '';
+  if (!cmd) return tool.output;
+  return '> ' + cmd.replace(/\r?\n/g, ' ') + '\n' + String(tool.output || '');
 }
 
 // EVENTS FOR A SESSION YOU ARE NOT LOOKING AT ARE KEPT, NOT DROPPED.
@@ -3192,6 +3227,7 @@ function answerApproval(approved, remember) {
   const a = state.approval;
   if (!a) return;
   window.hncode.turn.approve(a.sessionId, a.id, approved);
+  if (!approved) markCallDeclined(a);
   if (approved && remember && a.name && a.args) {
     window.hncode.approvals.remember(a.sessionId, a.name, a.args);
     showContextNotice(t('approval.remembered', { what: toolLabel(a.name, a.args).target || a.name }));
@@ -3201,6 +3237,37 @@ function answerApproval(approved, remember) {
   paintWaitingTitle(false);
   syncComposerForPendingDecision();
   showNextApproval();
+  if (!approved) renderMessages();
+}
+
+/**
+ * Say on the card that a declined call did not run.
+ *
+ * NOTHING ELSE WILL. The tool never executed, so no `tool_result` arrives and the card kept its grey
+ * "writing" dot for the rest of the turn - which reads as "still deciding" while the model had already
+ * been told no.
+ *
+ * IT CANNOT BE FOUND BY ID. The approval carries its own request id (`ap-...`), generated when the prompt
+ * is raised; the card is keyed by the provider's call id (`chatcmpl-tool-...`). The two never match, which
+ * is why looking it up that way changed nothing on screen. The request does carry the tool's name, and the
+ * card waiting for that answer is the newest one still in `writing` with the same name.
+ */
+function markCallDeclined(approval) {
+  if (!approval || !approval.name) return;
+  let match = null;
+  for (const m of state.messages) {
+    for (const tool of (Array.isArray(m && m.tools) ? m.tools : [])) {
+      if (tool.status !== 'writing' || tool.name !== approval.name) continue;
+      // THE NEWEST IS THE ONE WAITING. A turn can raise two calls of the same tool, and the older is
+      // already running or finished; only the one at the end of the queue is blocked on this answer.
+      if (!match || (tool.at || 0) >= (match.at || 0)) match = tool;
+    }
+  }
+  if (!match) return;
+  match.failed = true;
+  match.status = 'err';
+  match.output = t('approval.deniedNote');
+  match.open = true;
 }
 
 // ---- composer ----------------------------------------------------------------
@@ -6105,7 +6172,25 @@ $('#modelSearch').addEventListener('keydown', (e) => {
 // that has nothing to do with the turn being written.
 
 // The provider pane owns its own editing state; see providers.js for why.
-const providerPane = createProviderPane({ bridge: window.hncode, t, state, $, askConfirm });
+//
+// `onSaved` RE-READS THE MODEL LIST for the composer's picker. The pane can only refresh itself, and the
+// picker holds what `startApp` gave it — so without this a provider added in Settings did not reach the
+// model menu until the window was restarted.
+const providerPane = createProviderPane({
+  bridge: window.hncode, t, state, $, askConfirm,
+  onSaved: async () => {
+    const pack = await window.hncode.models.read();
+    if (!pack) return;
+    state.models = pack;
+    // THE CURRENT MODEL MAY BE GONE: the provider it belonged to can be renamed or removed in the same
+    // save, and a chip naming a model that no longer exists sends the next turn to a provider that is not
+    // there. An empty answer leaves the choice to the user rather than silently picking one.
+    if (!(pack.models || []).some((m) => m.id === state.selectedModel)) {
+      state.selectedModel = pack.current || '';
+    }
+    renderModelChip();
+  },
+});
 
 // ---- settings: categories, switches, providers -------------------------------
 

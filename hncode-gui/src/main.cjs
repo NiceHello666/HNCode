@@ -571,7 +571,8 @@ function forwardResidentEvent(ev, activeSessions) {
   // THE WINDOW KEYS EVERY EVENT ON A SESSION. The per-turn process put it there; the protocol
   // knows which conversation the event belongs to, and this is where that is attached.
   if (ev.type === 'data' || ev.type === 'think' || ev.type === 'done' || ev.type === 'error' || ev.type === 'usage'
-    || ev.type === 'tool_start' || ev.type === 'tool_use' || ev.type === 'tool_result') {
+    || ev.type === 'tool_start' || ev.type === 'tool_use' || ev.type === 'tool_result'
+    || ev.type === 'approval-request') {
     rendererLog('[in] ' + ev.type + ' id=' + JSON.stringify(out.id || '') + ' name=' + JSON.stringify(out.name || '')
       + ' diff=' + (out.diff ? 'yes' : '-') + ' keys=' + JSON.stringify(Object.keys(out).join(','))
       + ' sid=' + String(sid).slice(-8));
@@ -1344,6 +1345,96 @@ ipcMain.handle('registry:reload', async () => {
 // running process disagree again.
 app.setAppUserModelId('com.hncode.gui');
 
+/**
+ * Put a `hncode-gui` command on the PATH, on the platforms whose installers cannot do it.
+ *
+ * WINDOWS IS NOT THIS FUNCTION'S BUSINESS. Its NSIS installer writes the shim and the registry entry at
+ * install time (`build/installer.nsh`), which is the one point where a Windows installer can still touch
+ * the system.
+ *
+ * macOS and Linux have no equivalent hook: electron-builder's `afterPack` runs on the BUILD machine, not
+ * the user's, and an AppImage has no install step at all. The first launch is the only moment this process
+ * runs on the user's own machine, so it is where the command is created — once, and only when running from
+ * a package.
+ *
+ * Nothing here is fatal. A PATH the user cannot write to, a read-only home, a shell that is not there:
+ * every failure leaves the window working and only costs the convenience.
+ */
+function installLaunchCommand() {
+  if (!app.isPackaged) return;                 // a dev run has no stable path to point at
+  if (process.platform === 'win32') return;    // the installer already did it
+
+  // ON LINUX, ONLY THE AppImage ITSELF CAN BE POINTED AT.
+  //
+  // The runtime sets `$APPIMAGE` when a user launches the file directly, and that is the one path that
+  // outlives the process. Launched any other way — through this very command on a later run, or from a
+  // file manager that copies rather than runs — the variable is absent and `process.execPath` names a
+  // mount point that is deleted on exit. Writing that would leave a command that works once.
+  if (process.platform === 'linux' && !process.env.APPIMAGE) {
+    rendererLog('[launch] no $APPIMAGE; the command is written when the AppImage runs directly');
+    return;
+  }
+
+  try {
+    const home = os.homedir();
+    const binDir = path.join(home, '.local', 'bin');
+    const target = path.join(binDir, 'hncode-gui');
+
+    // WHAT THE COMMAND RUNS.
+    //
+    // THE MAC PATH IS THE BUNDLE'S PARENT, not a guess from the command's own location: `~/.local/bin` is
+    // nowhere near `/Applications`, and deriving it produced a path that never resolved.
+    //
+    // LINUX RESOLVES AT RUN TIME, not at write time. An AppImage mounts itself at a fresh `/tmp/.mount_…`
+    // on every launch and deletes it on exit, so neither `process.execPath` nor a captured `$APPIMAGE`
+    // stays true once the user moves the file. The launcher asks `$APPIMAGE` first because that is exact
+    // while it is set, and falls back to the one place an AppImage puts itself when asked to install:
+    // `~/Applications`.
+    const body = process.platform === 'darwin'
+      ? [
+        '#!/bin/sh',
+        '# Starts HNCode. Written on first launch; delete it to remove the command.',
+        'exec open -a "/Applications/HNCode.app" --args "$@"',
+        '',
+      ].join('\n')
+      : [
+        '#!/bin/sh',
+        '# Starts HNCode. Written on first launch; delete it to remove the command.',
+        'if [ -n "$APPIMAGE" ] && [ -x "$APPIMAGE" ]; then exec "$APPIMAGE" "$@"; fi',
+        'for f in "$HOME/Applications/HNCode.AppImage" /opt/HNCode.AppImage; do',
+        '  [ -x "$f" ] && exec "$f" "$@"',
+        'done',
+        'echo "hncode-gui: cannot find the AppImage. Move it to ~/Applications/HNCode.AppImage." >&2',
+        'exit 1',
+        '',
+      ].join('\n');
+
+    // A LATER LAUNCH MAY POINT AT A NEWER INSTALL, so the file is rewritten rather than kept. Skipping
+    // the write is how a command ends up starting a version the user has already replaced.
+    fs.mkdirSync(binDir, { recursive: true });
+    const existing = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : '';
+    if (existing !== body) {
+      fs.writeFileSync(target, body, { mode: 0o755 });
+      rendererLog('[launch] wrote ' + target);
+    }
+
+    // AND TELL THE SHELLS. Skipped when the line is already there, so a second launch does not append it
+    // again. `.profile` is what a login shell reads on both platforms; the other two cover a terminal
+    // started some other way.
+    const line = 'export PATH="$HOME/.local/bin:$PATH"';
+    for (const name of ['.profile', '.bashrc', '.zshrc']) {
+      const file = path.join(home, name);
+      let text = '';
+      try { text = fs.readFileSync(file, 'utf8'); } catch { /* not there: do not create it */ }
+      if (!text || text.includes(line)) continue;
+      fs.appendFileSync(file, `\n# Added by HNCode\n${line}\n`, 'utf8');
+      rendererLog('[launch] added ~/.local/bin to ' + name);
+    }
+  } catch (e) {
+    rendererLog('[launch] could not install the command: ' + ((e && e.message) || e));
+  }
+}
+
 app.whenReady().then(async () => {
   // THE CONFIG PARSER IS AN ES MODULE and this process is CJS on Node 16, where `require()` of
   // one does not exist. It is loaded here, once, before the window can ask for the model list;
@@ -1360,6 +1451,7 @@ app.whenReady().then(async () => {
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   startAutoUpdate();
+  installLaunchCommand();
 })
 .catch((e) => {
   // LOUD, AND THEN QUIT: a window that opens without its parser shows an empty model list and
@@ -1787,9 +1879,36 @@ ipcMain.handle('turn:remap', (_e, from, to) => {
   broadcastRuntime();
   return true;
 });
-ipcMain.handle('turn:approve', (_e, sessionId, id, approved) => answerApproval(sessionId, id, approved));
+ipcMain.handle('turn:approve', async (_e, sessionId, id, approved) => {
+  // THE RESIDENT SERVER OWNS THE TURN IT STARTED, and its approvals are its own map.
+  //
+  // `answerApproval` writes to a child's stdin, which is the shape a per-turn `hncode` process uses. Under
+  // the resident server there is no such child in this process: the turn runs inside the server, and the
+  // only way to settle a prompt is the socket. Without this branch a denial went nowhere — the request
+  // stayed pending in the server and the turn sat until its five-minute timer expired.
+  if (resident.ready) {
+    try {
+      await residentRequest('approve', { target: String(id), approved: !!approved }, 10_000);
+      return true;
+    } catch (e) {
+      rendererLog('[approve] resident refused: ' + ((e && e.message) || e));
+    }
+  }
+  return answerApproval(sessionId, id, approved);
+});
 // A question asks for a map of answers, keyed by question text, exactly as the tool returns it.
-ipcMain.handle('turn:answer', (_e, sessionId, id, answers) => writeToChild(sessionId, { id, answers: answers || {} }));
+ipcMain.handle('turn:answer', async (_e, sessionId, id, answers) => {
+  // Same split as `turn:approve`: the resident server keeps its own pending-question map.
+  if (resident.ready) {
+    try {
+      await residentRequest('answer', { target: String(id), answers: answers || {} }, 10_000);
+      return true;
+    } catch (e) {
+      rendererLog('[answer] resident refused: ' + ((e && e.message) || e));
+    }
+  }
+  return writeToChild(sessionId, { id, answers: answers || {} });
+});
 // Steering injects a line into the turn that is already running.
 ipcMain.handle('turn:steer', (_e, sessionId, text) => writeToChild(sessionId, { type: 'steer', text: String(text || '') }));
 // Stdin to a foreground command. The CLI looks the process up on its agent's ctx and writes it,
@@ -2558,7 +2677,32 @@ ipcMain.handle('providers:remove', async (_e, name) => {
 
 
 // The settings screen: the same config.toml keys the CLI reads, in groups.
-ipcMain.handle('settings:read', () => readSettings());
+//
+// DEFAULTS ARE FILLED IN FROM THE SCHEMA. `readSettings` returns only the keys the file happens to
+// contain, so a fresh config left every control blank — the currency segment showed neither USD nor CNY
+// selected, and the window displayed nothing where the terminal would have printed the default. The schema
+// is the CLI's own, and `effectiveValue` is the function it uses to answer "what is this set to", so the
+// two front ends cannot disagree about a default.
+ipcMain.handle('settings:read', async () => {
+  const raw = readSettings();
+  try {
+    const schema = await srcModule('settings-schema.js');
+    // `effectiveValue` reads `cfg.raw`, the shape the CLI keeps, so the file's values are wrapped under
+    // that key before it is asked.
+    const asCfg = { raw };
+    const out = { ...raw };
+    for (const key of (schema.settableKeys() || [])) {
+      if (out[key] !== undefined) continue;
+      const def = schema.effectiveValue(asCfg, key);
+      if (def !== undefined) out[key] = def;
+    }
+    return out;
+  } catch {
+    // A schema that will not load is not a reason to show no settings: the file's own values still
+    // describe the session, and only the untouched keys fall back to blank.
+    return raw;
+  }
+});
 // Settings must go through hncode's own coercion: an enum arrives as the string "60" from a
 // segmented control and would otherwise be written into config.toml as a quoted string where
 // the schema expects a number.
