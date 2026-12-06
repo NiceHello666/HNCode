@@ -11554,20 +11554,23 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // leading slash depending on the caller. It goes out with ONE slash, so the model sees the message
       // as the person wrote it rather than as a bare word the composer mangled.
       const asTyped = `/${String(cmdRaw || '').replace(/^\/+/, '')}`.trim();
-      // AND IT OBEYS THE SAME QUEUE RULE AS ANY OTHER MESSAGE.
+      // NO NOTICE, AND NO `sendPrompt`.
       //
-      // A turn is running, so this text is not a command and it is not something to inject into the
-      // request already in flight — it is the user's next message, exactly like a line that does not
-      // start with a slash. `sendPrompt` would hand it to the RUNNING turn, which is the one thing the
-      // plain-text path deliberately avoids (Ctrl-S is the explicit way to inject). Typing `/some note`
-      // mid-turn therefore went out immediately while typing `some note` waited for the turn to end.
+      // `sendPrompt` is `submit`, and `submit` sends anything starting with a slash back into `dispatch` —
+      // so an unknown command called itself until the stack ran out (`RangeError: Maximum call stack size
+      // exceeded`, with a frame on the line below). The text has to skip the command path entirely.
+      //
+      // The notice went with it. A message that is sent anyway does not need a line above it saying "no such
+      // command": a typo is better answered by the model asking what was meant, and a message that went out
+      // is not an error to report.
+      //
+      // A RUNNING TURN QUEUES IT, like any other message. Handing it to the turn in flight is what Ctrl-S is
+      // for, so the plain-text path must not do it.
       if (state.running && state.agent) {
         state.queued.push(asTyped);
-        notice(`No such command: ${asTyped.split(/\s+/)[0]} — queued as a message`, 'info');
         return;
       }
-      notice(`No such command: ${asTyped.split(/\s+/)[0]} — sent as a message instead`, 'info');
-      await sendPrompt(asTyped);
+      await h.sendAsMessage(asTyped);
       return;
     }
   }
@@ -15272,6 +15275,12 @@ export async function startTUI(opts) {
     // a command that saves or sends gets the real thing instead of undefined.
     saveSession: (s) => sess.saveSession(s || session),
     sendPrompt: (text) => submit(typeof text === 'string' ? text : undefined),
+    // TEXT THAT MUST NOT BE READ AS A COMMAND.
+    //
+    // `sendPrompt` above is `submit`, and `submit` routes a leading slash straight back into `dispatch` — so
+    // an unknown command that was "sent as a message" through it re-entered dispatch and recursed until the
+    // stack ran out. This goes to the turn directly, which is what "send this text" has always meant.
+    sendAsMessage: (text) => runAgent(String(text || '')),
     // The three reload paths. Each is guarded by `if (h.xxx)` in dispatch, so a missing one made
     // `/reload` and `/move` report "not available in this host" — true, but only because nothing
     // had wired them. They call the same functions the CLI itself uses at startup.

@@ -916,6 +916,25 @@ function stopTurnAndCloseDialogs() {
 }
 
 
+/**
+ * Put a conversation's name in the header and in the window title.
+ *
+ * THE TITLE ARRIVES LATE. `auto_title` names a conversation from its first exchange, so a session that is
+ * open while the turn runs has no name yet. The header was written once, when the session was opened, and
+ * never looked again — so the rail showed a name the header above the transcript did not. Every path that
+ * can learn a name goes through here: opening a session, and finishing a turn.
+ *
+ * An empty name shows the same placeholder the rail uses; a blank header reads as one that failed to paint.
+ */
+function paintConvoTitle(title) {
+  const named = String(title || '').trim();
+  const line = $('#convoTitle');
+  if (line) line.textContent = named || t('sessions.untitled');
+  // The terminal puts the session title in ITS window title; this is the surface that did not, so a taskbar
+  // or alt-tab list could not say which conversation was open.
+  document.title = named ? named + ' \u2014 HNCode' : 'HNCode';
+}
+
 async function openSession(id, opts = {}) {
   // ONLY THE TURN BELONGING TO THIS CONVERSATION IS STOPPED. This used to stop whatever was
   // running, which killed the work in another session the moment you glanced at a different one —
@@ -1006,13 +1025,7 @@ async function openSession(id, opts = {}) {
   showNewPane(false);
 
   const s = state.sessions.find((x) => x.id === id) || {};
-  // The same placeholder the rail uses: a session without a title is a real case, and an empty
-  // header is indistinguishable from one that failed to paint.
-  const shownTitle = String(s.title || '').trim() || t('sessions.untitled');
-  $('#convoTitle').textContent = shownTitle;
-  // The terminal writes the session title into its window title; the window is the surface that
-  // did not, so a taskbar or alt-tab list could not say which conversation was open.
-  document.title = s.title ? s.title + ' \u2014 HNCode' : shownTitle + ' \u2014 HNCode';
+  paintConvoTitle(s.title);
   const badges = [s.plan && 'plan', s.focus && 'focus', s.swarm && 'swarm', s.ptcMode && 'ptc']
     .filter(Boolean).map((k) => t('mode.' + k));
   // ONLY what the composer does not already say. The model, effort, PERMISSION and the folder are
@@ -1556,10 +1569,15 @@ async function approvePlan(id, planText) {
  * whole config is read once at start and after every save, in `state.cfg`.
  */
 function toolStartsOpen() {
-  // A STRING "true" is what a hand-edited config holds, and `=== true` read it as off.
-  // Defaulted OFF here, unlike the switches `flagOn` reads: an absent key must keep the
-  // compact transcript the window has always shown.
-  if (!state.cfg || state.cfg.show_tool_details === undefined) return false;
+  // DEFAULTED OFF HERE, AND THE SCHEMA'S OWN DEFAULT DOES NOT COUNT.
+  //
+  // The terminal's schema says `true` — its transcript is one line per call, and opening the body there is
+  // how a reader sees any output at all. The window draws the output on the card itself, so an expanded card
+  // is a wall of text by default and nobody asked for one. Filling the schema's defaults into `state.cfg`
+  // (which the settings screen needs) made this read `true` for everyone, so only a value the READER wrote
+  // to the file is honoured: `__set` names the keys that came from the file rather than from a default.
+  const chosen = Array.isArray(state.cfg.__set) && state.cfg.__set.includes('show_tool_details');
+  if (!chosen) return false;
   return flagOn(state.cfg.show_tool_details);
 }
 
@@ -3045,8 +3063,22 @@ async function onTurnDone({ sessionId, finalId, code }) {
       const s = (state.sessions || []).find((x) => x.id === doneId);
       if (s) {
         state.rounds = Number(s.rounds) || state.rounds;
-        state.statusLine = statusFromRecord(s);
-        paintStatusLine();
+        // AWAITED, BECAUSE IT IS ASYNC. It resolves the session's cost through the price table, so the value
+        // here is a Promise until it settles — assigning that to the status line printed "[object Promise]"
+        // on every turn that ended with a known cost. Everything below still runs: the row is repainted when
+        // the figure arrives instead of one frame earlier with the previous numbers.
+        statusFromRecord(s).then((line) => {
+          if (state.currentId !== doneId) return;
+          state.statusLine = line;
+          paintStatusLine();
+        }).catch(() => { /* the previous line stays */ });
+        // THE TITLE ARRIVES AFTER THE TURN, NOT BEFORE IT.
+        //
+        // `auto_title` names the conversation from its first exchange, so a session opened while it ran had
+        // no name yet and this window never looked again — the header stayed empty for the rest of the
+        // session even though the rail showed the name. The terminal writes its window title from the same
+        // field and refreshed it here for the same reason.
+        paintConvoTitle(s.title);
       }
     }
     // THE RECORD IS WRITTEN AFTER THE CHILD EXITS, so the read inside `openSession` can land
@@ -4961,7 +4993,13 @@ function paintContextBreakdown() {
  * all: it told the reader to go and find the menu above the composer.
  */
 function renderModelChip() {
-  console.log('[chip] selected=' + JSON.stringify(state.selectedEffort) + ' models.effort=' + JSON.stringify(state.models.effort));
+  // THE MODEL, NOT ONLY THE EFFORT. This line reported the thinking level twice and the model never, so a
+  // report of "the chip says model" could not be confirmed from the log at all — the only way to see what the
+  // renderer had was to read the DOM on the machine in question.
+  console.log('[chip] selectedModel=' + JSON.stringify(state.selectedModel)
+    + ' pack.current=' + JSON.stringify(state.models && state.models.current)
+    + ' selectedEffort=' + JSON.stringify(state.selectedEffort)
+    + ' pack.effort=' + JSON.stringify(state.models && state.models.effort));
   const m = state.selectedModel || state.models.current || 'model';
   const rawEffort = state.selectedEffort && state.selectedEffort !== 'off' ? state.selectedEffort : '';
   // The TUI prints a readable level, not the config key; the menu uses the same labels.
@@ -5089,7 +5127,20 @@ function chooseModelFor(slot, id) {
     const offer = (entry && entry.effortLevels) || [];
     const effort = state.selectedEffort && (!offer.length || offer.includes(state.selectedEffort))
       ? state.selectedEffort : '';
-    window.hncode.models.save({ model: id, effort });
+    // A REFUSED SAVE IS NOT SILENT. This call used to be fire-and-forget, so a write that failed left the
+    // chip showing the new choice and config.toml holding the old one — the next start read the old value and
+    // the click looked like it had never happened.
+    window.hncode.models.save({ model: id, effort }).then((ok) => {
+      if (ok !== false) return;
+      showContextNotice(t('settings.saveFailed'));
+      // PUT THE CHIP BACK. `state.selectedModel` was changed by the click, and leaving it wrong makes the
+      // window describe a configuration that is not on disk.
+      state.selectedModel = state.models.current || '';
+      renderModelChip();
+    }).catch((e) => {
+      showContextNotice(t('settings.saveFailed'));
+      console.error('[model] save failed:', e && e.message);
+    });
     paintModelSlots();
     return;
   }

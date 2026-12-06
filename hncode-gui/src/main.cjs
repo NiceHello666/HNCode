@@ -568,13 +568,17 @@ function forwardResidentEvent(ev, activeSessions) {
   if (sid) activeSessions.add(sid);
   const out = { ...ev };
   delete out.sessionId;
-  // THE WINDOW KEYS EVERY EVENT ON A SESSION. The per-turn process put it there; the protocol
-  // knows which conversation the event belongs to, and this is where that is attached.
-  if (ev.type === 'data' || ev.type === 'think' || ev.type === 'done' || ev.type === 'error' || ev.type === 'usage'
+  // LOGGED: THE EVENTS THAT NAME A CALL OR END SOMETHING.
+  //
+  // `data` and `think` are the token stream — one line per chunk, hundreds per reply, and they say nothing
+  // the transcript does not. What a diagnostic needs is which tool started, which came back, and how a turn
+  // ended. Logging the token stream cost a synchronous file write per token, which is what made a streamed
+  // answer arrive in stalls.
+  if (ev.type === 'done' || ev.type === 'error'
     || ev.type === 'tool_start' || ev.type === 'tool_use' || ev.type === 'tool_result'
     || ev.type === 'approval-request') {
     rendererLog('[in] ' + ev.type + ' id=' + JSON.stringify(out.id || '') + ' name=' + JSON.stringify(out.name || '')
-      + ' diff=' + (out.diff ? 'yes' : '-') + ' keys=' + JSON.stringify(Object.keys(out).join(','))
+      + ' failed=' + (out.failed === true ? 'yes' : '-')
       + ' sid=' + String(sid).slice(-8));
   }
   mainWindow?.webContents.send('turn-event', { sessionId: sid, event: out });
@@ -809,18 +813,17 @@ function startTurn(sessionId, text, opts = {}) {
       rendererLog('[turn] non-json stdout: ' + String(line).slice(0, 160));
       return;
     }
-    // TOKEN STREAMS ARE NOT LOGGED PER TOKEN. `data` arrives once per chunk — often hundreds a
-    // second — and one line each turned the diagnostics into a wall that hid the events that
-    // matter. The first data event of a burst is logged with its length; the rest are counted
-    // and flushed on the next non-data event.
-    if (ev.type === 'data') {
+    // TOKEN STREAMS ARE NOT LOGGED PER CHUNK. `data` and `think` arrive once per token — often hundreds a
+    // second — and one line each turned the diagnostics into a wall that hid the events that matter. The
+    // first chunk of a burst is noted; the rest are counted and flushed on the next event that is not one.
+    if (ev.type === 'data' || ev.type === 'think') {
       dataLogCount += 1;
       if (!dataLogStarted) {
         dataLogStarted = true;
-        rendererLog('[turn] event data (streaming…)');
+        rendererLog('[turn] streaming…');
       }
     } else {
-      if (dataLogCount > 1) rendererLog('[turn] event data x' + dataLogCount);
+      if (dataLogCount > 1) rendererLog('[turn] ' + dataLogCount + ' stream chunks');
       dataLogCount = 0;
       dataLogStarted = false;
       rendererLog('[turn] event ' + ev.type);
@@ -1073,19 +1076,43 @@ function createWindow() {
   // a single long session can write megabytes; without a cut this file grew without bound and
   // the diagnostics it exists for became unreadable.
   const LOG_MAX = 2 * 1024 * 1024;
-  const logLine = (s) => {
+  // WRITTEN IN BATCHES, NOT PER LINE.
+  //
+  // This used to do three synchronous file operations per log line — `statSync` to check the size,
+  // `appendFileSync` to write — and a reply produces one line for every token. The main process sat in the
+  // filesystem while events queued up behind it, which is what a streamed answer felt like: the text arrived
+  // in stalls. Lines are buffered now and flushed on a timer, and the size is tracked in memory.
+  let logBuf = [];
+  let logSize = -1;            // unknown until the first append
+  let logTimer = null;
+  const flushLog = () => {
+    logTimer = null;
+    if (!logBuf.length) return;
+    const chunk = logBuf.join('');
+    logBuf = [];
     try {
-      try {
-        const st = fs.statSync(logPath);
-        if (st.size > LOG_MAX) {
-          const text = fs.readFileSync(logPath, "utf8");
-          fs.writeFileSync(logPath, text.slice(text.length - (LOG_MAX >> 1)));
-        }
-      } catch { /* no file yet */ }
-      // A TIMESTAMP, because the useful question about a log is how long something took — the
-      // working marker's whole life is a few seconds and a bare transcript cannot show that.
-      fs.appendFileSync(logPath, new Date().toISOString().slice(11, 23) + ' ' + s + '\n');
+      if (logSize < 0) { try { logSize = fs.statSync(logPath).size; } catch { logSize = 0; } }
+      if (logSize + chunk.length > LOG_MAX) {
+        // KEEP THE NEWEST HALF. Read once, at the rotation — not on every line.
+        let text = '';
+        try { text = fs.readFileSync(logPath, 'utf8'); } catch { /* no file yet */ }
+        text += chunk;
+        text = text.slice(text.length - (LOG_MAX >> 1));
+        fs.writeFileSync(logPath, text, 'utf8');
+        logSize = text.length;
+        return;
+      }
+      fs.appendFileSync(logPath, chunk);
+      logSize += chunk.length;
     } catch { /* best effort */ }
+  };
+  const logLine = (s) => {
+    // A TIMESTAMP, because the useful question about a log is how long something took.
+    logBuf.push(new Date().toISOString().slice(11, 23) + ' ' + s + '\n');
+    // A CRASH MUST NOT LOSE ITS OWN LINE, and a burst must not grow without bound: flush immediately past a
+    // few kilobytes, otherwise on the next tick.
+    if (logBuf.length > 200) { if (logTimer) clearTimeout(logTimer); flushLog(); return; }
+    if (!logTimer) { logTimer = setTimeout(flushLog, 500); if (logTimer.unref) logTimer.unref(); }
   };
   rendererLog = logLine;
   mainWindow.webContents.on('console-message', (_e, level, message, line, source) => {
@@ -2355,6 +2382,15 @@ ipcMain.handle('models:saveModelEntry', async (_e, provider, modelId) => {
 
 ipcMain.handle('models:save', async (_e, choice) => {
   const ok = saveModelChoice(choice || {});
+  // READ IT BACK. `saveModelChoice` reports whether the write went through, not whether the file now says
+  // what was asked — and "the choice did not survive a restart" is exactly the failure this has to catch,
+  // because the window would otherwise show the new model while config.toml still held the old one.
+  let kept = false;
+  try {
+    const after = readModels();
+    kept = !!choice && after.current === choice.model;
+  } catch { /* the write is still what it was */ }
+  rendererLog('[model] save ' + JSON.stringify(choice && choice.model) + ' wrote=' + ok + ' kept=' + kept);
   // THE SERVER RE-READS ITS CONFIG. It holds the one resolved at startup, so a picker that only
   // writes the file changes what the NEXT launch sends to, not the turn the reader asks for now.
   try {
@@ -2362,7 +2398,7 @@ ipcMain.handle('models:save', async (_e, choice) => {
   } catch (e) {
     rendererLog('[models] reload failed: ' + ((e && e.message) || e));
   }
-  return ok;
+  return ok && kept;
 });
 
 // Window controls. The frame is ours, so minimise/maximise/close have to be wired up.
@@ -2696,7 +2732,11 @@ ipcMain.handle('settings:read', async () => {
       const def = schema.effectiveValue(asCfg, key);
       if (def !== undefined) out[key] = def;
     }
-    return out;
+    // WHICH OF THESE THE READER ACTUALLY CHOSE. A filled-in default is the terminal's opinion, and the
+    // window does not share all of them — `show_tool_details` is `true` there because its transcript is one
+    // line per call, while an expanded card here is a wall of text. Without this the window cannot tell "the
+    // file says false" from "nobody said anything".
+    return { ...out, __set: Object.keys(raw) };
   } catch {
     // A schema that will not load is not a reason to show no settings: the file's own values still
     // describe the session, and only the untouched keys fall back to blank.
