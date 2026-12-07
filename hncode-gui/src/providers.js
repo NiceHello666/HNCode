@@ -32,8 +32,9 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
       protocol: p.protocol,
       keyHint: p.keyHint,
       hasKey: p.hasKey,
-      key: '',            // only set once the user types a replacement
-      editingKey: false,
+      // THE STORED VALUE, prefilled into the one input that edits it. Empty means "no key yet", which the
+      // placeholder says; a save writes whatever this holds.
+      key: p.key || '',
       isNew: false,
       // WHERE IT CAME FROM, carried through so a refresh can re-pull this provider's model table
       // from models.dev instead of asking the endpoint for bare ids.
@@ -102,31 +103,19 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
       protocolRow.appendChild(protocol);
       card.appendChild(protocolRow);
 
+      // THE KEY IS ONE FIELD, ALWAYS THERE. It used to be a masked label with Edit and Done buttons beside it,
+      // which is three controls and two states for one value — and Done existed only to close what Edit opened.
+      // A password input with the stored key in it is one control, and a change is an edit rather than a retype.
       const keyRow = el('div', 'provider-row');
       keyRow.appendChild(el('label', '', t('settings.apiKey')));
-      if (p.editingKey) {
-        const key = el('input');
-        key.type = 'text';
-        key.value = p.key;
-        key.placeholder = p.hasKey ? p.keyHint : t('settings.notSet');
-        key.spellcheck = false;
-        key.addEventListener('input', () => { p.key = key.value.trim(); });
-        keyRow.appendChild(key);
-      } else {
-        const shown = el('div', 'provider-key-hidden', p.hasKey ? p.keyHint : t('settings.notSet'));
-        if (!p.hasKey) shown.classList.add('unset');
-        keyRow.appendChild(shown);
-      }
-      const editKey = el('button', 'link-btn', p.editingKey ? t('settings.done') : t('settings.edit'));
-      editKey.type = 'button';
-      editKey.addEventListener('click', () => {
-        // "DONE" CLOSES THE FIELD; IT DOES NOT UNDO IT. This used to reset `p.key` on the way out, so a key
-        // typed and then confirmed was gone before the Save button was ever pressed — the one sequence the two
-        // buttons invite. The value stays in the draft until a save clears it.
-        p.editingKey = !p.editingKey;
-        paint();
-      });
-      keyRow.appendChild(editKey);
+      const key = el('input', 'form-input provider-key');
+      key.type = 'password';
+      key.value = p.key || p.realKey || '';
+      key.placeholder = p.hasKey ? p.keyHint : t('settings.notSet');
+      key.spellcheck = false;
+      key.autocomplete = 'off';
+      key.addEventListener('input', () => { p.key = key.value.trim(); });
+      keyRow.appendChild(key);
       card.appendChild(keyRow);
 
       // RE-FETCH THE MODELS. The terminal has Ctrl+R for this on the provider list; its use is the same
@@ -137,10 +126,23 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
       refresh.addEventListener('click', async () => {
         refresh.disabled = true;
         refresh.textContent = t('provider.discovering');
-        // NO SAVE FIRST. This button asks the endpoint what it offers; the provider's own settings are the Save
-        // button's business, and saving here meant writing an entry whose key this pane cannot read — the only
-        // thing that erasure ever accomplished.
+        // SAVED FIRST, BECAUSE DISCOVERY READS THE FILE. The panel holds a draft, and the base URL, the protocol
+        // and the key a reader just typed are all in it — asking the endpoint from the draft is the only way the
+        // refresh tests what is on screen rather than what was there before the edit.
         //
+        // The key is safe to pass now: the field carries the real value, not a mask. `|| undefined` still means
+        // "unchanged" for a provider whose key the reader never touched.
+        await bridge.models.saveProvider({
+          name: p.name,
+          renameFrom: p.originalName && p.originalName !== p.name ? p.originalName : undefined,
+          baseUrl: p.baseUrl,
+          protocol: p.protocol,
+          apiKey: p.key || undefined,
+          // Preserved across a save: without them the refresh would demote a catalog provider to a hand-entered
+          // one, and the next pull would lose the limits and prices with it.
+          known: p.known || undefined,
+          catalog: p.catalog || undefined,
+        });
         // A CATALOG PROVIDER REFRESHES FROM THE CATALOG. Its model table, context windows, output limits,
         // thinking levels and prices all come from models.dev; asking only the endpoint returns ids and nothing
         // else, so the numbers would quietly degrade on every refresh.
@@ -150,12 +152,14 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
           const hit = (entries || []).find((e) => e.id === p.catalog);
           if (hit) catalogModels = hit.models;
         }
-        const found = await bridge.models.discover(p.name, p.baseUrl, '', p.protocol, catalogModels)
+        const found = await bridge.models.discover(p.name, p.baseUrl, p.key || '', p.protocol, catalogModels)
           .catch(() => ({ ok: false, count: 0 }));
         refresh.disabled = false;
-        refresh.textContent = found && found.ok
-        ? t(found.source === 'catalog' ? 'provider.discoveredCatalog' : 'provider.discovered', { n: found.count })
-          : t('provider.discoverFailed');
+        // AN EMPTY ANSWER IS SAID AS ONE. The models that were already there are still there — discovery wrote
+        // nothing — so telling the reader "0 found" reads as if the table had been emptied.
+        refresh.textContent = !found || !found.ok
+          ? t('provider.discoverFailed')
+          : (found.empty ? t('provider.discoverEmpty') : t(found.source === 'catalog' ? 'provider.discoveredCatalog' : 'provider.discovered', { n: found.count }));
         setTimeout(() => { refresh.textContent = t('provider.refreshModels'); }, 4000);
         await load();
       });

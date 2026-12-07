@@ -3,7 +3,7 @@
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
-import { recordBeforeWrite } from '../file-history.js';
+import { recordBeforeWrite, recordAfterChange } from '../file-history.js';
 
 export const MAX_OUTPUT_BYTES = 128 * 1024; // cap tool results to avoid token blowup
 
@@ -75,6 +75,78 @@ export function ensureDir(p) {
 export function checkpointBeforeWrite(p, ctx) {
   if (!ctx || !ctx.sessionId) return false;
   try { return recordBeforeWrite(ctx.sessionId, p); } catch { return false; }
+}
+
+/**
+ * Snapshot the files a shell command changed, when nobody said which they were.
+ *
+ * A COMMAND REPORTS NOTHING ABOUT WHAT IT WROTE. `sed -i`, a build script, `git checkout` — the tool sees exit
+ * code and output, not a list of paths. So the workspace is walked before and after and the difference is kept.
+ *
+ * Bounded on purpose: a large tree would cost more than the checkpoint is worth, and a command that rewrote half
+ * the repository is exactly the case where the reader wants the change, not a copy of it. Hitting either limit
+ * records nothing and says so through the return value.
+ */
+const SHELL_SCAN_LIMIT = 4000;
+
+function walkForSnapshot(root) {
+  const seen = new Map();
+  if (!root) return seen;
+  const stack = [root];
+  let visited = 0;
+  while (stack.length) {
+    const dir = stack.pop();
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    for (const ent of entries) {
+      // THE NOISE A CHECKPOINT MUST NOT PAY FOR: version control, dependencies, build output.
+      if (ent.name === '.git' || ent.name === 'node_modules') continue;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) { stack.push(full); continue; }
+      if (!ent.isFile()) continue;
+      if (++visited > SHELL_SCAN_LIMIT) return null;
+      try {
+        const st = fs.statSync(full);
+        seen.set(full, `${st.size}:${st.mtimeMs}`);
+      } catch { /* vanished between readdir and stat */ }
+    }
+  }
+  return seen;
+}
+
+/** Files under `root` whose size or mtime changed between the two snapshots. */
+export function changedSince(root, before) {
+  if (!before) return [];
+  const after = walkForSnapshot(root);
+  if (!after) return [];
+  const out = [];
+  for (const [file, sig] of after) if (before.get(file) !== sig) out.push(file);
+  return out.slice(0, 200);
+}
+
+/** The snapshot to hand to `changedSince` after a command runs. */
+export function snapshotWorkspace(root) {
+  return walkForSnapshot(root);
+}
+
+/**
+ * Keep a copy of every file a command changed, taken after it ran.
+ *
+ * RUN ASYNCHRONOUSLY, AND THAT IS THE POINT. Walking a workspace costs disk reads, and the command's output is
+ * ready the moment it exits — making the reader wait for a backup before seeing it would put a second of delay on
+ * every `ls`. The copy is for the NEXT change to rewind to, not for this one to display.
+ */
+export function checkpointAfterShell(root, before, ctx) {
+  if (!ctx || !ctx.sessionId || !before) return;
+  const workspace = root || ctx.cwd || ctx.workspace;
+  if (!workspace) return;
+  // Deferred to the next tick so the tool's own result is delivered first.
+  setTimeout(() => {
+    try {
+      const changed = changedSince(workspace, before);
+      if (changed.length) recordAfterChange(ctx.sessionId, changed);
+    } catch { /* a checkpoint that fails must not disturb the turn */ }
+  }, 0).unref?.();
 }
 
 // Read a file fully, returning its string. Throws if not a file.

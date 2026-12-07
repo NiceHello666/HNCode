@@ -103,8 +103,13 @@ export function recordBeforeWrite(sessionId, filePath) {
     const dir = historyDir(sessionId);
     try {
       fs.mkdirSync(dir, { recursive: true });
-      const name = crypto.createHash('sha1').update(abs).digest('hex').slice(0, 16)
-        + '-' + crypto.randomBytes(3).toString('hex') + '.bak';
+      // THE NAME SAYS WHAT IT IS. A hash was compact and told a reader nothing: forty .bak files in one folder,
+      // indistinguishable, and no way to tell which one held the file you wanted without opening each. The
+      // folder and the file name survive, so a listing is readable; the random suffix keeps two writes to the
+      // same file in one turn from colliding.
+      const parent = path.basename(path.dirname(abs)) || 'root';
+      const base = path.basename(abs).replace(/[^\w.-]+/g, '_').slice(0, 60);
+      const name = `${parent}__${base}-${crypto.randomBytes(3).toString('hex')}.bak`;
       backup = path.join(dir, name);
       fs.writeFileSync(backup, content);
     } catch {
@@ -113,6 +118,53 @@ export function recordBeforeWrite(sessionId, filePath) {
   }
   turn.files.push({ path: abs, existed, backup });
   return writeIndex(sessionId, doc);
+}
+
+/**
+ * Record a file's CURRENT content as the version to restore — for a change made by something that did not say
+ * which files it touched.
+ *
+ * A SHELL COMMAND CAN REWRITE ANYTHING, and it reports nothing. The Edit and Write tools open a checkpoint before
+ * they touch a file; a `sed -i`, a build script or a `git checkout` has no such moment, so the state to rewind to
+ * was the one BEFORE the command ran and it is gone by the time anyone knows what changed. What is left is the
+ * state after it — still worth keeping, because the next turn's change can be rewound to it, and because a reader
+ * can see what the command produced.
+ *
+ * The FIRST record for a path in a turn wins, exactly as `recordBeforeWrite` does: later calls in the same turn
+ * would otherwise overwrite the earliest copy with a half-changed one.
+ */
+export function recordAfterChange(sessionId, filePaths) {
+  const list = Array.isArray(filePaths) ? filePaths : [filePaths];
+  if (!list.length) return 0;
+  let saved = 0;
+  for (const filePath of list) {
+    if (!filePath) continue;
+    const abs = path.resolve(String(filePath));
+    const doc = readIndex(sessionId);
+    const turn = doc.turns[doc.turns.length - 1];
+    if (!turn) { beginTurn(sessionId); continue; }
+    if (turn.files.some((f) => f.path === abs)) continue;
+
+    let content = null;
+    try { content = fs.readFileSync(abs); } catch { continue; }   // gone: nothing to keep
+
+    const dir = historyDir(sessionId);
+    let backup = '';
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const parent = path.basename(path.dirname(abs)) || 'root';
+      const base = path.basename(abs).replace(/[^\w.-]+/g, '_').slice(0, 60);
+      backup = path.join(dir, `${parent}__${base}-${crypto.randomBytes(3).toString('hex')}.bak`);
+      fs.writeFileSync(backup, content);
+    } catch { continue; }
+
+    // `after: true` marks a copy taken AFTER the change, so a reader — or a future rewind that wants to be strict
+    // about what "before the turn" means — can tell the two apart.
+    turn.files.push({ path: abs, existed: true, backup, after: true });
+    saved += 1;
+    writeIndex(sessionId, doc);
+  }
+  return saved;
 }
 
 // How many turns are on record.

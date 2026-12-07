@@ -269,6 +269,7 @@ export const PATCH_TARGETS = [
   "file-history.js#describeRewind",
   "file-history.js#historyDir",
   "file-history.js#listCheckpoints",
+  "file-history.js#recordAfterChange",
   "file-history.js#recordBeforeWrite",
   "file-history.js#restoreCheckpoint",
   "file-history.js#rewind",
@@ -1071,4 +1072,4 @@ export const PATCH_TARGET_SET = new Set(PATCH_TARGETS);
 /** True when `target` names a real, patchable symbol. */
 export function isPatchTarget(target) { return PATCH_TARGET_SET.has(String(target)); }
 
-export const GENERATED_FROM = "hncode src/ (103 files, 1058 symbols)";
+export const GENERATED_FROM = "hncode src/ (103 files, 1059 symbols)";
