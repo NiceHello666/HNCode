@@ -1461,6 +1461,8 @@ export const NOTICE_ZH = {
   "Listening… release to insert": "正在听… 松开插入",
   "Speech input is unavailable": "语音输入不可用",
   "No speech engine was found.": "没有找到语音识别引擎",
+
+  "↑ ↑ walks through your input history": "↑ ↑ 翻阅你的输入历史",
 };
 
 // The UI's active language, shared with the render modules (rows, panels, file tree)

@@ -15,7 +15,7 @@
 // leave Win7 users with no GUI at all. The trade-off is a frozen renderer, so the frontend
 // avoids modern-only CSS deliberately.
 
-const { app, BrowserWindow, ipcMain, dialog, nativeTheme, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, nativeTheme, clipboard, shell } = require('electron');
 // EVERY TURN IS A CHILD PROCESS. This line was replaced by a comment in an earlier edit, and the
 // absence is silent until the first send: `spawn is not defined`, reported as "could not start
 // hncode" — which reads like a missing install rather than a missing import.
@@ -3507,15 +3507,25 @@ async function collabModules() {
  * The port is picked by the OS, so two windows on one machine never fight over one. `listenNetwork` runs inside
  * the resident server, which is where the conversation actually is — this window only asks it to.
  */
-ipcMain.handle('collab:share', async () => {
+ipcMain.handle('collab:share', async (_e, opts = {}) => {
   try {
     const { cert } = await collabModules();
     const pair = cert.ensureCert();
+    // THE PORT IS THE CALLER'S TO CHOOSE. A fixed one is what a router forward points at, so it has to survive
+    // the fact that the operating system would rather hand out a random one.
+    const wantPort = Number(opts.port) > 0 ? Number(opts.port) : 0;
     // The server owns the turn and therefore the listener. `share_start` returns what a peer needs.
-    const info = await residentRequest('share_start', { cert: { certPem: pair.certPem, keyPem: pair.keyPem, fingerprint: pair.fingerprint } }, 15_000);
+    const info = await residentRequest('share_start', {
+      port: wantPort,
+      cert: { certPem: pair.certPem, keyPem: pair.keyPem, fingerprint: pair.fingerprint },
+    }, 15_000);
     shareState = info || null;
+    // WHAT THE INTERNET SEES, when the reader knows better than the interface list. It changes only what the
+    // link advertises; the listener still binds every interface.
+    if (shareState && opts.publicHost) shareState.publicHost = String(opts.publicHost).trim();
+    if (shareState && opts.name) shareState.name = String(opts.name).trim();
     rendererLog('[collab] sharing on port ' + (info && info.port));
-    return info;
+    return shareState;
   } catch (e) {
     rendererLog('[collab] share failed: ' + ((e && e.message) || e));
     return { error: (e && e.message) || String(e) };

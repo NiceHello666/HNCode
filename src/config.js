@@ -1280,6 +1280,14 @@ export async function importProviderModels(provider, { baseUrl, apiKey, protocol
   // REPLACED, not appended. `addModel` skips an id that is already present, which made a
   // refresh a no-op: the endpoint's new ids landed, but every model that was already in the
   // file kept the metadata it was first written with, even when the catalog had corrected it.
+  //
+  // AN EMPTY RESULT IS NOT AN EMPTY CATALOGUE. Discovery fails for a wrong key, a dead endpoint, a 502 from a
+  // gateway — and writing [] over the table deletes every model the provider had, so the picker went blank and
+  // the only way back was a refresh that happened to succeed. Nothing is known about the endpoint from a failed
+  // request, so nothing is written.
+  if (!entries.length) {
+    return { count: 0, fromCatalog: '', empty: true };
+  }
   try {
     replaceProviderModels(provider, entries);
     return { count: entries.length, fromCatalog: live.length ? 'merged' : 'catalog' };

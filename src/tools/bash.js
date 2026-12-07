@@ -5,7 +5,7 @@
 
 import fs from 'node:fs';
 import cp from 'node:child_process';
-import { resolvePath, truncateBuf , similarFileHint } from './utils.js';
+import { resolvePath, truncateBuf, similarFileHint, snapshotWorkspace, checkpointAfterShell } from './utils.js';
 import { createTask, appendTaskOutput, settleTask } from '../agent-task.js';
 import { shellSpawnArgs, getShell } from './shell.js';
 
@@ -313,6 +313,11 @@ if (child.stdout) child.stdout.on('data', push);
       if (signal) signal.removeEventListener('abort', onAbort);
     };
 
+    // A COMMAND THAT WRITES FILES DOES NOT SAY WHICH ONES. Walking the workspace before it runs is the only way
+    // to know afterwards, and the walk is skipped entirely when there is no session to record into.
+    const scope = (ctx && (ctx.cwd || ctx.workspace)) || process.cwd();
+    const before = (ctx && ctx.sessionId) ? snapshotWorkspace(scope) : null;
+
     return new Promise((resolve) => {
       // Expose a detach hook so the TUI's ctrl+b can move a long-running
       // foreground command into the background WITHOUT killing it: the child
@@ -367,6 +372,9 @@ if (child.stdout) child.stdout.on('data', push);
         if (ctx && ctx._foreground && ctx._foreground.child === child) ctx._foreground = null;
         if (settled) return;
         settled = true;
+        // RECORDED BEFORE THE RESULT IS RETURNED, asynchronously: the reader sees the output at once and the
+        // snapshot catches up on the next tick.
+        checkpointAfterShell(scope, before, ctx);
         // Flush the last partial line the live sink was holding back.
         if (sink && livePending) {
           try { sink(sanitizeShellOutput(livePending)); } catch { /* best-effort */ }

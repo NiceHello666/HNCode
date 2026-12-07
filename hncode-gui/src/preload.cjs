@@ -195,7 +195,7 @@ contextBridge.exposeInMainWorld('hncode', {
     check: () => ipcRenderer.invoke('update:check'),
   },
   collab: {
-    share: () => ipcRenderer.invoke('collab:share'),
+    share: (opts) => ipcRenderer.invoke('collab:share', opts),
     stopSharing: () => ipcRenderer.invoke('collab:stopSharing'),
     join: (opts) => ipcRenderer.invoke('collab:join', opts),
     leave: () => ipcRenderer.invoke('collab:leave'),

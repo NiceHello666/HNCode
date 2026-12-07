@@ -194,51 +194,42 @@
         </div>
       </div>
 
-      <!-- COLLABORATION. One conversation, two windows. The server owns the turn and the model; whoever joins
-           follows it and can act on it. See src/collab-crypto.js for what crosses the wire. -->
+
+      <!-- COLLABORATION. The server owns the turn and the model; whoever joins follows it and can act on it. -->
       <div class="page" id="collabPage" hidden>
         <div class="page-inner">
 
-          <div class="field">
+          <div class="field" id="collabShareIdle">
             <label data-i18n="collab.shareTitle">Share this conversation</label>
-            <p class="hint" data-i18n="collab.shareHint">Others on this network can join and take part. What is sent is encrypted; they must confirm this machine's fingerprint.</p>
+            <p class="hint" data-i18n="collab.shareHint">Others can join and take part. What is sent is encrypted.</p>
+            <button class="btn primary" id="collabShareBtn" type="button" data-i18n="collab.startSharing">Start sharing</button>
+          </div>
 
-            <!-- THE INVITATION, IN PIECES. Each value is a card of its own: they are read one at a time and
-                 compared out loud, and one long run of text makes that the hardest thing on the page. -->
+          <div class="field" id="collabShareLive" hidden>
+            <label data-i18n="collab.sharing">Sharing</label>
             <div class="collab-grid">
-              <div class="collab-card">
-                <span class="collab-label" data-i18n="collab.ownFingerprint">This machine</span>
-                <code class="collab-value" id="collabOwnFingerprint"></code>
-                <span class="collab-note" data-i18n="collab.fingerprintHint">Read this out; the other window must show the same.</span>
-              </div>
               <div class="collab-card">
                 <span class="collab-label" data-i18n="collab.addresses">Listening on</span>
                 <code class="collab-value" id="collabAddresses"></code>
-                <span class="collab-note" data-i18n="collab.needPortForward">Across networks, forward this port to this machine on the router.</span>
+              </div>
+              <div class="collab-card">
+                <span class="collab-label" data-i18n="collab.ownFingerprint">This machine</span>
+                <code class="collab-value" id="collabOwnFingerprint"></code>
               </div>
             </div>
-
-            <!-- THE LINK IS LONG AND NOBODY READS IT, so it is one line in a field with a button beside it. -->
             <div class="collab-link-row">
               <input class="form-input mono" id="collabInviteLink" type="text" readonly>
               <button class="btn" id="collabCopyLink" type="button" data-i18n="collab.copyLink">Copy link</button>
             </div>
-          </div>
-
-          <div class="field-footer">
-            <button class="link-btn" id="collabInfoBtn" type="button" data-i18n="collab.info">Session info</button>
-<button class="link-btn" id="collabOpenCertDir" type="button" data-i18n="collab.openCertDir">Certificate folder</button>
-            <button class="btn primary" id="collabShareBtn" type="button" data-i18n="collab.startSharing">Start sharing</button>
+            <div class="field-footer">
+              <button class="link-btn" id="collabInfoBtn" type="button" data-i18n="collab.info">Session info</button>
+              <button class="link-btn" id="collabStopShare" type="button" data-i18n="collab.stopSharing">Stop sharing</button>
+            </div>
           </div>
 
           <div class="field">
             <label data-i18n="collab.joinTitle">Join someone else's</label>
-            <p class="hint" data-i18n="collab.joinHint">Paste what the other window is showing. Nothing is sent until you have compared the fingerprint with them.</p>
             <textarea class="form-input mono" id="collabPaste" rows="3" spellcheck="false" placeholder="hncode://…"></textarea>
-            <div class="collab-card" id="collabFingerprintNote" hidden>
-              <span class="collab-label" data-i18n="collab.theirFingerprintLabel">Their fingerprint</span>
-              <code class="collab-value" id="collabTheirFp"></code>
-            </div>
             <p class="hint" id="collabJoinNote"></p>
             <button class="btn" id="collabJoinBtn" type="button" data-i18n="collab.join">Join</button>
           </div>
@@ -247,6 +238,72 @@
             <label data-i18n="collab.joined">Joined</label>
             <p class="hint" id="collabJoinedText"></p>
             <button class="btn" id="collabLeaveBtn" type="button" data-i18n="collab.leave">Leave</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- HOW THIS WINDOW PRESENTS ITSELF, asked once and remembered. -->
+      <div class="confirm-backdrop" id="collabShareSheet" hidden>
+        <div class="confirm-card collab-share-card">
+          <h2 data-i18n="collab.shareTitle">Share this conversation</h2>
+          <div class="field">
+            <label data-i18n="collab.yourName">Your name</label>
+            <input class="form-input" id="csName" type="text" maxlength="40" autocomplete="off">
+          </div>
+          <div class="field">
+            <label data-i18n="collab.port">Port</label>
+            <input class="form-input" id="csPort" type="number" min="1024" max="65535" placeholder="auto">
+            <p class="hint" data-i18n="collab.portHint">Empty picks a free one. Fix it if a router forwards to this machine.</p>
+          </div>
+          <div class="field">
+            <label data-i18n="collab.publicHost">Public address</label>
+            <input class="form-input mono" id="csPublicHost" type="text" placeholder="auto">
+            <p class="hint" data-i18n="collab.publicHostHint">What the internet sees, when it differs from this machine's own address.</p>
+          </div>
+          <div class="field-footer">
+            <button class="btn" id="csCancel" type="button" data-i18n="collab.cancel">Cancel</button>
+            <button class="btn primary" id="csStart" type="button" data-i18n="collab.startSharing">Start sharing</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- JOINING IS A DECISION, SO IT IS ASKED FOR. The fingerprint is the point: a link carries the
+           certificate with it, so confirming AFTER connecting is confirming something already trusted. -->
+      <div class="confirm-backdrop" id="collabJoinSheet" hidden>
+        <div class="confirm-card collab-join-card">
+          <h2 data-i18n="collab.joinConfirmTitle">Join this conversation?</h2>
+          <div class="collab-card">
+            <span class="collab-label" data-i18n="collab.theirFingerprintLabel">Their fingerprint</span>
+            <code class="collab-value" id="cjFingerprint"></code>
+            <span class="collab-note" data-i18n="collab.compareNow">Compare this with what the other person reads out.</span>
+          </div>
+          <div class="field">
+            <label data-i18n="collab.yourName">Your name</label>
+            <input class="form-input" id="cjName" type="text" maxlength="40" autocomplete="off">
+          </div>
+          <div class="field-footer">
+            <button class="btn" id="cjCancel" type="button" data-i18n="collab.cancel">Cancel</button>
+            <button class="btn primary" id="cjConfirm" type="button" data-i18n="collab.join">Join</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- WHAT THIS CONNECTION IS: whose machine, which certificate, who is in it. -->
+      <div class="confirm-backdrop" id="collabInfoSheet" hidden>
+        <div class="confirm-card collab-info-card">
+          <h2 data-i18n="collab.infoTitle">Session</h2>
+          <div class="collab-grid collab-info-grid">
+            <div class="collab-card"><span class="collab-label" data-i18n="collab.host">Host</span><code class="collab-value" id="ciHostName"></code></div>
+            <div class="collab-card"><span class="collab-label" data-i18n="collab.hostFingerprint">Host fingerprint</span><code class="collab-value" id="ciHostFp"></code></div>
+            <div class="collab-card"><span class="collab-label" data-i18n="collab.you">You</span><code class="collab-value" id="ciMe"></code></div>
+            <div class="collab-card"><span class="collab-label" data-i18n="collab.session">Conversation</span><code class="collab-value" id="ciSession"></code></div>
+            <div class="collab-card"><span class="collab-label" data-i18n="collab.model">Model</span><code class="collab-value" id="ciModel"></code></div>
+          </div>
+          <label data-i18n="collab.people">In this session</label>
+          <div class="ci-people" id="ciPeople"></div>
+          <div class="field-footer">
+            <button class="link-btn" id="collabOpenCertDir" type="button" data-i18n="collab.openCertDir">Certificate folder</button>
+            <button class="btn" id="collabInfoClose" type="button" data-i18n="collab.close">Close</button>
           </div>
         </div>
       </div>

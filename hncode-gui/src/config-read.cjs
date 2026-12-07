@@ -221,6 +221,10 @@ function readProviders() {
       // The key is shown masked: it is on screen, and a shoulder-surfer is a real reader.
       hasKey: !!(v.api_key || v.apiKey),
       keyHint: maskKey(v.api_key || v.apiKey || ''),
+      // THE REAL VALUE, so the input that edits it opens with it filled in. Every provider pane is inside the
+      // window the reader already trusts with the key on every turn; a second reveal step was three controls
+      // for one value.
+      key: String(v.api_key || v.apiKey || ''),
       protocol: v.protocol || 'openai',
       // The source travels with the entry, so the refresh button can tell a catalog provider
       // (re-pull its whole model table from models.dev) from a hand-entered one.

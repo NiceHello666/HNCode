@@ -2311,47 +2311,50 @@ function paintCollabChip() {
 
 /** Paint the panel from whatever this window knows. */
 function paintCollabPanel() {
-  const btn = $('#collabShareBtn');
-  if (btn) btn.textContent = t(shareState ? 'collab.stopSharing' : 'collab.startSharing');
-
-  // THIS MACHINE'S FINGERPRINT IS ALWAYS SHOWN: it is what the other person compares against, before or after
-  // anyone decides to share.
-  const ownFp = $('#collabOwnFingerprint');
-  if (ownFp && !ownFp.textContent) {
-    window.hncode.collab.ownCert()
-      .then((own) => { if (own && own.fingerprint) ownFp.textContent = own.fingerprint; })
-      .catch(() => { /* the card stays empty */ });
-  }
-  const addrCard = $('#collabAddresses')?.closest('.collab-card');
-  if (addrCard) addrCard.hidden = !shareState;
-  const linkRow = $('#collabInviteLink')?.closest('.collab-link-row');
-  if (linkRow) linkRow.hidden = !shareState;
-
-  if (shareState) {
-    const addrs = $('#collabAddresses');
-    if (addrs) {
-      addrs.textContent = (shareState.addresses && shareState.addresses.length)
-        ? shareState.addresses.map((ip) => ip + ':' + shareState.port).join('  ')
-        : (shareState.host || '') + ':' + (shareState.port || '');
-    }
-    // THE TOKEN IS NOT SHOWN: the link carries it, and retyping a long secret off a screen is the step that
-    // gets it wrong.
-    const link = $('#collabInviteLink');
-    if (link) {
-      window.hncode.collab.link({
-        host: (shareState.addresses && shareState.addresses[0]) || shareState.host || '127.0.0.1',
-        port: shareState.port,
-        token: shareState.token,
-        certPem: shareState.certPem,
-      }).then((url) => { link.value = url || ''; }).catch(() => { link.value = ''; });
-    }
-  }
+  // THREE STATES, THREE PANELS. Idle offers one button; sharing shows what a peer needs; joined shows who this
+  // is. A single form that toggled individual pieces left the reader unable to tell which state they were in.
+  const idle = $('#collabShareIdle');
+  const live = $('#collabShareLive');
+  if (idle) idle.hidden = !!shareState;
+  if (live) live.hidden = !shareState;
 
   const joined = $('#collabJoinedField');
   if (joined) joined.hidden = !collab;
   if (collab) {
     const txt = $('#collabJoinedText');
     if (txt) txt.textContent = t('collab.joinedText', { host: collab.info.host || '', port: String(collab.info.port || '') });
+  }
+
+  if (!shareState) return;
+
+  // THE ADDRESS A PEER USES: the public one when the reader gave it, because that is what reaches this machine
+  // from outside; otherwise the interface address, which only works on the same network.
+  const addrs = $('#collabAddresses');
+  if (addrs) {
+    const port = shareState.port || '';
+    addrs.textContent = shareState.publicHost
+      ? shareState.publicHost + ':' + port
+      : ((shareState.addresses && shareState.addresses.length)
+        ? shareState.addresses.map((ip) => ip + ':' + port).join('  ')
+        : (shareState.host || '') + ':' + port);
+  }
+
+  const ownFp = $('#collabOwnFingerprint');
+  if (ownFp && !ownFp.textContent) {
+    window.hncode.collab.ownCert()
+      .then((own) => { if (own && own.fingerprint) ownFp.textContent = own.fingerprint; })
+      .catch(() => { /* the card stays empty */ });
+  }
+
+  // THE TOKEN IS NEVER SHOWN: the link carries it.
+  const link = $('#collabInviteLink');
+  if (link) {
+    window.hncode.collab.link({
+      host: shareState.publicHost || (shareState.addresses && shareState.addresses[0]) || shareState.host || '127.0.0.1',
+      port: shareState.port,
+      token: shareState.token,
+      certPem: shareState.certPem,
+    }).then((url) => { link.value = url || ''; }).catch(() => { link.value = ''; });
   }
 }
 
@@ -2372,26 +2375,81 @@ $('#openCollab')?.addEventListener('click', () => {
   paintCollabPanel();
 });
 
-$('#collabShareBtn')?.addEventListener('click', async () => {
-  const btn = $('#collabShareBtn');
+// ---- sharing: what this window says about itself -------------------------------------------
+//
+// ASKED ONCE AND REMEMBERED. A name, a port and the address the internet sees are the same on the next share,
+// so the sheet opens with them filled in and the second share is one click.
+const SHARE_PREFS_KEY = 'hncode.collab.share';
+
+function sharePrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SHARE_PREFS_KEY) || '{}');
+    return { name: String(raw.name || ''), port: String(raw.port || ''), publicHost: String(raw.publicHost || '') };
+  } catch { return { name: '', port: '', publicHost: '' }; }
+}
+
+function saveSharePrefs(next) {
+  try { localStorage.setItem(SHARE_PREFS_KEY, JSON.stringify(next)); } catch { /* a refusing storage keeps nothing */ }
+}
+
+function openShareSheet() {
+  const prefs = sharePrefs();
+  const name = $('#csName');
+  const port = $('#csPort');
+  const host = $('#csPublicHost');
+  if (name) name.value = prefs.name || peerDisplayName();
+  if (port) port.value = prefs.port;
+  if (host) host.value = prefs.publicHost;
+  const sheet = $('#collabShareSheet');
+  if (sheet) sheet.hidden = false;
+  if (name) name.focus();
+}
+
+function closeShareSheet() {
+  const sheet = $('#collabShareSheet');
+  if (sheet) sheet.hidden = true;
+}
+
+$('#collabShareBtn')?.addEventListener('click', openShareSheet);
+$('#csCancel')?.addEventListener('click', closeShareSheet);
+$('#collabShareSheet')?.addEventListener('click', (e) => {
+  if (e.target === $('#collabShareSheet')) closeShareSheet();
+});
+
+$('#csStart')?.addEventListener('click', async () => {
+  const name = String($('#csName').value || '').trim();
+  const portRaw = String($('#csPort').value || '').trim();
+  const publicHost = String($('#csPublicHost').value || '').trim();
+  // A name is what the other window shows beside a line, so an empty one is replaced rather than sent blank.
+  const finalName = setPeerDisplayName(name) || t('collab.you');
+  saveSharePrefs({ name: finalName, port: portRaw, publicHost });
+
+  const btn = $('#csStart');
   btn.disabled = true;
   try {
-    if (shareState) {
-      await window.hncode.collab.stopSharing();
+    shareState = await window.hncode.collab.share({
+      port: portRaw ? Number(portRaw) : 0,
+      publicHost,
+      name: finalName,
+    });
+    if (shareState && shareState.error) {
+      showContextNotice(t('collab.shareFailed', { msg: shareState.error }));
       shareState = null;
-    } else {
-      shareState = await window.hncode.collab.share();
-      if (shareState && shareState.error) {
-        showContextNotice(t('collab.shareFailed', { msg: shareState.error }));
-        shareState = null;
-      }
+      return;
     }
+    closeShareSheet();
   } catch (e) {
     showContextNotice(t('collab.shareFailed', { msg: (e && e.message) || e }));
   } finally {
     btn.disabled = false;
     paintCollabPanel();
   }
+});
+
+$('#collabStopShare')?.addEventListener('click', async () => {
+  await window.hncode.collab.stopSharing().catch(() => { /* the server is gone, which also ends it */ });
+  shareState = null;
+  paintCollabPanel();
 });
 
 // THE CERTIFICATE IS A FILE, wanted for two things: to install it on the other machine so the trust prompt
@@ -2440,26 +2498,10 @@ window.hncode.collab.onInvite(async (invite) => {
   $('#collabJoinBtn')?.click();
 });
 
-// WHAT THE PASTED INVITATION CLAIMS, before it is trusted.
+// WHAT THE PASTED INVITATION CARRIES, checked before the reader commits to it.
 //
-// A fingerprint checked after connecting is one nobody checks. This runs on every change to the paste, so
-// the number is on screen while the reader is still talking to the person who sent it.
-$('#collabPaste')?.addEventListener('input', async (e) => {
-  const note = $('#collabFingerprintNote');
-  const raw = String(e.target.value || '').trim();
-  if (!raw || !note) return;
-  // EITHER FORM IS ACCEPTED: the invitation JSON, or the `hncode://` link that carries it packed. A reader
-  // pastes whichever they were given, and being told the link is "not valid" is a dead end they cannot fix.
-  let invite = null;
-  try { invite = JSON.parse(raw); } catch { invite = parseInviteLink(raw); }
-  const certPem = invite && invite.certPem ? String(invite.certPem) : '';
-  if (!certPem) { note.hidden = true; return; }
-  const got = await window.hncode.collab.inspect(certPem).catch(() => null);
-  // THE VALUE GOES IN ITS OWN BOX, and the box appears only when there is something in it.
-  const value = $('#collabTheirFp');
-  if (value) value.textContent = (got && got.fingerprint) || '';
-  note.hidden = !(got && got.fingerprint);
-});
+// Nothing is drawn here: the join button parses the same text and puts the fingerprint in the confirm sheet,
+// which is the moment the comparison is still able to change the outcome.
 
 /**
  * What an `hncode://join` link carries, or null when it carries something else.
@@ -2534,7 +2576,6 @@ $('#collabJoinBtn')?.addEventListener('click', () => {
       fp.textContent = t('collab.noCert');
     }
   }
-  if (fp) fp.textContent = invite.fingerprint || t('collab.noCert');
   const name = $('#cjName');
   if (name) name.value = peerDisplayName();
   const sheet = $('#collabJoinSheet');
@@ -2578,7 +2619,7 @@ $('#cjConfirm')?.addEventListener('click', async () => {
       model: r.info.model || '',
       effort: r.info.effort || '',
       // WHAT THE READER COMPARED, kept so the info sheet can show it again without recomputing.
-      fingerprint: String($('#collabTheirFp')?.textContent || invite.fingerprint || ''),
+      fingerprint: String($('#cjFingerprint')?.textContent || invite.fingerprint || ''),
     };
     if (note) note.textContent = '';
     applyCollabInfo(r.info);
