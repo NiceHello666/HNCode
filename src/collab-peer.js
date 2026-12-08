@@ -70,14 +70,18 @@ export class PeerConn {
       if (!this.host || !this.port) { reject(new Error('no peer address')); return; }
       if (!this.token) { reject(new Error('no share token')); return; }
 
-      // THE PIN IS THE CERTIFICATE ITSELF, not a checkbox that disables checking. `ca` is the only entry, so a
-      // peer presenting anything else fails the handshake rather than being warned about.
+      // A PRE-SHARED KEY, NOT A CERTIFICATE. The token is the authority: the handshake only completes if both
+      // sides derive the same key from it, so there is nothing to pin and nothing to compare out of band.
+      const psk = crypto.createHash('sha256').update(this.token).digest();
       const socket = tls.connect({
         host: this.host,
         port: this.port,
-        ca: this.certPem ? [this.certPem] : undefined,
-        servername: '',                       // the certificate names a machine, not a DNS host
-        rejectUnauthorized: !!this.certPem,
+        minVersion: 'TLSv1.2',
+        ciphers: 'PSK',
+        pskCallback: () => ({ psk, identity: 'hncode' }),
+        // THERE IS NO CERTIFICATE TO VERIFY. `rejectUnauthorized` would abort on an empty chain, and the chain
+        // being empty is the point — the identity was proved by the key, during the handshake.
+        rejectUnauthorized: false,
       });
       this.socket = socket;
 

@@ -87,8 +87,11 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'appearance', group: 'Performance', label: 'Render FPS', hint: 'How often the screen is repainted. 0 means 1 — a terminal cannot render at zero. Higher is smoother and costs more CPU' } },
   { key: 'shimmer_edge', ...bool(true),
     ui: { tab: 'appearance', group: 'Motion', label: 'Shimmer edge', hint: 'The travelling highlight on a running tool name' } },
-  { key: 'show_tool_details', ...bool(true),
-    ui: { tab: 'appearance', group: 'Transcript', label: 'Tool details', hint: 'Show arguments and output previews on tool rows' } },
+  // COLLAPSED BY DEFAULT. An expanded row is a wall of text next to every call, and a reader who wants the output
+  // can open the one they are looking at. Only the window expands rows from this — the terminal draws a one-line
+  // summary and expands the whole transcript with Ctrl+O — so the default here is what the window starts with.
+  { key: 'show_tool_details', ...bool(false),
+    ui: { tab: 'appearance', group: 'Transcript', label: 'Tool details', hint: 'Open tool rows with their arguments and output visible' } },
   { key: 'save_history', ...bool(true),
     ui: { tab: 'appearance', group: 'Transcript', label: 'Save display transcript', hint: 'Keep notices, warnings, plan cards and reasoning in the saved session' } },
   { key: 'save_thinking', ...bool(true),

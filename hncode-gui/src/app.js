@@ -156,7 +156,17 @@ function applyLang(lang) {
   // set to, and the row was English under a Chinese window.
   try { setStatusLang(lang); } catch { /* the module is optional to the window */ }
   document.documentElement.lang = lang;
-  document.querySelectorAll('[data-i18n]').forEach((n) => { n.textContent = t(n.dataset.i18n); });
+  // A BUTTON'S ICON SURVIVES THE TRANSLATION. `textContent` replaces every child, so a button that carries an
+  // SVG as well as a word lost its icon the first time a language was applied — the rail had seven icons in the
+  // markup and none on screen. The label goes into the text node that is not the icon.
+  document.querySelectorAll('[data-i18n]').forEach((n) => {
+    const icon = n.querySelector('svg');
+    if (!icon) { n.textContent = t(n.dataset.i18n); return; }
+    // Keep the icon, drop every other child, then write the word.
+    const keep = [icon];
+    for (const c of [...n.childNodes]) if (!keep.includes(c)) c.remove();
+    n.appendChild(document.createTextNode(t(n.dataset.i18n)));
+  });
   document.querySelectorAll('[data-i18n-ph]').forEach((n) => { n.placeholder = t(n.dataset.i18nPh); });
   document.querySelectorAll('[title][data-i18n-title]').forEach((n) => { n.title = t(n.dataset.i18nTitle); });
   $('#langSegment').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.value === lang));
@@ -258,6 +268,69 @@ function relativeTime(ts) {
 }
 
 /** The verb a tool is shown under. A name not in here is displayed as itself. */
+/**
+ * A shape per tool, so a column of cards can be scanned without reading.
+ *
+ * ONE SET: every path is drawn on the same 14-unit grid with the same 1.3 stroke and round caps, because a set
+ * that mixes weights reads as several sets stacked on a column. The paths are deliberately simple — an icon on a
+ * 34px row has about fourteen pixels to say one thing, and a detailed drawing says nothing at that size.
+ *
+ * A TOOL WITH NO ENTRY GETS THE WRENCH. It is the honest answer: something ran, and the reader is about to read
+ * the name beside it anyway.
+ */
+const TOOL_ICON = {
+  // A pen: something is being changed in place.
+  Edit: 'M9.2 2.2l2.6 2.6L4.6 12H2v-2.6zM8 3.4l2.6 2.6',
+  // A page with a plus: something new is being written.
+  Write: 'M3 1.8h5l3 3v7.4H3zM8 1.8v3h3M7 7.4v3M5.5 8.9h3',
+  // An open eye: something is being looked at.
+  Read: 'M1.4 7c1.6-2.6 3.4-3.8 5.6-3.8S11 4.4 12.6 7c-1.6 2.6-3.4 3.8-5.6 3.8S3 9.6 1.4 7zM7 5.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z',
+  // A prompt: something is being run.
+  Bash: 'M2 2.4h10v9.2H2zM4.2 5.4l1.8 1.6-1.8 1.6M7.4 8.8h2.6',
+  Shell: 'M2 2.4h10v9.2H2zM4.2 5.4l1.8 1.6-1.8 1.6M7.4 8.8h2.6',
+  // A lens: something is being looked for.
+  Grep: 'M6 2.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM8.9 8.9l3 3',
+  Glob: 'M6 2.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM8.9 8.9l3 3',
+  // One figure: another agent is doing the work.
+  Agent: 'M7 6.8a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM2.6 12c0-2.4 2-4 4.4-4s4.4 1.6 4.4 4',
+  // Two figures: several of them are.
+  AgentSwarm: 'M5.2 6.6a1.9 1.9 0 1 0 0-3.8 1.9 1.9 0 0 0 0 3.8zM1.6 11.6c0-2 1.6-3.4 3.6-3.4s3.6 1.4 3.6 3.4M9.4 6.4a1.7 1.7 0 1 0 0-3.4M10 8.4c1.4.3 2.4 1.5 2.4 3.2',
+  AgentMessage: 'M2.2 2.6h9.6v6.4H6.4L3.6 11.4V9H2.2z',
+  // A checked list: a plan is being kept.
+  TodoList: 'M2.4 3.6l1.2 1.2 2-2.2M2.4 8l1.2 1.2 2-2.2M8 3.6h3.6M8 8.4h3.6M2.4 12h9.2',
+  // A globe: the web.
+  WebSearch: 'M7 1.8a5.2 5.2 0 1 0 0 10.4A5.2 5.2 0 0 0 7 1.8zM1.8 7h10.4M7 1.8c1.4 1.4 2 3.2 2 5.2s-.6 3.8-2 5.2c-1.4-1.4-2-3.2-2-5.2s.6-3.8 2-5.2z',
+  // A link: a page is being fetched.
+  FetchURL: 'M5.8 8.2a2.4 2.4 0 0 0 3.4 0l2-2a2.4 2.4 0 0 0-3.4-3.4l-.8.8M8.2 5.8a2.4 2.4 0 0 0-3.4 0l-2 2a2.4 2.4 0 0 0 3.4 3.4l.8-.8',
+  // A ring: the window is being measured.
+  Context: 'M7 2a5 5 0 1 0 0 10A5 5 0 0 0 7 2zM7 4.6v2.6l1.8 1.2',
+  // A picture: a file that is not text.
+  ReadMediaFile: 'M1.8 3h10.4v8H1.8zM1.8 9l3-3 2.6 2.6 1.6-1.6 3.2 3.2M9.6 5.6a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8z',
+  // A frame with a spark: a picture is being made.
+  GenerateImage: 'M1.8 3h10.4v8H1.8zM7 4.6l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z',
+  // A triangle: something went wrong.
+  stderr: 'M7 2.2l5.4 9.4H1.6zM7 5.6v2.8M7 10v.1',
+};
+const TOOL_ICON_FALLBACK = 'M9.6 2.4a2.6 2.6 0 0 0-3.2 3.2L2.4 9.6 4.4 11.6l4-4a2.6 2.6 0 0 0 3.2-3.2L9.8 6.2 7.8 4.2z';
+
+/** One tool's icon, as an SVG element. */
+function toolIcon(name) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'tool-ico');
+  svg.setAttribute('viewBox', '0 0 14 14');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.3');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', TOOL_ICON[name] || TOOL_ICON_FALLBACK);
+  svg.appendChild(path);
+  return svg;
+}
+
 const TOOL_VERB = {
   Edit: 'tool.edit', Write: 'tool.write', Read: 'tool.read',
   Bash: 'tool.bash', Shell: 'tool.bash', Grep: 'tool.grep', Glob: 'tool.grep',
@@ -1295,7 +1368,58 @@ function renderMessageNode(m, isNew = false) {
   return frag.firstElementChild || null;
 }
 
+/**
+ * One line of the room, drawn as a bubble in the conversation.
+ *
+ * THE SAME ROWS A MESSAGE USES — `.msg.user` is a filled bubble on the right, `.msg.assistant` an outlined one on
+ * the left — so a line between two people and a reply from the model read as the same kind of thing. What differs
+ * is who is speaking: a room line always carries a name, because "the other window" is not a person.
+ */
+function renderChatLine(m) {
+  const mine = chatIsMine(m);
+  const row = el('div', `msg collab-msg ${mine ? 'user' : 'assistant'}${chatMentionsMe(m) ? ' mentions-me' : ''}`);
+  row.appendChild(el('div', 'msg-role', mine ? t('collab.you') : (m.from || '?')));
+  const body = el('div', 'msg-body');
+  const inner = el('div', 'msg-row');
+  // THE TEXT IS ONE NODE, so a name inside it cannot become markup.
+  inner.appendChild(el('div', 'msg-text', m.text || ''));
+  body.appendChild(inner);
+  row.appendChild(body);
+  return row;
+}
+
+/**
+ * One of the small icons a message row uses.
+ *
+ * ONE SET, ONE WEIGHT. Every path here is drawn on the same 16-unit grid with the same 1.4 stroke, because an
+ * icon set that mixes weights reads as several sets stacked on one row.
+ */
+function msgIcon(kind) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.4');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  const d = kind === 'check'
+    ? 'M3.5 8.5l3 3 6-6.5'
+    : 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7';
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', d);
+  svg.appendChild(path);
+  return svg;
+}
+
 function renderMessageInto(frag, m, isNew = false) {
+  // A LINE FROM THE ROOM. It is a bubble in the conversation like any other message, and it is not part of the
+  // history the model reads — so it is drawn here and never added to `state.messages`.
+  if (m.role === 'chat') {
+    frag.appendChild(renderChatLine(m));
+    return;
+  }
   // A tool call from a SAVED session is its own row.
   if (m.role === 'tool') {
     if (m.tool) frag.appendChild(renderTool(m.tool, isNew));
@@ -1373,18 +1497,32 @@ function renderMessageInto(frag, m, isNew = false) {
   row.appendChild(txt);
   body.appendChild(row);
   if (m.role === 'assistant') {
-    const copy = el('button', 'msg-copy', t('chat.copy'));
+    // AN ICON BESIDE THE WORD. The label says what it does and the icon lets it be found without reading, which
+    // is what a reader scanning a long reply does. The icon swaps to a tick on success — a word changing to
+    // another word is easy to miss, a shape changing is not.
+    const copy = el('button', 'msg-copy');
     copy.type = 'button';
     copy.title = t('chat.copy');
+    copy.appendChild(msgIcon('copy'));
+    copy.appendChild(el('span', 'msg-copy-label', t('chat.copy')));
     copy.addEventListener('click', async () => {
       // THROUGH THE MAIN PROCESS: the DOM clipboard refuses to work unless the document has
       // focus, and it said so by throwing into a catch that showed an exclamation mark.
+      const label = copy.querySelector('.msg-copy-label');
+      const icon = copy.querySelector('svg');
       if (await copyToClipboard(m.text)) {
-        copy.textContent = t('chat.copied');
+        if (label) label.textContent = t('chat.copied');
+        if (icon) icon.replaceWith(msgIcon('check'));
+        copy.classList.add('done');
       } else {
-        copy.textContent = t('chat.copyFailed');
+        if (label) label.textContent = t('chat.copyFailed');
       }
-      setTimeout(() => { copy.textContent = t('chat.copy'); }, 1400);
+      setTimeout(() => {
+        if (label) label.textContent = t('chat.copy');
+        const now = copy.querySelector('svg');
+        if (now) now.replaceWith(msgIcon('copy'));
+        copy.classList.remove('done');
+      }, 1400);
     });
     // INTO THE ROW, beside the text. Appended to the body it stacked under the bubble, and with
     // the old absolute positioning it drew on top of the last line — both are "in the message"
@@ -1417,13 +1555,19 @@ function renderMessages() {
   const body = $('#chatBody');
   // No empty-state text: the new-session pane already says everything an empty transcript
   // would, and a second contradictory headline behind it was worse than nothing.
-  if (!state.messages.length) {
+  if (!state.messages.length && !chatLines.length) {
     body.textContent = '';
     state._paintedCount = 0;
     state._paintedTools = 0;
+    state._paintedChat = 0;
     return;
   }
   const painted = state._paintedCount || 0;
+  // THE ROOM'S LINES ARE PART OF THE TRANSCRIPT ON SCREEN. They are drawn in the same column as the model's
+  // replies, in the same bubbles, so a line between two people and an answer from the model are read as the same
+  // kind of thing. They are NOT in `state.messages` — that array is the history the model reads and the file on
+  // disk — so they are counted here and appended after the messages.
+  const chatCount = chatLines.length;
   // ACROSS EVERY ROW. A card belongs to the message that made the call, which is not the newest one
   // as soon as the turn opens another — reading only the tail reported zero and hid the card.
   const toolCount = state.messages.reduce((n, m) => n + (Array.isArray(m && m.tools) ? m.tools.length : 0), 0);
@@ -1456,12 +1600,14 @@ function renderMessages() {
   const thinkRows = state.messages.reduce(
     (n, m) => n + (String((m && m.thinking) || '').trim() ? 1 : 0), 0,
   );
+  // A NEW LINE IN THE ROOM IS A NEW ROW ON SCREEN, so it counts as a change: without this the short circuit
+  // answered "nothing changed" and the line never appeared until something else forced a redraw.
   if (state._paintedStreaming === anyStreaming && state._paintedThinkRows === thinkRows
-      && sameSession && painted === state.messages.length && toolSame) return;
+      && sameSession && painted === state.messages.length && toolSame
+      && (state._paintedChat || 0) === chatCount) return;
   state._paintedStreaming = anyStreaming;
   state._paintedThinkRows = thinkRows;
   state._paintedToolStates = toolStates;
-
   // Pure append: the common case during a turn (a new user message, a new assistant row).
   // Everything before `painted` is untouched, so only the tail needs building.
   //
@@ -1475,7 +1621,14 @@ function renderMessages() {
     // ONLY THE ROWS BEING ADDED ANIMATE. Everything before `painted` is already on screen and was
     // already animated when it arrived; marking them again replays every entrance in the window.
     for (let i = painted; i < state.messages.length; i++) renderMessageInto(frag, state.messages[i], true);
-    body.appendChild(frag);
+    // THE ROOM'S LINES ARE AT THE END, so the new messages go ABOVE them. Appending to the body would put
+    // them below the room's lines, and the order on screen would stop being the order things happened in.
+    const firstChat = body.querySelector('.collab-msg');
+    if (firstChat) body.insertBefore(frag, firstChat);
+    else body.appendChild(frag);
+    // A LINE ARRIVED ALONG WITH THE MESSAGES: it is drawn into the room's own node, so the transcript above it
+    // is untouched.
+    paintChatRows();
   // NOW THEY HAVE WIDTHS. A rebuilt reasoning row was appended showing its opening; the offset needs
   // real widths, which only exist once the node is attached.
   for (const row of body.querySelectorAll('.think-row')) {
@@ -1485,6 +1638,7 @@ function renderMessages() {
     state._paintedTools = toolCount;
     state._paintedToolStates = toolStates;
     state._paintedStreaming = state.messages.some((m) => m && m.streaming);
+    state._paintedChat = chatCount;
     sessionActions.paint();
     return;
   }
@@ -1505,6 +1659,9 @@ function renderMessages() {
   const frag = document.createDocumentFragment();
   for (const m of state.messages) renderMessageInto(frag, m);
   body.appendChild(frag);
+  // THE ROOM'S LINES GO BELOW THE MESSAGES, and they are drawn from the same builder the transcript uses, so a
+  // line between two people and a reply from the model are the same kind of object on screen.
+  paintChatRows();
   // PUT IT BACK BEFORE ANYONE ELSE ADDS TO IT.
   //
   // Every caller that cares about the reader's place measures `scrollHeight` around this call and restores the
@@ -1523,6 +1680,7 @@ function renderMessages() {
   state._paintedToolStates = toolStates;
   state._paintedSession = state.currentId;
   state._paintedStreaming = state.messages.some((m) => m && m.streaming);
+  state._paintedChat = chatCount;
   // Session-level actions belong after the last message, where the eye already is.
   sessionActions.paint();
   // A REBUILD DROPS EVERY FIND MARK. `runFind` marks rows by class, and the rows it marked are
@@ -1598,21 +1756,15 @@ async function approvePlan(id, planText) {
 /**
  * Whether a tool card starts expanded.
  *
- * `show_tool_details` is a real setting both front ends read; the window ignored it and always
- * started collapsed, so a person who had turned it on sat there opening every card by hand. The
- * whole config is read once at start and after every save, in `state.cfg`.
+ * `show_tool_details` is a real setting both front ends read, and it defaults to false in the schema — a collapsed
+ * row is what a reader wants when every call is followed by its output, and opening one is a click.
  */
 function toolStartsOpen() {
-  // DEFAULTED OFF HERE, AND THE SCHEMA'S OWN DEFAULT DOES NOT COUNT.
-  //
-  // The terminal's schema says `true` — its transcript is one line per call, and opening the body there is
-  // how a reader sees any output at all. The window draws the output on the card itself, so an expanded card
-  // is a wall of text by default and nobody asked for one. Filling the schema's defaults into `state.cfg`
-  // (which the settings screen needs) made this read `true` for everyone, so only a value the READER wrote
-  // to the file is honoured: `__set` names the keys that came from the file rather than from a default.
-  const chosen = Array.isArray(state.cfg.__set) && state.cfg.__set.includes('show_tool_details');
-  if (!chosen) return false;
-  return flagOn(state.cfg.show_tool_details);
+  // ABSENT MEANS COLLAPSED. `flagOn(undefined)` answers true, which is right for a switch that is on unless it was
+  // turned off — but this one is off unless it was turned on, so the missing case has to be decided here.
+  const v = state.cfg && state.cfg.show_tool_details;
+  if (v === undefined || v === null) return false;
+  return flagOn(v);
 }
 
 /**
@@ -1635,10 +1787,12 @@ function renderPlanCard(m, planText) {
   head.appendChild(el('span', 'plan-chev', '\u203a'));
   head.addEventListener('click', () => {
     m.planFolded = !m.planFolded;
-    renderMessages();
+    // A CLASS TOGGLE, NOT A REBUILD. Re-rendering the transcript to open a card replaced the node mid-click and
+    // the reader saw a flash; the body lives in the tree the whole time now, and the grid track animates it.
+    card.classList.toggle('open', !m.planFolded);
   });
   card.appendChild(head);
-  if (!m.planFolded) {
+  {
     const body = el('div', 'plan-body');
     body.appendChild(cachedMarkdown(planText));
     card.appendChild(body);
@@ -1881,7 +2035,7 @@ function renderTool(tool, isNew = false) {
   // in because the list was redrawn says the tool ran again — which it did not.
   // A CARD THAT IS BUILT ALREADY OPEN DOES NOT ANIMATE. It is not opening; it was always that way, and
   // the rebuilt copy has to look identical to the one it replaced.
-  const card = el('div', 'tool' + (open ? ' open settled' : '') + (isNew ? ' is-new' : ''));
+  const card = el('div', 'tool' + (open ? ' open settled' : '') + (isNew ? ' is-new' : '') + (status ? ' st-' + status : ''));
   if (tool.id) card.dataset.toolId = tool.id;
   const sum = el('div', 'tool-summary');
   const dot = el('span', 'tool-status' + (status ? ' ' + status : ''));
@@ -1897,6 +2051,9 @@ function renderTool(tool, isNew = false) {
   const counts = tool.diff ? countsOfDiff(tool.diff) : (editsFiles ? parseDiff(tool.output) : { add: 0, del: 0 });
 
   sum.appendChild(dot);
+  // THE SHAPE SAYS WHICH TOOL BEFORE THE WORD IS READ. A column of twenty cards is scanned, not read, and the
+  // eye finds a pen faster than it finds the word "编辑".
+  sum.appendChild(toolIcon(tool.name));
   sum.appendChild(el('span', 'tool-kind', label.verb));
   sum.appendChild(el('span', 'tool-name', label.target || tool.name));
   if (counts.add) sum.appendChild(el('span', 'tool-counts tool-add', t('tool.added', { n: counts.add })));
@@ -2235,6 +2392,10 @@ function scrollToBottom() {
 let collab = null;   // { info, sessionId, model, effort, title } while joined
 let shareState = null;
 
+// WHO IS HERE, as the server has it. The names are what the readers typed, and the list is the answer to "who
+// else is in this conversation" — which is the only thing the session-info sheet is for.
+let collabPeople = [];
+
 // A NAME, KEPT LOCALLY. The other window has to attribute a line to somebody, and "the other window" is not
 // that. It lives here rather than on the server: the server does not know who is at the keyboard.
 const PEER_NAME_KEY = 'hncode.collab.name';
@@ -2243,41 +2404,183 @@ function peerDisplayName() {
   try { return String(localStorage.getItem(PEER_NAME_KEY) || '').trim(); } catch { return ''; }
 }
 
-/** Store the name shown to the other window. Trimmed and bounded: it is a label, not a paragraph. */
+/**
+ * Store the name shown to the other window.
+ *
+ * The server keeps the roster, so the name is told to it as well — a name that only this window knows is a name
+ * nobody else can attribute a line to.
+ */
 function setPeerDisplayName(name) {
   const v = String(name || '').trim().slice(0, 40);
   try { localStorage.setItem(PEER_NAME_KEY, v); } catch { /* a storage that refuses keeps nothing */ }
+  // TELL BOTH SIDES. The window that is hosting asks its own server; the window that joined asks the host,
+  // which keeps the list the conversation is about.
+  window.hncode.collab.setName(v).catch(() => { /* nobody is listening yet */ });
   return v;
 }
 
-// Whose conversation is this, am I who I think I am, and who else is here. Opened from the panel, so it is
-// reachable from wherever the reader was looking.
+/**
+ * Who is in this conversation.
+ *
+ * THE SERVER'S LIST, not a guess made from what this window happens to know. The server sees every connection,
+ * so it is the only place the roster can be complete — a window that listed its own idea of who was there was
+ * always exactly one person short.
+ */
 function openCollabInfo() {
   const sheet = $('#collabInfoSheet');
   if (!sheet) return;
-  const set = (id, text) => { const n = $(id); if (n) n.textContent = text == null ? '' : String(text); };
-  set('#ciHostName', collab ? (collab.info.host || '') : '');
-  set('#ciHostFp', collab ? (collab.fingerprint || collab.info.fingerprint || t('collab.noCert')) : '');
-  set('#ciMe', peerDisplayName() || t('collab.noName'));
-  set('#ciSession', collab ? (collab.title || collab.sessionId || '') : '');
-  set('#ciModel', collab ? (collab.model || '') : '');
-  // A PEER CONNECTION HAS NO ROSTER: the server holds one conversation and everyone joined is watching it, so
-  // the honest answer lists the windows this reader knows about.
   const list = $('#ciPeople');
   if (list) {
     list.textContent = '';
-    list.appendChild(el('div', 'ci-person', (peerDisplayName() || t('collab.you')) + ' — ' + t('collab.thisWindow')));
-    if (collab) {
-      list.appendChild(el('div', 'ci-person', (collab.info.host || t('collab.host')) + ' — ' + t('collab.hostWindow')));
+    // THE READER IS IN THE LIST TOO. The server knows them by the name they typed, and a roster that omits the
+    // person reading it is a roster with a hole in it.
+    const me = peerDisplayName();
+    const rows = collabPeople.length ? collabPeople : [{ name: me }];
+    let seenMe = false;
+    for (const p of rows) {
+      const who = String(p.name || '').trim();
+      const mine = me && who.toLowerCase() === me.toLowerCase();
+      if (mine) seenMe = true;
+      const row = el('div', 'ci-person' + (mine ? ' me' : ''));
+      row.appendChild(el('span', 'ci-name', who || t('collab.unnamed')));
+      row.appendChild(el('span', 'ci-role', mine ? t('collab.thisWindow') : t('collab.peer')));
+      list.appendChild(row);
+    }
+    if (!seenMe && me) {
+      const row = el('div', 'ci-person me');
+      row.appendChild(el('span', 'ci-name', me));
+      row.appendChild(el('span', 'ci-role', t('collab.thisWindow')));
+      list.appendChild(row);
+    }
+    if (!rows.length) {
+      list.appendChild(el('div', 'ci-person', t('collab.nobody')));
     }
   }
   sheet.hidden = false;
 }
 
 $('#collabInfoBtn')?.addEventListener('click', openCollabInfo);
+$('#collabInfoBtnTop')?.addEventListener('click', openCollabInfo);
 $('#collabInfoClose')?.addEventListener('click', () => { $('#collabInfoSheet').hidden = true; });
 $('#collabInfoSheet')?.addEventListener('click', (e) => {
   if (e.target === $('#collabInfoSheet')) $('#collabInfoSheet').hidden = true;
+});
+
+// ---- undo ---------------------------------------------------------------------------------------
+//
+// THE CONVERSATION GOES BACK, AND THE FILES WITH IT. The server does the work; this sheet is the choice and the
+// confirmation, because what it does cannot be done twice in the other direction.
+let undoPicks = [];     // the real prompts, oldest first, as the server counted them
+let undoChosen = null;  // the index the reader has picked, or null
+
+/** The prompt's first line, the way a picker labels a choice. */
+function undoLabel(m) {
+  const text = String((m && (m.content ?? m.text)) || '').replace(/\s+/g, ' ').trim();
+  return text.length > 64 ? text.slice(0, 61) + '…' : (text || t('undo.emptyPrompt'));
+}
+
+/**
+ * A prompt the reader actually typed.
+ *
+ * THE SERVER HAS THE REAL PREDICATE and uses it when it rewinds; this one only has to be good enough to label the
+ * choices, so it drops the obvious harness rows — system reminders and compaction handoffs — rather than importing
+ * the terminal's parser into the window.
+ */
+function isRealUserPromptGui(m) {
+  if (!m || m.role !== 'user') return false;
+  const s = String(m.content ?? m.text ?? '');
+  if (!s.trim()) return false;
+  return !/<system-reminder>/.test(s.slice(0, 80)) && !s.startsWith('[hncode]');
+}
+
+function paintUndoList() {
+  const list = $('#undoList');
+  if (!list) return;
+  list.textContent = '';
+  if (!undoPicks.length) {
+    list.appendChild(el('div', 'undo-empty', t('undo.nothing')));
+    $('#undoGo').disabled = true;
+    return;
+  }
+  // NEWEST FIRST, so "the last thing that happened" is the first row the eye meets. The count the server needs is
+  // how many prompts the rewind drops, which is the position from the end — not the row's index in this list.
+  for (let i = undoPicks.length - 1; i >= 0; i--) {
+    const row = el('button', 'undo-row' + (i === undoChosen ? ' on' : ''));
+    row.type = 'button';
+    row.appendChild(el('span', 'undo-row-label', undoLabel(undoPicks[i])));
+    const drops = undoPicks.length - i;
+    row.appendChild(el('span', 'undo-row-sub', t('undo.drops', { n: drops })));
+    row.addEventListener('click', () => { undoChosen = i; paintUndoList(); paintUndoConfirm(); });
+    list.appendChild(row);
+  }
+}
+
+/** The confirmation line, and the button that becomes real once a row is picked. */
+function paintUndoConfirm() {
+  const box = $('#undoConfirm');
+  const go = $('#undoGo');
+  if (!box || !go) return;
+  if (undoChosen == null) { box.hidden = true; go.disabled = true; return; }
+  const drops = undoPicks.length - undoChosen;
+  box.hidden = false;
+  go.disabled = false;
+  box.textContent = t('undo.confirm', { n: drops });
+}
+
+function openUndoSheet() {
+  if (!state.currentId) { showContextNotice(t('sessions.renameNeedsSession')); return; }
+  undoChosen = null;
+  // THE PROMPTS COME FROM THE SERVER, not from what this window has drawn. A resumed conversation was loaded
+  // from disk, and the transcript on screen may be the tail of a much longer record.
+  window.hncode.sessions.read(state.currentId).then((full) => {
+    undoPicks = (full && Array.isArray(full.messages) ? full.messages : []).filter(isRealUserPromptGui);
+    paintUndoList();
+    paintUndoConfirm();
+  }).catch(() => { undoPicks = []; paintUndoList(); });
+  $('#undoSheet').hidden = false;
+}
+
+$('#undoCancel')?.addEventListener('click', () => { $('#undoSheet').hidden = true; });
+$('#undoSheet')?.addEventListener('click', (e) => {
+  if (e.target === $('#undoSheet')) $('#undoSheet').hidden = true;
+});
+$('#undoGo')?.addEventListener('click', () => {
+  if (undoChosen == null || !state.currentId) return;
+  const drops = undoPicks.length - undoChosen;
+  const go = $('#undoGo');
+  go.disabled = true;
+  window.hncode.turn.undo(state.currentId, drops).then((r) => {
+    $('#undoSheet').hidden = true;
+    if (r && r.error) { showContextNotice(t('undo.failed', { msg: r.error })); return; }
+    showContextNotice(t('undo.done', { n: r && r.count ? r.count : drops, note: (r && r.note) || '' }));
+    if (r && Array.isArray(r.messages)) {
+      // THE SERVER IS THE TRUTH. The window redraws from what the server kept rather than cutting its own copy,
+      // so a resumed session and a live one end up in the same place.
+      state.messages = r.messages.map((m) => ({ role: m.role === 'user' ? 'user' : m.role === 'assistant' ? 'assistant' : 'tool', text: typeof m.content === 'string' ? m.content : '', tools: [], streaming: false }));
+      state._paintedCount = 0;
+      state._paintedSession = null;
+      renderMessages();
+    }
+  }).catch(() => {
+    go.disabled = false;
+    showContextNotice(t('undo.failed', { msg: '' }));
+  });
+});
+
+// THE ROOM, IN A SHEET. The lines themselves are drawn in the transcript; this is where a reader goes to read
+// them and to say one.
+function openCollabChat() {
+  const sheet = $('#collabChatSheet');
+  if (!sheet) return;
+  paintChatSheet();
+  sheet.hidden = false;
+  $('#collabChatInput')?.focus();
+}
+
+$('#collabChatBtn')?.addEventListener('click', openCollabChat);
+$('#collabChatClose')?.addEventListener('click', () => { $('#collabChatSheet').hidden = true; });
+$('#collabChatSheet')?.addEventListener('click', (e) => {
+  if (e.target === $('#collabChatSheet')) $('#collabChatSheet').hidden = true;
 });
 
 /** The rail row for the joined conversation, above this machine's own sessions. */
@@ -2325,6 +2628,19 @@ function paintCollabPanel() {
     if (txt) txt.textContent = t('collab.joinedText', { host: collab.info.host || '', port: String(collab.info.port || '') });
   }
 
+  // BEFORE THE EARLY RETURN: the room is visible while sharing OR joined, and the sharing half of this function
+  // returns early when there is nothing to share.
+  paintChat();
+
+  // THE TITLE-BAR BUTTONS APPEAR ONLY WHEN THERE IS A ROOM. Two buttons for a conversation nobody else is in are
+  // two controls that open an empty sheet, and a window full of controls that do nothing is a window nobody
+  // trusts.
+  const hasRoom = !!shareState || !!collab;
+  const chatBtn = $('#collabChatBtn');
+  const infoBtn = $('#collabInfoBtnTop');
+  if (chatBtn) chatBtn.hidden = !hasRoom;
+  if (infoBtn) infoBtn.hidden = !hasRoom;
+
   if (!shareState) return;
 
   // THE ADDRESS A PEER USES: the public one when the reader gave it, because that is what reaches this machine
@@ -2339,21 +2655,21 @@ function paintCollabPanel() {
         : (shareState.host || '') + ':' + port);
   }
 
-  const ownFp = $('#collabOwnFingerprint');
-  if (ownFp && !ownFp.textContent) {
-    window.hncode.collab.ownCert()
-      .then((own) => { if (own && own.fingerprint) ownFp.textContent = own.fingerprint; })
-      .catch(() => { /* the card stays empty */ });
-  }
+  // HOW MANY ARE IN. A shared conversation with nobody in it looks exactly like one being used, and that is the
+  // one thing a sharer wants to know.
+  const peers = $('#collabPeers');
+  if (peers) peers.textContent = String(shareState.peers || 0);
 
-  // THE TOKEN IS NEVER SHOWN: the link carries it.
+  // THE TOKEN IS NEVER SHOWN: the link carries it, and it is the only thing that has to.
+  // WHO THIS READER IS, so the roster has a name for this window before anybody joins.
+  setPeerDisplayName(peerDisplayName());
+
   const link = $('#collabInviteLink');
   if (link) {
     window.hncode.collab.link({
       host: shareState.publicHost || (shareState.addresses && shareState.addresses[0]) || shareState.host || '127.0.0.1',
       port: shareState.port,
       token: shareState.token,
-      certPem: shareState.certPem,
     }).then((url) => { link.value = url || ''; }).catch(() => { link.value = ''; });
   }
 }
@@ -2365,6 +2681,8 @@ function applyCollabInfo(info) {
   collab.title = info.title || '';
   collab.model = info.model || '';
   collab.effort = info.effort || '';
+  // THE ROSTER COMES WITH THE INFO, so the sheet opens filled in rather than empty.
+  if (Array.isArray(info.people)) collabPeople = info.people;
   paintCollabChip();
   paintCollabPanel();
   renderSessions();
@@ -2392,17 +2710,27 @@ function saveSharePrefs(next) {
   try { localStorage.setItem(SHARE_PREFS_KEY, JSON.stringify(next)); } catch { /* a refusing storage keeps nothing */ }
 }
 
-function openShareSheet() {
+async function openShareSheet() {
   const prefs = sharePrefs();
   const name = $('#csName');
   const port = $('#csPort');
   const host = $('#csPublicHost');
+  const sheet = $('#collabShareSheet');
+  if (sheet) sheet.hidden = false;
+
+  // WHAT WAS TYPED LAST TIME WINS; the system account name fills the rest. The public address is never probed —
+  // it is empty by default and only a reader who knows their network can fill it in.
   if (name) name.value = prefs.name || peerDisplayName();
   if (port) port.value = prefs.port;
   if (host) host.value = prefs.publicHost;
-  const sheet = $('#collabShareSheet');
-  if (sheet) sheet.hidden = false;
-  if (name) name.focus();
+
+  if (name && !name.value) {
+    try {
+      const defaults = await window.hncode.collab.shareDefaults();
+      if (defaults && defaults.name && !name.value) name.value = defaults.name;
+    } catch { /* the field stays empty and the reader types a name */ }
+  }
+  if (name && !name.value) name.focus();
 }
 
 function closeShareSheet() {
@@ -2452,13 +2780,6 @@ $('#collabStopShare')?.addEventListener('click', async () => {
   paintCollabPanel();
 });
 
-// THE CERTIFICATE IS A FILE, wanted for two things: to install it on the other machine so the trust prompt
-// stops, and to delete it, which is the only way to revoke a peer that has already pinned it.
-$('#collabOpenCertDir')?.addEventListener('click', async () => {
-  const r = await window.hncode.collab.openCertDir();
-  if (r && r.ok === false) showContextNotice(t('collab.openDirFailed', { msg: r.error || '' }));
-});
-
 // THE LINK IS THE WHOLE INVITATION, packed into the URL, so the other window needs nothing typed.
 $('#collabCopyLink')?.addEventListener('click', async () => {
   const shown = $('#collabInviteLink');
@@ -2471,9 +2792,146 @@ $('#collabLeaveBtn')?.addEventListener('click', async () => {
   await window.hncode.collab.leave().catch(() => { /* already gone */ });
   collab = null;
   shareState = null;
+  chatLines = [];
   paintCollabPanel();
   renderSessions();
   showPage(null);
+});
+
+// ---- the room -----------------------------------------------------------------------------------
+//
+// LINES BETWEEN THE PEOPLE SHARING THIS SESSION, not messages to the model: nothing said here runs a turn. They
+// travel through the same connection the transcript does, so they are as private as the conversation is.
+let chatLines = [];
+
+/** Whether a line addresses this reader, by name. */
+function chatMentionsMe(line) {
+  const me = peerDisplayName().toLowerCase();
+  if (!me) return false;
+  return Array.isArray(line.mentions) && line.mentions.includes(me);
+}
+
+/**
+ * Draw the room's lines into the transcript.
+ *
+ * The rows are ordinary `.msg` rows — `.msg.user` is the filled bubble on the right, `.msg.assistant` the
+ * outlined one on the left — so a line between two people and a reply from the model are the same kind of thing on
+ * screen. A second set of rules for the same idea drifts the moment either changes.
+ */
+function paintChatRows() {
+  const body = $('#chatBody');
+  if (!body) return;
+  // THE ROWS THAT BELONG TO THE ROOM ARE REMOVED FIRST. They are not in `state.messages`, so the transcript's
+  // own rebuild does not know about them and would leave them behind as duplicates.
+  for (const row of body.querySelectorAll('.collab-msg')) row.remove();
+  const was = state._paintedChat || 0;
+  const lines = chatLines.slice(-50);
+  for (let i = 0; i < lines.length; i++) {
+    const row = renderChatLine(lines[i]);
+    // ONLY THE LINE THAT JUST ARRIVED MOVES. Everything before it is already on screen and was already
+    // animated when it came; marking them again replays every entrance in the window.
+    if (i === lines.length - 1 && lines.length > was) row.classList.add('is-new');
+    body.appendChild(row);
+  }
+}
+
+/**
+ * The sheet's own list of what was said.
+ *
+ * The transcript shows the lines as they arrive; the sheet is where a reader goes to read them. It is the same
+ * rows in the same bubbles, because a line that looks one way in the transcript and another in the sheet is two
+ * different things to remember.
+ */
+function paintChatSheet() {
+  const log = $('#collabChatSheetLog');
+  if (!log) return;
+  log.textContent = '';
+  if (!chatLines.length) {
+    log.appendChild(el('div', 'collab-chat-empty', t('collab.chatEmpty')));
+    return;
+  }
+  for (const line of chatLines.slice(-50)) {
+    log.appendChild(renderChatLine(line));
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+/**
+ * Draw the room.
+ *
+ * The title-bar button's VISIBILITY belongs to `paintCollabPanel`, because that is the one that knows whether
+ * this window is hosting or joined. What is left here is the two lists of lines.
+ */
+function paintChat() {
+  paintChatRows();
+  paintChatSheet();
+  state._paintedChat = chatLines.length;
+}
+
+/**
+ * Whether this line is this window's own, judged by the name it carries.
+ *
+ * THE NAME IS THE IDENTITY. There is no account behind a shared conversation, so two windows are told apart by
+ * what their readers typed — which is why the name is asked before joining rather than invented.
+ */
+function chatIsMine(line) {
+  const me = peerDisplayName().toLowerCase();
+  if (!me) return false;
+  return String(line.from || '').toLowerCase() === me;
+}
+
+/** Take one line from the room, from either side of the connection. */
+function receiveChat(line) {
+  if (!line || !line.text) return;
+  if (chatLines.some((x) => x.id === line.id)) return;
+  chatLines.push(line);
+  if (chatLines.length > 200) chatLines.splice(0, chatLines.length - 200);
+  paintChat();
+  // A LINE THAT NAMES THIS READER IS ANNOUNCED, because the panel may not be on screen.
+  if (chatMentionsMe(line)) {
+    showContextNotice(t('collab.mentioned', { from: line.from || '?', text: String(line.text).slice(0, 80) }));
+  }
+}
+
+async function sendChat() {
+  const box = $('#collabChatInput');
+  const text = String(box.value || '').trim();
+  if (!text) return;
+  // THE BOX IS EMPTIED ONLY ONCE THE LINE IS GONE. A line that failed to send used to vanish from the box as
+  // well as from the room, so the reader had to type it again — and for a long message that is a real loss.
+  const restore = () => { if (!box.value) box.value = text; };
+  try {
+    if (collab) {
+      // A JOINED WINDOW ASKS THE HOST. The line comes back over the peer connection as an event like everyone
+      // else's, so nothing is drawn here.
+      await window.hncode.collab.request('chat', payloadFor(text));
+      box.value = '';
+      return;
+    }
+    // THE HOST ANSWERS WITH THE LINE, and nobody sends it to this window: the broadcast goes to the attached
+    // peers, and this window is not one of them. Drawing what came back is what makes its own line appear.
+    const line = await window.hncode.collab.chat(payloadFor(text));
+    if (!line || !line.id) throw new Error('no line came back');
+    box.value = '';
+    receiveChat(line);
+  } catch (e) {
+    // THE REASON IS LOGGED, not only announced. A line that left the window and never appeared is otherwise
+    // indistinguishable from a line the server refused, and the reader cannot tell which.
+    console.error('[collab] chat failed:', e && e.message);
+    restore();
+    showContextNotice(t('collab.chatFailed'));
+  }
+}
+
+/** What a line looks like on the wire: the text and who is saying it. */
+function payloadFor(text) {
+  return { text, from: peerDisplayName() || t('collab.you') };
+}
+
+$('#collabChatSend')?.addEventListener('click', sendChat);
+$('#collabChatInput')?.addEventListener('keydown', (e) => {
+  // ENTER SENDS, SHIFT+ENTER IS A NEWLINE — the habit from every chat box, and the opposite of the composer.
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void sendChat(); }
 });
 
 // THE PEER WENT AWAY: say so where the reader is looking, and put the rail back the way it was.
@@ -2499,9 +2957,6 @@ window.hncode.collab.onInvite(async (invite) => {
 });
 
 // WHAT THE PASTED INVITATION CARRIES, checked before the reader commits to it.
-//
-// Nothing is drawn here: the join button parses the same text and puts the fingerprint in the confirm sheet,
-// which is the moment the comparison is still able to change the outcome.
 
 /**
  * What an `hncode://join` link carries, or null when it carries something else.
@@ -2535,7 +2990,7 @@ function parseInviteLink(raw) {
     const port = Number(get('port'));
     const token = get('token');
     if (!port || !token) return null;
-    return { host: get('host') || '127.0.0.1', port, token, certPem: get('cert') || '' };
+    return { host: get('host') || '127.0.0.1', port, token };
   } catch {
     return null;
   }
@@ -2560,22 +3015,9 @@ $('#collabJoinBtn')?.addEventListener('click', () => {
   try { invite = JSON.parse(raw); } catch { invite = parseInviteLink(raw); }
   if (!invite || !invite.port || !invite.token) { if (note) note.textContent = t('collab.badInvite'); return; }
 
-  // ASK BEFORE CONNECTING. The link carries the certificate, so a fingerprint shown afterwards was trusted by
-  // the act of connecting.
+  // ASK BEFORE CONNECTING, for the one thing the link cannot carry: what to call this reader. There is no
+  // certificate to compare — the token in the link is what authenticates the connection.
   pendingInvite = invite;
-  const fp = $('#cjFingerprint');
-  if (fp) {
-    fp.textContent = t('collab.computingFingerprint');
-    // THE FINGERPRINT IS COMPUTED FROM THE CERTIFICATE IN THE LINK, not read from a field: the field could say
-    // anything, and the certificate is what TLS will actually check.
-    if (invite.certPem) {
-      window.hncode.collab.inspect(invite.certPem)
-        .then((got) => { fp.textContent = (got && got.fingerprint) || t('collab.noCert'); })
-        .catch(() => { fp.textContent = t('collab.noCert'); });
-    } else {
-      fp.textContent = t('collab.noCert');
-    }
-  }
   const name = $('#cjName');
   if (name) name.value = peerDisplayName();
   const sheet = $('#collabJoinSheet');
@@ -2603,10 +3045,15 @@ $('#cjConfirm')?.addEventListener('click', async () => {
       host: invite.host || '127.0.0.1',
       port: Number(invite.port),
       token: String(invite.token),
-      certPem: String(invite.certPem || ''),
       name: peerDisplayName(),
     });
     if (!r || !r.ok) {
+      // YOUR OWN LINK, PASTED BACK HERE. A generic "join failed" would send the reader looking for a network
+      // problem that does not exist; the sheet says what actually happened instead.
+      if (r && r.self) {
+        if (note) note.textContent = t('collab.joinSelf');
+        return;
+      }
       if (note) note.textContent = t('collab.joinFailed', { msg: (r && r.error) || '' });
       // THE SHEET STAYS OPEN ON FAILURE so the reason can be read and retried without retyping.
       return;
@@ -2618,9 +3065,11 @@ $('#cjConfirm')?.addEventListener('click', async () => {
       title: r.info.title || '',
       model: r.info.model || '',
       effort: r.info.effort || '',
-      // WHAT THE READER COMPARED, kept so the info sheet can show it again without recomputing.
-      fingerprint: String($('#cjFingerprint')?.textContent || invite.fingerprint || ''),
     };
+    // WHAT WAS SAID BEFORE THIS WINDOW ARRIVED, so it joins a conversation instead of the middle of one.
+    chatLines = Array.isArray(r.info.chat) ? r.info.chat.slice(-50) : [];
+    // AND WHO THIS READER IS, so the host's roster has a name to put next to this window.
+    setPeerDisplayName(peerDisplayName());
     if (note) note.textContent = '';
     applyCollabInfo(r.info);
     showContextNotice(t('collab.joined'));
@@ -3355,6 +3804,21 @@ function onTurnEvent({ sessionId, event }) {
       if (Number(event.after) > 0) updateContextRing(Number(event.after), state.ctxMax || 0, null);
       showContextNotice(t('notice.trimmed', { n: event.elided || 0 }));
       return;
+    case 'chat':
+      // A LINE FROM SOMEBODY ELSE IN THE ROOM. It arrives on the same channel the transcript does, but it is not
+      // part of it: nothing here touches `state.messages` or the history the model reads.
+      receiveChat(event);
+      return;
+    case 'people':
+      // THE ROSTER CHANGED. Somebody named themselves, or a window came or went, so the list is redrawn.
+      collabPeople = Array.isArray(event.people) ? event.people : [];
+      paintCollabPanel();
+      return;
+    case 'notice':
+      // SOMETHING A COMMAND SAID. The server runs the terminal's own commands, and a command's output belongs in
+      // the transcript — without this a `/version` that answered would look like a window that did nothing.
+      if (event.text) showContextNotice(String(event.text));
+      return;
     case 'incomplete':
       showContextNotice(t('notice.incomplete', { reason: event.reason || '' }));
       return;
@@ -3789,6 +4253,21 @@ function markCallDeclined(approval) {
  * gets, and Esc or the rail's session list takes you back.
  */
 const PAGES = { mcp: '#mcpPage', schedule: '#schedPage', plugins: '#pluginsPage', skills: '#skillsPage', collab: '#collabPage' };
+// THE BUTTON THAT OPENS EACH VIEW. Without this the rail cannot say which one is open: `showPage` switched the
+// panes and left every button looking identical. The new-session pane is in the list because it is a view too —
+// it is the one the window starts on, and a rail that does not mark it reads as though nothing were open.
+const PAGE_BUTTONS = {
+  new: '#newSession',
+  mcp: '#openMcp', schedule: '#openSchedule', plugins: '#openPlugins', skills: '#openSkills', collab: '#openCollab',
+};
+
+/** Mark the rail button for the open view, and clear the rest. */
+function paintRailPage(name) {
+  for (const [key, sel] of Object.entries(PAGE_BUTTONS)) {
+    const b = $(sel);
+    if (b) b.classList.toggle('on', key === name);
+  }
+}
 
 function showPage(name) {
   const id = name && PAGES[name];
@@ -3797,6 +4276,7 @@ function showPage(name) {
     const el2 = $(sel);
     if (el2) el2.hidden = !(sel === id);
   }
+  paintRailPage(name);
   // The conversation steps aside while a page is open, exactly as it does for a new session.
   $('.composer-wrap').hidden = true;
   $('#chatBody').hidden = true;
@@ -3813,6 +4293,9 @@ function hidePages() {
     const el2 = $(sel);
     if (el2) el2.hidden = true;
   }
+  // A PAGE THAT CLOSED MUST NOT LEAVE ITS BUTTON LIT. This is every path back to the transcript, so it is the
+  // one place that has to clear the mark.
+  paintRailPage(null);
 }
 
 function showNewPane(on) {
@@ -3823,6 +4306,10 @@ function showNewPane(on) {
   // new-session pane's position in that case would fly it down from a place it never was.
   const fromNewPane = on ? null : flipSource();
   $('#newPane').hidden = !on;
+  // THE NEW-SESSION PANE IS A PLACE LIKE ANY OTHER, so its button is marked the same way. It used to be the one
+  // row that was tinted for being important rather than for being open, and a reader could not tell which of
+  // the two things they were looking at.
+  paintRailPage(on ? 'new' : null);
   $('.composer-wrap').hidden = on;
   // The transcript keeps its space even when empty, which pushed the centred group downward by
   // half a screen. Hiding it is what lets the pane centre against the whole card.
@@ -3860,7 +4347,8 @@ function showNewPane(on) {
  */
 function flipSource() {
   if ($('#newPane').hidden) return null;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+  // ONLY THE SETTING DECIDES. The system preference is not read: a reader who turned motion on in HNCode asked
+  // for it, and an operating system that prefers less motion elsewhere has no say over this window.
   if (document.documentElement.classList.contains('reduced-motion')) return null;
   const card = $('#newPane .new-card');
   return card ? card.getBoundingClientRect() : null;
@@ -3939,7 +4427,8 @@ function typeGreeting() {
   node.classList.remove('done');
 
   const caret = el('span', 'caret');
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  // ONLY THE SETTING DECIDES. See `flipSource`: the system preference has no say over this window.
+  if (document.documentElement.classList.contains('reduced-motion')) {
     node.textContent = text;
     node.classList.add('done');
     return;
@@ -5891,7 +6380,7 @@ window.addEventListener('resize', () => {
  * Hide a popover.
  *
  * `hidden` is set NOW, not when an animation ends. Waiting on `animationend` made closing depend
- * on an event that might not arrive — a `prefers-reduced-motion` window, a panel whose entrance
+ * on an event that might not arrive — a window with reduced motion on, a panel whose entrance
  * animation was still holding the property, a class removed mid-flight — and a menu that will
  * not close is the worst thing a menu can do. The exit animation is decoration on top of a
  * state that has already changed.
@@ -6860,6 +7349,13 @@ async function loadSwitches() {
     const v = settings[key];
     el2.checked = v === true || v === 'true';
   });
+  // THE INSTALLED VERSION, on the row that offers to look for a newer one. It is re-read on every pane switch
+  // because this line is not static text: a check may have replaced it with its own answer.
+  try {
+    const info = await window.hncode.info();
+    const note = $('#updateCheckNote');
+    if (note && info && info.version) note.textContent = t('settings.updateCheckHint', { v: info.version });
+  } catch { /* the row keeps what it had */ }
 }
 
 async function loadNumbers() {
@@ -8149,9 +8645,29 @@ function openStatsPanel() {
   placePopover(panel, $('#convoMeta'));
 }
 
+// WHAT THE COMMAND RUNNER IS GIVEN. The comments name the two additions; the call itself is one argument
+// per line, because the wiring test reads this list and a comment inside it is a name it cannot resolve.
+//
+// `openUndoSheet` — the command and any button that offers it open the same sheet, so the list of prompts and
+// the confirm step cannot end up defined twice.
+//
+// `sendText` — `/import-session` attaches a file's text to a message, and that message is sent the way a typed
+// one is: queued if a turn is running, and shown as the reader's own words rather than as something the window
+// did behind their back.
+/** A COMMAND THAT SENDS SOMETHING, through the composer. */
+function sendTextThroughComposer(text) {
+  const box = $('#prompt');
+  if (!box) return;
+  box.value = String(text || '');
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  void send();
+}
+
 const runCommand = createCommandRunner({
   $, el, t, state, notice: showContextNotice, paintGoalLine, openSettings, renderPermission, closeModelPopover, openSub, openModelPopover,
   openStatsPanel,
+  openUndoSheet,
+  sendText: sendTextThroughComposer,
   refreshSessions,
   applyTheme,
   applyLang,
@@ -8191,6 +8707,36 @@ window.hncode.update.onReady((v) => {
   $('#updateBar').hidden = false;
 });
 $('#updateInstall').addEventListener('click', () => window.hncode.update.install());
+
+// CHECK NOW. The launch-time check runs before anyone is looking and says nothing when the build is current,
+// so "is this the newest version" had no answer inside the app.
+$('#updateCheck')?.addEventListener('click', async () => {
+  const btn = $('#updateCheck');
+  const note = $('#updateCheckNote');
+  const was = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = t('settings.updateChecking');
+  try {
+    const r = await window.hncode.update.check();
+    if (!r || !r.ok) {
+      // NO FEED IS THE ORDINARY ANSWER IN A DEV RUN, not a fault to report as one.
+      if (note) note.textContent = t('settings.updateCheckFailed');
+      return;
+    }
+    if (note) {
+      note.textContent = r.newer
+        ? t('settings.updateAvailable', { v: r.latest })
+        : t('settings.updateCurrent', { v: r.current });
+    }
+  } catch {
+    if (note) note.textContent = t('settings.updateCheckFailed');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = was;
+  }
+});
+
+// THE INSTALLED VERSION is filled by `loadSwitches`, which runs on every switch to the settings pane.
 
 // ---- window controls ---------------------------------------------------------
 
@@ -8501,63 +9047,11 @@ function paintWorkingTodos() {
 }
 
 /**
- * The objective, one line above the working marker.
- *
- * Visible whenever one is set: the agent restarting against a goal looks like a turn that
- * never ends, and without this the reader has no idea why.
+ * No longer drawn. The goal was a bare unstyled line above the composer, a thing the terminal
+ * does not show either; the objective stays reachable through the pause control it used to carry,
+ * which now lives nowhere — but a goal still announces itself through the work it produces.
  */
 function paintGoalLine() {
-  const box = $('#goalBar');
-  if (!box) return;
-  const goal = String(state.goal || '').trim();
-  if (!goal) {
-    box.hidden = true;
-    // Wiping textContent removed the spans every line below writes into, so the next paint
-    // found no .goal-k and fell back to a bare text node permanently. Clear their text instead.
-    for (const n of box.querySelectorAll('.goal-k, .goal-v')) n.textContent = '';
-    box.querySelector('.goal-toggle')?.remove();
-    return;
-  }
-  const k = box.querySelector('.goal-k');
-  const v = box.querySelector('.goal-v');
-  if (!k || !v) { box.hidden = false; box.textContent = goal; return; }
-  // WHOSE GOAL THIS IS. The Goal tool will not replace or clear one the user wrote, so the
-  // label says so — otherwise "the agent ignored my request to change it" has no explanation.
-  k.textContent = state.goalOwner === 'user' ? t('goal.labelMine') : t('goal.label');
-  v.textContent = goal;
-  v.title = goal;
-  box.hidden = false;
-  // PAUSE AND RESUME ARE ACTIONS, not decorations: the CLI supports both and the terminal runs
-  // them from /goal, but a goal that keeps re-opening the turn loop with no way to hold it from
-  // the window is a state the reader cannot control. One button, named by the state it will
-  // produce.
-  let btn = box.querySelector('.goal-toggle');
-  if (!btn) {
-    btn = el('button', 'goal-toggle');
-    btn.type = 'button';
-    box.appendChild(btn);
-  }
-  btn.textContent = t(state.goalPaused ? 'goal.resume' : 'goal.pause');
-  btn.onclick = async () => {
-    const id = state.currentId;
-    if (!id || String(id).startsWith('new-')) return;
-    const paused = !state.goalPaused;
-    await window.hncode.sessions.setGoal(id, { paused });
-    // A RUNNING TURN HOLDS ITS OWN COPY of the objective, so the record alone would leave it
-    // working towards a goal the reader just paused. The live child takes the same patch.
-    if (state.activeTurn && state.turnSessionId === id) {
-      window.hncode.turn.goal(id, { paused }).catch(() => { /* child gone */ });
-    }
-    state.goalPaused = paused;
-    paintGoalLine();
-    // RESUMING ASKS IT TO CONTINUE, the way /goal resume does in the terminal. Flipping the
-    // flag alone only stops the pausing; nothing moves until the reader types.
-    if (!paused) {
-      const input = $('#prompt');
-      if (input && !input.value.trim()) {
-        input.value = t('goal.resumePrompt');
-        await send();
-      }
-    }
-  };
+  const box = document.getElementById('goalBar');
+  if (box) box.hidden = true;
 }

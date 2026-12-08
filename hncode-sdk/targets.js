@@ -70,6 +70,7 @@ export const PATCH_TARGETS = [
   "animate.js#sweepPulse",
   "animate.js#sweepSettle",
   "animate.js#TAIL_CHARS",
+  "animate.js#tailCharsFor",
   "animate.js#TOOL_STEP_MS",
   "banner.js#BANNER_WIDTH",
   "banner.js#bannerCells",
@@ -1072,4 +1073,4 @@ export const PATCH_TARGET_SET = new Set(PATCH_TARGETS);
 /** True when `target` names a real, patchable symbol. */
 export function isPatchTarget(target) { return PATCH_TARGET_SET.has(String(target)); }
 
-export const GENERATED_FROM = "hncode src/ (103 files, 1059 symbols)";
+export const GENERATED_FROM = "hncode src/ (103 files, 1060 symbols)";

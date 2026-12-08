@@ -33,6 +33,10 @@ contextBridge.exposeInMainWorld('hncode', {
     stdin: (id, text) => ipcRenderer.invoke('turn:stdin', id, text),
     background: (id) => ipcRenderer.invoke('turn:background', id),
     goal: (id, patch) => ipcRenderer.invoke('turn:goal', id, patch),
+    // A slash command, run by the terminal's own command runner on the server.
+    dispatch: (id, cmd, arg) => ipcRenderer.invoke('turn:dispatch', id, cmd, arg),
+    // Rewind the conversation and the files its turns touched. The server refuses a mid-turn rewind.
+    undo: (id, count) => ipcRenderer.invoke('turn:undo', id, count),
     onStart: (fn) => ipcRenderer.on('turn-start', (_e, p) => fn(p)),
     onEvent: (fn) => ipcRenderer.on('turn-event', (_e, p) => fn(p)),
     // The state of every session this process owns, pushed whenever it changes.
@@ -149,6 +153,12 @@ contextBridge.exposeInMainWorld('hncode', {
   session: {
     capture: (rows) => ipcRenderer.invoke('session:capture', { rows }),
     exportMd: (rows, title) => ipcRenderer.invoke('session:exportMd', { rows, title }),
+    // Pick a Markdown file and read it, for `/import-session`. The text comes back so the prompt can carry it.
+    pickMarkdown: () => ipcRenderer.invoke('session:pickMarkdown'),
+  },
+  memory: {
+    read: (scope, workspace) => ipcRenderer.invoke('memory:read', scope, workspace),
+    write: (scope, workspace, text) => ipcRenderer.invoke('memory:write', scope, workspace, text),
   },
   shell: {
     run: (command, cwd) => ipcRenderer.invoke('shell:run', command, cwd),
@@ -200,9 +210,11 @@ contextBridge.exposeInMainWorld('hncode', {
     join: (opts) => ipcRenderer.invoke('collab:join', opts),
     leave: () => ipcRenderer.invoke('collab:leave'),
     request: (op, payload) => ipcRenderer.invoke('collab:request', op, payload),
-    inspect: (certPem) => ipcRenderer.invoke('collab:inspect', certPem),
-    ownCert: () => ipcRenderer.invoke('collab:ownCert'),
-    openCertDir: () => ipcRenderer.invoke('collab:openCertDir'),
+    shareDefaults: () => ipcRenderer.invoke('collab:shareDefaults'),
+    chat: (opts) => ipcRenderer.invoke('collab:chat', opts),
+    // What the reader is called. The server needs it for the roster, and it learns it from whichever side of
+    // the connection this window is on.
+    setName: (name) => ipcRenderer.invoke('collab:setName', name),
     onClosed: (fn) => ipcRenderer.on('collab:closed', (_e, p) => fn(p || {})),
     // What the peer is showing, pushed when it changes rather than polled.
     onInfo: (fn) => ipcRenderer.on('collab:info', (_e, p) => fn(p || {})),

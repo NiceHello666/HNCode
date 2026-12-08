@@ -22,29 +22,43 @@ let readGoal = () => '';
 /** Write the goal. Installed by startTUI. */
 let writeGoal = () => {};
 /**
+ * Pause the loop WITHOUT touching the objective. Installed by startTUI.
+ *
+ * SEPARATE FROM `set` ON PURPOSE: pausing is not a write of the goal, and a store that only had `set` would make
+ * "stop restarting" mean "erase what the user asked for".
+ */
+let pauseGoal = () => {};
+/**
  * Who set the goal: 'user' or 'agent'.
  *
  * THE DISTINCTION IS THE POINT. The user's `/goal set` and the agent's `Goal {action:'set'}` write the same field, so
  * without this the agent could silently REPLACE the objective the person gave it — and worse, `Goal clear` could wipe an
  * objective the user was still working towards, which stops the loop for a goal nobody has met.
  *
- * A goal the USER set is not the agent's to change. The tool refuses both `set` and `clear` against one.
+ * A goal the USER set is not the agent's to change. The tool refuses `set` against one; `clear` pauses instead, so the
+ * agent can stand down without erasing what the user wrote.
  */
 /** Set by installGoalStore; reports who owns the objective currently stored. */
 let readOwner = () => 'agent';
 
 /**
- * @param {{get: () => string, set: (goal: string, owner?: 'user'|'agent') => void, owner?: () => string}} api
+ * @param {{get: () => string, set: (goal: string, owner?: 'user'|'agent') => void, owner?: () => string, pause?: () => void}} api
  */
 export function installGoalStore(api) {
   if (api && typeof api.get === 'function') readGoal = api.get;
   if (api && typeof api.set === 'function') writeGoal = api.set;
+  if (api && typeof api.pause === 'function') pauseGoal = api.pause;
   if (api && typeof api.owner === 'function') readOwner = api.owner;
 }
 
 /** The current objective, or ''. */
 export function getGoal() {
   try { return String(readGoal() || '').trim(); } catch { return ''; }
+}
+
+/** Pause the loop, leaving the objective exactly as it is. */
+function writeGoalPause() {
+  try { pauseGoal(); } catch { /* a store without a pause hook just keeps the loop; the answer says so */ }
 }
 
 /** Who set the current objective. */
@@ -110,14 +124,19 @@ export const spec = {
     if (action === 'clear') {
       const goal = getGoal();
       if (!goal) return 'No goal to clear.';
-      // CLEARING SOMEONE ELSE'S GOAL STOPS A LOOP THAT WAS NOT YOURS.
+      // THE USER'S GOAL IS NOT YOURS TO ERASE, BUT IT IS YOURS TO FINISH.
       //
-      // The user set an objective and is waiting for it. Reporting it done resets `state.objective`, so the turn loop
-      // stops restarting — the work is abandoned mid-way and nothing says so. Tell the user what was finished instead;
-      // they decide whether the goal is met.
+      // Refusing outright created a deadlock: the continuation prompt says "call clear when done", the refusal
+      // says "report and stop", and stopping is what restarts the loop — so the model honestly reported its work
+      // and was sent back in, for ever. The decision the reader keeps is whether the goal is MET, which is not
+      // something the tool can decide for them. What the agent CAN do is stand down: the goal stays exactly as
+      // the user wrote it, the loop stops restarting, and the next message from the reader picks it up again.
       if (owner === 'user') {
-        return `Not cleared: this goal was set by the user, so only they can finish it.\n\nGoal: ${goal}\n\n`
-          + 'Report what you completed and stop. The user will clear the goal, or tell you to continue.';
+        writeGoalPause();
+        return `Not cleared — the user set this goal, so it stays as they wrote it. The loop has been paused so it\n`
+          + `does not restart on its own.\n\nGoal: ${goal}\n\n`
+          + 'Report what you completed and stop. The user decides whether the goal is met: they resume it with\n'
+          + '/goal resume, or clear it with /goal clear.';
       }
       try { writeGoal('', 'agent'); } catch { return 'Error: could not clear the goal.'; }
       return `Goal cleared: ${goal}\nNothing will restart this turn now.`;

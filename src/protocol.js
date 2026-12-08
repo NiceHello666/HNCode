@@ -93,6 +93,15 @@ export const EVENTS = {
   'question-request': { fields: ['id', 'questions'] },
   // The status sentence for the session's footer.
   status: { fields: ['status'] },
+  // SOMEBODY SAID SOMETHING. A line of conversation between the people sharing this session, which is a different
+  // thing from a message to the model: it is not part of the transcript the model reads, and it does not run a
+  // turn. `id` identifies it for an edit, `at` is when it arrived, and `mentions` lists the readers it names.
+  chat: { fields: ['id', 'from', 'text', 'at', 'mentions'] },
+  // WHO IS IN THE ROOM. The names changed, so every window redraws its roster.
+  people: { fields: ['people'] },
+  // SOMETHING A COMMAND SAID. A slash command that runs on the server prints through this, the way a terminal
+  // prints it into the transcript — so a command whose only output is a line of text is not silent in a window.
+  notice: { fields: ['text', 'role'] },
 };
 
 // The requests a front end may make.
@@ -111,7 +120,10 @@ export const REQUESTS = {
   // `workspace` is the folder the caller wants a NEW conversation to work in. The catalogue strips
   // any field it does not name, so leaving it out here dropped the window's chosen folder before
   // the server ever saw it.
-  open: { fields: ['sessionId', 'workspace'], result: 'object' },
+  open: { fields: ['sessionId', 'workspace', 'name'], result: 'object' },
+  // A NAME ARRIVING AFTER THE CONNECTION. A window connects first and asks the reader what to call them once the
+  // sheet is up, so the name is usually known after the `open` that made the connection.
+  set_name: { fields: ['name'], result: 'boolean' },
   submit: { fields: ['text'], result: 'null' },
   dispatch: { fields: ['cmd', 'arg'], result: 'any' },
   interrupt: { fields: [], result: 'null' },
@@ -128,11 +140,18 @@ export const REQUESTS = {
   ping: { fields: [], result: 'string' },
   // Moving a running foreground command out of the turn's way — the terminal's Ctrl+B.
   background: { fields: [], result: 'boolean' },
-  // Collaboration. `share_start` opens a TLS listener carrying this conversation and answers with what a peer
-  // needs to join: the port, the token, and this machine's fingerprint. A peer then reads `share_info`.
-  share_start: { fields: ['port', 'token', 'cert'], result: 'object' },
+  // Collaboration. `share_start` opens a listener carrying this conversation and answers with what a peer needs
+  // to join: the port and the token. A peer then reads `share_info`.
+  share_start: { fields: ['port', 'token'], result: 'object' },
   share_stop: { fields: [], result: 'boolean' },
   share_info: { fields: [], result: 'object' },
+  // A line of conversation between the people sharing this session. Separate from `submit` on purpose: a
+  // message to the model runs a turn, and a message to the room must not.
+  chat: { fields: ['text', 'from'], result: 'object' },
+  // REWIND THE CONVERSATION AND ITS FILES. The transcript is cut back to just before the `count`th-from-last real
+  // prompt, and every file those turns touched is restored to what it held before — created files removed. There
+  // is no redo.
+  undo: { fields: ['count'], result: 'object' },
 };
 
 /**

@@ -8,6 +8,29 @@ import { col, sanitizeText } from './text.js';
 import { cycleMs, lightOrigin, shimmerText, TOOL_STEP_MS } from './animate.js';
 import { fmtDuration } from './format.js';
 
+/**
+ * The tool name's resting colour, and the one BOTH states share.
+ *
+ * IT USED TO BE THE THEME'S FULL CYAN, which made every tool row on screen as loud as the answer it belongs to — a
+ * transcript of twenty calls was twenty bright bars. The name is a LABEL: it says which tool ran, and the reader's
+ * eye should be able to skip past it. So it sits well below the prose's brightness, and the only thing the two
+ * states disagree about is whether a light is crossing it.
+ */
+const TOOL_NAME_BASE = [0, 150, 185];
+/** The light: a SHADE of the same hue, not a jump to white. A pale white against cyan reads as a state change. */
+const TOOL_NAME_GLINT = [95, 205, 235];
+
+/** A truecolor escape for the name, falling back to the nearest 256-colour cell where the terminal has no truecolor. */
+function nameColor(rgb) {
+  if (process.env.COLORTERM === 'truecolor' || process.env.COLORTERM === '24bit') {
+    return `\x1b[38;2;${rgb[0]};${rgb[1]};${rgb[2]}m`;
+  }
+  const [r, g, b] = rgb;
+  const to6 = (v) => Math.max(0, Math.min(5, Math.round(v / 51)));
+  const idx = 16 + 36 * to6(r) + 6 * to6(g) + to6(b);
+  return `\x1b[38;5;${idx}m`;
+}
+
 /** The colour a transcript row is drawn in, by role. */
 export function msgColorFor(role, text) {
   // 'rich' output (e.g. /context, /usage panels) carries its OWN ANSI colours — do not wrap it in a single role colour,
@@ -135,17 +158,14 @@ export function formatToolLine(msg, workspace, spin, pulseStart, shimmerEdge, ex
     const elapsedMs = Math.max(0, Date.now() - lightOrigin(rowKey, anchorSpin, spin));
     const phaseMs = elapsedMs % cycleMs(name.length, TOOL_STEP_MS);
 
-    // The same restraint as the Working row's glint: the light is the base colour with a small lift in the SAME hue,
-    // not a jump to white. A pale white against cyan reads as a state change; a shade brighter reads as a sheen.
-    const BASE = [0, 215, 255];      // cyan: the name's resting colour
-    const GLINT = [110, 240, 255];   // the same hue, a shade brighter
-
     // A pending tool's name is decoration, so reduced motion drops it rather than freezing it mid-sweep.
     nameDisplay = reducedMotion
-      ? col(name, C.cyan)
-      : shimmerText(name, phaseMs, BASE, GLINT, shimmerEdge || 'cosine', TOOL_STEP_MS);
+      ? col(name, nameColor(TOOL_NAME_BASE))
+      : shimmerText(name, phaseMs, TOOL_NAME_BASE, TOOL_NAME_GLINT, shimmerEdge || 'cosine', TOOL_STEP_MS);
   } else {
-    nameDisplay = col(name, C.cyan);
+    // THE SAME BASE, with no light. A finished call must not look like a different colour from a running one —
+    // that would read as a second state, when the only difference is whether the work is still going.
+    nameDisplay = col(name, nameColor(TOOL_NAME_BASE));
   }
   // Streamed size for a Write in flight.
   let sizeStr = '';
