@@ -97,7 +97,17 @@ export function sweepPulse(dist, half, edge = 'cosine', flat = 0) {
   if (a <= core) return 1;
   const x = (a - core) / (h - core);       // 0 where the core ends, 1 at the outer edge
   if (edge === 'linear') return 1 - x;
-  return 0.5 * (1 + Math.cos(Math.PI * x)); // raised cosine from 1 down to 0
+  // A GAUSSIAN SHOULDER, not a raised cosine.
+  //
+  // A cosine falls fastest in the middle of its shoulder, so the light's edge reads as a ramp with two visible
+  // knees — one where it leaves the core and one where it meets the dark. A gaussian spends most of its width in
+  // the faint end, so the light fades OUT of nothing and INTO nothing: the eye sees a sheen with a soft edge rather
+  // than a bright block with a gradient attached.
+  //
+  // `4.5` is the sharpness: higher would bring back the knees, lower would wash the whole row. The `(1 - x²)` factor
+  // is what makes the curve reach exactly 0 at the outer edge — a gaussian alone is still ~1% there, and a hard cut
+  // shows as a step.
+  return Math.exp(-4.5 * x * x) * (1 - x * x);
 }
 
 /**
@@ -105,8 +115,14 @@ export function sweepPulse(dist, half, edge = 'cosine', flat = 0) {
  *
  * Claude Code's shimmer has no core at all — a single index is bright. A glint is a point travelling along the row,
  * not a wash sweeping over it.
+ *
+ * WHY NOT NARROWER: the eye reads CONTINUITY from overlap. Two neighbours are lit at once only while the band is at
+ * least a third of the row — narrower, and the next character starts lighting after the previous one has gone dark,
+ * which is the "bright squares crawling one cell at a time" a reader described: lit-then-dark events with a gap
+ * between them, not a sheen crossing the word. (Measured on a four-character name: peaks nine frames apart, each
+ * character lit for nineteen — the shape was right, the width was not.)
  */
-export const LIGHT_FRACTION = 1 / 4;
+export const LIGHT_FRACTION = 1 / 3;
 
 /** Milliseconds per unit of `state.spin`. The spinner advances every 80ms, so a caller holding a tick count needs
  *  this to convert — named here so the timer and the geometry cannot drift apart. */
@@ -125,9 +141,29 @@ export function lightWidth(n) {
   return Math.max(2, Math.floor(n * LIGHT_FRACTION));
 }
 
-/** The fade either side of the core, in characters. Two, not one: a band of one character is wide enough in
- *  truecolor but vanishes under 256 colours, where a single lit cell is a blink. */
-export const TAIL_CHARS = 4;
+/**
+ * The fade either side of the core, in characters, at its NARROWEST.
+ *
+ * A FIXED tail is what made the light look like a hard band: four characters of fade is a sharp edge in truecolor
+ * whatever the row's length, so a short row got a light as wide as its own fade and a long row got a stripe with
+ * hard sides. The tail now scales with the row — see `tailCharsFor` — and this is the floor it never goes below.
+ *
+ * Two, not one: a band of one character is wide enough in truecolor but vanishes under 256 colours, where a single
+ * lit cell is a blink.
+ */
+export const TAIL_CHARS = 2;
+
+/**
+ * The fade either side of the core for a row of `n` characters.
+ *
+ * SCALED, because a fade is a fraction of the light and not a number of cells. A quarter of the row on each side
+ * means the light arrives and leaves over as much room as its core occupies, so the shape is the same on
+ * `Working...` and on a forty-character phrase — the short row is not a stripe and the long one is not a wash.
+ * Capped at 8 so a very long row does not spend its whole width fading.
+ */
+export function tailCharsFor(n) {
+  return Math.max(TAIL_CHARS, Math.min(8, Math.round(n / 4)));
+}
 
 /**
  * The light's half-width, INCLUDING the fade. This is the extent `lightAt` sweeps.
@@ -140,14 +176,24 @@ export const TAIL_CHARS = 4;
  * leave smoothly, and a short row needs that more than a wide middle.
  */
 function totalHalf(n) {
-  const want = lightWidth(n) + 2 * TAIL_CHARS;
+  const want = lightWidth(n) + 2 * tailCharsFor(n);
   const capped = Math.min(want, Math.max(2, n - 1));
   return capped / 2;
 }
 
-/** The half-width of the fully lit core, for `sweepPulse`'s `flat` parameter. */
+/**
+ * The half-width of the fully lit core, for `sweepPulse`'s `flat` parameter.
+ *
+ * THE CORE NEVER OUTWEIGHS ITS FADE. A short row's core could otherwise fill almost the whole band — on `Read`
+ * the light rose from 0 to 1 in three frames and then sat at full brightness for five, which is exactly the
+ * "bright squares crawling one cell at a time" a reader described: a rising edge, a plateau, and nothing smooth
+ * between. Holding the core to half the band guarantees the fade has at least as much room as the bright part,
+ * so every character spends more frames arriving than it does being lit.
+ */
 function coreHalf(n) {
-  return Math.min(lightWidth(n), totalHalf(n) * 2) / 2;
+  const total = totalHalf(n) * 2;
+  const core = Math.min(lightWidth(n), total);
+  return Math.min(core, total / 2) / 2;
 }
 
 /** The animation's frame rate: 30fps, the whole program's rate for animated rows. */
@@ -168,8 +214,15 @@ export const STEP_MS = 65;
  *
  * A tool name is short — `Read` is four characters — so at the Working row's rate the light crosses it quickly and
  * the row is dark for the rest of the cycle, which reads as a single flash rather than as movement.
+ *
+ * BUT NOT AS SLOW AS IT USED TO BE. At 150ms the neighbours' peaks were 300ms apart while each character stayed lit
+ * for 630ms: the light had left one character long before the next began, and a four-character name read as four
+ * separate blinks — the "bright squares crawling one cell at a time" a reader reported. At 90ms the peaks are 180ms
+ * apart, well inside each character's lit span, so two neighbours are always lit together and the light is one
+ * shape crossing the word. The cycle is still long enough that the row goes dark between rounds, so it reads as
+ * movement and not as a flash.
  */
-export const TOOL_STEP_MS = 150;
+export const TOOL_STEP_MS = 90;
 
 /**
  * How far outside the row the light starts and ends, in characters.
@@ -338,7 +391,7 @@ export function lightAt(phaseMs, index, count, edge = 'cosine', stepMs = STEP_MS
  * a compaction runs. A single hard-coded warm glint stayed yellow over that blue base, which
  * is two colours fighting rather than one highlight.
  */
-export const GLINT_LIFT = 0.45;
+export const GLINT_LIFT = 0.26;
 export function glintFor(base) {
   const b = Array.isArray(base) ? base : [255, 140, 0];
   return [

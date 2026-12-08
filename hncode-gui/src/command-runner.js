@@ -26,11 +26,25 @@ export const NATIVE_COMMANDS = new Set([
   'theme', 'trim', 'auto-trim', 'auto-compact', 'feedback', 'compact', 'goal',
   // A lookup, not a turn: the list is already here.
   'help', 'sessions', 'exit', 'plan', 'focus', 'swarm', 'ptc',
+  // The rail's context menu and the settings panes already do these; the command is the typed way in.
+  'fork', 'add-dir', 'external', 'personal', 'skills',
+  // A file written from the conversation. The action bar under the last reply does the same thing.
+  'export-md',
+  // FORWARDED TO THE TERMINAL'S OWN COMMAND RUNNER. `/init` writes an AGENTS.md through the same prompt the
+  // terminal sends, and `/version` prints the same string — a second implementation here would drift.
+  'init', 'version',
+  // A file read INTO the conversation. The content travels with the message, so no Read call is needed.
+  'import-session',
+  // THE SETTINGS PANE IS THE EDITOR for each of these; the command is the typed way in.
+  'memory', 'logout', 'permissions', 'statusline',
+  // Destroys work, so it answers through a sheet with a confirm step, never straight from a typed Enter.
+  'undo',
 ]);
 
 
 export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, openSettings, renderPermission,
-  closeModelPopover, openSub, openModelPopover, openStatsPanel, refreshSessions, applyTheme, applyLang }) {
+  closeModelPopover, openSub, openModelPopover, openStatsPanel, refreshSessions, applyTheme, applyLang,
+  sendText, openUndoSheet }) {
   // Synchronous on purpose: the caller uses the return value to decide whether the command was
   // consumed here or should be left as a prompt for the model. An async function would always
   // return a truthy Promise and swallow every command.
@@ -332,6 +346,110 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
         const box = $('#composer').getBoundingClientRect();
         panel.style.left = Math.round(box.left) + 'px';
         panel.style.bottom = (window.innerHeight - box.top + 8) + 'px';
+        return true;
+      }
+
+      case 'export-md': {
+        // THE SAME CALL THE ACTION BAR MAKES. A second implementation would drift from it the first time either
+        // one learned something about the rows it exports.
+        const rows = (state.messages || []).map((m) => ({ role: m.role, text: m.text || '', tools: m.tools || [] }));
+        if (!rows.some((r) => r.role === 'user' || r.role === 'assistant')) { notice(t('cmd.nothingToExport')); return true; }
+        window.hncode.session.exportMd(rows, (($('#convoTitle') || {}).textContent || '').trim())
+          .then((ok) => notice(ok ? t('cmd.exported') : t('cmd.exportCancelled')));
+        return true;
+      }
+
+      case 'fork':
+      case 'add-dir': {
+        // BOTH ARE ENTRIES IN THE RAIL'S CONTEXT MENU, and the menu's handlers know the rules — a running turn
+        // cannot be forked, because the fork copies the FILE and a turn in flight is not on disk yet. Opening the
+        // menu on the session row runs those handlers, so a command cannot do what the menu would refuse.
+        if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
+        const row = document.querySelector(`.session[data-session-id="${state.currentId}"]`);
+        if (!row) { notice(t('sessions.renameNeedsSession')); return true; }
+        row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+        return true;
+      }
+
+      case 'external':
+      case 'personal': {
+        // THESE ARE SETTINGS, so the command opens the pane that holds the control rather than toggling it blind —
+        // a switch that flips without being seen is a switch nobody can undo with confidence.
+        if (typeof openSettings === 'function') openSettings(name === 'external' ? 'behaviour' : 'prompt');
+        return true;
+      }
+
+      case 'skills':
+        // The rail's own button. Clicking it runs the real handler, so a change to the page's loading is one
+        // change rather than two.
+        $('#openSkills')?.click();
+        return true;
+
+      case 'init':
+      case 'version': {
+        // THE TERMINAL RUNS IT. The server has `dispatch` wired to the terminal's own function, so `/init` sends
+        // the same prompt it always did and `/version` prints the same string — and a command the terminal gains
+        // later works here the moment the server is restarted, with nothing to port.
+        if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
+        window.hncode.turn.dispatch(state.currentId, name, arg || '')
+          .catch(() => notice(t('cmd.dispatchFailed', { name })));
+        return true;
+      }
+
+      case 'import-session': {
+        // THE FILE'S TEXT TRAVELS WITH THE MESSAGE, so the model does not need a Read call to see it — that is
+        // what makes this an import rather than a path to name. The terminal does the same thing.
+        if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
+        (async () => {
+          const got = await window.hncode.session.pickMarkdown();
+          if (!got) return;                                   // the dialog was cancelled
+          if (got.empty) { notice(t('cmd.importEmpty')); return; }
+          const rel = got.name || got.path || 'the file';
+          notice(t('cmd.importing', { name: rel, n: got.text.length }));
+          if (typeof sendText === 'function') {
+            sendText(
+              `The following is the contents of ${rel}, provided inline so you do not need to read it with a tool.\n\n`
+              + `<file path="${rel}">\n${got.text}\n</file>\n\n`
+              + 'Use it as context for whatever I ask next.',
+            );
+          }
+        })().catch(() => notice(t('cmd.importFailed')));
+        return true;
+      }
+
+      case 'memory': {
+        // THE SETTINGS PANE IS THE EDITOR. The memory fields live there and their save button writes both scopes,
+        // so the command opens the pane at them rather than building a second editor — two editors for one file is
+        // how the two ends up disagreeing about what was saved.
+        if (typeof openSettings === 'function') openSettings('prompt');
+        return true;
+      }
+
+      case 'logout': {
+        // THE PROVIDER PANE IS WHERE A KEY IS MANAGED. Clearing it blind from a command would log the reader out
+        // of the provider they are mid-conversation with; opening the pane puts the control where the decision is.
+        if (typeof openSettings === 'function') openSettings('providers');
+        return true;
+      }
+
+      case 'permissions': {
+        // SAME RULE: the pane shows the modes and the standing rules, and a command that only read them out loud
+        // would be a weaker copy of what is already on screen.
+        if (typeof openSettings === 'function') openSettings('permissions');
+        return true;
+      }
+
+      case 'undo':
+        // A SHEET, NOT AN IMMEDIATE REWIND. This destroys the transcript and the files of the turns it drops, and
+        // there is no redo — a picker with a confirm step is the same guard the terminal puts in front of it.
+        if (typeof openUndoSheet === 'function') openUndoSheet();
+        return true;
+
+      case 'statusline': {
+        // THE STATUS ROW IS ALWAYS ON SCREEN here — there is no terminal to toggle it in, and the figures it
+        // shows (rounds, steps, rate, spend) are on the footer and the stats panel already. Saying so beats a
+        // command that opens a dialog to manage a bar that does not exist.
+        notice(t('cmd.statuslineHint'));
         return true;
       }
 

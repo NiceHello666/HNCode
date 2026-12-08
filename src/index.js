@@ -941,12 +941,11 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     const goalNow = String(saved.objective || '').trim();
     const goalApplies = !!goalNow && !saved.goalPaused && !fatal
       && !agent.stopRequested && !timedOut && !steerInbox.length && goalTurns < GOAL_RESTART_CAP;
-    // GOAL PAUSED AFTER A FAILURE, and said out loud — the same rule the terminal applies.
-    // A refused request is not a finished one, and retrying it re-spends quota on the endpoint's
-    // own no; a silent stop afterwards reads as success when nothing was accomplished.
+    // A FAILED TURN IS NOT RESTARTED, but the goal STAYS ACTIVE — the same rule the terminal applies. Pausing
+    // here made the reader run /goal resume after fixing the cause; the goal itself is what they asked for, and
+    // a failed round does not take it away.
     if (goalNow && !saved.goalPaused && fatal) {
-      saved.goalPaused = true;
-      process.stderr.write('hncode: goal not restarted — the turn failed. Fix the cause, then /goal resume.\n');
+      process.stderr.write('hncode: goal not restarted — the turn failed. Fix the cause and run again; the goal is still active.\n');
     }
     if (!goalApplies) break;
     goalTurns++;

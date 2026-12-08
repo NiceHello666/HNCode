@@ -1577,20 +1577,32 @@ function registeredProtocolCommand() {
  * registration, but calling it unconditionally on every launch also re-writes it every launch — and a user who
  * deliberately pointed the scheme at this install's own executable gets it replaced by whatever this build
  * resolves to. The check reads what the system actually has.
- *
- * A development run is skipped: it would register the electron binary, which is not the application and not
- * something to leave behind in the registry.
  */
 function ensureProtocol() {
-  if (!app.isPackaged) return;
+  // A DEVELOPMENT RUN REGISTERS TOO, at the electron binary. The old guard skipped it so the registry would not
+  // hold a path to a program that only exists inside a checkout — but a reader who runs from a checkout cannot
+  // open their own links, which is worse than a registry entry that stops working if the checkout moves.
   try {
     const have = registeredProtocolCommand();
-    const want = protocolRegisterCommand();
-    // A DIFFERENT INSTALL IS NOT OURS TO OVERWRITE unless it points at a path that no longer exists, which is
-    // the ordinary case after an uninstall or a move.
-    if (have && fs.existsSync(extractExePath(have))) return;
+    // WHAT THIS INSTALL WOULD REGISTER.
+    //
+    // A PACKAGED APP is its own executable and `%1` is where the URL lands. A DEVELOPMENT RUN points at the
+    // electron binary, which loads an app DIRECTORY before anything else — without naming `.` the whole link
+    // became the app path and Electron tried to open `hncode://…?invite=…` as a folder. The registration is
+    // spelled the way the registry stores it, because the comparison reads back what is already there.
+    const want = app.isPackaged
+      ? `"${process.execPath}" "%1"`
+      : `"${process.execPath}" . "%1"`;
+    // ALREADY CORRECT NEEDS NOTHING, and so does a REGISTRATION THAT STILL WORKS for a DIFFERENT install. The
+    // equality check comes first: this build's own spelling changing is exactly what should trigger a rewrite,
+    // and an exe-exists check alone would keep a stale command that can no longer open a link.
     if (have === want) return;
-    const ok = app.setAsDefaultProtocolClient(PROTOCOL);
+    if (have && fs.existsSync(extractExePath(have))) return;
+    // `setAsDefaultProtocolClient` writes the executable and any extra arguments. A development run needs `.` so
+    // Electron loads THIS directory before it reads the link.
+    const ok = app.isPackaged
+      ? app.setAsDefaultProtocolClient(PROTOCOL)
+      : app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, ['.']);
     rendererLog('[link] registered ' + PROTOCOL + ':// = ' + ok + ' (was ' + (have || 'none') + ')');
   } catch (e) {
     rendererLog('[link] ' + e.message);
@@ -1875,6 +1887,31 @@ ipcMain.handle('sessions:setGoal', async (_e, id, patch) => {
 ipcMain.handle('turn:goal', (_e, sessionId, patch) => {
   if (!sessionId || !patch) return false;
   return writeToChild(sessionId, { type: 'goal', ...patch });
+});
+
+/**
+ * A slash command, run by the server's own command runner.
+ *
+ * THE TERMINAL IMPLEMENTS THESE, and the server calls that implementation — so `/init` sends the prompt the
+ * terminal would send and `/version` prints the string it prints. Re-implementing them in the window would mean
+ * two copies of every command that drift the first time either one changes.
+ *
+ * A JOINED WINDOW ASKS THE HOST, as it does for a prompt: the command runs where the conversation lives.
+ */
+ipcMain.handle('turn:dispatch', async (_e, sessionId, cmd, arg) => {
+  const name = String(cmd || '').replace(/^\/+/, '').trim();
+  if (!name) return false;
+  if (peerConn) {
+    const r = await collabForward('dispatch', { cmd: name, arg: String(arg || '') }).catch(() => null);
+    return !!(r && r.ok);
+  }
+  try {
+    await residentRequest('dispatch', { sessionId: String(sessionId || ''), cmd: name, arg: String(arg || '') }, 15_000);
+    return true;
+  } catch (e) {
+    rendererLog('[dispatch] ' + ((e && e.message) || e));
+    return false;
+  }
 });
 
 /**
@@ -2340,6 +2377,34 @@ ipcMain.handle('session:exportMd', async (_e, payload) => {
   } catch (e) {
     rendererLog('[export-md] ' + ((e && e.message) || e));
     return false;
+  }
+});
+
+/**
+ * Pick a Markdown file and hand back its text, for `/import-session`.
+ *
+ * THE CONTENT TRAVELS WITH THE MESSAGE, so the model needs no Read call to see it — which is the whole point of
+ * importing rather than naming a path. Markdown only: the text is injected into the prompt, and a binary or
+ * arbitrary file would spend the budget or corrupt the request.
+ */
+ipcMain.handle('session:pickMarkdown', async () => {
+  if (!mainWindow) return null;
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: i18nValue('dialog.importSession'),
+    properties: ['openFile'],
+    filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
+  });
+  if (res.canceled || !res.filePaths || !res.filePaths[0]) return null;
+  const file = res.filePaths[0];
+  try {
+    const st = fs.statSync(file);
+    if (!st.isFile()) return null;
+    const text = fs.readFileSync(file, 'utf8');
+    if (!text.trim()) return { path: file, text: '', empty: true };
+    return { path: file, name: path.basename(file), text };
+  } catch (e) {
+    rendererLog('[import-session] ' + ((e && e.message) || e));
+    return null;
   }
 });
 
@@ -3509,16 +3574,11 @@ async function collabModules() {
  */
 ipcMain.handle('collab:share', async (_e, opts = {}) => {
   try {
-    const { cert } = await collabModules();
-    const pair = cert.ensureCert();
     // THE PORT IS THE CALLER'S TO CHOOSE. A fixed one is what a router forward points at, so it has to survive
     // the fact that the operating system would rather hand out a random one.
     const wantPort = Number(opts.port) > 0 ? Number(opts.port) : 0;
     // The server owns the turn and therefore the listener. `share_start` returns what a peer needs.
-    const info = await residentRequest('share_start', {
-      port: wantPort,
-      cert: { certPem: pair.certPem, keyPem: pair.keyPem, fingerprint: pair.fingerprint },
-    }, 15_000);
+    const info = await residentRequest('share_start', { port: wantPort }, 15_000);
     shareState = info || null;
     // WHAT THE INTERNET SEES, when the reader knows better than the interface list. It changes only what the
     // link advertises; the listener still binds every interface.
@@ -3542,20 +3602,83 @@ ipcMain.handle('collab:stopSharing', async () => {
 });
 
 /**
+ * Say something to the room, from the window hosting it.
+ *
+ * THE HOST ASKS ITS OWN SERVER, which is where the room lives: it broadcasts the line to every attached peer and
+ * answers this call with it, so the sender's window sees its own line through the same event path as everyone
+ * else's. A joined window does not come here — it asks the host through `collab:request`.
+ */
+ipcMain.handle('collab:chat', async (_e, { text, from } = {}) => {
+  try {
+    return await residentRequest('chat', { text: String(text || ''), from: String(from || '') }, 10_000);
+  } catch (e) {
+    rendererLog('[collab] chat failed: ' + ((e && e.message) || e));
+    return { error: (e && e.message) || String(e) };
+  }
+});
+
+/**
+ * Rewind the conversation, and the files with it.
+ *
+ * THE SERVER DOES THE WORK: it owns the message list and the file history, and its `undo` refuses a rewind that
+ * would land under a running turn. The window shows the choice and the confirmation; the server cannot be asked
+ * to undo something it is still doing.
+ */
+ipcMain.handle('turn:undo', async (_e, sessionId, count) => {
+  try {
+    return await residentRequest('undo', { sessionId: String(sessionId || ''), count: Math.max(1, Number(count) || 1) }, 30_000);
+  } catch (e) {
+    rendererLog('[undo] ' + ((e && e.message) || e));
+    return { error: (e && e.message) || String(e) };
+  }
+});
+
+/**
+ * The reader's name, told to whoever is keeping the roster.
+ *
+ * A HOST HAS A SERVER TO TELL, and a JOINED WINDOW HAS A PEER. Both keep the same list, so the name goes to
+ * whichever one this window is attached to — and the peer forwards it to the server on the far side, because the
+ * roster belongs to the conversation, not to the connection.
+ */
+ipcMain.handle('collab:setName', async (_e, name) => {
+  const who = String(name || '').trim().slice(0, 40);
+  try {
+    if (peerConn) {
+      await peerConn.request('set_name', { name: who }, 10_000);
+      return true;
+    }
+    await residentRequest('set_name', { name: who }, 10_000);
+    return true;
+  } catch (e) {
+    rendererLog('[collab] setName failed: ' + ((e && e.message) || e));
+    return false;
+  }
+});
+
+/**
  * Join another window's conversation.
  *
- * The certificate is pinned from the moment it is stored: the renderer shows the fingerprint first and stores it
- * only after the reader confirms, so this call is the second half of a decision the reader already made.
+ * The token is the whole of the identity: both ends prove they hold it during the TLS handshake, so there is no
+ * certificate to pin and no fingerprint to compare.
  */
-ipcMain.handle('collab:join', async (_e, { host, port, token, certPem } = {}) => {
+ipcMain.handle('collab:join', async (_e, { host, port, token } = {}) => {
   if (peerConn) { try { peerConn.close(); } catch { /* gone */ } peerConn = null; }
+  // JOINING YOUR OWN ROOM IS NOT A JOIN. The link this window handed out, pasted back into the same window,
+  // would connect to its own listener and put a second copy of the conversation beside the first — every line
+  // arriving twice, every chat echoing. The token and the port identify this machine's own share; the address is
+  // deliberately NOT compared, because a machine reaches itself by several names and only some of them are
+  // `127.0.0.1`.
+  if (shareState && token && String(token) === String(shareState.token)
+      && Number(port) > 0 && Number(port) === Number(shareState.port)) {
+    rendererLog('[collab] refused to join own share on port ' + port);
+    return { ok: false, self: true, error: 'that is this window\'s own share' };
+  }
   try {
     const { peer } = await collabModules();
     const conn = new peer.PeerConn({
       host,
       port,
       token,
-      certPem,
       // EVERY EVENT FROM THE PEER ARRIVES HERE and is forwarded as it is. The renderer's turn-event switch has
       // no idea whether a given event came from its own server or another one, which is the point.
       onEvent: (ev) => {
@@ -3603,35 +3726,25 @@ ipcMain.handle('collab:request', async (_e, op, payload) => {
   }
 });
 
-/** Inspect a certificate without connecting, so the reader can compare the fingerprint first. */
-ipcMain.handle('collab:inspect', async (_e, certPem) => {
-  try {
-    const { peer } = await collabModules();
-    return peer.inspectPeer(certPem);
-  } catch (e) {
-    return { error: (e && e.message) || String(e) };
-  }
-});
-
-/** This machine's own certificate and fingerprint, for the sharing dialog. */
-ipcMain.handle('collab:ownCert', async () => {
-  try {
-    const { cert } = await collabModules();
-    const pair = cert.ensureCert();
-    return { fingerprint: pair.fingerprint, name: pair.name, certPem: pair.certPem, dir: cert.certDir() };
-  } catch (e) {
-    return { error: (e && e.message) || String(e) };
-  }
+/**
+ * What the sharing form starts with: the system account name.
+ *
+ * IT IS A NAME THE READER ALREADY ANSWERS TO, which beats an empty field they have to fill before the button
+ * works. The public address is deliberately NOT probed: it is empty by default and filled in only by a reader who
+ * knows their network, because a probed one is right only when the router's mapping happens to still be the same.
+ */
+ipcMain.handle('collab:shareDefaults', async () => {
+  let name = '';
+  try { name = os.userInfo().username || ''; } catch { /* no passwd entry: the field stays empty */ }
+  return { name };
 });
 
 /**
- * Show the folder the certificate lives in.
+ * The link a peer can be sent: the address, the port and the token, packed.
  *
- * Two reasons a reader wants it: to install the certificate on another machine so the warning goes away, and to
- * delete it — deleting it is the only way to stop a peer that pinned it from trusting this machine, and a file
- * nobody can find is a control nobody has.
+ * NOTHING ELSE. The token authenticates both ends during the TLS handshake, so the link carries no certificate
+ * and there is no fingerprint for anyone to compare — it is short enough to read out if it has to be.
  */
-/** The link a peer can be sent: the whole invitation, packed. */
 ipcMain.handle('collab:link', (_e, invite) => {
   try {
     const json = JSON.stringify(invite || {});
@@ -3640,15 +3753,4 @@ ipcMain.handle('collab:link', (_e, invite) => {
       .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     return `${PROTOCOL}://join?invite=${packed}`;
   } catch { return ''; }
-});
-
-ipcMain.handle('collab:openCertDir', async () => {
-  try {
-    const { cert } = await collabModules();
-    const dir = cert.certDir();
-    const err = await shell.openPath(dir);
-    return err ? { ok: false, error: err } : { ok: true, dir };
-  } catch (e) {
-    return { ok: false, error: (e && e.message) || String(e) };
-  }
 });

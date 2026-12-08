@@ -7474,6 +7474,15 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
             return true;
           }
           applyModel(state, cfg, resolveModelArg(cfg, it.label));
+          // THE FOOTER BELONGED TO THE MODEL JUST REPLACED. Reading it before the switch carried that model's
+          // thinking level onto the new one — the way a model with no thinking control ended up at `high`, sent
+          // with a grade it cannot take. Recompute it for the row that is now selected.
+          //
+          // THROUGH `h`, NOT THROUGH `sessHost`. This closure runs inside `dispatch`, which is a module-level
+          // function — `sessHost` is a binding inside `startTUI` and does not exist here, and a bare name threw
+          // a ReferenceError the moment a model was picked, killing the whole TUI. The host carries the method:
+          // the terminal's `cmdHost` inherits it, and a server's host simply answers nothing.
+          if (typeof h.refreshPickerFooter === 'function') h.refreshPickerFooter();
           const fo = state.picker && state.picker.footer;
           if (fo && fo.value) setEffort(state, cfg, fo.value);
           app(`Model → ${cfg.model}${state.effort && state.effort !== 'off' ? ` (thinking ${state.effort})` : ''}`);
@@ -8343,7 +8352,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
             ...droppedMsgs,
           ], { noReasoning: true, noTools: true });
         } catch (e) {
-          summary = '';
+          // A THROWN ERROR IS A FAILURE, not an empty answer.
+          summary = null;
         }
         state._compactLlm = null;
       }
@@ -8796,11 +8806,15 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // a binding inside `startTUI` and does not exist at module level, which is what made `/goal` throw
       // `sessHost is not defined`.
       const applyGoal = (value, paused) => {
+        const before = String(state.objective || '');
         state.objective = String(value || '');
         state.goalPaused = !!paused;
         // AN OBJECTIVE THE USER WROTE BELONGS TO THEM. The Goal tool refuses to replace or clear one, so this is what
         // marks it as not the agent's to change. `''` (a cancel) leaves no owner behind.
         state.goalOwner = String(value || '').trim() ? 'user' : 'agent';
+        // A NEW OBJECTIVE STARTS COUNTING FROM ONE. The round number says how far THIS goal has gone, so a
+        // replaced or cancelled goal must not inherit the old one's figure.
+        if (before !== state.objective) state._goalRounds = 0;
         persist();
         renderFrame();
       };
@@ -11849,8 +11863,16 @@ function dropUnsupportedEffort(state, cfg) {
   if (!keep || keep === 'off') return;
   let levels = null;
   try { levels = effortOptions(cfg, cfg.model); } catch { return; }
-  // No declared levels means the model has no opinion, so the level stands.
-  if (!Array.isArray(levels) || !levels.length) return;
+  // A MODEL WITH NO THINKING CONTROL TAKES NO LEVEL EITHER. An empty list means `effortOptions` knows this model
+  // has no grade to choose — the picker shows no Thinking row for it — so a level left over from the previous
+  // model was being sent anyway, and the endpoint either ignored it or rejected the request while the picker
+  // showed nothing at all. "No opinion" is not the same as "accepts any level".
+  if (!Array.isArray(levels) || !levels.length) {
+    state.effort = 'off';
+    state.reasoning = false;
+    cfg.effort = '';
+    return;
+  }
   if (levels.includes(keep)) return;
   state.effort = 'off';
   state.reasoning = false;
@@ -12438,6 +12460,9 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
     if (!asSystem && String(bubble).trim()) viewCur.addChat({ role: 'user', text: bubble, _conv: true });
     // Fresh buffer for this turn's plan-tag split (see appendAssistant).
     state._planBuf = '';
+    // THE METER IS LIVE AGAIN. It is frozen when a turn ends, so that a figure the reader is still looking at does
+    // not decay to nothing behind them; a new turn is what unfreezes it.
+    state._tokFrozen = false;
     // A message the user JUST SENT should always bring the newest content into
     // view, even if they were scrolled up reading history. (Queue/steer do NOT
     // come through here, so they keep the view exactly where the user left it.)
@@ -13581,10 +13606,12 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       agent.ctx._onBackgroundTaskDone = (task) => {
         if (!task) return;
         // kimi-style lifecycle card: bullet colour by phase, a headline naming the kind (agent / bash / question
-        // task) and what happened, and a dim detail line. The task's conclusion is kept as the expandable body.
+        // task) and what happened. THE OUTPUT IS NOT SHOWN HERE. It used to ride along as the card's body, and a
+        // reader who had also watched the model call TaskOutput saw the same lines twice — which reads as if the
+        // task ran again, or as if the reply were being repeated. The card says what happened; the output stays
+        // in the task, one TaskOutput away for the model and for anyone who wants it.
         const card = backgroundTaskCard(task);
-        const body = String(task.output || '').trim();
-        viewCur.addChat({ role: 'bg_task', card, text: body });
+        viewCur.addChat({ role: 'bg_task', card, text: '' });
 
         // AND THEN LET THE MODEL SEE IT.
         //
@@ -13842,6 +13869,22 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     // row and behind whatever the next turn draws.
     sessHost.flushStream();
     state.running = false;
+    // THE METER FREEZES ON THE FIGURE IT HAD WHEN THE TURN ENDED.
+    //
+    // While a turn runs the meter is a one-second window and it falls to zero whenever the model pauses — that is
+    // what a rate means. Once the turn is over nothing more will arrive, so the window would drain to `0 tok/s` a
+    // second later and the reader would be left looking at a number that says nothing happened. So the window is
+    // settled HERE, at the instant the turn ended, and the figure it holds is the one that stays. A new turn
+    // unfreezes it.
+    try {
+      const times = state._tokTimes || [];
+      const cutoff = Date.now() - 1000;
+      let n = 0;
+      for (let i = times.length - 1; i >= 0 && times[i] >= cutoff; i--) n++;
+      if (n > 0) state.tokRate = n;
+      state._lastTokRate = state.tokRate || 0;
+      state._tokFrozen = true;
+    } catch { /* a meter that cannot settle is not worth failing a turn for */ }
     // Release the per-message markdown render caches. Each assistant message's
     // `_mdCache` holds a full copy of its text, the block split, AND the rendered
     // ANSI rows twice over — several times the transcript's size — and the chat
@@ -13914,23 +13957,42 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     const goalApplies = goalNow && !state.goalPaused && !state._turnFailed && !state._userInterrupted
       && !approvedPlan && !state.queued.length
       && !state._goalTurns;                 // set below, so one restart per goal per turn
-    // GOAL PAUSED AFTER A FAILURE — and said out loud.
+    // A FAILED TURN IS NOT RESTARTED, but the goal STAYS ACTIVE.
     //
-    // The objective stays set so the work can continue, but the loop does not retry a turn that was refused:
-    // that would re-spend quota on a request the endpoint already declined. Telling the user is the other half
-    // — a silent stop after an error reads as "the agent finished" when in fact nothing was accomplished.
+    // It used to pause here, and that was wrong twice over: a pause meant the reader had to run /goal resume after
+    // fixing the cause (no credit, a dead endpoint), which is one more command standing between them and the work
+    // they already asked for; and the failure itself is usually visible in the transcript, so a paused goal was a
+    // second notice of the same problem. Now the goal keeps its state and only THIS turn declines to restart —
+    // the next message the reader sends runs with the goal intact, no resume needed.
     if (goalNow && !state.goalPaused && state._turnFailed) {
       viewCur.addChat({
         role: 'system',
-        text: '[goal] not restarted: the turn failed. Fix the cause, then /goal resume to continue.',
+        text: '[goal] not restarted: the turn failed. Fix the cause and send a message — the goal is still active.',
       });
-      state.goalPaused = true;
     }
     if (goalApplies) {
-      state._goalTurns = (state._goalTurns || 0) + 1;
+      // TWO COUNTS, BECAUSE THEY ANSWER TWO DIFFERENT QUESTIONS.
+      //
+      // `_goalRounds` is how many times THIS goal has been continued, and it is what the transcript says — a
+      // reader watching a goal wants to know how far it has gone. `_goalTurns` is whether the turn that just
+      // ended has already restarted it, and it exists so one turn cannot restart the goal twice.
+      //
+      // They used to be the same number, and the first one grew for ever: once it was non-zero the guard below
+      // was false on every later turn, so the SECOND continuation of a goal never ran and the loop looked like it
+      // had finished.
+      // A DIFFERENT OBJECTIVE STARTS COUNTING FROM ONE. `/goal` resets the counter, but the Goal tool writes
+      // `state.objective` directly and never passes through there, so it is decided HERE as well — where the text
+      // about to be continued is known.
+      if (state._goalSeen !== goalNow) { state._goalRounds = 0; state._goalSeen = goalNow; }
+      state._goalRounds = (state._goalRounds || 0) + 1;
+      state._goalTurns = 1;
+      // ONE LINE IN THE TRANSCRIPT, not the whole instruction. The prompt below is long — it names the goal, says
+      // the loop will reopen the turn, and names the tool that ends it — and sending it as a user message printed
+      // all of it as a bubble, so every continuation put the same four lines on screen again and a long run's
+      // transcript filled with them. The line says what is happening; the instruction goes to the model only.
       viewCur.addChat({
         role: 'system',
-        text: `[goal] continuing (${state._goalTurns}) — ${goalNow}`,
+        text: `[goal] continuing (${state._goalRounds})`,
       });
       viewCur.render();
       // The prompt names the goal the agent itself wrote, and says what to do when it is done. Without the
@@ -13942,7 +14004,16 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         'Continue working on it. When the goal is fully met, call the Goal tool with action "clear" so the loop',
         'stops; if it is still not met, keep going.',
       ].join('\n');
-      void sessHost.submit(continueText);
+      // AS A SYSTEM MESSAGE, for the reason above: it is an instruction from the loop, not something the user
+      // typed, and a bubble for it was the repetition this used to cause. `runAgent` is reached through the host
+      // because it is a nested function of `startTUI` and this is a module-level one.
+      //
+      // AND THE TURN FLAGS ARE RESET HERE, because `submit` is no longer what runs this. `submit` clears
+      // `_goalTurns`, `_turnFailed` and `_userInterrupted` at the top of every turn; `runAgent` does not.
+      state._goalTurns = 0;
+      state._turnFailed = false;
+      state._userInterrupted = false;
+      void sessHost.runAgent(continueText, { asSystem: true });
     }
     // Approved plan: Plan mode OFF (write tools come back), then re-enter the agent
     // with the plan as a SYSTEM message. Deliberately NOT via submit(): that path
@@ -14755,6 +14826,22 @@ export async function startTUI(opts) {
     renderFrame();
   }
 
+  /**
+   * Recompute a picker's footer row for the row now selected.
+   *
+   * THE FOOTER DESCRIBES THE SELECTED ITEM, so it goes stale the moment the selection changes without the arrow
+   * keys — which is exactly what typing in the search box does: it resets `sel` to 0 and leaves the footer showing
+   * the options of whatever was selected a keystroke ago. On `/model` that let a reader pick `high` for a model that
+   * has no thinking control at all, because the row on screen belonged to the model they filtered away from.
+   */
+  function refreshPickerFooter() {
+    const p = state.picker;
+    if (!p) return;
+    if (!p.footerFor) return;
+    const item = pickerFiltered(state)[p.sel || 0];
+    p.footer = p.footerFor(item, p.footer) || p.footer;
+  }
+
   // ---- @ file completion ----------------------------------------------------
 
 
@@ -15422,6 +15509,13 @@ export async function startTUI(opts) {
       renderFrame();
     },
     owner: () => state.goalOwner || 'agent',
+    // STANDING DOWN IS NOT ERASING. The tool's `clear` against a user-set goal pauses the loop and leaves the
+    // objective exactly as written — the user decides whether the work is finished.
+    pause: () => {
+      state.goalPaused = true;
+      try { sessHost.persistState(); } catch { /* the flag still holds for this turn */ }
+      renderFrame();
+    },
   });
   // The same indirection, for the same reason: `runTurn` drains the queue by re-entering
   // `submit`, which is a nested function of THIS scope. Referencing it by name from `runTurn`
@@ -15436,6 +15530,9 @@ export async function startTUI(opts) {
   // have thrown on the very flows they belong to — "edit this plan" and "approve and run it".
   sessHost.openEditor = (spec) => openEditor(spec);
   sessHost.runAgent = (text, opts, viewArg) => runAgent(text, opts, viewArg);
+  // And the picker footer: `dispatch` picks a model from the `/model` case and must recompute the footer before
+  // reading the thinking level out of it, but `dispatch` is module-level and this function is not in its scope.
+  sessHost.refreshPickerFooter = () => refreshPickerFooter();
   // The three appenders the stream buffer releases into. They are the real implementation of
   // the streaming path — `applyStreamOps` below is only a forwarder — and they live here
   // because `appendAssistant` and `appendThinking` know what a transcript row is.
@@ -16281,6 +16378,10 @@ export async function startTUI(opts) {
 
   const TOK_WINDOW_MS = 1000;
   const tokTimer = setInterval(() => {
+    // FROZEN MEANS FROZEN. The figure was settled at the instant the turn ended and the only thing that changes it
+    // now is a new turn. Without this the window kept draining behind a finished turn and the row fell to
+    // `0 tok/s` a second after the work was done — which reads as "nothing happened", not "that was the speed".
+    if (state._tokFrozen) return;
     const times = state._tokTimes;
     if (!times || !times.length) {
       // THE LAST MEASUREMENT SURVIVES THE TURN. The window is a second wide, so a turn that
@@ -17317,6 +17418,7 @@ export async function startTUI(opts) {
           state.picker.sel = 0;
           const cb = state.picker.onQueryChange;
           if (cb) cb(state.pickerQuery);
+          refreshPickerFooter();
         },
       };
     }
@@ -17771,6 +17873,22 @@ export async function startTUI(opts) {
     // Overlays own the keyboard while open, so Esc keeps its other job of closing them. The check is
     // inline rather than a named local because `test/esc-interrupt.test.mjs` slices this branch to verify
     // the exclusion list, and a local defined above the slice was invisible to it.
+    // A MANUAL /compact HAS NO AGENT, so the branch below cannot interrupt it — but `state.agent` may still hold
+    // the one from the PREVIOUS turn, and then that branch is the one that matches, aborts a turn that ended
+    // long ago, and returns. The summariser kept running and Esc appeared dead for the whole round-trip.
+    //
+    // SO THE COMPACTION IS CHECKED FIRST, and on its own: it is the only operation here that runs without an
+    // agent, and it is the one a reader most wants to stop.
+    if (t.key === 'escape' && state._compactLlm && !state.menuOpen && !state.picker && !state.form
+      && !state.panel && !state.question && !state.editor) {
+      state._compactAborted = true;
+      try { state._compactLlm.abort(); } catch { /* already finished */ }
+      // THE GOAL MUST NOT RESTART THIS TURN. See `_userInterrupted` at the goal decision below.
+      state._userInterrupted = true;
+      notice(uiText('Interrupted'), 'info');
+      renderFrame();
+      return;
+    }
     if (t.key === 'escape' && state.running && state.agent
       && !state.menuOpen && !state.picker && !state.form && !state.panel
       && !state.question && !state.editor && !state.approvalPending) {
@@ -18839,6 +18957,7 @@ export async function startTUI(opts) {
           state.picker.sel = 0;
           const qcb = state.picker.onQueryChange;
           if (qcb) qcb(state.pickerQuery);
+          refreshPickerFooter();
           renderFrame(); return;
         }
         if (t.ch) {
@@ -18846,6 +18965,7 @@ export async function startTUI(opts) {
           state.picker.sel = 0;
           const qcb = state.picker.onQueryChange;
           if (qcb) qcb(state.pickerQuery);
+          refreshPickerFooter();
           renderFrame(); return;
         }
         // CTRL+V GOES INTO THE SEARCH BOX, not the composer behind the dialog.

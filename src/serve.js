@@ -45,10 +45,61 @@ import { decideApproval } from './permission-gate.js';
 // path too, and a second regex would be a second opinion about what "failed" means.
 import { isFailureResult } from './tool-status.js';
 // The handshake and the frame cipher every peer connection uses. See the module: the shared token is a secret
-// both sides derive a key from, never a value that travels.
+// both sides derive from, never a value that travels.
 import { makeNonce, deriveFromToken, proofMatches, seal, open, makeShareToken } from './collab-crypto.js';
-// The certificate a peer pins. One per machine, and never regenerated once a peer has seen it.
-import { ensureCert } from './collab-cert.js';
+// THE TERMINAL'S OWN PREDICATE AND REWIND. A "real prompt" is whatever the terminal says it is, and the file
+// history is the module that recorded it — both re-implemented here would disagree with /undo in the terminal.
+import { isRealUserPrompt } from './tui.js';
+import { rewind as rewindFiles, describeRewind } from './file-history.js';
+
+/**
+ * The pre-shared key a token stands for.
+ *
+ * TLS-PSK takes raw bytes, and the token is a readable string a person sends. SHA-256 of that string is the
+ * bridge: the same token gives the same key on both sides, and nothing about the token is weakened by being
+ * short, because the key is what the handshake actually uses.
+ */
+function pskFromToken(token) {
+  return crypto.createHash('sha256').update(String(token || '')).digest();
+}
+
+/**
+ * How many peers are watching this server's conversation.
+ *
+ * The client list lives on a LiveSession, not on the server, so the count is read from the live sessions — and a
+ * session counts once however many ids point at it.
+ */
+function peersOf(server) {
+  try {
+    const seen = new Set();
+    let n = 0;
+    for (const live of server.sessions.values()) {
+      if (seen.has(live)) continue;
+      seen.add(live);
+      n += live.clients ? live.clients.size : 0;
+    }
+    return n;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * The names a chat line addresses.
+ *
+ * `@` followed by a word, at the start of the line or after whitespace, so an email address or a decorator does
+ * not become a mention. Names are lowercased for comparison; the text keeps its own spelling.
+ */
+function mentionsIn(text) {
+  const out = [];
+  const re = /(?:^|\s)@([\p{L}\p{N}_-]{1,40})/gu;
+  let m;
+  while ((m = re.exec(String(text || ''))) !== null) {
+    out.push(m[1].toLowerCase());
+    if (out.length >= 20) break;
+  }
+  return out;
+}
 
 /** Where the socket lives. An env override is what lets a test use its own. */
 export function serveSocketPath() {
@@ -102,6 +153,37 @@ class LiveSession {
     // command is sent to the model as a message, and routing it back through the command path recursed until
     // the stack ran out. `runTurn` is what a normal message ends up calling anyway.
     this.host.sendAsMessage = (text) => this.runTurn(String(text || ''));
+
+    // ---- what `dispatch` needs from a host ----
+    //
+    // A SLASH COMMAND RUNS AGAINST THIS HOST, the same one a turn does, so `/init` and `/version` behave the way
+    // they do in the terminal instead of having a second implementation here. `dispatch` reads these by name
+    // from the `h` it is given, so they have to exist on the object it is handed.
+    //
+    // THE OUTPUT GOES OUT AS EVENTS. `addChat` is how a command says something, and a window that is watching
+    // this conversation needs to see it in the transcript — a command that reported only in the reply would have
+    // left the reader looking at a window that appeared to do nothing.
+    this.host.addChat = (m) => {
+      const msg = m && typeof m === 'object' ? m : { role: 'system', text: String(m || '') };
+      this.publish('notice', { text: String(msg.text || ''), role: String(msg.role || 'system') });
+    };
+    this.host.notice = (text, level) => {
+      this.publish('notice', { text: String(text || ''), role: level === 'error' ? 'error' : 'system' });
+    };
+    // A COMMAND THAT SENDS A PROMPT STARTS A TURN, the same way typing one does.
+    this.host.sendPrompt = (text, opts) => this.runTurn(String(text || ''), opts);
+    this.host.saveSession = () => { try { this.save(); } catch { /* best effort */ } };
+    this.host.renderFrame = () => { /* nothing is painted here; the window repaints from the events */ };
+    // THE INTERACTIVE HALF OF A COMMAND. A picker, a form and an editor all need a reader to answer them, and a
+    // server has none — so a command that reaches for one says so instead of throwing. The window implements the
+    // few that matter (`/undo`, `/memory`, `/permissions`) against its own controls.
+    const noReader = (what) => () => {
+      this.publish('notice', { text: `${what} needs a window to answer it; use the desktop app.`, role: 'error' });
+    };
+    this.host.openPicker = noReader('that choice');
+    this.host.openForm = noReader('that form');
+    this.host.openEditor = noReader('that editor');
+    this.host.quit = () => { /* there is no terminal to quit */ };
   }
 
   /** Send one protocol event to every subscriber. */
@@ -122,14 +204,33 @@ class LiveSession {
    * A set of records keyed by the socket object would be the type-safe way to say this, but the
    * check costs one scan of a list that holds one or two entries — and re-adding a socket that is
    * already here is what doubled every event.
+   *
+   * THE NAME IS WHAT THE READER IS CALLED, and it is the only thing that makes a roster possible: a connection
+   * with no name is still a connection, and it is listed as somebody who has not said what to call them.
    */
-  attach(socket) {
-    for (const c of this.clients) if (c.socket === socket) return;
-    this.clients.add({ socket, at: Date.now() });
+  attach(socket, name = '') {
+    for (const c of this.clients) {
+      if (c.socket === socket) {
+        // THE NAME CAN ARRIVE LATER. A window connects first and names itself once the reader has been asked,
+        // so the label is set again rather than refused.
+        if (name) c.name = String(name).slice(0, 40);
+        return;
+      }
+    }
+    this.clients.add({ socket, at: Date.now(), name: String(name || '').slice(0, 40) });
   }
 
   detach(socket) {
     for (const c of this.clients) if (c.socket === socket) this.clients.delete(c);
+  }
+
+  /** Who is watching, as a list of names. The host is one of them. */
+  get people() {
+    const out = [];
+    for (const c of this.clients) {
+      out.push({ name: c.name || '', at: c.at || 0 });
+    }
+    return out;
   }
 
   get attached() {
@@ -143,7 +244,7 @@ class LiveSession {
    * given: the same events, in the same order, as a terminal turn. The transcript this session
    * keeps is `runTurn`'s, not a second copy.
    */
-  async runTurn(text) {
+  async runTurn(text, opts = {}) {
     if (this.running) {
       this.queue.push(String(text));
       this.publish('status', { status: `queued (${this.queue.length})` });
@@ -366,20 +467,24 @@ export class SessionServer {
   /**
    * Also accept connections on the network, so another window can join this one.
    *
-   * THE LOCAL PIPE STAYS A PIPE. This listener is what collaboration uses: TLS with this machine's own
-   * certificate, then the same line protocol, then the handshake and the frame cipher. Three layers, each
-   * answering a different question — the certificate says which HOST this is, the shared token says the peer was
-   * invited, and the frame cipher keeps the conversation off the wire.
+   * THE LOCAL PIPE STAYS A PIPE. This listener authenticates both ends from the shared token alone — a
+   * pre-shared key, not a certificate.
+   *
+   * WHY NOT A CERTIFICATE. A self-signed one only says "this is the machine that made this key", which is worth
+   * nothing until the peer compares a fingerprint out of band — and that fingerprint has to reach them somehow,
+   * so it travelled inside the link anyway. A shared secret needs no such step: the token is the authority, both
+   * sides prove they hold it during the handshake, and a peer without it cannot complete one.
    */
   listenNetwork(port, opts = {}) {
     if (this.peerServer) return Promise.resolve(this.peerPort);
-    // REUSED, NOT REGENERATED. A peer pinned the last one, and making a new certificate on every share would
-    // invalidate that pin — which teaches the reader to click through the warning, which is how pinning dies.
-    const cert = opts.cert || ensureCert();
-    this.peerCert = cert;
     this.shareToken = String(opts.token || this.shareToken || makeShareToken());
+    const psk = pskFromToken(this.shareToken);
     this.peerServer = tls.createServer(
-      { cert: cert.certPem, key: cert.keyPem, minVersion: 'TLSv1.2' },
+      {
+        minVersion: 'TLSv1.2',
+        ciphers: 'PSK',
+        pskCallback: () => ({ psk, identity: 'hncode' }),
+      },
       (socket) => this._onConnection(socket, { network: true }),
     );
     return new Promise((resolve, reject) => {
@@ -397,14 +502,11 @@ export class SessionServer {
   }
 
   /**
-   * What a peer needs in order to join: where, and the secret it derives a key from.
-   *
-   * The certificate travels with it so the window can store it for pinning — but what a reader compares is the
-   * fingerprint, because that is the part a person can check out of band.
+   * What a peer needs in order to join: where, and the secret it authenticates with.
    *
    * THE ADDRESS HAS TO BE ONE A PEER CAN REACH. `os.hostname()` resolves on the LAN through whatever name
    * service is running and resolves to nothing from outside it, so a reader who wanted to open a port forward had
-   * no address to forward. Every interface address is listed, loopback excluded, and the window shows them.
+   * no address to forward. Every interface address is listed, loopback excluded.
    */
   shareInfo() {
     if (!this.peerPort) return null;
@@ -416,13 +518,17 @@ export class SessionServer {
         }
       }
     } catch { /* no interfaces: the hostname is all there is */ }
+    // NO CERTIFICATE TRAVELS. The token is the whole of what a peer needs beyond the address: the TLS handshake
+    // proves both sides hold it, and the frame cipher is keyed from it. There is nothing to pin because there is
+    // no identity document — only a secret to hold.
     return {
       port: this.peerPort,
       token: this.shareToken,
-      fingerprint: (this.peerCert && this.peerCert.fingerprint) || '',
-      certPem: (this.peerCert && this.peerCert.certPem) || '',
       host: os.hostname(),
       addresses,
+      // HOW MANY ARE IN. A shared conversation with nobody joined looks exactly like one in use, and that is
+      // the one thing a sharer wants to know.
+      peers: peersOf(this),
     };
   }
 
@@ -432,6 +538,15 @@ export class SessionServer {
     this.peerServer = null;
     this.peerPort = 0;
     this.shareToken = '';
+    // EVERY PEER IS DROPPED, not only the listener. Closing the server stops NEW connections; the ones already
+    // open kept their key and could go on reading and writing the conversation after the reader had pressed
+    // "stop sharing" — the one thing that action is supposed to mean. The key is cleared above, so a dropped
+    // peer cannot reconnect either.
+    for (const socket of [...this.conns]) {
+      if (!socket._hncodePeer) continue;
+      try { socket.destroy(); } catch { /* already gone */ }
+      this.conns.delete(socket);
+    }
   }
 
   close() {
@@ -451,6 +566,15 @@ export class SessionServer {
   open(id, workspace) {
     const key = String(id || '');
     if (this.sessions.has(key)) return this.sessions.get(key);
+
+    // A PEER THAT DOES NOT NAME A CONVERSATION JOINS THE ONE THAT IS ALREADY HERE. The peer connects to the
+    // window that is sharing, and that window is in the middle of a conversation — a new empty one would have
+    // been a second conversation that looked like the first, and the peer would have watched nothing.
+    if (!key) {
+      for (const live of this.sessions.values()) {
+        if (live.attached || live.running || live.messages.length) return live;
+      }
+    }
 
     this.cfg = this.cfg || resolveConfig();
     // A PLACEHOLDER IS NOT A NAME. `new-…` is the window saying "I have not got one yet"; storing
@@ -490,6 +614,9 @@ export class SessionServer {
 
   _onConnection(socket, connOpts = {}) {
     socket.setNoDelay(true);
+    // MARKED SO `closeNetwork` CAN FIND IT. Stopping the share has to drop the peers that are already connected,
+    // and the local pipe must survive it — so the two kinds of connection are told apart here, once.
+    socket._hncodePeer = connOpts.network === true;
     let buf = '';
     let bound = null;   // the session this connection is watching
 
@@ -579,9 +706,9 @@ export class SessionServer {
         this._handle(socket, msg, {
           // BOTH ARGUMENTS. Taking only the id dropped the folder the window chose, one level
           // below every caller that passed it correctly.
-          open: (id2, workspace2) => {
+          open: (id2, workspace2, name2) => {
             bound = this.open(id2, workspace2);
-            bound.attach(socket);
+            bound.attach(socket, name2);
             return bound;
           },
           reply,
@@ -592,7 +719,13 @@ export class SessionServer {
     });
 
     const drop = () => {
-      if (bound) bound.detach(socket);
+      if (bound) {
+        bound.detach(socket);
+        // THE ROSTER CHANGES WHEN SOMEBODY LEAVES, and every other window has to hear it. Without this a name
+        // stayed on the list of whoever was left until they happened to reopen the sheet, and a reader who saw
+        // two people in the room and sent something to one of them was talking to nobody.
+        try { bound.publish('people', { people: bound.people }); } catch { /* the socket is already gone */ }
+      }
       this.conns.delete(socket);
       this.idleCheck();
     };
@@ -626,7 +759,7 @@ export class SessionServer {
         ctx.reply(msg.id, true, 'pong');
         return;
       case 'open': {
-        const live = ctx.open(msg.sessionId || '', msg.workspace);
+        const live = ctx.open(msg.sessionId || '', msg.workspace, msg.name);
         // THE FIRST LINE IS THE STATE. A front end that just connected has no idea what has
         // already been said, and waiting for the next event to tell it means an empty window
         // until the model speaks.
@@ -639,7 +772,23 @@ export class SessionServer {
           running: live.running,
           rounds: live.rounds,
           messages: live.messages,
+          // WHAT WAS SAID IN THE ROOM before this peer arrived, so a late joiner follows the conversation
+          // instead of walking into the middle of it.
+          chat: Array.isArray(live.chatLog) ? live.chatLog : [],
+          // WHO IS HERE. The names are what the reader typed, so a roster is only as good as what people call
+          // themselves.
+          people: live.people,
         });
+        return;
+      }
+      case 'set_name': {
+        // THE READER SAID WHAT TO CALL THEM. A window connects before the reader has been asked, so the name
+        // usually arrives after the connection — and a roster that cannot be renamed is a roster of blanks.
+        const live = session();
+        live.attach(socket, msg.name);
+        ctx.reply(msg.id, true, true);
+        // EVERYONE ELSE SEES THE NEW NAME. A roster that only the person who typed it can see is not a roster.
+        live.publish('people', { people: live.people });
         return;
       }
       case 'submit': {
@@ -651,15 +800,88 @@ export class SessionServer {
         void live.runTurn(msg.text);
         return;
       }
+      case 'chat': {
+        // A LINE FOR THE OTHER PEOPLE, NOT FOR THE MODEL. Published as an event and kept in a short ring so a peer
+        // who joins knows what was just said — but it never enters the transcript the model reads.
+        const live = session();
+        const text = String(msg.text || '').slice(0, 2000);
+        if (!text.trim()) { ctx.reply(msg.id, false, null, 'chat needs a text'); return; }
+        const line = {
+          id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+          from: String(msg.from || '').slice(0, 40) || 'someone',
+          text,
+          at: Date.now(),
+          mentions: mentionsIn(text),
+        };
+        live.chatLog = Array.isArray(live.chatLog) ? live.chatLog : [];
+        live.chatLog.push(line);
+        // A ROOM KEEPS RECENT HISTORY, NOT AN ARCHIVE. Fifty lines is what a late joiner needs to follow what they
+        // walked into; past that nobody scrolls.
+        if (live.chatLog.length > 50) live.chatLog.splice(0, live.chatLog.length - 50);
+        live.publish('chat', line);
+        ctx.reply(msg.id, true, line);
+        return;
+      }
+      case 'undo': {
+        // THE CONVERSATION GOES BACK, AND THE FILES WITH IT.
+        //
+        // A RUNNING TURN MUST NOT BE CUT UNDER ITSELF. The truncation races the turn's own writes, so a rewind
+        // that lands mid-turn corrupts both; the request is refused with a reason instead of half-succeeding.
+        const live = session();
+        if (live.running) { ctx.reply(msg.id, false, null, 'a turn is running — stop it first'); return; }
+        const count = Math.max(1, Number(msg.count) || 1);
+        const msgs = Array.isArray(live.messages) ? live.messages : [];
+        // REAL PROMPTS ONLY. Harness-generated user rows (compaction handoffs, truncation nudges) must not count,
+        // or the rewind lands between them and cuts away work the reader did not choose. `isRealUserPrompt` is the
+        // terminal's predicate, imported rather than re-guessed.
+        const promptIdx = [];
+        for (let i = 0; i < msgs.length; i++) if (isRealUserPrompt(msgs[i])) promptIdx.push(i);
+        if (!promptIdx.length) { ctx.reply(msg.id, false, null, 'nothing to undo'); return; }
+        const safeCount = Math.min(count, promptIdx.length);
+        // THE INDEX OF THE PROMPT TO CUT BACK TO: the one `safeCount` prompts from the end.
+        const cutAt = promptIdx[promptIdx.length - safeCount];
+        // Rewind the files FIRST, while the message list still describes what happened: `rewind` reads its own
+        // per-turn record and does not care about the transcript, so the order only matters for the notice.
+        const rewound = rewindFiles(live.record.id, safeCount);
+        live.messages = msgs.slice(0, cutAt);
+        live.record.messages = live.messages;
+        if (live.record.transcript) {
+          live.record.transcript = live.record.transcript.filter((ev) => Number(ev.anchor) < cutAt);
+        }
+        if (live.record.shellHistory) {
+          live.record.shellHistory = live.record.shellHistory.filter((ev) => Number(ev.anchor) < cutAt);
+        }
+        try { live.save(); } catch { /* the truncation still happened in memory */ }
+        ctx.reply(msg.id, true, {
+          count: safeCount,
+          messages: live.messages,
+          restored: rewound.restored.length,
+          deleted: rewound.deleted.length,
+          failed: rewound.failed,
+          note: describeRewind(rewound),
+        });
+        return;
+      }
       case 'dispatch': {
+        // A SLASH COMMAND, RUN THE WAY THE TERMINAL RUNS IT. `dispatch` is the terminal's own function and this
+        // host answers the calls it makes, so `/init` writes an AGENTS.md through the same prompt the terminal
+        // would send and `/version` prints the same string — instead of a second implementation here that drifts.
+        //
+        // ANSWERED IMMEDIATELY, like `submit`: a command can start a turn, and a reply that waited for it would
+        // hold the connection for minutes. The command's output arrives as `notice` events.
         const live = session();
         ctx.reply(msg.id, true, null);
         void (async () => {
           try {
-            const { SessionCore } = await import('./session-core.js');
-            void SessionCore;
-          } catch { /* the core is only needed by the TUI */ }
-          live.publish('error', { error: `commands are not available from this server yet: ${msg.cmd}` });
+            const { dispatch } = await import('./tui.js');
+            await dispatch(`/${String(msg.cmd || '').replace(/^\/+/, '')}`, String(msg.arg || ''),
+              live.state, live.cfg, live.record, live.host, (text) => live.runTurn(String(text || '')), null);
+          } catch (e) {
+            live.publish('notice', {
+              text: `/${msg.cmd} could not run here: ${(e && e.message) || e}`,
+              role: 'error',
+            });
+          }
         })();
         return;
       }
@@ -687,14 +909,9 @@ export class SessionServer {
         // OPEN THIS CONVERSATION TO A PEER. The listener lives here because the turn does: a peer that joined
         // this window must reach the same conversation, not start a second one.
         //
-        // The certificate comes from the window that asked — it is this machine's, made once and pinned by
-        // whoever joins — so this only has to bind and hand back the address.
-        const pair = msg.cert || {};
-        if (!pair.certPem || !pair.keyPem) { ctx.reply(msg.id, false, null, 'a certificate is required'); return; }
-        this.listenNetwork(msg.port || 0, {
-          cert: { certPem: pair.certPem, keyPem: pair.keyPem, fingerprint: pair.fingerprint || '' },
-          token: msg.token || '',
-        })
+        // NO CERTIFICATE. Both ends authenticate each other from the token the link carries, during the TLS
+        // handshake, so there is nothing for the window to hand over beyond the port it wants.
+        this.listenNetwork(msg.port || 0, { token: msg.token || '' })
           .then((boundPort) => {
             ctx.reply(msg.id, true, this.shareInfo());
             process.stderr.write('hncode serve: sharing on port ' + boundPort + '\n');
@@ -722,6 +939,11 @@ export class SessionServer {
           mode: (live.state && live.state.mode) || 'ask',
           running: !!live.state.running,
           messages: Array.isArray(live.messages) ? live.messages : [],
+          // WHAT WAS SAID IN THE ROOM before this peer arrived, so a late joiner follows the conversation instead
+          // of walking into the middle of it.
+          chat: Array.isArray(live.chatLog) ? live.chatLog : [],
+          // WHO IS HERE, so the joined window opens a roster that is already filled in.
+          people: live.people,
         });
         return;
       }

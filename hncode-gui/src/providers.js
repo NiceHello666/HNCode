@@ -103,9 +103,10 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
       protocolRow.appendChild(protocol);
       card.appendChild(protocolRow);
 
-      // THE KEY IS ONE FIELD, ALWAYS THERE. It used to be a masked label with Edit and Done buttons beside it,
-      // which is three controls and two states for one value — and Done existed only to close what Edit opened.
-      // A password input with the stored key in it is one control, and a change is an edit rather than a retype.
+      // THE KEY IS ONE FIELD: masked until it is touched. A password input alone hid the value it was prefilled
+      // with, so the field looked empty and the only way to check a key was to retype it; a plain text field puts
+      // a credential on screen for whoever walks past. Focus is the compromise — the value is readable exactly
+      // while the reader is working in it.
       const keyRow = el('div', 'provider-row');
       keyRow.appendChild(el('label', '', t('settings.apiKey')));
       const key = el('input', 'form-input provider-key');
@@ -114,6 +115,14 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
       key.placeholder = p.hasKey ? p.keyHint : t('settings.notSet');
       key.spellcheck = false;
       key.autocomplete = 'off';
+      // A TYPE CHANGE KEEPS THE VALUE BUT NOT THE CARET. Without this, clicking into the field put the cursor at
+      // the end of a key that is already longer than the box, so the reader saw the middle of it.
+      key.addEventListener('focus', () => {
+        const at = key.selectionStart;
+        key.type = 'text';
+        try { key.setSelectionRange(at, at); } catch { /* the type may already have moved it */ }
+      });
+      key.addEventListener('blur', () => { key.type = 'password'; });
       key.addEventListener('input', () => { p.key = key.value.trim(); });
       keyRow.appendChild(key);
       card.appendChild(keyRow);

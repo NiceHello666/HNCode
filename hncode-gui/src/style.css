@@ -453,8 +453,21 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   display: flex; align-items: center; gap: 8px;
 }
 .rail-action:hover { background: var(--panel-2); }
-.rail-action.primary { background: var(--panel-3); }
-.rail-action.primary:hover { background: rgba(115, 115, 115, .18); }
+/* NO BUTTON GETS A TINT FOR BEING IMPORTANT. "New session" wore one, and a tint on a button that is not open
+   made the rail look like two things were selected — the eye cannot tell "this is the important one" from
+   "this is the current one". Every button in this list is a way into the window, and none of them is more
+   important than the others; what a reader needs from the rail is the answer to "where am I", and one mark is
+   the whole of it. */
+.rail-action.primary { background: transparent; }
+.rail-action.primary:hover { background: var(--panel-2); }
+/* THE OPEN PAGE IS THE ONLY MARKED BUTTON. It is darker than hover so it survives the pointer being on another
+   row, and the bar on the left is what makes it findable in a glance rather than by comparing shades. */
+.rail-action.on {
+  background: var(--panel-3);
+  font-weight: 500;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.rail-action.on:hover { background: var(--panel-3); }
 
 .rail-search-input {
   height: 34px;
@@ -1700,8 +1713,12 @@ input.switch:checked::after { left: 18px; background: var(--solid-fg); }
  *
  * Motion here answers an action: a message arrives, a sheet opens, a row is picked. Nothing
  * loops except the two indicators that mean "still working", and everything is off under
- * prefers-reduced-motion. A window that animates without being asked is a window that feels
+ * reduced motion. A window that animates without being asked is a window that feels
  * slow, so the durations are short — 90 to 220ms — and the easing is ease-out throughout.
+ *
+ * REDUCED MOTION IS THE SETTING, NOT THE OPERATING SYSTEM. A reader who turned motion off in HNCode asked
+ * for it here; a system that prefers less motion elsewhere has no say over this window. The class comes from
+ * the config — see `applyDisplaySettings` — and nothing reads `prefers-reduced-motion`.
  */
 
 @keyframes fade-up {
@@ -1740,9 +1757,11 @@ input.switch:checked::after { left: 18px; background: var(--solid-fg); }
 /* A message lands as it arrives ONCE. `renderMessages` rebuilds the list from scratch, so the
    animation is opted into per node with `.is-new` — without that every scroll or repaint made
    the whole transcript replay its entrance, which reads as a flicker. */
-.msg.is-new { animation: fade-up .22s cubic-bezier(.2, .8, .3, 1) both; }
-.msg.user.is-new { animation-name: slide-in-right; }
-.msg.assistant.is-new { animation-name: fade-up; }
+/* A MESSAGE LANDS ONCE, AND ONLY THE ONE THAT JUST ARRIVED. `renderMessages` rebuilds the list from
+   scratch, so the entrance is opted into per node with `.is-new` — without that every scroll or repaint made
+   the whole transcript replay, which reads as a flicker. */
+.msg.is-new { animation: settle var(--dur-slow) var(--ease-enter) both; }
+.msg.user.is-new { animation-name: settle-right; }
 
 /* A tool card opens and closes: the detail grows rather than appearing, which is what makes the
    relationship between the row and what it revealed legible.
@@ -1819,6 +1838,187 @@ html.reduced-motion {
 
   .send-round:active, .strip-btn:active { transform: none; }
   .tool-chevron { transition: none; }
+}
+
+/* ---- icons -------------------------------------------------------------------------- */
+/* THE NAVIGATION SET. One weight, one cap, one viewBox, so the rail reads as a single set rather than as seven
+   drawings that happen to share a row. The stroke is `currentColor`, which is what lets a row tint on hover
+   without a second rule. */
+.rail-ico { width: 16px; height: 16px; flex: none; opacity: .78; transition: opacity var(--dur-base) var(--ease-standard); }
+.rail-action:hover .rail-ico, .rail-action.on .rail-ico { opacity: 1; }
+.rail-action.primary .rail-ico { opacity: 1; }
+
+/* ---- motion -------------------------------------------------------------------------- */
+/*
+ * WHAT MOVES AND WHY
+ * ------------------
+ * Motion here answers an action. A row that appears settles from below rather than blinking in; a panel that
+ * takes over the page cross-fades; a button that is pressed gives under the finger and springs back. Nothing
+ * moves for decoration, and nothing loops except the two indicators that mean "still working".
+ *
+ * THE CURVES ARE THE TOKENS, not numbers written at each call site. `--ease-enter` overshoots slightly, which
+ * is what makes a thing that has just arrived feel placed rather than dragged; `--ease-standard` does not,
+ * which is right for anything that must be able to reverse mid-flight. A transition that reverses has to use
+ * the standard curve: an overshoot on the way back reads as a bounce nobody asked for.
+ *
+ * REDUCED MOTION KEEPS THE FADE AND DROPS THE GEOMETRY. The accessibility requirement is that nothing moves or
+ * pulses unexpectedly, and a 150ms opacity change violates nothing. The keyframes are redefined below so every
+ * rule that names one keeps its animation and loses only the translation and the scale.
+ */
+
+/* A BUTTON GIVES UNDER THE POINTER. A scale of .96 is the smallest change that reads as pressure; anything
+   smaller is noise, anything larger is a toy. */
+.btn, .rail-action, .link-btn, .icon-btn, .gbtn, .win-btn, .ctx-item, .session, .model-item, .command-item {
+  transition: transform var(--dur-fast) var(--ease-standard);
+}
+.btn:active, .rail-action:active, .link-btn:active, .icon-btn:active, .gbtn:active, .win-btn:active,
+.ctx-item:active, .session:active, .model-item:active, .command-item:active { transform: scale(.97); }
+.send-round:active { transform: scale(.92); }
+
+/* A ROW THAT ARRIVES SETTLES FROM BELOW. `is-new` is set per node, so a rebuild of the transcript does not
+   replay the entrance of every row already on screen. */
+@keyframes settle {
+  from { opacity: 0; transform: translateY(8px) scale(.99); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.msg.is-new, .collab-msg.is-new { animation: settle var(--dur-slow) var(--ease-enter) both; }
+.msg.user.is-new, .collab-msg.is-new.user { animation-name: settle-right; }
+@keyframes settle-right {
+  from { opacity: 0; transform: translateX(10px) scale(.99); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+/* A PANEL TAKING OVER THE PAGE CROSS-FADES. A slide would say "this came from the left", which is a claim
+   about direction that a tab does not make. */
+.page { animation: fade-in var(--dur-slow) var(--ease-standard) both; }
+.page-inner { animation: settle var(--dur-slow) var(--ease-enter) both; }
+
+/* THE RAIL'S ROWS ARRIVE IN ORDER, SO A LIST DOES NOT APPEAR ALL AT ONCE. The delay is small enough that the
+   last row is not still arriving when the reader has already started reading the first. */
+.rail-list .session { animation: settle var(--dur-slow) var(--ease-standard) both; }
+.rail-list .session:nth-child(1) { animation-delay: 0ms; }
+.rail-list .session:nth-child(2) { animation-delay: 18ms; }
+.rail-list .session:nth-child(3) { animation-delay: 36ms; }
+.rail-list .session:nth-child(4) { animation-delay: 54ms; }
+.rail-list .session:nth-child(5) { animation-delay: 72ms; }
+.rail-list .session:nth-child(n+6) { animation-delay: 90ms; }
+
+/* AN INPUT THAT HAS FOCUS SAYS SO WITH A RING, not a colour change: a ring reads at any size and does not move
+   the border, so the box does not appear to thicken. */
+.form-input:focus-visible, .collab-chat-input:focus-visible, .collab-room-input:focus-visible,
+.composer-input:focus-visible, .rail-search-input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  transition: box-shadow var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+/* THE CONTEXT RING DOES NOT JUMP. A gauge that snaps to a new figure reads as a glitch; the same change over
+   160ms reads as a measurement. */
+.ctx-fill { transition: stroke-dashoffset var(--dur-slow) var(--ease-standard), stroke var(--dur-slow) var(--ease-standard); }
+
+/* A SHEET CLOSES THE WAY IT OPENED, in reverse and faster. An exit that is the entrance played backwards at the
+   same speed feels like the interface hesitating. */
+.sheet.closing, .confirm-backdrop.closing { animation: fade-in var(--dur-fast) var(--ease-exit) reverse both; }
+
+/* REDUCED MOTION: THE FADES STAY, THE GEOMETRY GOES. */
+html.reduced-motion {
+  @keyframes settle { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes settle-right { from { opacity: 0; } to { opacity: 1; } }
+  .btn:active, .rail-action:active, .link-btn:active, .icon-btn:active, .gbtn:active, .win-btn:active,
+  .ctx-item:active, .session:active, .model-item:active, .command-item:active, .send-round:active { transform: none; }
+  .rail-list .session { animation-delay: 0ms; }
+}
+
+/* THE COPY BUTTON. An icon and a word, so it is recognisable before it is read and still says what it did
+   once it has been pressed. The tick is tinted because a shape changing is easier to miss than a word changing. */
+.msg-copy { display: inline-flex; align-items: center; gap: 5px; }
+.msg-copy svg { width: 13px; height: 13px; flex: none; opacity: .7; transition: opacity var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-enter); }
+.msg-copy:hover svg { opacity: 1; }
+.msg-copy.done svg { opacity: 1; transform: scale(1.15); }
+
+/* ---- tool icons ---------------------------------------------------------------------- */
+/* ONE SIZE, ONE WEIGHT, for the same reason the navigation set has one. The colour is the row's, so a card that
+   is tinted — a failed call, a selected card — tints its icon with it and nothing has to be restated here. */
+.tool-ico {
+  width: 14px; height: 14px; flex: 0 0 14px;
+  color: var(--fg-dim);
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+.tool-summary:hover .tool-ico { color: var(--fg); }
+/* A RUNNING CALL'S ICON TAKES THE ACCENT. It is the one row on screen the reader may want, and the shape that is
+   already there is the cheapest place to say so. The class is on the card itself — `st-running`, `st-writing` —
+   because a sibling selector would have to reach back from the icon to the dot and is fragile. */
+.tool.st-running .tool-ico, .tool.st-writing .tool-ico { color: var(--accent); }
+
+/* ---- the chat column's finishing pass ----------------------------------------------- */
+/*
+ * THE TRANSCRIPT IS THE WINDOW. Most of the reader's time is spent here, so this is where an answer to the
+ * pointer matters most — and it is also where three things were silent: a bubble that did not respond to the
+ * pointer at all, a plan card with no styling of its own, and chevrons that each turned in their own way.
+ */
+
+/* A BUBBLE ANSWERS THE POINTER. It is not a control, so the answer is small: the surface lifts a shade and gains
+   a hair of shadow, which is enough to say "there is a copy button under here" before the button itself fades in. */
+.msg.assistant .msg-text, .msg.user .msg-text {
+  transition: background var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard);
+}
+.msg.assistant:hover .msg-text {
+  background: var(--panel-3);
+  box-shadow: var(--shadow-sm);
+}
+.msg.user:hover .msg-text {
+  background: color-mix(in srgb, var(--bubble) 92%, var(--fg));
+  box-shadow: var(--shadow-sm);
+}
+
+/* THE PLAN CARD. It rendered with no styling at all — a bare line, the class names doing the work that CSS
+   never wrote. It gets the disclosure treatment the tool cards have, with the same chevron and the same curve. */
+.plan-card {
+  align-self: stretch;
+  margin: 8px 0 0;
+  border: 1px solid var(--line-soft); border-radius: var(--r-sm);
+  background: var(--panel-2);
+  overflow: hidden;
+}
+.plan-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; cursor: pointer; user-select: none;
+  font-size: 12px; color: var(--fg-dim);
+  transition: color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
+}
+.plan-head:hover { color: var(--fg); background: var(--panel-3); }
+.plan-label { font-weight: 500; }
+.plan-size { flex: 1; text-align: right; }
+.plan-chev { transition: transform var(--dur-base) var(--ease-enter); }
+.plan-card.open .plan-chev { transform: rotate(90deg); }
+/* THE BODY OPENS THE SAME WAY A TOOL CARD DOES: a grid track that grows, so the Markdown inside keeps its own
+   layout and never reflows mid-animation. */
+.plan-body { display: grid; grid-template-rows: 0fr; overflow: hidden; }
+.plan-card.open .plan-body { grid-template-rows: 1fr; }
+.plan-body > * { overflow: hidden; min-height: 0; }
+.plan-card .plan-actions { padding: 0 12px 10px; }
+
+/* EVERY CHEVRON TURNS THE SAME WAY. Three classes did this three ways; they are one rule now, so an open
+   disclosure reads as an open disclosure whichever kind it is. */
+.tool-chevron, .plan-chev, .think-chev { transition: transform var(--dur-base) var(--ease-enter); }
+.tool.open .tool-chevron, .plan-card.open .plan-chev { transform: rotate(90deg); }
+
+/* A STREAMING REPLY DOES NOT JUMP. The bubble's minimum height holds a line while the first characters arrive,
+   so the transcript does not shift twice — once when the bubble appears and once when the text lands in it. */
+.msg.assistant.streaming .msg-text { min-height: 1.7em; }
+
+/* SCROLLING TO THE TAIL IS A MOTION, not a jump. `scroll-behavior` on the container covers every path that
+   pins to the bottom, including the follow-the-tail rule while a reply streams. */
+.convo-body { scroll-behavior: smooth; }
+html.reduced-motion .convo-body { scroll-behavior: auto; }
+
+html.reduced-motion {
+  .msg.assistant .msg-text, .msg.user .msg-text { transition: none; }
+  .plan-head, .plan-chev, .tool-chevron, .think-chev { transition: none; }
+  .plan-card.open .plan-chev { transform: none; }
+  .plan-body, .plan-card.open .plan-body { transition: none; }
 }
 
 /* ---- numeric settings ------------------------------------------------------- */
@@ -2858,6 +3058,91 @@ input[type=checkbox]:not(.switch):checked::after {
 #collabPaste { font-family: var(--mono); font-size: 12px; resize: vertical; }
 .collab-card + #collabJoinNote { margin-top: 8px; }
 #collabFingerprintNote { margin: 10px 0; }
+
+/* THE ROOM'S LINES ARE PART OF THE TRANSCRIPT. The node holds them so a rebuild of the transcript does not take
+   them with it, and so they can be drawn without touching the rows above. */
+.collab-room-log { display: contents; }
+/* A CHAT ROW SITS TIGHTER THAN A TRANSCRIPT ROW. Turns are separated by 18px because each one is a block of work;
+   a line of chat is one line, and that gap made a short exchange read as a series of separate pages. */
+.collab-msg { margin-bottom: 8px; }
+.collab-msg:last-child { margin-bottom: 0; }
+/* A LINE THAT NAMES THIS READER IS MARKED, so it is findable in a scroll of bubbles. The ring goes on the bubble
+   itself, which is the shape the eye is already following. */
+.collab-msg.mentions-me .msg-text { box-shadow: 0 0 0 2px var(--accent); }
+
+/* THE ROSTER. One row per person, the name on the left and which window it is on the right. The row
+   for this reader is marked, because a list that does not say which one is you makes the reader work it out. */
+.ci-people { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 12px; }
+.ci-person {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 8px 10px; border-radius: var(--r);
+  transition: background var(--dur-base) var(--ease-standard);
+}
+.ci-person:hover { background: var(--panel-2); }
+.ci-person.me { background: var(--panel-2); }
+.ci-name { font-size: 13px; color: var(--fg); flex: 1; min-width: 0; word-break: break-word; }
+.ci-role { font-size: 11px; color: var(--fg-faint); flex: none; }
+/* THE READER'S OWN ROW CARRIES A DOT, so it is findable without reading the label. */
+.ci-person.me .ci-name::before {
+  content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 7px;
+  border-radius: 50%; background: var(--accent); vertical-align: middle;
+}
+
+/* THE TITLE-BAR BUTTONS. They appear when there is a room and vanish when there is not, so their arrival is
+   worth a moment: a control that fades in reads as available rather than as part of the furniture. */
+.win-btn { transition: background var(--dur-base) var(--ease-standard), opacity var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-standard); }
+.win-btn[hidden] { display: none; }
+.win-btn.on { background: var(--panel-2); animation: fade-in .18s ease-out both; }
+.win-btn.on svg { fill: var(--fg); }
+
+/* A LINE IN THE ROOM ARRIVES LIKE A MESSAGE. It is a bubble in the same column, so it lands the same way. */
+.collab-msg.is-new { animation: fade-up .2s cubic-bezier(.2, .8, .3, 1) both; }
+.collab-msg.is-new.user { animation-name: slide-in-right; }
+
+/* THE UNDO SHEET. A list of the conversation's prompts, newest first, and a confirm step that says what the
+   rewind will destroy. The rows are buttons because picking one is a choice the confirm stands behind. */
+.undo-card { width: min(560px, 92vw); }
+.undo-list {
+  max-height: 46vh; overflow-y: auto; margin-bottom: 12px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.undo-empty { color: var(--fg-faint); font-size: 13px; padding: 14px 0; }
+.undo-row {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 8px 10px; border-radius: var(--r);
+  background: transparent; border: none; cursor: pointer;
+  text-align: left; width: 100%;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+.undo-row:hover { background: var(--panel-2); }
+.undo-row.on { background: var(--panel-3); box-shadow: inset 2px 0 0 var(--accent); }
+.undo-row-label { font-size: 13px; color: var(--fg); flex: 1; min-width: 0; word-break: break-word; }
+.undo-row-sub { font-size: 11px; color: var(--fg-faint); flex: none; }
+.undo-confirm { margin-bottom: 12px; }
+
+/* THE SHEET. A list of what was said and a box to say one. The rows are the same bubbles as the transcript, so a
+   line that looks one way in one and another in the other is two different things to remember.
+   WIDE AND TALL, because a conversation is worth reading: the narrow card held a line and a half, which is the
+   width of a remark rather than of a message. The sheet takes the window's area with a tenth left over on each
+   side, so the room is a place rather than a dialog. */
+.collab-chat-card {
+  width: 90vw; max-width: calc(100vw - 48px);
+  height: 80vh; max-height: calc(100vh - 48px);
+  display: flex; flex-direction: column;
+}
+.collab-chat-log {
+  flex: 1; min-height: 0; overflow-y: auto; margin-bottom: 12px;
+  padding: 4px 2px;
+}
+.collab-chat-empty { color: var(--fg-faint); font-size: 13px; padding: 12px 0; }
+.collab-chat-row { display: flex; gap: 8px; align-items: center; }
+.collab-chat-input {
+  flex: 1; min-width: 0;
+  padding: 9px 12px; font: inherit; font-size: 13px;
+  background: var(--panel); color: var(--fg);
+  border: 1px solid var(--line); border-radius: var(--r);
+}
+.collab-chat-input:focus { outline: none; border-color: var(--accent); }
 /* ---- the plan dock, above the composer ------------------------------------------------ */
 /* OUT OF THE CARD, NOT FLOATING ABOVE IT. Full card width, it read as another block in the
    column; narrowed on both sides and rounded like a panel behind the card, it reads as a drawer
@@ -3349,30 +3634,8 @@ html.reduced-motion *::after {
   padding: 0 5px;
 }
 
-/* The objective, one line above the working marker. Same column and type size as the todo line,
-   so the two read as one status block: what the agent is doing, and why it keeps going. */
-.goal-line {
-  display: flex; align-items: baseline; gap: 8px;
-  max-width: 82%; margin: 0 0 4px 4px;
-  font-size: 12px;
-  overflow: hidden;
-}
-.goal-line[hidden] { display: none; }
-.goal-k { flex: 0 0 auto; color: var(--fg-faint); }
-.goal-v {
-  flex: 1 1 auto; min-width: 0;
-  color: var(--fg-dim);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-/* The one action a goal needs in the moment: hold it, or let it keep going. */
-.goal-toggle {
-  flex: 0 0 auto; margin-left: 8px;
-  border: 1px solid var(--line); border-radius: var(--r-sm); background: none;
-  color: var(--fg-dim); font-size: 11.5px; padding: 2px 9px; cursor: pointer;
-}
-.goal-toggle:hover { background: var(--panel-2); color: var(--fg); }
-
-.goal-line.paused { opacity: .55; }
+/* The goal line was removed: the terminal shows no objective above the composer either, and an
+   unstyled grey line read as broken chrome. */
 
 /* A CONTROL THAT CAN BE REACHED MUST SHOW IT. These four are all in the tab order and none had
    a focus style: the keyboard moved through them with nothing on screen to say where it was. */
