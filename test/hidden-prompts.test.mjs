@@ -14,7 +14,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SYSTEM_PROMPT, PLAN_MODE_INSTRUCTION, THINKING_TAGS_INSTRUCTION, needsThinkingTags } from '../src/agent.js';
 import { SWARM_MODE_INSTRUCTION, PLAN_EXECUTE_PREFIX, AFFINITY_INSTRUCTIONS } from '../src/tui.js';
-import { AFFINITY_LEVELS, resolveAffinity } from '../src/config.js';
+import { AFFINITY_LEVELS, AFFINITY_ALIASES, resolveAffinity } from '../src/config.js';
+import { t } from '../src/i18n.js';
 import { RECAP_PROMPT } from '../src/side-thread.js';
 
 test('the system prompt forbids repeating itself', () => {
@@ -51,10 +52,49 @@ test('the system prompt stays within the cost every turn pays', () => {
   assert.ok(SYSTEM_PROMPT.length < 4000, `SYSTEM_PROMPT is ${SYSTEM_PROMPT.length} chars`);
 });
 
+test('every affinity level has a label in both languages', () => {
+  // The stored value stays English because /affinity types it and config.toml holds it; only the label a
+  // reader sees is translated. A missing key would draw the raw word — `blunt` in a Chinese interface.
+  //
+  // ASSERTED THROUGH `t`, the function the two front ends actually call. Checking the message table alone
+  // would pass while `uiText` — which looks up a DIFFERENT table, keyed by literal text — returned the key
+  // unchanged, and the picker drew `affinity.blunt` on screen.
+  for (const l of AFFINITY_LEVELS) {
+    const zh = t('zh', `affinity.${l}`);
+    const en = t('en', `affinity.${l}`);
+    assert.notEqual(zh, `affinity.${l}`, `affinity.${l} has no Chinese label`);
+    assert.notEqual(en, `affinity.${l}`, `affinity.${l} has no English label`);
+    assert.notEqual(zh, en, `affinity.${l} is untranslated`);
+    assert.notEqual(t('zh', `affinity.${l}Hint`), `affinity.${l}Hint`, `affinity.${l}Hint is missing`);
+  }
+  assert.notEqual(t('zh', 'affinity.label'), 'affinity.label');
+});
+
+test('a one-letter abbreviation only resolves when it is unambiguous', () => {
+  // `focused` and `friendly` share an initial. A prefix search that took the first hit made `/affinity f`
+  // land on one of them forever, and the other was unreachable by abbreviation with nothing saying so.
+  const pick = (word) => {
+    const exact = AFFINITY_LEVELS.find((l) => l === word) || AFFINITY_ALIASES[word];
+    if (exact) return exact;
+    const byInitial = AFFINITY_LEVELS.filter((l) => l[0] === word[0]);
+    return byInitial.length === 1 ? byInitial[0] : '';
+  };
+  assert.equal(pick('e'), 'eager');
+  assert.equal(pick('c'), 'calm');
+  assert.equal(pick('b'), 'blunt');
+  assert.equal(pick('f'), '', 'f is ambiguous between focused and friendly');
+  assert.equal(pick('focused'), 'focused');
+  assert.equal(pick('friendly'), 'friendly');
+});
+
 test('affinity levels differ in what they ASK FOR, not just in intensity', () => {
-  // Four labels with overlapping instructions would not change the answer when the reader moved a step. Each
+  // Five labels with overlapping instructions would not change the answer when the reader moved a step. Each
   // level therefore carries a rule the others do not, which is what makes the knob do something.
-  assert.deepEqual(AFFINITY_LEVELS, ['blunt', 'calm', 'focused', 'friendly', 'eager']);
+  //
+  // THE ORDER IS PART OF THE CONTRACT: every surface draws the levels left to right, and the leftmost has to be
+  // the one that says the most. Listing them the other way would run "quiet → talkative" against the direction
+  // of the bar the reader is clicking.
+  assert.deepEqual(AFFINITY_LEVELS, ['eager', 'friendly', 'focused', 'calm', 'blunt']);
   for (const l of AFFINITY_LEVELS) {
     assert.match(AFFINITY_INSTRUCTIONS[l], new RegExp('AFFINITY: ' + l), 'the level names itself');
   }

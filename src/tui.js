@@ -8816,26 +8816,34 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // only: a reader who wants no play-by-play may still want a risky assumption pointed out, and that is a
       // SCOPE decision, which is what a level is.
       const a = raw.toLowerCase().trim();
-      // A LEVEL, an old alias, or — with no argument — a step up from where it is, wrapping to blunt.
+      // A LEVEL, an old alias, or — with no argument — the next one toward `blunt`, wrapping back to `eager`.
+      // The step moves ALONG THE DISPLAYED ORDER (most reserved to least), so pressing Enter repeatedly walks
+      // the segment rightwards and then starts over, which is what a reader expects from a cycle.
+      //
+      // A FIRST LETTER ONLY COUNTS WHEN IT IS UNAMBIGUOUS. `focused` and `friendly` share one, and a prefix
+      // search that took the first hit made `/affinity f` land on `friendly` forever — the other level was
+      // unreachable by abbreviation, and nothing said so.
+      const pickLevel = (word) => {
+        const exact = AFFINITY_LEVELS.find((l) => l === word) || AFFINITY_ALIASES[word];
+        if (exact) return exact;
+        const byInitial = AFFINITY_LEVELS.filter((l) => l[0] === word[0]);
+        return byInitial.length === 1 ? byInitial[0] : '';
+      };
       const level = a
-        ? (AFFINITY_LEVELS.find((l) => l === a || l[0] === a[0]) || AFFINITY_ALIASES[a])
+        ? pickLevel(a)
         : AFFINITY_LEVELS[(AFFINITY_LEVELS.indexOf(String(cfg.affinity || 'friendly')) + 1) % AFFINITY_LEVELS.length];
       if (!level) {
-        appErr(uiText('Usage: /affinity [blunt|calm|focused|friendly|eager] — how much the agent volunteers beyond the task'));
+        appErr(uiText('Usage: /affinity [eager|friendly|focused|calm|blunt] — how much the agent volunteers beyond the task'));
         return;
       }
       try { setConfigString('affinity', level); }
       catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
       cfg.affinity = level;
       cfg.raw.affinity = level;
-      const blurb = {
-        blunt: 'blunt — the work and nothing around it',
-        calm: 'calm — the outcome, hands-off beyond that',
-        focused: 'focused — the task done, nothing volunteered',
-        friendly: 'friendly — a careful colleague would mention it',
-        eager: 'eager — risks, trade-offs and next steps are offered',
-      }[level];
-      app(`${uiText('Affinity')}: ${uiText(blurb)}`);
+      // The stored word is English; what the reader is told is localised, because the label is the only part
+      // they did not choose from a menu. `t` reads the message table by key — `uiText` translates a literal.
+      const lang = getUiLang();
+      app(`${t(lang, 'affinity.label')}: ${t(lang, `affinity.${level}`)} — ${t(lang, `affinity.${level}Hint`)}`);
       return;
     }
 
@@ -14430,7 +14438,15 @@ export async function startTUI(opts) {
       },
       affinity: {
         value: String(cfg.affinity || 'friendly'),
-        items: AFFINITY_LEVELS.map((l) => ({ value: l, label: l, current: (cfg.affinity || 'friendly') === l })),
+        // THE VALUE STAYS ENGLISH, the label does not. `/affinity blunt` and config.toml both hold the stored
+        // word, so translating the value would need a reverse table on the way back in; only what is drawn is
+        // localised. `t` reads the message table by KEY — `uiText` translates a literal string and would return
+        // the key unchanged — and the order is the array's: least reserved first, which is how a list reads.
+        items: AFFINITY_LEVELS.map((l) => ({
+          value: l,
+          label: t(getUiLang(), `affinity.${l}`),
+          current: (cfg.affinity || 'friendly') === l,
+        })),
       },
     };
   }

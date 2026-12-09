@@ -51,11 +51,14 @@ let catalogInFlight = null;
 // would be circular). The instructions themselves live in tui.js next to the other mode instructions, since they
 // are prompt text rather than configuration.
 //
-// The names are PERSONAS, not intensities: calm says "quiet and hands-off", eager says "lean in". Five levels,
-// with `blunt` at the bottom for a reader reviewing a diff — the work, said plainly, and nothing around it.
+// The names are PERSONAS, not intensities: eager leans in, blunt says only the work.
 //
 // The first naming (off/low/normal/high) stays as aliases, so a config.toml written against it still loads.
-export const AFFINITY_LEVELS = ['blunt', 'calm', 'focused', 'friendly', 'eager'];
+//
+// ORDERED FROM LEAST TO MOST RESERVED, which is how every surface presents them: a segment control reads left
+// to right, so the leftmost has to be the one that says the most. Listing them the other way round would run
+// "quiet → talkative" against the direction of the bar the reader is clicking.
+export const AFFINITY_LEVELS = ['eager', 'friendly', 'focused', 'calm', 'blunt'];
 export const AFFINITY_ALIASES = { off: 'calm', low: 'focused', normal: 'friendly', high: 'eager' };
 
 /**
