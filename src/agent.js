@@ -1621,11 +1621,18 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
         this._lastToolResultIndex = this.messages.length - 1;
         this.onEvent({
           type: 'tool_result', id: tc.id, name: tc.name,
-          // THE UI GETS THE SUMMARY, NOT THE QUOTED FILE. The context lines after an Edit exist for the MODEL, so
-          // it does not have to read the same region twice — the user reads the DIFF (`editDiff`) instead, which
-          // already shows what changed in place. Passing the whole result drew the same lines twice, once as a
-          // diff and once as a block of text.
-          content: out.editDiff ? String(out.result).split('\n\n')[0] : out.result,
+          // THE UI GETS THE DIFF, NOT THE QUOTED FILE.
+          //
+          // An Edit answers with the region it rewrote — code the reader is already looking at in the diff.
+          // Sending both drew the same lines twice: once as a marked change and once as a block of plain text
+          // underneath it. The body is empty when a diff exists, so the card has one account of what happened.
+          //
+          // A FAILED call keeps its text: that is the reason the edit did not land, and there is no diff to say it.
+          content: out.editDiff && out.ok !== false ? '' : out.result,
+          // THE VERDICT IS THE CALL'S, not something a front end re-derives from the slice above. An Edit that
+          // produced a diff sends only its first paragraph to the window; the reason a call failed can sit in
+          // the paragraph the window never sees, and judging the slice meant a refused edit drew a green dot.
+          failed: out.ok === false,
           editDiff: out.editDiff, spilled: shaped.spilled,
         });
       };

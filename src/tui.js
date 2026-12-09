@@ -8368,6 +8368,15 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         addChat(liveBlock);
         state.running = false;
         renderFrame();
+        // A CANCELLED COMPACTION STILL RELEASES THE QUEUE. Anything typed while it ran was held back, and
+        // leaving it there meant the message waited for another Enter press.
+        if (state.queued.length) {
+          const next = state.queued.shift();
+          // THROUGH `h`: `viewCur` is a `startTUI` binding and does not exist here — the same trap that made
+          // `sessHost` throw a few lines above. The host carries the publisher.
+          try { if (typeof h.pubStatusField === 'function') h.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ }
+          if (next) void submit(next);
+        }
         return;
       }
       const compactedSummary = summary
@@ -8413,7 +8422,10 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       saveSession(session);
       // Same formula as everywhere else: messages PLUS the tool schemas.
       state.tokens = estimateMessagesTokens(session.messages, cfg) + (cfg.toolDefTokens || 0);
-      sessHost.noteCtxAfterShrink(state.tokens);
+      // THROUGH `h`, NOT `sessHost`. `dispatch` is module level and has no `sessHost` binding — only the host it
+      // was handed. The bare name threw a ReferenceError the moment a compaction finished, which killed the TUI
+      // (the unhandled rejection handler exits) and left the session looking like the command had done nothing.
+      if (typeof h.noteCtxAfterShrink === 'function') h.noteCtxAfterShrink(state.tokens);
       // Same rule as everywhere else: the percentage comes from the number the row prints, not from the
       // estimate. Using `state.tokens` here made a compacted session show `696k/1M` beside 57%.
       state.ctxPercent = usagePercent(state.ctxTokens, state.ctxMax || maxCtx);
@@ -8435,6 +8447,16 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       liveBlock._cache = null;
       addChat(liveBlock);
       renderFrame();
+      // ANYTHING TYPED WHILE THIS RAN BECOMES THE NEXT TURN. The queue is drained by the end of a turn, and a
+      // compaction is not a turn — without this a message sent during it waited for the reader to press Enter
+      // again, which looked exactly like the queue having swallowed it.
+      if (state.queued.length) {
+        const next = state.queued.shift();
+        // THROUGH `h`: `viewCur` is a `startTUI` binding and does not exist here — the same trap that made
+        // `sessHost` throw a few lines above. The host carries the publisher.
+        try { if (typeof h.pubStatusField === 'function') h.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ }
+        if (next) void submit(next);
+      }
       return;
     }
 
@@ -13486,10 +13508,15 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // MODEL has to see what it wrote; the reader does not — the diff below already shows it in place.
           // A FAILED edit keeps its text: that is the reason the change did not land, and it is the only
           // place the reason appears.
+          //
+          // WRITE IS THE SAME, WITHOUT A DIFF. Its answer is the file it just wrote, and the tool row above already
+          // showed that content while it streamed. Printing it again underneath is the same lines twice, which is
+          // why a successful write now contributes no body at all.
           const editHasDiff = !!(entry && entry.diff) && !failedRun;
+          const writeSucceeded = e.name === 'Write' && !failedRun;
           const resultMsg = sessHost.normalizeMsg({
             role: 'tool_result',
-            text: editHasDiff ? '' : e.content,
+            text: editHasDiff || writeSucceeded ? '' : e.content,
             failed: failedRun,
             diff: e.name === 'Write' ? undefined : (entry && entry.diff),
             // `bodyOnToolRow`: the TOOL row already drew this result's body (a Write
@@ -13611,7 +13638,12 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         // task ran again, or as if the reply were being repeated. The card says what happened; the output stays
         // in the task, one TaskOutput away for the model and for anyone who wants it.
         const card = backgroundTaskCard(task);
-        viewCur.addChat({ role: 'bg_task', card, text: '' });
+        // THE HOST GETS IT WHEN IT CAN. A server-side session draws through `addBackgroundCard`, which carries the
+        // headline and detail as a real notice; `addChat` would flatten the card to an empty line, because a
+        // bg_task row has no text. The terminal's own host has no such method and falls through to the same
+        // addChat it has always used.
+        if (typeof sessHost.addBackgroundCard === 'function') sessHost.addBackgroundCard(card);
+        else viewCur.addChat({ role: 'bg_task', card, text: '' });
 
         // AND THEN LET THE MODEL SEE IT.
         //
@@ -19654,7 +19686,11 @@ function wheelStep(state, family) {
       renderFrame();
       return;
     }
-    if (state.running && state.agent) {
+    // A RUNNING TURN OR A RUNNING COMPACTION. `/compact` sets `state.running` without creating an agent, so the
+    // old test — `state.running && state.agent` — let a message typed during a compaction fall through to
+    // `runAgent` and start a turn on top of the history being rewritten. It is queued for the same reason a
+    // turn's message is: the work in flight owns the transcript until it finishes.
+    if (state.running) {
       state.queued.push(text);
       // QUEUED, not steered: the message waits and becomes its own turn once
       // this one finishes (the drain after agent.run()). It must NOT be handed

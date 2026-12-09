@@ -206,6 +206,8 @@ contextBridge.exposeInMainWorld('hncode', {
   },
   collab: {
     share: (opts) => ipcRenderer.invoke('collab:share', opts),
+    // What the share looks like now — polled once after starting, because the router call finishes later.
+    shareInfo: () => ipcRenderer.invoke('collab:shareInfo'),
     stopSharing: () => ipcRenderer.invoke('collab:stopSharing'),
     join: (opts) => ipcRenderer.invoke('collab:join', opts),
     leave: () => ipcRenderer.invoke('collab:leave'),

@@ -125,6 +125,21 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
       key.addEventListener('blur', () => { key.type = 'password'; });
       key.addEventListener('input', () => { p.key = key.value.trim(); });
       keyRow.appendChild(key);
+      // A BLANK BOX MEANS "LEAVE IT ALONE", so erasing a credential needs its own control. Without one the only
+      // way to remove a stored key was to delete the provider and add it back, which also throws away its models.
+      if (p.hasKey) {
+        const clear = el('button', 'link-btn danger', t('provider.clearKey'));
+        clear.type = 'button';
+        clear.addEventListener('click', () => {
+          p.clearKey = true;
+          p.hasKey = false;
+          p.keyHint = '';
+          key.value = '';
+          key.placeholder = t('settings.notSet');
+          clear.remove();
+        });
+        keyRow.appendChild(clear);
+      }
       card.appendChild(keyRow);
 
       // RE-FETCH THE MODELS. The terminal has Ctrl+R for this on the provider list; its use is the same
@@ -324,9 +339,13 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
         renameFrom: p.originalName && p.originalName !== p.name ? p.originalName : undefined,
         baseUrl: p.baseUrl,
         protocol: p.protocol,
-        // An empty key means "unchanged": writing '' would erase a working credential.
-        apiKey: p.key || undefined,
+        // An empty key means "unchanged": writing '' would erase a working credential. An ERASE is a separate
+        // flag — the backend deletes the provider's block and writes it back without the field, which is the one
+        // path that removes a stored credential.
+        apiKey: p.clearKey ? undefined : (p.key || undefined),
+        clearKey: p.clearKey || undefined,
       });
+      p.clearKey = false;
       if (!ok) failed++;
     }
     if (note) {

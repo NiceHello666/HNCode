@@ -77,6 +77,10 @@ export class PeerConn {
         host: this.host,
         port: this.port,
         minVersion: 'TLSv1.2',
+        // TLS 1.2 IS THE CEILING, for the same reason the server caps it: `ciphers` does not apply to TLS 1.3, so
+        // a 1.3 handshake uses suites an old Schannel does not have and dies before it is secure. Two ends that
+        // disagree about the ceiling fail the same way, so both name the same one.
+        maxVersion: 'TLSv1.2',
         ciphers: 'PSK',
         pskCallback: () => ({ psk, identity: 'hncode' }),
         // THERE IS NO CERTIFICATE TO VERIFY. `rejectUnauthorized` would abort on an empty chain, and the chain
