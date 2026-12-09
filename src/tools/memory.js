@@ -10,21 +10,19 @@ import { appendMemory, removeMemory, readMemoryRaw, memoryFile } from '../config
 
 export const spec = {
   name: 'Memory',
-  description: `Save a durable note for FUTURE sessions, list what is saved, or remove one that is no longer true.
+  description: `Save a durable note for FUTURE sessions, list what is stored, or remove one that is no longer true.
 
-Use it for something still true next week that you would otherwise rediscover: a build or test command that
-works here, a layout quirk, a convention the user asked for, a decision already made, a gotcha that cost a
-debugging cycle.
+For something still true next week that you would otherwise rediscover: a build command that works here, a
+layout quirk, a convention the user asked for, a decision already made, a gotcha that cost a debugging cycle.
 
-Not for: what is already in AGENTS.md or the code (read it — that is the source); the current task or its
-progress (that is TodoList; this file outlives the task); secrets, tokens, credentials, or anything the user
-asked you to keep quiet; one-off details.
+Not for: what AGENTS.md or the code already says (read it — that is the source); the current task or its
+progress (TodoList; this file outlives the task); secrets or anything the user asked you to keep quiet;
+one-off details.
 
-Remove a note whose rule has stopped being true — a stale rule keeps steering later sessions and is worse than no
-rule at all. Pass enough of its text to identify it; every note containing that text is dropped.
+Remove a note whose rule has stopped being true — a stale rule keeps steering later sessions and is worse than
+no rule at all. Any text that identifies it will do; every note containing that text is dropped.
 
-One short note per call, in the user's language. Prefer several small notes over one long entry.
-project (default) follows the repository; global applies to every workspace.`,
+One short note per call, in the user's language. Several small notes beat one long entry.`,
   parameters: {
     type: 'object',
     properties: {

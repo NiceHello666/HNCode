@@ -43,6 +43,36 @@ export const DEFAULTS = {
 export const MODELS_DEV_URL = 'https://models.dev/api.json';
 let catalogCache = null;
 let catalogInFlight = null;
+
+// ---- user affinity -------------------------------------------------------------------------
+//
+// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Defined here rather than in tui.js because config.toml reads it
+// (a value typed there has to be validated at load time, and tui.js imports THIS module — the reverse import
+// would be circular). The instructions themselves live in tui.js next to the other mode instructions, since they
+// are prompt text rather than configuration.
+//
+// The names are PERSONAS, not intensities: eager leans in, blunt says only the work.
+//
+// The first naming (off/low/normal/high) stays as aliases, so a config.toml written against it still loads.
+//
+// ORDERED FROM LEAST TO MOST RESERVED, which is how every surface presents them: a segment control reads left
+// to right, so the leftmost has to be the one that says the most. Listing them the other way round would run
+// "quiet → talkative" against the direction of the bar the reader is clicking.
+export const AFFINITY_LEVELS = ['eager', 'friendly', 'focused', 'calm', 'blunt'];
+export const AFFINITY_ALIASES = { off: 'calm', low: 'focused', normal: 'friendly', high: 'eager' };
+
+/**
+ * Validate a stored affinity value: a level, an old alias, or the default.
+ *
+ * An unknown value falls back to the middle level rather than disabling the feature, because a typo in
+ * config.toml must not silently change what the agent volunteers.
+ */
+export function resolveAffinity(raw) {
+  const v = String(raw || '').toLowerCase().trim();
+  if (AFFINITY_LEVELS.includes(v)) return v;
+  if (AFFINITY_ALIASES[v]) return AFFINITY_ALIASES[v];
+  return 'friendly';
+}
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 let catalogFetchedAt = 0;
 
@@ -498,13 +528,10 @@ const b = baseUrl.replace(/\/+$/, '');
     webHost: process.env.HNCODE_WEB_HOST || root.web_host || '127.0.0.1',
     webPort: tomlPort(process.env.HNCODE_WEB_PORT || root.web_port, 8765),
     webToken: process.env.HNCODE_WEB_TOKEN || root.web_token || '',
-    // CALM MODE (/calm-mode): persisted boolean. When true an instruction is
-    // appended to the system prompt to suppress narration.
-    calmMode: process.env.HNCODE_CALM_MODE
-      ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_CALM_MODE)
-      // Backwards-compat: read legacy cool_mode key if calm_mode is not set.
-      : (root.calm_mode === true || root.calm_mode === 'true'
-         || root.cool_mode === true || root.cool_mode === 'true'),
+    // AFFINITY (/affinity): how much the agent volunteers beyond the task. A PERSONA, not an intensity —
+    // see the comment at AFFINITY_LEVELS. An unknown value falls back to the middle level, because a typo in
+    // config.toml must not silently change what the agent does.
+    affinity: resolveAffinity(root.affinity),
     lang: (() => {
       const explicit = String(process.env.HNCODE_LANG || root.lang || '').trim().toLowerCase().replace('_', '-');
       if (explicit === 'zh' || explicit.startsWith('zh-')) return 'zh';

@@ -54,6 +54,7 @@ import { rewind as rewindFiles, describeRewind } from './file-history.js';
 // The Goal tool's store is a module-level singleton that `startTUI` fills in for the terminal. A server never
 // starts a terminal, so it has to install its own or the tool is inert — see `installGoalBinding`.
 import { installGoalStore } from './tools/goal.js';
+import { transcriptRows } from './transcript-rows.js';
 
 /**
  * Whether a transcript event survives an undo that cuts the messages at `cutAt`.
@@ -1099,7 +1100,11 @@ export class SessionServer {
         // conversations at once, and a peer that bound to the wrong one would be reading something nobody meant
         // to share. Without this the server guessed — it took whichever session looked busiest, which is how a
         // peer ended up in an empty conversation while the shared one sat beside it.
-        this.sharedSessionId = String(msg.sessionId || '');
+        // THE CONVERSATION THE CALLER IS BOUND TO, unless it named another. `session()` is the session this
+        // connection has open — which is the one the window is showing, because opening a conversation is what
+        // binds it. Taking only `msg.sessionId` meant a share started before any session was named pointed at
+        // nothing, and the peer that joined it had no conversation at all.
+        this.sharedSessionId = String(msg.sessionId || '') || (ctx.bound ? ctx.bound.record.id : '');
         //
         // NO CERTIFICATE. Both ends authenticate each other from the token the link carries, during the TLS
         // handshake, so there is nothing for the window to hand over beyond the port it wants.
@@ -1131,7 +1136,14 @@ export class SessionServer {
           effort: (live.state && live.state.effort) || '',
           mode: (live.state && live.state.mode) || 'ask',
           running: !!live.state.running,
-          messages: Array.isArray(live.messages) ? live.messages : [],
+          // THE TRANSCRIPT AS ROWS, not the stored records. A joining window draws what this returns, and the
+          // raw records are the wrong shape for that: a tool result has to be resolved against the call that
+          // produced it, and the system messages are not part of the conversation. One function builds this, the
+          // same one the desktop's own session page uses, so the two cannot disagree about a message.
+          ...(() => {
+            const page = transcriptRows(live.messages, { limit: 400 });
+            return { messages: page.rows, totalMessages: page.total };
+          })(),
           // WHAT WAS SAID IN THE ROOM before this peer arrived, so a late joiner follows the conversation instead
           // of walking into the middle of it.
           chat: Array.isArray(live.chatLog) ? live.chatLog : [],

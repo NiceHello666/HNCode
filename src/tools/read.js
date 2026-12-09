@@ -45,11 +45,9 @@ export const spec = {
       path: { type: 'string', description: 'Path to the text file.' },
       start_line: {
         type: 'integer',
-        description: '1-based FIRST line to return, INCLUSIVE — it is a line that is returned, not the line '
-          + 'before the first one. Omit to start at the first line, or pass a negative value to count from the '
-          + 'end (-100 = last 100 lines).',
+        description: 'First line to return, 1-based. Omit to start at the first line, or pass a negative value to count from the end (-100 = the last 100 lines).',
       },
-      end_line: { type: 'integer', minimum: 1, description: '1-based LAST line to return, INCLUSIVE — it is a line that is returned, not the line after the last one. start_line=3, end_line=5 returns lines 3, 4 and 5. Omit to read to the end of the file.' },
+      end_line: { type: 'integer', minimum: 1, description: 'Last line to return, 1-based. Omit to read to the end of the file.' },
     },
     required: ['path'],
   },
