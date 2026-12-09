@@ -1936,6 +1936,12 @@ html.reduced-motion {
 .msg-copy:hover svg { opacity: 1; }
 .msg-copy.done svg { opacity: 1; transform: scale(1.15); }
 
+/* A ROW WITH NOTHING BEHIND IT DOES NOT OFFER TO OPEN.
+   The chevron and the pointer are the promise of a body; a card that keeps them while its detail box is absent
+   opens onto a strip of padding, which reads as a rendering failure rather than as "nothing to show". */
+.tool.no-detail .tool-chevron { display: none; }
+.tool.no-detail .tool-summary { cursor: default; }
+
 /* ---- tool icons ---------------------------------------------------------------------- */
 /* ONE SIZE, ONE WEIGHT, for the same reason the navigation set has one. The colour is the row's, so a card that
    is tinted — a failed call, a selected card — tints its icon with it and nothing has to be restated here. */

@@ -283,8 +283,8 @@ const TOOL_ICON = {
   Edit: 'M9.2 2.2l2.6 2.6L4.6 12H2v-2.6zM8 3.4l2.6 2.6',
   // A page with a plus: something new is being written.
   Write: 'M3 1.8h5l3 3v7.4H3zM8 1.8v3h3M7 7.4v3M5.5 8.9h3',
-  // An open eye: something is being looked at.
-  Read: 'M1.4 7c1.6-2.6 3.4-3.8 5.6-3.8S11 4.4 12.6 7c-1.6 2.6-3.4 3.8-5.6 3.8S3 9.6 1.4 7zM7 5.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z',
+  // A page with lines on it: something is being read. (The eye that used to be here read as a face at 14px.)
+  Read: 'M3 1.8h6.4l1.6 1.6v8.8H3zM9.4 1.8v1.6H11M4.8 5.6h4.4M4.8 7.6h4.4M4.8 9.6h2.8',
   // A prompt: something is being run.
   Bash: 'M2 2.4h10v9.2H2zM4.2 5.4l1.8 1.6-1.8 1.6M7.4 8.8h2.6',
   Shell: 'M2 2.4h10v9.2H2zM4.2 5.4l1.8 1.6-1.8 1.6M7.4 8.8h2.6',
@@ -2125,20 +2125,24 @@ function renderTool(tool, isNew = false) {
   const name = tool.name || '';
   let detailSource = tool.output;
   let detailArgs = tool.args;
-  if (!tool.diff && name === 'Write' && tool.args && tool.args.content != null) {
-    detailSource = tool.args.content;
-    detailArgs = { ...tool.args, path: tool.args.path };
+  // A FAILED CALL SHOWS WHAT IT SAID, not what it was asked to do.
+  //
+  // The two branches below replace the body with the ARGUMENT — a Write's content, a Bash command — because that
+  // is what a successful call produced. On a failure the argument is not the answer: a rejected Write drew the
+  // file it wanted to write and the reason it was refused appeared nowhere on the card. The reason comes first,
+  // and the argument is only a fallback for a tool that returned nothing at all.
+  const failed = tool.failed === true || status === 'err';
+  if (failed && String(tool.output || '').trim()) {
+    detailSource = tool.output;
+    detailArgs = tool.args;
+  } else {
+    if (!tool.diff && name === 'Write' && tool.args && tool.args.content != null) {
+      detailSource = tool.args.content;
+      detailArgs = { ...tool.args, path: tool.args.path };
+    }
+    if (!tool.diff && /^(Edit|NotebookEdit)$/.test(name) && !failed) detailSource = '';
+    if (!tool.diff && name === 'Bash') detailSource = String(tool.output || '').replace(/\n?\[exit code: \d+\]\s*$/, '');
   }
-  // AN EDIT'S RECEIPT IS FOR THE MODEL, NOT THE READER.
-  //
-  // The tool answers `Edited <path>: replaced 1 occurrence(s).` because it is telling the model that its
-  // change landed. The reader is looking at the diff, which already says what changed and where; a sentence
-  // in the second person underneath it is the tool talking to somebody else.
-  //
-  // A FAILED edit keeps its text: that is the reason the match did not happen, and the card is the only
-  // place it appears.
-  if (!tool.diff && /^(Edit|NotebookEdit)$/.test(name) && tool.failed !== true) detailSource = '';
-  if (!tool.diff && name === 'Bash') detailSource = String(tool.output || '').replace(/\n?\[exit code: \d+\]\s*$/, '');
   // THE COMMAND, AS THE FIRST LINE OF ITS OWN OUTPUT.
   //
   // A page of output with nothing above it does not say what produced it, and the summary row
@@ -2177,9 +2181,8 @@ function renderTool(tool, isNew = false) {
     detailScroll.appendChild(only);
   }
   if (plain) detailScroll.appendChild(plain);
-  card.appendChild(detail);
-
   // ReadMediaFile attaches a real image; show it in the card.
+  let mediaCount = 0;
   if (tool.media && tool.media.length) {
     for (const item of tool.media) {
       const mime = item.mimeType || 'application/octet-stream';
@@ -2197,7 +2200,19 @@ function renderTool(tool, isNew = false) {
       media.src = `data:${mime};base64,${item.data}`;
       if (media.tagName === 'IMG') media.alt = tool.name || 'attachment';
       detailScroll.appendChild(media);
+      mediaCount++;
     }
+  }
+  // NOTHING TO SHOW MEANS NOTHING TO OPEN.
+  //
+  // The card used to append the detail box regardless, so a tool with no body — a successful Write, an Edit whose
+  // diff is drawn in the summary row — still offered a chevron. Clicking it opened a strip of padding with nothing
+  // in it, which reads as a card that failed to render. A row with nothing behind it now says so by not offering.
+  const hasBody = !!(plain || mediaCount);
+  if (hasBody) card.appendChild(detail);
+  else {
+    card.classList.add('no-detail');
+    if (tool.open) { tool.open = false; card.classList.remove('open'); }
   }
   return card;
 }
@@ -2554,12 +2569,14 @@ $('#undoGo')?.addEventListener('click', () => {
     if (r && r.error) { showContextNotice(t('undo.failed', { msg: r.error })); return; }
     showContextNotice(t('undo.done', { n: r && r.count ? r.count : drops, note: (r && r.note) || '' }));
     if (r && Array.isArray(r.messages)) {
-      // THE SERVER IS THE TRUTH. The window redraws from what the server kept rather than cutting its own copy,
-      // so a resumed session and a live one end up in the same place.
-      state.messages = r.messages.map((m) => ({ role: m.role === 'user' ? 'user' : m.role === 'assistant' ? 'assistant' : 'tool', text: typeof m.content === 'string' ? m.content : '', tools: [], streaming: false }));
-      state._paintedCount = 0;
-      state._paintedSession = null;
-      renderMessages();
+      // RELOAD THE CONVERSATION THE WAY A RESUMED ONE IS LOADED.
+      //
+      // A hand-built map threw away everything a message carries besides its prose — the tool calls, their
+      // arguments, the diffs, the reasoning blocks — so a rewound transcript came back as a wall of plain text
+      // with every card missing. `openSession` is the one path that rebuilds all of it, and a mid-turn rewind has
+      // already been refused, so there is nothing here for it to stop.
+      openSession(state.currentId, { keepQueue: true })
+        .catch(() => { /* the notice already said the rewind happened */ });
     }
   }).catch(() => {
     go.disabled = false;
@@ -2643,16 +2660,28 @@ function paintCollabPanel() {
 
   if (!shareState) return;
 
-  // THE ADDRESS A PEER USES: the public one when the reader gave it, because that is what reaches this machine
-  // from outside; otherwise the interface address, which only works on the same network.
+  // THE ADDRESS A PEER USES, in order of reach: the public address the router gave us, then what the reader
+  // typed, then the interface address — which only works on the same network.
   const addrs = $('#collabAddresses');
+  const fwd = shareState.forward || {};
   if (addrs) {
     const port = shareState.port || '';
-    addrs.textContent = shareState.publicHost
-      ? shareState.publicHost + ':' + port
-      : ((shareState.addresses && shareState.addresses.length)
-        ? shareState.addresses.map((ip) => ip + ':' + port).join('  ')
-        : (shareState.host || '') + ':' + port);
+    // THE ADDRESS COMES FROM THE PROTOCOL THAT ANSWERED. `external` already carries the port when the gateway
+    // chose a different one, so it is used as-is.
+    if (fwd.state === 'open' && fwd.external) addrs.textContent = fwd.external.includes(':') ? fwd.external : fwd.external + ':' + port;
+    else if (shareState.publicHost) addrs.textContent = shareState.publicHost + ':' + port;
+    else if (shareState.addresses && shareState.addresses.length) addrs.textContent = shareState.addresses.map((ip) => ip + ':' + port).join('  ');
+    else addrs.textContent = (shareState.host || '') + ':' + port;
+  }
+  // WHAT THE ROUTER DID, said plainly. A share that is only reachable from this LAN must not look like one that
+  // works from anywhere — the reader would send a link that silently fails.
+  const route = $('#collabRoute');
+  if (route) {
+    if (fwd.state === 'open') route.textContent = t('collab.forwardOpen', { via: fwd.via || '?', addr: fwd.external || '' });
+    else if (fwd.state === 'asking') route.textContent = t('collab.forwardAsking');
+    else if (fwd.state === 'closed') route.textContent = t('collab.forwardClosed', { why: fwd.error || '?' });
+    else route.textContent = '';
+    route.hidden = !route.textContent;
   }
 
   // HOW MANY ARE IN. A shared conversation with nobody in it looks exactly like one being used, and that is the
@@ -2759,6 +2788,9 @@ $('#csStart')?.addEventListener('click', async () => {
       port: portRaw ? Number(portRaw) : 0,
       publicHost,
       name: finalName,
+      // WHICH CONVERSATION IS BEING SHARED. The server holds several and cannot guess which one this window is
+      // showing; a peer that connected to the wrong one would be reading something nobody meant to share.
+      sessionId: state.currentId || '',
     });
     if (shareState && shareState.error) {
       showContextNotice(t('collab.shareFailed', { msg: shareState.error }));
@@ -2766,6 +2798,18 @@ $('#csStart')?.addEventListener('click', async () => {
       return;
     }
     closeShareSheet();
+    // THE ROUTER IS STILL BEING ASKED. `share_start` answers as soon as the listener binds, because the UPnP call
+    // takes seconds and a dialog that waited would look frozen. One poll a few seconds later is what turns the
+    // "asking" line into either the address that works from anywhere or the reason it does not.
+    if (shareState && (shareState.forward || {}).state === 'asking') {
+      setTimeout(async () => {
+        const fresh = await window.hncode.collab.shareInfo().catch(() => null);
+        if (fresh && (fresh.forward || {}).state !== 'asking') {
+          shareState = fresh;
+          paintCollabPanel();
+        }
+      }, 4000);
+    }
   } catch (e) {
     showContextNotice(t('collab.shareFailed', { msg: (e && e.message) || e }));
   } finally {
@@ -3609,8 +3653,22 @@ function onTurnEvent({ sessionId, event }) {
       break;
     }
     case 'tool_args': {
-      const m = currentAssistant();
-      const tool = m.tools.find((x) => x.id === event.id);
+      // A CARD IS MADE HERE IF NONE EXISTS. `tool_start` normally arrives first, but a provider that coalesces its
+      // frames can deliver the arguments in the same batch — and a dropped event leaves the call unannounced.
+      // Refusing to draw the arguments because the announcement was missed threw them away for good.
+      let tool = findToolById(event.id);
+      let madeNow = false;
+      if (!tool && event.id) {
+        const m = currentAssistant();
+        tool = { id: event.id, name: event.name || '', args: {}, output: '', status: 'writing', open: toolStartsOpen(), startedAt: null };
+        m.tools.push(tool);
+        madeNow = true;
+      }
+      if (madeNow) {
+        // THE CARD DID NOT EXIST, SO THERE IS NO NODE TO UPDATE — it has to be painted. `updateToolSummary`
+        // reaches into the DOM for the row it already drew, and a row that was never drawn has nothing to reach.
+        renderMessages();
+      }
       if (tool) {
         // THE ARGUMENTS ARRIVE AS RAW JSON CHUNKS, one piece at a time — a Write's content, an Edit's
         // old and new text. The handler used to throw the chunk away and leave `args` empty, so a card
@@ -3815,6 +3873,34 @@ function onTurnEvent({ sessionId, event }) {
       paintCollabPanel();
       return;
     case 'notice':
+      // A COMPACTION ROW IS NOT A SENTENCE. `/compact` reports with a phase and the token counts either side of
+      // the shrink, and flattening that to a toast threw the numbers away — the reader was told something happened
+      // and not what it cost. The same treatment the agent's own `compacted` event gets: the ring follows the new
+      // size, and the notice says before → after.
+      if (event.role === 'compaction') {
+        if (event.phase === 'done') {
+          state.compacting = false;
+          if (Number(event.after) > 0) updateContextRing(Number(event.after), state.ctxMax || 0, null);
+          showContextNotice(t('notice.compacted', {
+            before: fmtTokens(Number(event.before) || 0),
+            after: fmtTokens(Number(event.after) || 0),
+          }));
+        } else if (event.phase === 'cancelled') {
+          state.compacting = false;
+          showContextNotice(t('notice.compactCancelled', { reason: '' }));
+        } else {
+          state.compacting = true;
+          if (event.text) showContextNotice(String(event.text));
+        }
+        return;
+      }
+      // A BACKGROUND TASK FINISHED. The card the terminal draws is a headline and a detail line, and the task's
+      // own output is deliberately NOT included — the model reads it through TaskOutput, and a reader who watched
+      // that call should not see the same lines twice.
+      if (event.role === 'bg_task') {
+        if (event.text) showContextNotice(String(event.text));
+        return;
+      }
       // SOMETHING A COMMAND SAID. The server runs the terminal's own commands, and a command's output belongs in
       // the transcript — without this a `/version` that answered would look like a window that did nothing.
       if (event.text) showContextNotice(String(event.text));

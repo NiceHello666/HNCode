@@ -77,6 +77,10 @@ export class PeerConn {
         host: this.host,
         port: this.port,
         minVersion: 'TLSv1.2',
+        // TLS 1.2 IS THE CEILING, for the same reason the server caps it: `ciphers` does not apply to TLS 1.3, so
+        // a 1.3 handshake uses suites an old Schannel does not have and dies before it is secure. Two ends that
+        // disagree about the ceiling fail the same way, so both name the same one.
+        maxVersion: 'TLSv1.2',
         ciphers: 'PSK',
         pskCallback: () => ({ psk, identity: 'hncode' }),
         // THERE IS NO CERTIFICATE TO VERIFY. `rejectUnauthorized` would abort on an empty chain, and the chain
@@ -88,6 +92,17 @@ export class PeerConn {
       const fail = (msg) => {
         if (this.closed) return;
         this.closed = true;
+        // EVERY WAITING REQUEST DIES WITH THE HANDSHAKE. `close` has the same sweep, but it returns early once
+        // `closed` is set — and it IS set, right here, before the socket is destroyed. So a failure during the
+        // handshake left `pending` untouched and any request already queued behind it waited out its own timeout
+        // instead of being told what actually happened.
+        for (const [, p] of this.pending) p.reject(new Error(msg));
+        this.pending.clear();
+        // AND THE HANDSHAKE'S OWN WAITERS GO WITH IT. `_waitFor` holds the messages that arrive while it waits and
+        // replays them when it settles. A failed handshake left that timer running, so ten seconds later it fired,
+        // rejected, and PLAYED THE BUFFER BACK — the same events delivered twice, once through the failure and again
+        // through a waiter that had already been abandoned.
+        this._dropEarly();
         try { socket.destroy(); } catch { /* gone */ }
         reject(new Error(msg));
       };
@@ -178,17 +193,33 @@ export class PeerConn {
       // handshake are consumed by the wait and never reach the window — a hole in the transcript at exactly the
       // moment a reader is watching the peer connect.
       const spy = { match: (m) => !pred(m), deliver: (m) => { held.push(m); } };
+      let settled = false;
       const hook = {
         match: (m) => pred(m),
         deliver: (m) => {
+          if (settled) return;
+          settled = true;
           clearTimeout(timer);
           this._early.delete(hook);
           this._early.delete(spy);
           for (const m2 of held) this.onEvent(m2);
           resolve(m);
         },
+        // THE ABANDON PATH. A handshake that fails has to take its waiters with it: otherwise the timer fires
+        // after the failure and REPLAYS the buffer, so every message held during the connect is delivered twice —
+        // once by the failure path and once by a waiter nobody is listening to any more.
+        cancel: () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          this._early.delete(hook);
+          this._early.delete(spy);
+          reject(new Error('the peer was closed before it answered'));
+        },
       };
       const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
         this._early.delete(hook);
         this._early.delete(spy);
         for (const m2 of held) this.onEvent(m2);
@@ -197,6 +228,21 @@ export class PeerConn {
       this._early.add(spy);
       this._early.add(hook);
     });
+  }
+
+  /**
+   * Drop every pending waiter, settling its promise as abandoned.
+   *
+   * Called when the connection fails or closes underneath a handshake. The buffer each waiter was holding is
+   * DISCARDED, not replayed: the caller has already been told the connect failed, and replaying would deliver the
+   * same events a second time to a window that has moved on.
+   */
+  _dropEarly() {
+    if (!this._earlyHooks) return;
+    for (const h of [...this._earlyHooks]) {
+      if (typeof h.cancel === 'function') { try { h.cancel(); } catch { /* already settling */ } }
+    }
+    this._earlyHooks.clear();
   }
 
   /** Messages that arrive before the handshake finishes. Populated on first use. */

@@ -271,13 +271,31 @@ async function loadConfigModule(root) {
   return hcodeConfig;
 }
 
-async function saveProvider(root, { name, baseUrl, apiKey, protocol, renameFrom, known, catalog }) {
+async function saveProvider(root, { name, baseUrl, apiKey, protocol, renameFrom, known, catalog, clearKey }) {
   if (!name) return false;
   try {
     const cfg = await loadConfigModule(root);
     // Remove first: on a rename the old table has to go, and on a plain edit addProvider
     // replaces the block in place anyway.
     if (renameFrom && renameFrom !== name) cfg.removeProvider(renameFrom);
+    // AN ERASE IS ITS OWN OPERATION. `addProvider` reads the EXISTING key back whenever it is not given one —
+    // deliberately, because the window only ever sees a masked hint and an untouched field must not wipe a working
+    // credential. So `api_key: ''` is treated as "not given". `removeProvider` would erase it and ALSO drop every
+    // model entry the provider had, which is a much larger loss than the one asked for; `clearProviderKey` deletes
+    // the one line and leaves the table intact.
+    if (clearKey) {
+      cfg.clearProviderKey(name);
+      if (baseUrl || protocol || known || catalog) {
+        // The rest of the edit still has to land, so the block is written back without a key.
+        cfg.addProvider(name, {
+          base_url: baseUrl || undefined,
+          protocol: protocol || undefined,
+          known: known || undefined,
+          catalog: catalog || undefined,
+        });
+      }
+      return true;
+    }
     cfg.addProvider(name, {
       base_url: baseUrl || undefined,
       api_key: apiKey || undefined,

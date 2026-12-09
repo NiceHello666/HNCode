@@ -225,6 +225,9 @@
                 <code class="collab-value" id="collabPeers">0</code>
               </div>
             </div>
+            <!-- WHAT THE ROUTER DID ABOUT REACHING THIS MACHINE. A share that only works on the local network
+                 must say so: the reader would otherwise send a link that silently fails from anywhere else. -->
+            <p class="hint collab-route" id="collabRoute" hidden></p>
             <div class="collab-link-row">
               <input class="form-input mono" id="collabInviteLink" type="text" readonly>
               <button class="btn" id="collabCopyLink" type="button" data-i18n="collab.copyLink">Copy link</button>
@@ -259,22 +262,20 @@
             <label data-i18n="collab.yourName">Your name</label>
             <input class="form-input" id="csName" type="text" maxlength="40" autocomplete="off">
           </div>
-          <!-- TWO FIELDS ALMOST NOBODY NEEDS. A port and a public address only matter when a router has to
-               forward to this machine; everyone else leaves them empty and gets a free port. Folded away so the
-               form asks one question instead of three. -->
-          <details class="collab-advanced">
-            <summary data-i18n="collab.advanced">Network</summary>
-            <div class="field">
-              <label data-i18n="collab.port">Port</label>
-              <input class="form-input" id="csPort" type="number" min="1024" max="65535" placeholder="auto">
-              <p class="hint" data-i18n="collab.portHint">Empty picks a free one. Fix it if a router forwards to this machine.</p>
-            </div>
-            <div class="field">
-              <label data-i18n="collab.publicHost">Public address</label>
-              <input class="form-input mono" id="csPublicHost" type="text" placeholder="auto">
-              <p class="hint" data-i18n="collab.publicHostHint">Only across networks: the address your router forwards to this machine.</p>
-            </div>
-          </details>
+          <!-- THREE FIELDS, ALL VISIBLE. A port and a public address only matter when a router has to forward to
+               this machine — but folded behind a disclosure they read as "not for you", and the reader who DID
+               need them went looking in the settings. Two extra lines on a dialog that is opened once is a
+               cheaper price than a control nobody finds. -->
+          <div class="field">
+            <label data-i18n="collab.port">Port</label>
+            <input class="form-input" id="csPort" type="number" min="1024" max="65535" placeholder="auto">
+            <p class="hint" data-i18n="collab.portHint">Empty picks a free one. Fix it if a router forwards to this machine.</p>
+          </div>
+          <div class="field">
+            <label data-i18n="collab.publicHost">Public address</label>
+            <input class="form-input mono" id="csPublicHost" type="text" placeholder="auto">
+            <p class="hint" data-i18n="collab.publicHostHint">Only across networks: the address your router forwards to this machine.</p>
+          </div>
           <div class="field-footer">
             <button class="btn" id="csCancel" type="button" data-i18n="collab.cancel">Cancel</button>
             <button class="btn primary" id="csStart" type="button" data-i18n="collab.startSharing">Start sharing</button>

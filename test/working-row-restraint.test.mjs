@@ -58,13 +58,18 @@ function ansi256(r, g, b) {
 /**
  * Every `const NAME = [r, g, b]` in the source, in order of appearance.
  *
- * PLURAL, because two rows declare a `GLINT`: the Using row's cyan and the Working row's orange. Taking
- * the first match compared a cyan glint against orange and reported a distance of 310 — a failing test
- * about the wrong value, which is worse than no test at all.
+ * PLURAL, because two rows declare a glint: the Using row's cyan and the Working row's orange. Taking the first
+ * match compared a cyan glint against orange and reported a distance of 310 — a failing test about the wrong
+ * value, which is worse than no test at all.
+ *
+ * THE NAME IS A PREFIX. The Using row's pair is `TOOL_NAME_BASE` / `TOOL_NAME_GLINT` in tool-line.js, so asking
+ * for `GLINT` alone found only the Working row's — and once that one became a `glintFor(...)` call rather than a
+ * literal, it found nothing and the reduce below threw on an empty array.
  */
 function coloursOf(name) {
   const out = [];
-  for (const m of tuiSrc.matchAll(new RegExp(`const ${name} = \\[(\\d+), (\\d+), (\\d+)\\]`, 'g'))) {
+  const re = new RegExp(`const \\w*${name} = \\[(\\d+), (\\d+), (\\d+)\\]`, 'g');
+  for (const m of tuiSrc.matchAll(re)) {
     out.push([Number(m[1]), Number(m[2]), Number(m[3])]);
   }
   return out;
@@ -103,11 +108,15 @@ test('the glint follows the base into a compaction blue', () => {
 });
 
 test('the Using glint is in the same hue as its base', () => {
-  // Cyan base [0,215,255]. The previous pale [150,255,255] lifted the red channel by 150, which reads as
-  // "the name turned pale" rather than "a light passed over it".
+  // The pair lives in tool-line.js as TOOL_NAME_BASE / TOOL_NAME_GLINT. The assertion is about the relationship
+  // between them: the highlight has to be a shade of the name's own colour, not a jump toward white.
+  //
+  // A reduce WITH A SEED. The glint used to be declared as a literal; when it became a `glintFor(...)` call the
+  // list came back empty and an unseeded reduce threw — a test failing for a reason unrelated to its subject.
   const all = coloursOf('GLINT');
-  const glint = all.reduce((best, c) => (distance(c, [0, 215, 255]) < distance(best, [0, 215, 255]) ? c : best));
-  const base = coloursOf('BASE')[0] || [0, 215, 255];
+  assert.ok(all.length > 0, 'a glint colour is declared');
+  const base = coloursOf('BASE')[0] || [0, 150, 185];
+  const glint = all.reduce((best, c) => (distance(c, base) < distance(best, base) ? c : best), all[0]);
   assert.ok(distance(glint, base) < 130, 'the glint is a shade of the base, not another colour');
 });
 

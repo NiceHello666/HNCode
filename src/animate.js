@@ -5,7 +5,7 @@
 // drifting apart — they were once two hand-written copies of the same loop, and one of them stepped at a different
 // rate until its light never finished a round.
 
-import { lerpColor } from './colors.js';
+import { lerpColor, TRUECOLOR, C } from './colors.js';
 import { col } from './text.js';
 
 // Braille spinner frames for the "Working" indicator (orange).
@@ -177,7 +177,10 @@ export function tailCharsFor(n) {
  */
 function totalHalf(n) {
   const want = lightWidth(n) + 2 * tailCharsFor(n);
-  const capped = Math.min(want, Math.max(2, n - 1));
+  // The band may be WIDER than the row. Capping it at the row's own length left a four-character name with a band
+  // three characters across, of which the core took two — so there was half a character of fade on each side, and
+  // a neighbour was never in it. A band that is allowed to overhang the row's ends is what buys the fade its room.
+  const capped = Math.min(want, Math.max(3, n + 2));
   return capped / 2;
 }
 
@@ -193,7 +196,11 @@ function totalHalf(n) {
 function coreHalf(n) {
   const total = totalHalf(n) * 2;
   const core = Math.min(lightWidth(n), total);
-  return Math.min(core, total / 2) / 2;
+  // A THIRD, not a half. The fade is what makes a character ARRIVE, and a character that arrives in three frames
+  // while its neighbour is still dark reads as a square lighting up rather than as a light passing over. With the
+  // core at a third, the shoulder spans two thirds of the band — wider than a character step, so a neighbour is
+  // always somewhere on its own rise.
+  return Math.min(core, total / 3) / 2;
 }
 
 /** The animation's frame rate: 30fps, the whole program's rate for animated rows. */
@@ -401,13 +408,68 @@ export function glintFor(base) {
   ];
 }
 
+/**
+ * The number of brightness steps a 256-colour terminal can actually show for one hue.
+ *
+ * WHY A COUNT AND NOT A RAMP. The xterm palette has a colour cube with six levels per channel and a grey ramp with
+ * twenty-four, but a HUE like this one lands in a range where the cube gives it two representable steps. The whole
+ * shimmer — a continuous ramp from the base colour to a shade of it — quantised into those two steps is not a
+ * gradient at all: it is the base colour, then the lit colour, and the reader sees one square light up and then the
+ * next. That is the "bright squares crawling one cell at a time" a reader described, and it is a PALETTE fact, not a
+ * curve fact: no smoothing of the curve can produce steps the palette does not have.
+ *
+ * So on a terminal without truecolor the light is drawn in DISCRETE bands instead, each one a real, different
+ * colour the terminal can render — the base colour, then progressively brighter steps of the same hue. Four bands is
+ * what the cube affords for a saturated hue without the top of the range turning into a different colour.
+ */
+const BANDED_STEPS = 4;
+
+/**
+ * The colour for one character at brightness `t`, on a terminal that cannot do truecolor.
+ *
+ * A BAND, NOT A MIX. The bands are the base hue at four levels of lightness, and each is quantised on its own so
+ * they land on DIFFERENT palette entries — a mix that lands on the same entry as its neighbour is invisible.
+ */
+function bandedColor(base, t) {
+  // THE CUBE'S INDEX for a triple. The xterm colour cube has six levels per channel, so one hue has at most six
+  // representable brightnesses — and a saturated one often fewer.
+  const lvl = (v) => (v < 48 ? 0 : v < 115 ? 1 : Math.min(5, Math.round((v - 35) / 40)));
+  const cubeIndex = (r, g, b) => 16 + 36 * lvl(r) + 6 * lvl(g) + lvl(b);
+  // THE BANDS, built by lifting the base toward white. Scaling the base would do nothing to a channel already at
+  // 255, and the lift is what the eye reads as brightness.
+  const steps = [];
+  for (let i = 0; i <= BANDED_STEPS; i++) {
+    // NOT ALL THE WAY TO WHITE. The cube's top level is a near-white, and a band that reaches it stops being a
+    // shade of the hue — it becomes a different colour, which is the very thing the lift was avoiding. Three
+    // quarters of the way is as far as a band can go and still read as the base colour, lit.
+    const w = (i / BANDED_STEPS) * 0.75;
+    const idx = cubeIndex(
+      Math.round(base[0] + (255 - base[0]) * w),
+      Math.round(base[1] + (255 - base[1]) * w),
+      Math.round(base[2] + (255 - base[2]) * w),
+    );
+    // A band that lands on the same entry as the one before it is not a band: it is invisible, and the ramp has
+    // fewer levels than it appears to.
+    if (!steps.includes(idx)) steps.push(idx);
+  }
+  const pick = steps[Math.min(steps.length - 1, Math.round(t * (steps.length - 1)))];
+  return `\x1b[38;5;${pick}m`;
+}
+
 export function shimmerText(text, phaseMs, base, glint, edge = 'cosine', stepMs = STEP_MS) {
   const s = String(text == null ? '' : text);
   const n = s.length;
   if (!n) return '';
   const out = [];
+  // WITHOUT TRUECOLOR THE RAMP IS BANDED. See BANDED_STEPS: a continuous mix quantises into two palette entries on a
+  // saturated hue, which is not a gradient.
+  const banded = !TRUECOLOR;
   for (let i = 0; i < n; i++) {
     const t = Math.max(0, Math.min(1, lightAt(phaseMs, i, n, edge, stepMs)));
+    if (banded) {
+      out.push(bandedColor(base, t) + s[i] + C.reset);
+      continue;
+    }
     const r = Math.round(base[0] + (glint[0] - base[0]) * t);
     const g = Math.round(base[1] + (glint[1] - base[1]) * t);
     const b = Math.round(base[2] + (glint[2] - base[2]) * t);

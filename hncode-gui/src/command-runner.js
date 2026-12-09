@@ -213,7 +213,11 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
           window.hncode.sessions.setGoal(id, patch)
             .then(() => notice(message))
             .catch(() => notice(t('goal.saveFailed')));
-          if (state.activeTurn) window.hncode.turn.goal(id, patch);
+          // NOT ONLY WHILE A TURN IS RUNNING. The record is what a RESUME reads; the server keeps its own copy of
+          // that record for the session it has open, and it is that copy a turn actually uses. A goal set while
+          // the session sat idle therefore reached the file and nothing else, and the next save from the server
+          // put its remembered value back — the change looked like it had been ignored.
+          window.hncode.turn.goal(id, patch).catch(() => { /* no live session: the file is the whole story */ });
         };
         if (!sub || lower === 'status') {
           const goal = String(state.goal || '');
@@ -267,6 +271,13 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
         return true;
       }
       case 'trim':
+        // A RUN, NOT A SETTING. `/trim` elides output the reader is done with, right now; the keep ratio in the
+        // context page is what /auto-trim uses later. Opening a settings pane for a command the reader expects to
+        // act made it look like nothing happened.
+        if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
+        window.hncode.turn.dispatch(state.currentId, 'trim', arg || '')
+          .catch((e) => notice(t('cmd.dispatchFailed', { name: 'trim', why: (e && e.message) || '' })));
+        return true;
       case 'auto-trim':
       case 'auto-compact':
         // The context page owns these switches and thresholds.
@@ -275,11 +286,13 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
         return true;
 
       case 'compact':
-        // The TERMINAL compacts inline: the summarising round lives in its dispatch closure,
-        // and the headless CLI this window drives has no channel to ask for it. Saying so beats
-        // sending "compact" to the model, which would answer with prose about a thing it cannot
-        // do either. Auto-compact still guards the context on its own.
-        notice(t('notice.compactInTerminal'), 'info');
+        // THE SERVER COMPACTS. This used to say "do it in the terminal": the summarising round lived inside that
+        // process and the window had no channel to ask for it. It has one now — `dispatch` runs the terminal's own
+        // command against the live session — so the button does what it says instead of telling the reader to go
+        // somewhere else.
+        if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
+        window.hncode.turn.dispatch(state.currentId, 'compact', arg || '')
+          .catch((e) => notice(t('cmd.dispatchFailed', { name: 'compact', why: (e && e.message) || '' })));
         return true;
       case 'status':
       case 'usage':
@@ -392,7 +405,7 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
         // later works here the moment the server is restarted, with nothing to port.
         if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
         window.hncode.turn.dispatch(state.currentId, name, arg || '')
-          .catch(() => notice(t('cmd.dispatchFailed', { name })));
+          .catch((e) => notice(t('cmd.dispatchFailed', { name, why: (e && e.message) || '' })));
         return true;
       }
 

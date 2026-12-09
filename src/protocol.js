@@ -92,7 +92,7 @@ export const EVENTS = {
   // The tool wants the person to answer a question.
   'question-request': { fields: ['id', 'questions'] },
   // The status sentence for the session's footer.
-  status: { fields: ['status'] },
+  status: { fields: ['status', 'field', 'value'] },
   // SOMEBODY SAID SOMETHING. A line of conversation between the people sharing this session, which is a different
   // thing from a message to the model: it is not part of the transcript the model reads, and it does not run a
   // turn. `id` identifies it for an edit, `at` is when it arrived, and `mentions` lists the readers it names.
@@ -101,7 +101,7 @@ export const EVENTS = {
   people: { fields: ['people'] },
   // SOMETHING A COMMAND SAID. A slash command that runs on the server prints through this, the way a terminal
   // prints it into the transcript — so a command whose only output is a line of text is not silent in a window.
-  notice: { fields: ['text', 'role'] },
+  notice: { fields: ['text', 'role', 'phase', 'before', 'after', 'summary'] },
 };
 
 // The requests a front end may make.
@@ -129,6 +129,16 @@ export const REQUESTS = {
   interrupt: { fields: [], result: 'null' },
   enqueue: { fields: ['text'], result: 'boolean' },
   set_mode: { fields: ['mode'], result: 'string' },
+  // A MODE FLAG — plan, focus, swarm, ptc — on the RECORD and on the live state.
+  //
+  // `set_mode` covers the permission mode only. These four change which tools the model is offered, they live on
+  // the session record, and the window used to write them straight to the file: the server keeps its own copy of
+  // that record, so the next turn overwrote the file with the value it remembered and the toggle undid itself.
+  set_flag: { fields: ['flag', 'value'], result: 'object' },
+  // THE OBJECTIVE, on the record and on the live state. `/goal` writes the file for a session at rest; a session
+  // the server has OPEN keeps its own copy of that record, and a goal written only to the file vanishes from the
+  // run the next time the turn saves. Same split as `set_mode` and `set_flag`.
+  set_goal: { fields: ['goal', 'paused', 'owner'], result: 'object' },
   // The folder a conversation works in. The chip can change it mid-session, and every tool
   // resolves a path against it.
   set_workspace: { fields: ['workspace'], result: 'boolean' },
@@ -142,7 +152,11 @@ export const REQUESTS = {
   background: { fields: [], result: 'boolean' },
   // Collaboration. `share_start` opens a listener carrying this conversation and answers with what a peer needs
   // to join: the port and the token. A peer then reads `share_info`.
-  share_start: { fields: ['port', 'token'], result: 'object' },
+  //
+  // `sessionId` SAYS WHICH CONVERSATION IS SHARED, because the server cannot guess. It holds several at once,
+  // and a peer that connects to the wrong one sees a conversation nobody meant to share. The window knows which
+  // one it is showing; it says so.
+  share_start: { fields: ['port', 'token', 'sessionId'], result: 'object' },
   share_stop: { fields: [], result: 'boolean' },
   share_info: { fields: [], result: 'object' },
   // A line of conversation between the people sharing this session. Separate from `submit` on purpose: a

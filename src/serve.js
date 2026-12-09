@@ -51,6 +51,28 @@ import { makeNonce, deriveFromToken, proofMatches, seal, open, makeShareToken } 
 // history is the module that recorded it — both re-implemented here would disagree with /undo in the terminal.
 import { isRealUserPrompt } from './tui.js';
 import { rewind as rewindFiles, describeRewind } from './file-history.js';
+// The Goal tool's store is a module-level singleton that `startTUI` fills in for the terminal. A server never
+// starts a terminal, so it has to install its own or the tool is inert — see `installGoalBinding`.
+import { installGoalStore } from './tools/goal.js';
+
+/**
+ * Whether a transcript event survives an undo that cuts the messages at `cutAt`.
+ *
+ * AN EVENT WITH NO ANCHOR IS KEPT. The filter used to be `Number(ev.anchor) < cutAt`, and `Number(undefined)` is
+ * NaN — every comparison against NaN is false, so an event carrying no anchor at all was dropped. A rewind then
+ * erased parts of the transcript that had nothing to do with the turns being removed. An event with no position
+ * cannot be shown to belong to them, so it stays.
+ *
+ * `null` IS ALSO NO ANCHOR, even though `Number(null)` is 0: a null field means "not recorded", not "position
+ * zero", and treating it as zero would drop it whenever the cut lands at the start.
+ */
+export function eventBeforeCut(ev, cutAt) {
+  const raw = ev && ev.anchor;
+  if (raw === null || raw === undefined || raw === '') return true;
+  const at = Number(raw);
+  if (!Number.isFinite(at)) return true;
+  return at < cutAt;
+}
 
 /**
  * The pre-shared key a token stands for.
@@ -165,7 +187,33 @@ class LiveSession {
     // left the reader looking at a window that appeared to do nothing.
     this.host.addChat = (m) => {
       const msg = m && typeof m === 'object' ? m : { role: 'system', text: String(m || '') };
+      // A COMPACTION ROW CARRIES MORE THAN TEXT. `/compact` adds one with a phase and the token counts either
+      // side of the shrink; flattening it to a sentence lost the numbers and left the window with a line that
+      // could not say what had happened. The whole row travels, so the window draws the same record the terminal
+      // does.
+      if (msg.role === 'compaction') {
+        this.publish('notice', {
+          text: String(msg.text || (msg.phase === 'done' ? 'context compacted' : msg.phase) || ''),
+          role: 'compaction',
+          phase: String(msg.phase || ''),
+          before: Number(msg.tokensBefore) || 0,
+          after: Number(msg.tokensAfter) || 0,
+          summary: String(msg.text || ''),
+        });
+        return;
+      }
       this.publish('notice', { text: String(msg.text || ''), role: String(msg.role || 'system') });
+    };
+    // A BACKGROUND TASK'S LIFECYCLE CARD. It has no text — a headline and a detail line, and the output stays in
+    // the task for TaskOutput. Flattening it the ordinary way produced an empty notice, so a task that finished
+    // after its turn was over left the window with nothing to show.
+    this.host.addBackgroundCard = (card) => {
+      if (!card) return;
+      this.publish('notice', {
+        text: [card.headline, card.detail].filter(Boolean).join(' · '),
+        role: 'bg_task',
+        phase: String(card.phase || ''),
+      });
     };
     this.host.notice = (text, level) => {
       this.publish('notice', { text: String(text || ''), role: level === 'error' ? 'error' : 'system' });
@@ -184,6 +232,11 @@ class LiveSession {
     this.host.openForm = noReader('that form');
     this.host.openEditor = noReader('that editor');
     this.host.quit = () => { /* there is no terminal to quit */ };
+    // THE STATUS FIELDS A COMMAND PUBLISHES. The terminal's host has a view that carries them; here they are
+    // events like everything else, so a `/compact` that reports its queue does not throw for want of a method.
+    this.host.pubStatusField = (field, value) => {
+      this.publish('status', { field: String(field || ''), value });
+    };
   }
 
   /** Send one protocol event to every subscriber. */
@@ -238,6 +291,30 @@ class LiveSession {
   }
 
   /**
+   * Point the Goal tool at THIS conversation.
+   *
+   * The tool keeps its state in module-level singletons — the same ones `startTUI` fills in for the terminal — so
+   * a process that never starts a terminal has no store at all: `getGoal()` answers '', `set` writes nowhere and
+   * `clear` finds nothing. Installing the binding here is what makes a goal exist in a desktop session.
+   */
+  installGoalBinding() {
+    const st = this.state;
+    const save = () => { try { this.save(); } catch { /* the flag still holds for this turn */ } };
+    installGoalStore({
+      get: () => st.objective || '',
+      set: (goal, owner) => {
+        st.objective = String(goal || '');
+        st.goalOwner = owner === 'user' ? 'user' : 'agent';
+        st.goalPaused = false;
+        save();
+      },
+      owner: () => st.goalOwner || 'agent',
+      // STANDING DOWN IS NOT ERASING: `clear` against a user-set goal pauses the loop and leaves the words.
+      pause: () => { st.goalPaused = true; save(); },
+    });
+  }
+
+  /**
    * Run one turn with `text`, through the terminal's own turn loop.
    *
    * Everything the window sees comes from `_onAgentEvent`, which is the `onEvent` the host was
@@ -250,6 +327,16 @@ class LiveSession {
       this.publish('status', { status: `queued (${this.queue.length})` });
       return;
     }
+    // THE GOAL TOOL NEEDS A STORE, AND THIS PROCESS NEVER INSTALLED ONE.
+    //
+    // `installGoalStore` is a module-level singleton that `startTUI` sets up for the terminal. This server does not
+    // run a terminal, so the Goal tool was reading an empty objective, writing into a no-op, and clearing nothing —
+    // a goal in a desktop session simply did not exist, and the model was told it did.
+    //
+    // Installed per TURN rather than per session: turns are serialised on `this.running`, so the live binding
+    // always names the conversation actually running. A per-session install would need the store keyed by id, which
+    // is a larger change for the same effect.
+    this.installGoalBinding();
     this.running = true;
     this.stopped = false;
     // NAMED FROM THE FIRST LINE, not from the saved record. Until the turn ends nothing has
@@ -350,6 +437,11 @@ class LiveSession {
       // through this class instead and never touched that code, so nothing set `failed` and the window drew
       // a green dot over an `ENOENT`, a refused edit, and every other failure alike. The predicate is the
       // terminal's own, so the two front ends cannot disagree about what counts.
+      //
+      // IT READS THE WHOLE RESULT, not the text on the wire. An Edit that produced a diff sends only its first
+      // paragraph to the window (the rest is the quoted file the model needs and the reader does not), and
+      // judging the SLICE meant an "Error: old_string not found" whose detail sat in the second paragraph came
+      // back green. The verdict is about what the tool said, so it is asked of what the tool said.
       payload.failed = isFailureResult(text, e.name);
     }
     // THE AGENT'S `done` IS NOT THE TURN'S END. It reports one round's stream finishing and is
@@ -385,6 +477,14 @@ class LiveSession {
       const max = Number(this.cfg.maxContextTokens) || 0;
       if (max > 0) this.record.ctxMax = max;
       if (st) this.record.rounds = Number(st.rounds) || this.record.rounds;
+      // THE OBJECTIVE, WHEN ONE IS SET. `/goal` and the Goal tool both change it on the live state, and the record
+      // is what a RESUME reads — without these three lines a goal set in the window lived only until the process
+      // exited, and a conversation reopened a day later had forgotten what it was working towards.
+      if (st) {
+        if (typeof st.objective === 'string') this.record.objective = st.objective;
+        if (typeof st.goalPaused === 'boolean') this.record.goalPaused = st.goalPaused;
+        if (typeof st.goalOwner === 'string') this.record.goalOwner = st.goalOwner;
+      }
       // THE TRANSCRIPT IS THE TURN'S, NOT OURS. `runTurn` writes the settled history onto the
       // record when a turn ends; assigning an array captured at construction time here wrote an
       // empty one over it, so every session file came out with no messages.
@@ -446,6 +546,12 @@ export class SessionServer {
     this.peerServer = null;
     this.peerPort = 0;
     this.shareToken = '';
+    // WHICH CONVERSATION IS BEING SHARED. The window that starts sharing says which one; a peer that connects
+    // without naming a conversation gets this one. Empty means nothing is shared yet.
+    this.sharedSessionId = '';
+    // WHETHER THE ROUTER OPENED A PORT, and by which protocol. Filled in by `listenNetwork`; null until a
+    // share is started. See src/forward.js for the three that are tried.
+    this.forward = null;
   }
 
   /** Start listening. Returns the address it bound. */
@@ -482,6 +588,14 @@ export class SessionServer {
     this.peerServer = tls.createServer(
       {
         minVersion: 'TLSv1.2',
+        // TLS 1.2 IS THE CEILING, not the floor.
+        //
+        // `ciphers` only applies to TLS 1.2 and below — TLS 1.3 has its own suites, and PSK there is not one any
+        // old Schannel has. A Windows 7 machine negotiated 1.3, failed on a suite it did not have, and the
+        // connection died as "Client network socket disconnected before secure TLS connection was established",
+        // which reads as a network problem and is not one. Capping the version keeps the handshake on the
+        // PSK suites every platform since 2011 understands.
+        maxVersion: 'TLSv1.2',
         ciphers: 'PSK',
         pskCallback: () => ({ psk, identity: 'hncode' }),
       },
@@ -494,9 +608,32 @@ export class SessionServer {
       this.peerServer.on('tlsClientError', (err, socket) => {
         try { socket.destroy(); } catch { /* already gone */ }
       });
-      this.peerServer.listen(port, '0.0.0.0', () => {
+      this.peerServer.listen(port, '0.0.0.0', async () => {
         this.peerPort = this.peerServer.address().port;
         resolve(this.peerPort);
+        // AND ASK THE ROUTER FOR A WAY IN. A listener bound to 0.0.0.0 is reachable from this LAN and from
+        // nowhere else until something forwards to it. Three protocols can do that and each router family offers a
+        // different one, so all three are tried — see src/forward.js. The result is kept whether it succeeded or
+        // not: a share that nobody outside can reach has to say so rather than advertise an address that goes
+        // nowhere.
+        this.forward = { state: 'asking', port: this.peerPort, via: '', external: '', error: '' };
+        try {
+          const { openForward } = await import('./forward.js');
+          const r = await openForward(this.peerPort);
+          this.forward = {
+            state: r.ok ? 'open' : 'closed',
+            port: this.peerPort,
+            via: r.via,
+            external: r.external,
+            handle: r.handle,
+            error: r.error || '',
+          };
+          process.stderr.write('hncode serve: forward ' + (r.ok
+            ? r.via + ' mapped ' + this.peerPort + ' -> ' + (r.external || '?')
+            : 'none available: ' + r.error) + '\n');
+        } catch (e) {
+          this.forward = { state: 'closed', port: this.peerPort, via: '', external: '', error: (e && e.message) || String(e) };
+        }
       });
     });
   }
@@ -529,15 +666,32 @@ export class SessionServer {
       // HOW MANY ARE IN. A shared conversation with nobody joined looks exactly like one in use, and that is
       // the one thing a sharer wants to know.
       peers: peersOf(this),
+      // WHICH CONVERSATION IS SHARED, so the window can say what it is offering before anybody connects.
+      sessionId: this.sharedSessionId,
+      // WHETHER THE ROUTER OPENED A DOOR. `state` is 'asking' while the call is in flight, 'open' once a
+      // mapping exists — with `via` naming the protocol that answered — and 'closed' when none did, in which
+      // case `error` says what each of them replied and the address to send is the LAN one rather than a public
+      // one that goes nowhere.
+      forward: this.forward || { state: 'off', via: '', error: '', external: '' },
     };
   }
 
   /** Stop accepting peers, leaving the local pipe alone. */
   closeNetwork() {
+    // TAKE THE MAPPING BACK DOWN. A rule left behind is a port on the router pointing at a listener that no
+    // longer exists — small, but it is not ours to leave, and a reader who stops sharing expects the door shut.
+    if (this.forward && this.forward.state === 'open' && this.forward.handle) {
+      const { port, via, handle } = this.forward;
+      import('./forward.js').then(({ closeForward }) => closeForward(port, via, handle)).catch(() => { /* expires on its own */ });
+    }
+    this.forward = null;
     if (this.peerServer) { try { this.peerServer.close(); } catch { /* gone */ } }
     this.peerServer = null;
     this.peerPort = 0;
     this.shareToken = '';
+    // AND THE CONVERSATION IT WAS SHARING. A share that has stopped is not offering a conversation, and leaving
+    // the id behind would have the next peer walk into the one that was shared before.
+    this.sharedSessionId = '';
     // EVERY PEER IS DROPPED, not only the listener. Closing the server stops NEW connections; the ones already
     // open kept their key and could go on reading and writing the conversation after the reader had pressed
     // "stop sharing" — the one thing that action is supposed to mean. The key is cleared above, so a dropped
@@ -706,8 +860,13 @@ export class SessionServer {
         this._handle(socket, msg, {
           // BOTH ARGUMENTS. Taking only the id dropped the folder the window chose, one level
           // below every caller that passed it correctly.
+          //
+          // AND THE SHARED SESSION, when the caller names none. A peer connects to the host without saying
+          // which conversation it wants — it wants the one being shared — so the server answers with the id the
+          // window named when it started sharing.
           open: (id2, workspace2, name2) => {
-            bound = this.open(id2, workspace2);
+            const want = id2 || this.sharedSessionId;
+            bound = this.open(want, workspace2);
             bound.attach(socket, name2);
             return bound;
           },
@@ -845,11 +1004,11 @@ export class SessionServer {
         const rewound = rewindFiles(live.record.id, safeCount);
         live.messages = msgs.slice(0, cutAt);
         live.record.messages = live.messages;
-        if (live.record.transcript) {
-          live.record.transcript = live.record.transcript.filter((ev) => Number(ev.anchor) < cutAt);
+        if (Array.isArray(live.record.transcript)) {
+          live.record.transcript = live.record.transcript.filter((ev) => eventBeforeCut(ev, cutAt));
         }
-        if (live.record.shellHistory) {
-          live.record.shellHistory = live.record.shellHistory.filter((ev) => Number(ev.anchor) < cutAt);
+        if (Array.isArray(live.record.shellHistory)) {
+          live.record.shellHistory = live.record.shellHistory.filter((ev) => eventBeforeCut(ev, cutAt));
         }
         try { live.save(); } catch { /* the truncation still happened in memory */ }
         ctx.reply(msg.id, true, {
@@ -870,8 +1029,24 @@ export class SessionServer {
         // ANSWERED IMMEDIATELY, like `submit`: a command can start a turn, and a reply that waited for it would
         // hold the connection for minutes. The command's output arrives as `notice` events.
         const live = session();
+        // ONE COMMAND AT A TIME. Two overlapping commands would both rewrite the same history — `/compact` twice
+        // in a row, or `/compact` while `/init` is still running — and the second would work on a transcript the
+        // first had already replaced. Refused with a reason rather than queued: a command is a decision the reader
+        // made now, and running it against a transcript that no longer exists is worse than asking them to wait.
+        if (live.running) {
+          ctx.reply(msg.id, false, null, 'a turn or command is already running — stop it first');
+          return;
+        }
         ctx.reply(msg.id, true, null);
         void (async () => {
+          // A COMMAND OWNS THE SESSION WHILE IT RUNS. `/compact` sets `state.running` inside the terminal's own
+          // dispatch, but `LiveSession.running` is the field THIS side reads — the one the window turns into
+          // "busy", the one `undo` refuses under, and the one that makes a message typed meanwhile queue instead
+          // of starting a turn on top of the history being rewritten. Without this the window showed an idle
+          // session during a compaction and the next message landed in the middle of it.
+          const wasRunning = live.running;
+          live.running = true;
+          live.publish('status', { status: 'running' });
           try {
             const { dispatch } = await import('./tui.js');
             await dispatch(`/${String(msg.cmd || '').replace(/^\/+/, '')}`, String(msg.arg || ''),
@@ -881,6 +1056,17 @@ export class SessionServer {
               text: `/${msg.cmd} could not run here: ${(e && e.message) || e}`,
               role: 'error',
             });
+          } finally {
+            live.running = wasRunning;
+            live.publish('status', { status: live.running ? 'running' : 'idle' });
+            // AND RELEASE ANYTHING TYPED WHILE THE COMMAND RAN. `runTurn` drains this queue in its own finally, but
+            // a command does not go through `runTurn` — so a message queued behind `/compact` (which queues because
+            // the session looked busy) would have waited for the reader to press Enter again. The command is over;
+            // the queue is what runs next.
+            if (!live.running) {
+              const next = live.queue.shift();
+              if (next) void live.runTurn(next);
+            }
           }
         })();
         return;
@@ -909,12 +1095,19 @@ export class SessionServer {
         // OPEN THIS CONVERSATION TO A PEER. The listener lives here because the turn does: a peer that joined
         // this window must reach the same conversation, not start a second one.
         //
+        // WHICH CONVERSATION IS SHARED. The window says so, and the server remembers: it holds several
+        // conversations at once, and a peer that bound to the wrong one would be reading something nobody meant
+        // to share. Without this the server guessed — it took whichever session looked busiest, which is how a
+        // peer ended up in an empty conversation while the shared one sat beside it.
+        this.sharedSessionId = String(msg.sessionId || '');
+        //
         // NO CERTIFICATE. Both ends authenticate each other from the token the link carries, during the TLS
         // handshake, so there is nothing for the window to hand over beyond the port it wants.
         this.listenNetwork(msg.port || 0, { token: msg.token || '' })
           .then((boundPort) => {
             ctx.reply(msg.id, true, this.shareInfo());
-            process.stderr.write('hncode serve: sharing on port ' + boundPort + '\n');
+            process.stderr.write('hncode serve: sharing on port ' + boundPort
+              + (this.sharedSessionId ? ' session ' + this.sharedSessionId : '') + '\n');
           })
           .catch((e) => ctx.reply(msg.id, false, null, (e && e.message) || String(e)));
         return;
@@ -944,6 +1137,11 @@ export class SessionServer {
           chat: Array.isArray(live.chatLog) ? live.chatLog : [],
           // WHO IS HERE, so the joined window opens a roster that is already filled in.
           people: live.people,
+          // WHAT THE ROUTER DID. The HOST polls this after `share_start` to learn whether the port-forward call
+          // opened a port — that call takes seconds, and the dialog was answered before it finished.
+          forward: this.forward || { state: 'off', via: '', error: '', external: '' },
+          port: this.peerPort || 0,
+          addresses: this.shareInfo().addresses,
         });
         return;
       }
@@ -998,6 +1196,68 @@ export class SessionServer {
         live.state.mode = msg.mode;
         live.save();
         ctx.reply(msg.id, true, msg.mode);
+        return;
+      }
+      case 'set_flag': {
+        // THE FOUR MODE FLAGS, ON THE LIVE SESSION. `set_mode` covers the permission mode; these change which
+        // tools the model is offered and live on the record. The window writes the file too, but the server's own
+        // `record` is what a turn actually reads — so the flag has to arrive here or the next turn overwrites the
+        // file with the value it remembers, and the toggle in the window undoes itself a second later.
+        const live = session();
+        const flag = String(msg.flag || '');
+        if (!['plan', 'focus', 'swarm', 'ptcMode'].includes(flag)) {
+          ctx.reply(msg.id, false, null, 'unknown flag: ' + flag);
+          return;
+        }
+        const on = !!msg.value;
+        live.record[flag] = on;
+        live.state[flag] = on;
+        // THE THREE MODES ARE MUTUALLY EXCLUSIVE, exactly as in the terminal: turning one on turns the other two
+        // off, because they change which tools the model is offered and two at once is a set neither describes.
+        if (on && flag !== 'ptcMode') {
+          for (const other of ['plan', 'focus', 'swarm']) {
+            if (other === flag) continue;
+            live.record[other] = false;
+            live.state[other] = false;
+          }
+        }
+        live.save();
+        ctx.reply(msg.id, true, {
+          plan: !!live.state.plan, focus: !!live.state.focus,
+          swarm: !!live.state.swarm, ptcMode: !!live.state.ptcMode,
+        });
+        return;
+      }
+      case 'set_goal': {
+        // THE OBJECTIVE, on the live session. `/goal` writes the file too, but the server's copy of the record is
+        // what a turn reads — so a goal set while the session is open has to arrive here or the next save puts the
+        // remembered value back and the reader's /goal appears to have been ignored.
+        const live = session();
+        if (typeof msg.goal === 'string') {
+          live.record.objective = msg.goal;
+          live.state.objective = msg.goal;
+          // AN OBJECTIVE THE READER WROTE BELONGS TO THEM: the Goal tool refuses to replace or clear one, so this
+          // is what marks it as not the agent's to change. An empty goal leaves no owner behind.
+          const owner = String(msg.owner || (msg.goal.trim() ? 'user' : 'agent'));
+          live.record.goalOwner = owner;
+          live.state.goalOwner = owner;
+          // A DIFFERENT OBJECTIVE STARTS THE ROUND COUNT OVER, so the transcript's "continuing (n)" is about the
+          // goal that is set now and not the one before it.
+          if (live.state._goalSeen !== msg.goal) {
+            live.state._goalRounds = 0;
+            live.state._goalSeen = msg.goal;
+          }
+        }
+        if (typeof msg.paused === 'boolean') {
+          live.record.goalPaused = msg.paused;
+          live.state.goalPaused = msg.paused;
+        }
+        live.save();
+        ctx.reply(msg.id, true, {
+          goal: String(live.state.objective || ''),
+          owner: String(live.state.goalOwner || 'agent'),
+          paused: !!live.state.goalPaused,
+        });
         return;
       }
       case 'approve': {

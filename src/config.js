@@ -956,6 +956,55 @@ export function removeProvider(name) {
   return file;
 }
 
+/**
+ * Remove one provider's stored API key, and nothing else.
+ *
+ * WHY NOT `removeProvider` + `addProvider`. That pair deletes the provider's block AND every `[models."name/…"]`
+ * entry with it — so "clear the key" silently threw away the model list the reader had, which is a different and
+ * much larger loss than the one they asked for. This edits the block in place: the `api_key` line goes, everything
+ * else in that table stays exactly as it was.
+ *
+ * A table left with no keys is still valid TOML, and the provider still exists.
+ */
+export function clearProviderKey(name) {
+  const file = hncodeConfigFile();
+  let text = '';
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return file; }
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  const unq = (v) => String(v).replace(/\\(.)/g, '$1');
+  const provRe = /^\s*\[providers\.\s*(?:"((?:[^"\\]|\\.)*)"|([^\]]+))\s*\]\s*$/;
+  let inside = false;
+  let droppingKey = false;
+  for (const ln of lines) {
+    const pm = provRe.exec(ln);
+    if (pm) {
+      inside = unq(pm[1] !== undefined ? pm[1] : pm[2]) === name;
+      droppingKey = false;
+      out.push(ln);
+      continue;
+    }
+    // Any other table header ends this provider's block.
+    if (/^\s*\[/.test(ln)) { inside = false; droppingKey = false; out.push(ln); continue; }
+    if (!inside) { out.push(ln); continue; }
+    if (droppingKey) {
+      // A multi-line value ends at its closing delimiter.
+      if (/"""\s*$|'''\s*$/.test(ln)) droppingKey = false;
+      continue;
+    }
+    const k = /^\s*(?:api_key|apiKey)\s*=\s*(.*)$/.exec(ln);
+    if (k) {
+      const rest = k[1].trim();
+      const opensMultiline = /^"""|^'''/.test(rest) && !/^"""[\s\S]*"""\s*$/.test(rest);
+      if (opensMultiline) droppingKey = true;
+      continue;
+    }
+    out.push(ln);
+  }
+  writeConfigFile(file, out.join('\n'), 'utf8');
+  return file;
+}
+
 // ---- models: fetch + per-provider pools ----
 // Models are stored per provider as `[models."provider/model"]`, and also
 // mirrored into the provider's own pool at `[providers.NAME].models`. The

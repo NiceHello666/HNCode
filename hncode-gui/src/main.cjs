@@ -1884,9 +1884,23 @@ ipcMain.handle('sessions:setGoal', async (_e, id, patch) => {
  * goal written only to disk would vanish from the run that is using it. When nothing is
  * running this is a no-op: the record is the whole story then.
  */
-ipcMain.handle('turn:goal', (_e, sessionId, patch) => {
+ipcMain.handle('turn:goal', async (_e, sessionId, patch) => {
   if (!sessionId || !patch) return false;
-  return writeToChild(sessionId, { type: 'goal', ...patch });
+  // A CHILD PROCESS HOLDS ITS OWN COPY during a turn started the old way.
+  const sent = writeToChild(sessionId, { type: 'goal', ...patch });
+  // AND THE RESIDENT SERVER HOLDS ONE for a session it has open — which is every session the desktop runs now.
+  // `writeToChild` was the whole of this handler, so a goal change during a resident turn was written to the FILE
+  // only, and the next save from the server put its remembered value back.
+  try {
+    // And the goal belongs to a conversation too — the same reason the other two name it.
+    await openResident(sessionId);
+    await residentRequest('set_goal', {
+      goal: typeof patch.goal === 'string' ? patch.goal : undefined,
+      paused: typeof patch.paused === 'boolean' ? patch.paused : undefined,
+      owner: typeof patch.owner === 'string' ? patch.owner : undefined,
+    }, 8000);
+  } catch { /* no resident session: the child and the file are the whole story */ }
+  return sent;
 });
 
 /**
@@ -1906,7 +1920,10 @@ ipcMain.handle('turn:dispatch', async (_e, sessionId, cmd, arg) => {
     return !!(r && r.ok);
   }
   try {
-    await residentRequest('dispatch', { sessionId: String(sessionId || ''), cmd: name, arg: String(arg || '') }, 15_000);
+    // THE SESSION MUST BE THE ONE THE COMMAND MEANS. `residentRequest` reaches whichever conversation the server
+    // has bound, so a command sent without opening first would run against the last one the reader looked at.
+    if (sessionId) await openResident(sessionId);
+    await residentRequest('dispatch', { cmd: name, arg: String(arg || '') }, 15_000);
     return true;
   } catch (e) {
     rendererLog('[dispatch] ' + ((e && e.message) || e));
@@ -2047,7 +2064,17 @@ ipcMain.handle('sessions:setFlag', async (_e, id, flag, value) => {
   // other two off. They change which tools the model is offered, and two at once is a tool set
   // neither mode describes.
   if (value) for (const other of ['plan', 'focus', 'swarm']) if (other !== flag) patch[other] = false;
-  return patchSessionFields(id, patch);
+  const ok = patchSessionFields(id, patch);
+  // AND TELL THE SERVER, which keeps its own copy of the record. The file is what a NEW session reads; a running
+  // turn reads `live.record`, so writing only the file meant the next turn put its remembered value back and the
+  // toggle in the window undid itself a few seconds later.
+  //
+  // THE REQUEST LANDS ON THE SESSION THE SERVER HAS OPEN, which is the one the window is showing — the same one
+  // whose file was just patched. Sending the id would be ignored by the protocol, and opening a different session
+  // to set a flag would move the resident conversation as a side effect.
+  try { await residentRequest('set_flag', { flag, value: !!value }, 8000); }
+  catch { /* no server for this session: the file is the whole story */ }
+  return ok;
 });
 // THE TURN RUNS ON THE RESIDENT SERVER, not in a process of its own.
 //
@@ -3602,6 +3629,23 @@ ipcMain.handle('collab:stopSharing', async () => {
 });
 
 /**
+ * Ask the server what the share looks like NOW.
+ *
+ * `share_start` answers before the UPnP call finishes — asking a router takes seconds, and a dialog that waited
+ * for it would look frozen. The window polls this once to learn whether the router opened a port, so the address
+ * it shows is the one that actually works.
+ */
+ipcMain.handle('collab:shareInfo', async () => {
+  try {
+    const info = await residentRequest('share_info', {}, 8_000);
+    if (info) shareState = { ...(shareState || {}), ...info };
+    return shareState;
+  } catch {
+    return shareState;
+  }
+});
+
+/**
  * Say something to the room, from the window hosting it.
  *
  * THE HOST ASKS ITS OWN SERVER, which is where the room lives: it broadcasts the line to every attached peer and
@@ -3626,7 +3670,9 @@ ipcMain.handle('collab:chat', async (_e, { text, from } = {}) => {
  */
 ipcMain.handle('turn:undo', async (_e, sessionId, count) => {
   try {
-    return await residentRequest('undo', { sessionId: String(sessionId || ''), count: Math.max(1, Number(count) || 1) }, 30_000);
+    // Same rule as `dispatch`: the rewind must land on the conversation the reader picked the prompts from.
+    if (sessionId) await openResident(sessionId);
+    return await residentRequest('undo', { count: Math.max(1, Number(count) || 1) }, 30_000);
   } catch (e) {
     rendererLog('[undo] ' + ((e && e.message) || e));
     return { error: (e && e.message) || String(e) };
