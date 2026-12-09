@@ -549,8 +549,9 @@ export class SessionServer {
     // WHICH CONVERSATION IS BEING SHARED. The window that starts sharing says which one; a peer that connects
     // without naming a conversation gets this one. Empty means nothing is shared yet.
     this.sharedSessionId = '';
-    // WHETHER THE ROUTER OPENED A PORT. Filled in by `listenNetwork`; null until a share is started.
-    this.upnp = null;
+    // WHETHER THE ROUTER OPENED A PORT, and by which protocol. Filled in by `listenNetwork`; null until a
+    // share is started. See src/forward.js for the three that are tried.
+    this.forward = null;
   }
 
   /** Start listening. Returns the address it bound. */
@@ -611,19 +612,27 @@ export class SessionServer {
         this.peerPort = this.peerServer.address().port;
         resolve(this.peerPort);
         // AND ASK THE ROUTER FOR A WAY IN. A listener bound to 0.0.0.0 is reachable from this LAN and from
-        // nowhere else until something forwards to it. UPnP is what consumer routers offer for exactly this, and
-        // most of them have it on by default — so the common case goes from "edit your router's admin page" to
-        // "it works". The result is kept whether it succeeded or not: a share that nobody outside can reach has
-        // to say so rather than advertise an address that goes nowhere.
-        this.upnp = { state: 'asking', port: this.peerPort, error: '', external: '' };
+        // nowhere else until something forwards to it. Three protocols can do that and each router family offers a
+        // different one, so all three are tried — see src/forward.js. The result is kept whether it succeeded or
+        // not: a share that nobody outside can reach has to say so rather than advertise an address that goes
+        // nowhere.
+        this.forward = { state: 'asking', port: this.peerPort, via: '', external: '', error: '' };
         try {
-          const { openPort, externalIP } = await import('./upnp.js');
-          const r = await openPort(this.peerPort);
-          this.upnp = { state: r.ok ? 'open' : 'closed', port: this.peerPort, control: r.control || '', error: r.error || '', external: '' };
-          if (r.ok) this.upnp.external = await externalIP(r.control, {});
-          process.stderr.write('hncode serve: upnp ' + (r.ok ? 'mapped ' + this.peerPort + ' -> ' + (this.upnp.external || '?') : 'not available: ' + r.error) + '\n');
+          const { openForward } = await import('./forward.js');
+          const r = await openForward(this.peerPort);
+          this.forward = {
+            state: r.ok ? 'open' : 'closed',
+            port: this.peerPort,
+            via: r.via,
+            external: r.external,
+            handle: r.handle,
+            error: r.error || '',
+          };
+          process.stderr.write('hncode serve: forward ' + (r.ok
+            ? r.via + ' mapped ' + this.peerPort + ' -> ' + (r.external || '?')
+            : 'none available: ' + r.error) + '\n');
         } catch (e) {
-          this.upnp = { state: 'closed', port: this.peerPort, error: (e && e.message) || String(e), external: '' };
+          this.forward = { state: 'closed', port: this.peerPort, via: '', external: '', error: (e && e.message) || String(e) };
         }
       });
     });
@@ -659,10 +668,11 @@ export class SessionServer {
       peers: peersOf(this),
       // WHICH CONVERSATION IS SHARED, so the window can say what it is offering before anybody connects.
       sessionId: this.sharedSessionId,
-      // WHETHER THE ROUTER OPENED A DOOR. `state` is 'asking' while the UPnP call is in flight, 'open' once the
-      // mapping exists, and 'closed' when it does not — in which case `error` says why, and the address to send
-      // is the LAN one rather than a public one that goes nowhere.
-      upnp: this.upnp || { state: 'off', error: '', external: '' },
+      // WHETHER THE ROUTER OPENED A DOOR. `state` is 'asking' while the call is in flight, 'open' once a
+      // mapping exists — with `via` naming the protocol that answered — and 'closed' when none did, in which
+      // case `error` says what each of them replied and the address to send is the LAN one rather than a public
+      // one that goes nowhere.
+      forward: this.forward || { state: 'off', via: '', error: '', external: '' },
     };
   }
 
@@ -670,12 +680,11 @@ export class SessionServer {
   closeNetwork() {
     // TAKE THE MAPPING BACK DOWN. A rule left behind is a port on the router pointing at a listener that no
     // longer exists — small, but it is not ours to leave, and a reader who stops sharing expects the door shut.
-    if (this.upnp && this.upnp.state === 'open' && this.upnp.control) {
-      const port = this.upnp.port;
-      const control = this.upnp.control;
-      import('./upnp.js').then(({ closePort }) => closePort(port, control)).catch(() => { /* expires on its own */ });
+    if (this.forward && this.forward.state === 'open' && this.forward.handle) {
+      const { port, via, handle } = this.forward;
+      import('./forward.js').then(({ closeForward }) => closeForward(port, via, handle)).catch(() => { /* expires on its own */ });
     }
-    this.upnp = null;
+    this.forward = null;
     if (this.peerServer) { try { this.peerServer.close(); } catch { /* gone */ } }
     this.peerServer = null;
     this.peerPort = 0;
@@ -1128,9 +1137,9 @@ export class SessionServer {
           chat: Array.isArray(live.chatLog) ? live.chatLog : [],
           // WHO IS HERE, so the joined window opens a roster that is already filled in.
           people: live.people,
-          // WHAT THE ROUTER DID. The HOST polls this after `share_start` to learn whether the UPnP call opened a
-          // port — that call takes seconds, and the dialog was answered before it finished.
-          upnp: this.upnp || { state: 'off', error: '', external: '' },
+          // WHAT THE ROUTER DID. The HOST polls this after `share_start` to learn whether the port-forward call
+          // opened a port — that call takes seconds, and the dialog was answered before it finished.
+          forward: this.forward || { state: 'off', via: '', error: '', external: '' },
           port: this.peerPort || 0,
           addresses: this.shareInfo().addresses,
         });

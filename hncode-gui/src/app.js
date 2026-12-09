@@ -2663,10 +2663,12 @@ function paintCollabPanel() {
   // THE ADDRESS A PEER USES, in order of reach: the public address the router gave us, then what the reader
   // typed, then the interface address — which only works on the same network.
   const addrs = $('#collabAddresses');
-  const upnp = shareState.upnp || {};
+  const fwd = shareState.forward || {};
   if (addrs) {
     const port = shareState.port || '';
-    if (upnp.state === 'open' && upnp.external) addrs.textContent = upnp.external + ':' + port;
+    // THE ADDRESS COMES FROM THE PROTOCOL THAT ANSWERED. `external` already carries the port when the gateway
+    // chose a different one, so it is used as-is.
+    if (fwd.state === 'open' && fwd.external) addrs.textContent = fwd.external.includes(':') ? fwd.external : fwd.external + ':' + port;
     else if (shareState.publicHost) addrs.textContent = shareState.publicHost + ':' + port;
     else if (shareState.addresses && shareState.addresses.length) addrs.textContent = shareState.addresses.map((ip) => ip + ':' + port).join('  ');
     else addrs.textContent = (shareState.host || '') + ':' + port;
@@ -2675,9 +2677,9 @@ function paintCollabPanel() {
   // works from anywhere — the reader would send a link that silently fails.
   const route = $('#collabRoute');
   if (route) {
-    if (upnp.state === 'open') route.textContent = t('collab.upnpOpen', { addr: upnp.external ? upnp.external + ':' + (shareState.port || '') : '' });
-    else if (upnp.state === 'asking') route.textContent = t('collab.upnpAsking');
-    else if (upnp.state === 'closed') route.textContent = t('collab.upnpClosed', { why: upnp.error || '?' });
+    if (fwd.state === 'open') route.textContent = t('collab.forwardOpen', { via: fwd.via || '?', addr: fwd.external || '' });
+    else if (fwd.state === 'asking') route.textContent = t('collab.forwardAsking');
+    else if (fwd.state === 'closed') route.textContent = t('collab.forwardClosed', { why: fwd.error || '?' });
     else route.textContent = '';
     route.hidden = !route.textContent;
   }
@@ -2799,10 +2801,10 @@ $('#csStart')?.addEventListener('click', async () => {
     // THE ROUTER IS STILL BEING ASKED. `share_start` answers as soon as the listener binds, because the UPnP call
     // takes seconds and a dialog that waited would look frozen. One poll a few seconds later is what turns the
     // "asking" line into either the address that works from anywhere or the reason it does not.
-    if (shareState && (shareState.upnp || {}).state === 'asking') {
+    if (shareState && (shareState.forward || {}).state === 'asking') {
       setTimeout(async () => {
         const fresh = await window.hncode.collab.shareInfo().catch(() => null);
-        if (fresh && (fresh.upnp || {}).state !== 'asking') {
+        if (fresh && (fresh.forward || {}).state !== 'asking') {
           shareState = fresh;
           paintCollabPanel();
         }
