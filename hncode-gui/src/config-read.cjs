@@ -320,7 +320,7 @@ const SETTING_KEYS = [
   'swarm_instructions', 'subagent_model', 'secondary_model', 'web_search_api_key',
   'prompt_cache', 'reasoning',
   // appearance
-  'reduced_motion', 'title_display', 'calm_mode', 'show_tool_details', 'inject_time', 'inject_place', 'shell',
+  'reduced_motion', 'title_display', 'affinity', 'show_tool_details', 'inject_time', 'inject_place', 'shell',
   // tools and limits
   'tool_allow_external_paths', 'auto_compact', 'auto_trim', 'compact_threshold',
   'compact_keep_ratio', 'auto_update', 'render_fps', 'cost_currency',

@@ -94,9 +94,9 @@ export const spec = {
   name: 'AgentSwarm',
   description: `Run the same task over many inputs, one subagent each, in parallel. Only exists while swarm mode is on (/swarm).
 
-Give \`prompt_template\` containing \`${PROMPT_TEMPLATE_PLACEHOLDER}\` and \`items\`; each item replaces the placeholder in one prompt. At least 2 items are required unless you pass \`resume_agent_ids\`, and the filled-in prompts must differ. Use \`resume_agent_ids\` (id → prompt, usually "continue") to revive subagents from earlier work; it can be combined with \`items\`. Up to ${MAX_AGENT_SWARM_SUBAGENTS}; launches queue themselves.
+Give \`prompt_template\` containing \`${PROMPT_TEMPLATE_PLACEHOLDER}\` and \`items\`; each item fills one prompt, and the filled prompts must differ. At least 2 items, unless \`resume_agent_ids\` is given — that revives subagents from earlier work (id → prompt, usually "continue") and combines with \`items\`. Up to ${MAX_AGENT_SWARM_SUBAGENTS}; launches queue themselves.
 
-For two or three differently-shaped tasks use separate \`Agent\` calls instead — though several Agent calls in one message run one at a time, so a swarm is the only way to overlap three subagents at once. Never start one on your own initiative: it needs the same explicit permission as \`Agent\`. If this is called, it must be the ONLY tool call in the response.`,
+For two or three differently-shaped tasks use separate \`Agent\` calls — though Agent calls in one message run one at a time, so a swarm is the only way to overlap three at once. Never start one unasked: it needs the same explicit permission as \`Agent\`. When called, it must be the ONLY tool call in the response.`,
   parameters: {
     type: 'object',
     properties: {

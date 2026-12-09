@@ -43,6 +43,17 @@ export const DEFAULTS = {
 export const MODELS_DEV_URL = 'https://models.dev/api.json';
 let catalogCache = null;
 let catalogInFlight = null;
+
+// ---- user affinity -------------------------------------------------------------------------
+//
+// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK: off, low, normal or high. Defined here rather than in tui.js
+// because config.toml reads it (a value typed there has to be validated at load time, and tui.js imports THIS
+// module — the reverse import would be circular). The instructions themselves live in tui.js next to the other
+// mode instructions, since they are prompt text rather than configuration.
+//
+// Replaces calm mode, which was a boolean about narration. A reader who wants no play-by-play may still want a
+// risky assumption pointed out, and that is a scope decision — which is what a level is.
+export const AFFINITY_LEVELS = ['off', 'low', 'normal', 'high'];
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 let catalogFetchedAt = 0;
 
@@ -498,13 +509,14 @@ const b = baseUrl.replace(/\/+$/, '');
     webHost: process.env.HNCODE_WEB_HOST || root.web_host || '127.0.0.1',
     webPort: tomlPort(process.env.HNCODE_WEB_PORT || root.web_port, 8765),
     webToken: process.env.HNCODE_WEB_TOKEN || root.web_token || '',
-    // CALM MODE (/calm-mode): persisted boolean. When true an instruction is
-    // appended to the system prompt to suppress narration.
-    calmMode: process.env.HNCODE_CALM_MODE
-      ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_CALM_MODE)
-      // Backwards-compat: read legacy cool_mode key if calm_mode is not set.
-      : (root.calm_mode === true || root.calm_mode === 'true'
-         || root.cool_mode === true || root.cool_mode === 'true'),
+    // AFFINITY (/affinity): how much the agent volunteers beyond the task — off, low,
+    // normal or high. Replaces calm mode, which was a boolean about narration: a level
+    // is about scope, and the two are different questions. An unknown value falls back
+    // to normal rather than turning the feature off, because a typo in config.toml
+    // should not silently change what the agent does.
+    affinity: AFFINITY_LEVELS.includes(String(root.affinity || '').toLowerCase())
+      ? String(root.affinity).toLowerCase()
+      : 'normal',
     lang: (() => {
       const explicit = String(process.env.HNCODE_LANG || root.lang || '').trim().toLowerCase().replace('_', '-');
       if (explicit === 'zh' || explicit.startsWith('zh-')) return 'zh';

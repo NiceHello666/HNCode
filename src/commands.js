@@ -87,7 +87,7 @@ export const COMMANDS = [
   { name: 'permissions', aliases: ['rules'], desc: 'Show or edit standing allow/ask/deny rules for tools', priority: 60, argumentHint: '[edit]' },
   { name: 'external', aliases: ['allow-external'], desc: 'Toggle access to paths outside the workspace (persisted)', priority: 60, argumentHint: '[on|off]' },
   { name: 'web', desc: 'Serve this session to a browser (token-protected; loopback by default)', priority: 60, argumentHint: '[bindIp] [port] | off' },
-  { name: 'calm-mode', desc: 'Terse replies: stop the model narrating what it will do and why unless asked', priority: 60, argumentHint: '[on|off]' },
+  { name: 'affinity', desc: 'How much the agent volunteers beyond the task: off | low | normal | high (persisted)', priority: 60, argumentHint: '[off|low|normal|high]' },
   { name: 'add-dir', desc: 'Add or list an additional workspace directory', priority: 60, argumentHint: '[list] | <path>' },
   { name: 'move', aliases: ['cd'], desc: 'Move current session to another directory (must exist)', priority: 60, argumentHint: '<path>' },
   { name: 'vim', aliases: ['nvim'], desc: 'Edit the composer in $EDITOR (vim by default); on save it comes back into the composer', priority: 60 },

@@ -143,14 +143,26 @@ export const spec = {
   get description() {
     const shell = getShell();
     const which = shell ? (shell.edition === 'posix' ? 'the POSIX shell' : shell.name) : 'the system shell';
-    return `Run a shell command via ${which}. Returns combined stdout+stderr. A foreground command still running after 5 minutes moves to the background automatically; run_in_background detaches immediately and returns a task id with no timeout.`;
+    return `Run a shell command via ${which}. Returns combined stdout+stderr.
+
+Use it for what the dedicated tools do not cover: builds, tests, package managers, git plumbing, and
+anything whose output you need to read rather than a file's contents. For reading, searching or editing a
+file use Read, Grep and Edit — their output is what the transcript and the next edit are built from, and a
+shell pipeline is not.
+
+A foreground command still running after 5 minutes moves to the background on its own; run_in_background
+detaches immediately and returns a task id with no timeout. Pass a short \`description\` for any background
+command: it is the only label the task list has.
+
+Prefer a command that fails loudly over one that succeeds quietly. Do not chain with \`&&\` what you need to
+see the output of individually — a chained failure hides which step failed.`;
   },
   parameters: {
     type: 'object',
     properties: {
       command: { type: 'string', description: 'Shell command to execute.' },
       description: { type: 'string', description: 'Short description (shown in task lists; required for background tasks).' },
-timeout: { type: 'integer', minimum: 1, description: 'NOT USED. A foreground command runs up to 5 minutes and then moves to the background; a background command has no timeout. Kept only so older calls that pass it do not break.' },
+      timeout: { type: 'integer', minimum: 1, description: 'NOT USED. A foreground command runs up to 5 minutes and then moves to the background; a background command has no timeout. Kept only so older calls that pass it do not break.' },
       cwd: { type: 'string', description: 'Working directory (default: workspace/project root).' },
       run_in_background: { type: 'boolean', default: false, description: 'Run detached and return a task id instead of waiting.' },
       interactive: { type: 'boolean', default: false, description: 'With run_in_background: keep stdin open so TaskInput can write to it — for a command that prompts.' },

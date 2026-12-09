@@ -170,7 +170,7 @@ import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, add
 import { LLM } from './llm.js';
 import * as sess from './session.js';
 import { convRowFor } from './session.js';
-import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, effortOptions, effortWire, effortsFromReasoning, rememberModel, hncodeConfigFile, resolveConfig, setConfigString, setConfigBool, readPersonalPrompt, readPersonalPromptRaw, writePersonalPrompt, personalPromptFile, readAgentsMd, agentsFilesFor, readMemory, readMemoryRaw, writeMemoryRaw, memoryFile, ensureWebToken, effectiveSnapshot, costFromCatalog, modelCost, usageCost } from './config.js';
+import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, effortOptions, effortWire, effortsFromReasoning, rememberModel, hncodeConfigFile, resolveConfig, setConfigString, setConfigBool, readPersonalPrompt, readPersonalPromptRaw, writePersonalPrompt, personalPromptFile, readAgentsMd, agentsFilesFor, readMemory, readMemoryRaw, writeMemoryRaw, memoryFile, ensureWebToken, effectiveSnapshot, costFromCatalog, modelCost, usageCost, AFFINITY_LEVELS } from './config.js';
 import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui, unloadPlugins, loadPlugins, takePluginNotices, setPluginHost, setPluginSurface } from './plugin.js';
 import { OTHER_LABEL, SUPPLEMENT_LABEL } from './tools/ask-user-question.js';
 import { render as renderTodos } from './tools/todo.js';
@@ -436,16 +436,42 @@ export function isPluginCommand(name) {
   return !!pluginCommands.find((c) => c.name === n || (c.aliases || []).includes(n));
 }
 
-// Appended to the system prompt while CALM MODE is on (/calm-mode). The point is
-// to suppress the model's running commentary — the "I'll now look at X because Y"
-// narration — without suppressing the answer or the tool calls themselves.
-export const CALM_MODE_INSTRUCTION =
-  'CALM MODE is ON. Do not narrate.\n'
-  + '- Skip announcing what you are about to do, why you are doing it, or what you\n'
-  + '  have just finished. No preamble, no play-by-play, no restating the request.\n'
-  + '- Just do the work and report the OUTCOME, briefly. Keep tool calls as normal.\n'
-  + '- Explain reasoning only if the user explicitly asks for it, or if a genuine\n'
-  + '  blocker/decision needs their input.';
+// ---- user affinity -------------------------------------------------------------------------
+//
+// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Four levels, chosen with /affinity, injected into the system
+// prompt on every request because the level describes the person rather than one message.
+//
+// REPLACES CALM MODE, which was a boolean about narration: it could stop the model describing what it was about
+// to do, but not decide whether the model should volunteer an opinion at all. That second question is scope,
+// and it is the one the levels answer — a reader who wants no play-by-play may still want a risky assumption
+// pointed out. The narration rules moved into the generic Finishing rules and the SYSTEM_PROMPT.
+//
+// WHY THE LEVELS ARE INSTRUCTIONS AND NOT A NUMBER. "affinity: 2" means nothing to a model; what it can act on
+// is what to do differently. Each level is a complete rule, and the four are written to sound different from
+// each other so that moving one step actually changes the answer.
+export const AFFINITY_INSTRUCTIONS = {
+  off:
+    'AFFINITY: off. Do exactly what was asked and nothing else.\n'
+    + '- Report the result. Do not offer opinions, suggestions, alternatives or follow-up ideas.\n'
+    + '- Do not raise problems you noticed outside the task, even real ones. If one would make the\n'
+    + '  requested work wrong, say so in one line and carry on — otherwise leave it unsaid.',
+  low:
+    'AFFINITY: low. Do the task, and keep everything else to a minimum.\n'
+    + '- No suggestion unless the task cannot be done correctly without one.\n'
+    + '- A risk you actually hit may be named in a clause of the report, not as advice.\n'
+    + '- Do not ask what to do next; the turn ends when the work is done.',
+  normal:
+    'AFFINITY: normal. Do the task, and mention what a careful colleague would mention.\n'
+    + '- Point out a problem you noticed in the code you touched — one line, and do not fix it unasked.\n'
+    + '- Name a trade-off you made where the choice was not obvious, so the reader can disagree.\n'
+    + '- Do not propose follow-up work unless leaving it undone makes the change unsafe.',
+  high:
+    'AFFINITY: high. Be an engaged collaborator, not only an executor.\n'
+    + '- Recommend the approach you would take, and say why, when there is a real choice to make.\n'
+    + '- Point out risks beyond the immediate task when they bear on it: a fragile assumption, a missing\n'
+    + '  case, a better place for the change.\n'
+    + '- Offer one or two concrete next steps when they are obvious — not a list of everything possible.',
+};
 
 // Appended to the system prompt while PLAN MODE is on (/plan). Without this the
 // mode only removed the write tools, leaving the model with no idea what it was
@@ -6956,7 +6982,6 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (key === 'auto_compact') cfg.autoCompact = v;
       if (key === 'auto_trim') cfg.autoTrim = v;
       if (key === 'auto_update') cfg.autoUpdate = v;
-      if (key === 'calm_mode') cfg.calmMode = v;
       if (key === 'title_display') cfg.titleDisplay = v;
       if (key === 'auto_title') cfg.autoTitle = v;
       // `swarm_mode` is deliberately absent: swarm is a per-session switch toggled with /swarm,
@@ -6974,6 +6999,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (key === 'compact_keep_ratio') cfg.compactKeepRatio = Number(raw) / 100;
       if (key === 'trim_threshold') cfg.trimThreshold = Number(raw) / 100;
       if (key === 'trim_keep_ratio') cfg.trimKeepRatio = Number(raw) / 100;
+      // AFFINITY: a LEVEL, or normal. An invalid value falls back rather than disabling the feature, because a
+      // typo in config.toml must not silently change what the agent volunteers.
+      if (key === 'affinity') cfg.affinity = AFFINITY_LEVELS.includes(raw) ? raw : 'normal';
       // SAMPLING: a NUMBER, or gone. The generic writer stores the typed string, and `llm.js` sends it
       // straight into the request — a provider given `"0.3"` rejects it or ignores it.
       if (key === 'temperature' || key === 'top_p' || key === 'presence_penalty') {
@@ -8776,21 +8804,30 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     }
 
-    case 'calm-mode': {
-      // Terse-output mode: while ON, an instruction is injected with each request
-      // telling the model not to narrate what it is about to do or why, unless
-      // asked. Persisted so it survives a restart.
-      const a = raw.toLowerCase();
-      let want;
-      if (a === 'on') want = true;
-      else if (a === 'off') want = false;
-      else if (a === '') want = !cfg.calmMode;
-      else { appErr(uiText('Usage: /calm-mode [on|off]')); return; }
-      try { setConfigString('calm_mode', want ? 'true' : 'false'); }
+    case 'affinity': {
+      // HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Four levels, persisted, injected with every request —
+      // see AFFINITY_INSTRUCTIONS for what each one says. This replaces calm mode, which suppressed narration
+      // only: a reader who wants no play-by-play may still want a risky assumption pointed out, and that is a
+      // SCOPE decision, which is what a level is.
+      const a = raw.toLowerCase().trim();
+      const level = a
+        ? AFFINITY_LEVELS.find((l) => l === a || l[0] === a[0])
+        : AFFINITY_LEVELS[(AFFINITY_LEVELS.indexOf(String(cfg.affinity || 'normal')) + 1) % AFFINITY_LEVELS.length];
+      if (!level) {
+        appErr(uiText('Usage: /affinity [off|low|normal|high] — how much the agent volunteers beyond the task'));
+        return;
+      }
+      try { setConfigString('affinity', level); }
       catch (e) { appErr(uiText('Could not write config.toml: ') + e.message); return; }
-      cfg.calmMode = want;
-      cfg.raw.calm_mode = want;
-      app(`${uiText('Calm mode')}: ${want ? uiText('ON — the model will keep explanations to a minimum') : uiText('OFF')}`);
+      cfg.affinity = level;
+      cfg.raw.affinity = level;
+      const blurb = {
+        off: 'off — the result only, no opinions or suggestions',
+        low: 'low — the task done, nothing volunteered',
+        normal: 'normal — a careful colleague would mention it',
+        high: 'high — risks, trade-offs and next steps are offered',
+      }[level];
+      app(`${uiText('Affinity')}: ${uiText(blurb)}`);
       return;
     }
 
@@ -12573,8 +12610,11 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
       sysText += '\n\n' + String(cfg.appendSystemPrompt).trim();
     }
 
-    if (cfg.calmMode) {
-      sysText += '\n\n' + CALM_MODE_INSTRUCTION;
+    // AFFINITY (/affinity): how much the agent volunteers beyond the task. Injected with every request because
+    // the level describes the person, not one message; `off` injects nothing. This replaces calm mode, whose
+    // boolean answered only the narration half of the question — see AFFINITY_INSTRUCTIONS for the split.
+    if (cfg.affinity && cfg.affinity !== 'off' && AFFINITY_INSTRUCTIONS[cfg.affinity]) {
+      sysText += '\n\n' + AFFINITY_INSTRUCTIONS[cfg.affinity];
     }
     // PLAN MODE (/plan): tell the model what to PRODUCE. The tool filter alone
     // only removed its write tools — this is what makes it emit a plan block. A user's own
@@ -13341,6 +13381,15 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           if (!dup) {
             state.chat.push({ role: 'tool', toolName: e.name, toolArgs: {}, pending: true, id: e.id, streamContent: '', startAt: Date.now(), _conv: true });
           }
+          // PAINT THE BARE NAME NOW, NOT WHEN THE FIRST ARGUMENT ARRIVES.
+          //
+          // This branch used to push the row and return without asking for a frame. The next paint came from
+          // `tool_args`, which is a DIFFERENT event and arrives only once the model has begun writing the
+          // arguments — so the stage where the row exists with no argument yet was never rendered at all, and a
+          // reader saw `● Using Bash (…)` appear already carrying part of its command. The name is the whole
+          // point of this phase: it tells the reader which tool is about to run while the model is still
+          // deciding what to pass it.
+          viewCur.renderSoon();
         } else if (e.type === 'tool_args') {
           const entry = [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.id === e.id);
           if (entry) {
@@ -14371,12 +14420,9 @@ export async function startTUI(opts) {
           { value: 'off', label: 'off', current: !state.focus },
         ],
       },
-      calmMode: {
-        value: cfg.calmMode ? 'on' : 'off',
-        items: [
-          { value: 'on', label: 'on', current: !!cfg.calmMode },
-          { value: 'off', label: 'off', current: !cfg.calmMode },
-        ],
+      affinity: {
+        value: String(cfg.affinity || 'normal'),
+        items: AFFINITY_LEVELS.map((l) => ({ value: l, label: l, current: (cfg.affinity || 'normal') === l })),
       },
     };
   }

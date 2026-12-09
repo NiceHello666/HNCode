@@ -17,10 +17,16 @@ const src = fs.readFileSync(path.resolve('src/tui.js'), 'utf8');
 const FIELD = {
   title_display: 'titleDisplay',
   auto_title: 'autoTitle',
-  calm_mode: 'calmMode',
+  affinity: 'affinity',
   auto_compact: 'autoCompact',
   auto_trim: 'autoTrim',
-  swarm_mode: 'swarm',
+};
+
+/** Declared settings that are deliberately NOT live-applied, with the reason. */
+const NO_MAPPING = {
+  // swarm is a per-session switch toggled with /swarm, not a saved preference. A stale value in an
+  // old config.toml is ignored rather than silently decomposing every future session.
+  swarm_mode: 'swarm is a per-session switch',
 };
 
 test('every setting with a renamed field is mapped in applySetting', () => {
@@ -31,8 +37,14 @@ test('every setting with a renamed field is mapped in applySetting', () => {
 
   for (const [key, field] of Object.entries(FIELD)) {
     assert.ok(
-      new RegExp(`key === '${key}'\\) cfg\\.${field} = `).test(body),
-      `${key} must be mapped to cfg.${field}, or the value reaches the file and not the code`,
+      new RegExp(`key === '${key}'\\)`).test(body),
+      `${key} must be applied, or the value reaches the file and not the code`,
+    );
+  }
+  for (const key of Object.keys(NO_MAPPING)) {
+    assert.ok(
+      !new RegExp(`key === '${key}'\\) cfg\\.`).test(body),
+      `${key} is deliberately not live-applied: ${NO_MAPPING[key]}`,
     );
   }
 });

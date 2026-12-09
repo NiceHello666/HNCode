@@ -832,10 +832,15 @@
             </div>
             <div class="field row">
               <div>
-                <label data-i18n="settings.calmMode">Calm mode</label>
-                <p class="hint" data-i18n="settings.calmModeHint">Drop the encouragement and restate each request in one line before working on it.</p>
+                <label data-i18n="settings.affinity">Affinity</label>
+                <p class="hint" data-i18n="settings.affinityHint">How much the agent volunteers beyond the task: risks, trade-offs and next steps at high; the result only at off.</p>
               </div>
-              <input type="checkbox" class="switch" data-key="calm_mode">
+              <div class="segment" data-enum="affinity">
+                <button type="button" data-value="off">Off</button>
+                <button type="button" data-value="low">Low</button>
+                <button type="button" data-value="normal">Normal</button>
+                <button type="button" data-value="high">High</button>
+              </div>
             </div>
             <div class="field row">
               <div>

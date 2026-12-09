@@ -34,31 +34,25 @@ export const spec = {
 - SUBSTRING: path + old_string + new_string (unique unless replace_all)
 - RANGED SUBSTRING: the same plus start_line + end_line, which narrows the search
 
-Read the file first. Never edit what you have not read this turn: the contents move, and an edit against a
-remembered version fails or lands in the wrong place.
+Read the file first. An edit against a version you remember rather than read this turn fails, or lands in
+the wrong place.
 
-BOTH BOUNDS ARE INCLUSIVE. start_line=3, end_line=5 covers three lines, so new_string must have exactly
-three lines. In every mode new_string holds ONLY the replacement: no line above or below old_string belongs
-in it, and restating one writes it a second time.
-
-new_string is written verbatim. Every line carries its own leading whitespace, the first one included.
-
-TO DELETE, send an empty new_string: start_line=7, end_line=7 with new_string="" removes line 7.
+BOTH BOUNDS ARE INCLUSIVE, so new_string must have exactly end_line - start_line + 1 lines: a line outside
+the range is not deleted, and restating one here leaves a duplicate. In SUBSTRING mode new_string holds
+ONLY the replacement — including the line above or below old_string writes it twice. To delete a line, make
+old_string that line and new_string "".
 
 ONE EDIT AT A TIME. Every edit shifts the lines below it, so read again before the next one rather than
-trusting numbers from a moment ago.
-
-A file with CRLF line endings needs those in a multi-line match, or it will not match at all.`,
+trusting numbers from a moment ago. A file with CRLF endings needs those in a multi-line match.`,
   parameters: {
     type: 'object',
     properties: {
       path: { type: 'string', description: 'Path to the file to edit.' },
-      old_string: { type: 'string', description: 'Exact text to replace, including whitespace and newlines. Omit for pure line-range mode. COMBINE it with start_line/end_line to replace only the occurrence inside that range.' },
-      new_string: { type: 'string', description: 'Replacement text, written VERBATIM in BOTH modes — no indentation is added, removed, or re-derived. Write the leading spaces on EVERY line yourself, including the FIRST one, copying them from the Read output after its `N\\t` line-number prefix (Read prints `12\\t    return x`, so you send `    return x`). In LINE-RANGE mode it must contain EXACTLY the lines being replaced: a line that sits outside [start_line, end_line] is not deleted, so restating it here leaves a duplicate. Count them first: new_string must have exactly end_line - start_line + 1 lines. In SUBSTRING mode it replaces ONLY old_string — NEVER include the line above or below old_string in new_string; those lines are not being replaced and are written a second time. To delete a line, make old_string that line and new_string "".' },
-
-      replace_all: { type: 'boolean', default: false, description: 'Replace all occurrences of old_string.' },
-      start_line: { type: 'integer', minimum: 1, description: 'PREFERRED MODE. 1-based first line to replace, INCLUSIVE — the range covers start_line and end_line and every line between them. Requires end_line and new_string. With old_string too, it is the first line to SEARCH for it in.' },
-      end_line: { type: 'integer', minimum: 1, description: 'PREFERRED MODE. 1-based last line to replace, INCLUSIVE (requires start_line). start_line=3, end_line=5 replaces lines 3, 4 AND 5 — three lines, so new_string must have three lines. If your new_string has four, one of them is outside the range and will survive as a duplicate. With old_string too, it is the last line to search in.' },
+      old_string: { type: 'string', description: 'Exact text to replace, whitespace and newlines included. Omit for pure line-range mode. With start_line/end_line, only the occurrence inside that range is replaced.' },
+      new_string: { type: 'string', description: 'Replacement text, written VERBATIM: no indentation is added or removed, so write the leading spaces on every line yourself, the first one included. Read prints `12\\t    return x`; you send `    return x`.' },
+      replace_all: { type: 'boolean', default: false, description: 'Replace every occurrence. Without it, a match that is not unique is rejected.' },
+      start_line: { type: 'integer', minimum: 1, description: 'First line to replace, 1-based. Requires end_line and new_string. With old_string, the first line to SEARCH in.' },
+      end_line: { type: 'integer', minimum: 1, description: 'Last line to replace, 1-based. Requires start_line. With old_string, the last line to search in.' },
     },
     // Three accepted shapes:
     //   line-range        start_line + end_line + new_string
