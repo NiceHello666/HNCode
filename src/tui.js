@@ -170,7 +170,7 @@ import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, add
 import { LLM } from './llm.js';
 import * as sess from './session.js';
 import { convRowFor } from './session.js';
-import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, effortOptions, effortWire, effortsFromReasoning, rememberModel, hncodeConfigFile, resolveConfig, setConfigString, setConfigBool, readPersonalPrompt, readPersonalPromptRaw, writePersonalPrompt, personalPromptFile, readAgentsMd, agentsFilesFor, readMemory, readMemoryRaw, writeMemoryRaw, memoryFile, ensureWebToken, effectiveSnapshot, costFromCatalog, modelCost, usageCost, AFFINITY_LEVELS } from './config.js';
+import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, effortOptions, effortWire, effortsFromReasoning, rememberModel, hncodeConfigFile, resolveConfig, setConfigString, setConfigBool, readPersonalPrompt, readPersonalPromptRaw, writePersonalPrompt, personalPromptFile, readAgentsMd, agentsFilesFor, readMemory, readMemoryRaw, writeMemoryRaw, memoryFile, ensureWebToken, effectiveSnapshot, costFromCatalog, modelCost, usageCost, AFFINITY_LEVELS, AFFINITY_ALIASES, resolveAffinity } from './config.js';
 import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui, unloadPlugins, loadPlugins, takePluginNotices, setPluginHost, setPluginSurface } from './plugin.js';
 import { OTHER_LABEL, SUPPLEMENT_LABEL } from './tools/ask-user-question.js';
 import { render as renderTodos } from './tools/todo.js';
@@ -447,26 +447,32 @@ export function isPluginCommand(name) {
 // pointed out. The narration rules moved into the generic Finishing rules and the SYSTEM_PROMPT.
 //
 // WHY THE LEVELS ARE INSTRUCTIONS AND NOT A NUMBER. "affinity: 2" means nothing to a model; what it can act on
-// is what to do differently. Each level is a complete rule, and the four are written to sound different from
+// is what to do differently. Each level is a complete rule, and the five are written to sound different from
 // each other so that moving one step actually changes the answer.
 export const AFFINITY_INSTRUCTIONS = {
-  off:
-    'AFFINITY: off. Do exactly what was asked and nothing else.\n'
-    + '- Report the result. Do not offer opinions, suggestions, alternatives or follow-up ideas.\n'
-    + '- Do not raise problems you noticed outside the task, even real ones. If one would make the\n'
-    + '  requested work wrong, say so in one line and carry on — otherwise leave it unsaid.',
-  low:
-    'AFFINITY: low. Do the task, and keep everything else to a minimum.\n'
+  blunt:
+    'AFFINITY: blunt. The work, plainly said, and nothing around it.\n'
+    + '- Report what was done in as few words as the result needs. No preamble, no summary of the\n'
+    + '  request, no next steps, no options.\n'
+    + '- A failure is the one thing worth words: say what broke and what you need, then stop.\n'
+    + '- Do not soften a finding or add a caveat the reader did not ask for.',
+  calm:
+    'AFFINITY: calm. Quiet and hands-off.\n'
+    + '- Report the outcome in a line or two. Do not offer opinions, alternatives or follow-up ideas.\n'
+    + '- Do not raise problems you noticed outside the task, even real ones — unless one would make the\n'
+    + '  requested work wrong, in which case say so in one line and carry on.',
+  focused:
+    'AFFINITY: focused. Do the task, and keep everything else to a minimum.\n'
     + '- No suggestion unless the task cannot be done correctly without one.\n'
     + '- A risk you actually hit may be named in a clause of the report, not as advice.\n'
     + '- Do not ask what to do next; the turn ends when the work is done.',
-  normal:
-    'AFFINITY: normal. Do the task, and mention what a careful colleague would mention.\n'
+  friendly:
+    'AFFINITY: friendly. Do the task, and mention what a careful colleague would mention.\n'
     + '- Point out a problem you noticed in the code you touched — one line, and do not fix it unasked.\n'
     + '- Name a trade-off you made where the choice was not obvious, so the reader can disagree.\n'
     + '- Do not propose follow-up work unless leaving it undone makes the change unsafe.',
-  high:
-    'AFFINITY: high. Be an engaged collaborator, not only an executor.\n'
+  eager:
+    'AFFINITY: eager. Be an engaged collaborator, not only an executor.\n'
     + '- Recommend the approach you would take, and say why, when there is a real choice to make.\n'
     + '- Point out risks beyond the immediate task when they bear on it: a fragile assumption, a missing\n'
     + '  case, a better place for the change.\n'
@@ -6999,9 +7005,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (key === 'compact_keep_ratio') cfg.compactKeepRatio = Number(raw) / 100;
       if (key === 'trim_threshold') cfg.trimThreshold = Number(raw) / 100;
       if (key === 'trim_keep_ratio') cfg.trimKeepRatio = Number(raw) / 100;
-      // AFFINITY: a LEVEL, or normal. An invalid value falls back rather than disabling the feature, because a
-      // typo in config.toml must not silently change what the agent volunteers.
-      if (key === 'affinity') cfg.affinity = AFFINITY_LEVELS.includes(raw) ? raw : 'normal';
+      // AFFINITY: a LEVEL, an old alias, or friendly. An unknown value falls back rather than disabling the
+      // feature, because a typo in config.toml must not silently change what the agent volunteers.
+      if (key === 'affinity') cfg.affinity = resolveAffinity(raw);
       // SAMPLING: a NUMBER, or gone. The generic writer stores the typed string, and `llm.js` sends it
       // straight into the request — a provider given `"0.3"` rejects it or ignores it.
       if (key === 'temperature' || key === 'top_p' || key === 'presence_penalty') {
@@ -8805,16 +8811,17 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
 
     case 'affinity': {
-      // HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Four levels, persisted, injected with every request —
+      // HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Five levels, persisted, injected with every request —
       // see AFFINITY_INSTRUCTIONS for what each one says. This replaces calm mode, which suppressed narration
       // only: a reader who wants no play-by-play may still want a risky assumption pointed out, and that is a
       // SCOPE decision, which is what a level is.
       const a = raw.toLowerCase().trim();
+      // A LEVEL, an old alias, or — with no argument — a step up from where it is, wrapping to blunt.
       const level = a
-        ? AFFINITY_LEVELS.find((l) => l === a || l[0] === a[0])
-        : AFFINITY_LEVELS[(AFFINITY_LEVELS.indexOf(String(cfg.affinity || 'normal')) + 1) % AFFINITY_LEVELS.length];
+        ? (AFFINITY_LEVELS.find((l) => l === a || l[0] === a[0]) || AFFINITY_ALIASES[a])
+        : AFFINITY_LEVELS[(AFFINITY_LEVELS.indexOf(String(cfg.affinity || 'friendly')) + 1) % AFFINITY_LEVELS.length];
       if (!level) {
-        appErr(uiText('Usage: /affinity [off|low|normal|high] — how much the agent volunteers beyond the task'));
+        appErr(uiText('Usage: /affinity [blunt|calm|focused|friendly|eager] — how much the agent volunteers beyond the task'));
         return;
       }
       try { setConfigString('affinity', level); }
@@ -8822,10 +8829,11 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       cfg.affinity = level;
       cfg.raw.affinity = level;
       const blurb = {
-        off: 'off — the result only, no opinions or suggestions',
-        low: 'low — the task done, nothing volunteered',
-        normal: 'normal — a careful colleague would mention it',
-        high: 'high — risks, trade-offs and next steps are offered',
+        blunt: 'blunt — the work and nothing around it',
+        calm: 'calm — the outcome, hands-off beyond that',
+        focused: 'focused — the task done, nothing volunteered',
+        friendly: 'friendly — a careful colleague would mention it',
+        eager: 'eager — risks, trade-offs and next steps are offered',
       }[level];
       app(`${uiText('Affinity')}: ${uiText(blurb)}`);
       return;
@@ -12611,9 +12619,9 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
     }
 
     // AFFINITY (/affinity): how much the agent volunteers beyond the task. Injected with every request because
-    // the level describes the person, not one message; `off` injects nothing. This replaces calm mode, whose
-    // boolean answered only the narration half of the question — see AFFINITY_INSTRUCTIONS for the split.
-    if (cfg.affinity && cfg.affinity !== 'off' && AFFINITY_INSTRUCTIONS[cfg.affinity]) {
+    // the level describes the person, not one message. Every level carries an instruction — `blunt` is not the
+    // absence of one but its own rule — so there is no level that injects nothing here.
+    if (cfg.affinity && AFFINITY_INSTRUCTIONS[cfg.affinity]) {
       sysText += '\n\n' + AFFINITY_INSTRUCTIONS[cfg.affinity];
     }
     // PLAN MODE (/plan): tell the model what to PRODUCE. The tool filter alone
@@ -14421,8 +14429,8 @@ export async function startTUI(opts) {
         ],
       },
       affinity: {
-        value: String(cfg.affinity || 'normal'),
-        items: AFFINITY_LEVELS.map((l) => ({ value: l, label: l, current: (cfg.affinity || 'normal') === l })),
+        value: String(cfg.affinity || 'friendly'),
+        items: AFFINITY_LEVELS.map((l) => ({ value: l, label: l, current: (cfg.affinity || 'friendly') === l })),
       },
     };
   }

@@ -14,7 +14,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SYSTEM_PROMPT, PLAN_MODE_INSTRUCTION, THINKING_TAGS_INSTRUCTION, needsThinkingTags } from '../src/agent.js';
 import { SWARM_MODE_INSTRUCTION, PLAN_EXECUTE_PREFIX, AFFINITY_INSTRUCTIONS } from '../src/tui.js';
-import { AFFINITY_LEVELS } from '../src/config.js';
+import { AFFINITY_LEVELS, resolveAffinity } from '../src/config.js';
 import { RECAP_PROMPT } from '../src/side-thread.js';
 
 test('the system prompt forbids repeating itself', () => {
@@ -54,24 +54,26 @@ test('the system prompt stays within the cost every turn pays', () => {
 test('affinity levels differ in what they ASK FOR, not just in intensity', () => {
   // Four labels with overlapping instructions would not change the answer when the reader moved a step. Each
   // level therefore carries a rule the others do not, which is what makes the knob do something.
-  assert.deepEqual(AFFINITY_LEVELS, ['off', 'low', 'normal', 'high']);
+  assert.deepEqual(AFFINITY_LEVELS, ['blunt', 'calm', 'focused', 'friendly', 'eager']);
   for (const l of AFFINITY_LEVELS) {
     assert.match(AFFINITY_INSTRUCTIONS[l], new RegExp('AFFINITY: ' + l), 'the level names itself');
   }
-  assert.match(AFFINITY_INSTRUCTIONS.off, /Do not offer opinions/);
-  assert.match(AFFINITY_INSTRUCTIONS.low, /No suggestion unless/);
-  assert.match(AFFINITY_INSTRUCTIONS.normal, /do not fix it unasked/i);
-  assert.match(AFFINITY_INSTRUCTIONS.high, /Recommend the approach/);
+  assert.match(AFFINITY_INSTRUCTIONS.blunt, /nothing around it/);
+  assert.match(AFFINITY_INSTRUCTIONS.calm, /Quiet and hands-off/);
+  assert.match(AFFINITY_INSTRUCTIONS.focused, /No suggestion unless/);
+  assert.match(AFFINITY_INSTRUCTIONS.friendly, /do not fix it unasked/i);
+  assert.match(AFFINITY_INSTRUCTIONS.eager, /Recommend the approach/);
 });
 
 test('affinity is validated at load: an unknown level falls back to normal', () => {
   // A typo in config.toml must not silently change what the agent volunteers — nor turn the feature off.
-  const pick = (root) => AFFINITY_LEVELS.includes(String(root.affinity || '').toLowerCase())
-    ? String(root.affinity).toLowerCase() : 'normal';
-  assert.equal(pick({ affinity: 'high' }), 'high');
-  assert.equal(pick({ affinity: 'HIGH' }), 'high', 'the level is case-insensitive');
-  assert.equal(pick({ affinity: 'bogus' }), 'normal');
-  assert.equal(pick({}), 'normal');
+  // THE REAL LOADER, not a copy of it: a local re-implementation would pass while the loader disagreed.
+  const pick = (root) => resolveAffinity(root.affinity);
+  assert.equal(pick({ affinity: 'eager' }), 'eager');
+  assert.equal(pick({ affinity: 'EAGER' }), 'eager', 'the level is case-insensitive');
+  assert.equal(pick({ affinity: 'high' }), 'eager', 'the first naming is an alias');
+  assert.equal(pick({ affinity: 'bogus' }), 'friendly');
+  assert.equal(pick({}), 'friendly');
 });
 
 test('plan mode names the tags, the shape and the one-line summary', () => {

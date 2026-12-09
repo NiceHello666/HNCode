@@ -46,14 +46,30 @@ let catalogInFlight = null;
 
 // ---- user affinity -------------------------------------------------------------------------
 //
-// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK: off, low, normal or high. Defined here rather than in tui.js
-// because config.toml reads it (a value typed there has to be validated at load time, and tui.js imports THIS
-// module — the reverse import would be circular). The instructions themselves live in tui.js next to the other
-// mode instructions, since they are prompt text rather than configuration.
+// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Defined here rather than in tui.js because config.toml reads it
+// (a value typed there has to be validated at load time, and tui.js imports THIS module — the reverse import
+// would be circular). The instructions themselves live in tui.js next to the other mode instructions, since they
+// are prompt text rather than configuration.
 //
-// Replaces calm mode, which was a boolean about narration. A reader who wants no play-by-play may still want a
-// risky assumption pointed out, and that is a scope decision — which is what a level is.
-export const AFFINITY_LEVELS = ['off', 'low', 'normal', 'high'];
+// The names are PERSONAS, not intensities: calm says "quiet and hands-off", eager says "lean in". Five levels,
+// with `blunt` at the bottom for a reader reviewing a diff — the work, said plainly, and nothing around it.
+//
+// The first naming (off/low/normal/high) stays as aliases, so a config.toml written against it still loads.
+export const AFFINITY_LEVELS = ['blunt', 'calm', 'focused', 'friendly', 'eager'];
+export const AFFINITY_ALIASES = { off: 'calm', low: 'focused', normal: 'friendly', high: 'eager' };
+
+/**
+ * Validate a stored affinity value: a level, an old alias, or the default.
+ *
+ * An unknown value falls back to the middle level rather than disabling the feature, because a typo in
+ * config.toml must not silently change what the agent volunteers.
+ */
+export function resolveAffinity(raw) {
+  const v = String(raw || '').toLowerCase().trim();
+  if (AFFINITY_LEVELS.includes(v)) return v;
+  if (AFFINITY_ALIASES[v]) return AFFINITY_ALIASES[v];
+  return 'friendly';
+}
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 let catalogFetchedAt = 0;
 
@@ -509,14 +525,10 @@ const b = baseUrl.replace(/\/+$/, '');
     webHost: process.env.HNCODE_WEB_HOST || root.web_host || '127.0.0.1',
     webPort: tomlPort(process.env.HNCODE_WEB_PORT || root.web_port, 8765),
     webToken: process.env.HNCODE_WEB_TOKEN || root.web_token || '',
-    // AFFINITY (/affinity): how much the agent volunteers beyond the task — off, low,
-    // normal or high. Replaces calm mode, which was a boolean about narration: a level
-    // is about scope, and the two are different questions. An unknown value falls back
-    // to normal rather than turning the feature off, because a typo in config.toml
-    // should not silently change what the agent does.
-    affinity: AFFINITY_LEVELS.includes(String(root.affinity || '').toLowerCase())
-      ? String(root.affinity).toLowerCase()
-      : 'normal',
+    // AFFINITY (/affinity): how much the agent volunteers beyond the task. A PERSONA, not an intensity —
+    // see the comment at AFFINITY_LEVELS. An unknown value falls back to the middle level, because a typo in
+    // config.toml must not silently change what the agent does.
+    affinity: resolveAffinity(root.affinity),
     lang: (() => {
       const explicit = String(process.env.HNCODE_LANG || root.lang || '').trim().toLowerCase().replace('_', '-');
       if (explicit === 'zh' || explicit.startsWith('zh-')) return 'zh';

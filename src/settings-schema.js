@@ -79,7 +79,7 @@ export const SETTINGS_SCHEMA = [
   // prompt and everything the model reads stay English.
   { key: 'lang', ...en('en', ['en', 'zh']),
     ui: { tab: 'appearance', group: 'Display', label: 'Interface language', hint: 'The language the terminal UI speaks. The model still reads English' } },
-  { key: 'affinity', ...en('normal', ['off', 'low', 'normal', 'high']),
+  { key: 'affinity', ...en('friendly', ['blunt', 'calm', 'focused', 'friendly', 'eager']),
     ui: { tab: 'appearance', group: 'Display', label: 'Affinity', hint: 'How much the agent volunteers beyond the task: risks, trade-offs and next steps at high; the result only at off' } },
   { key: 'reduced_motion', ...bool(false),
     ui: { tab: 'appearance', group: 'Motion', label: 'Reduced motion', hint: 'No sweeps or pulses — for a terminal over a slow link, or a preference' } },

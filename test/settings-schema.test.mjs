@@ -192,7 +192,7 @@ test('an empty string means unset, so a cleared prompt reverts', () => {
 test('changedSettings names only what differs, string-compared', () => {
   // A value written back equal to its default is NOT a change, and saying otherwise makes
   // the list useless as a "what have I customised" view.
-  const cfg = { raw: { theme: 'gruvbox', auto_trim: 'true', affinity: 'normal' } };
+  const cfg = { raw: { theme: 'gruvbox', auto_trim: 'true', affinity: 'friendly' } };
   const changed = changedSettings(cfg).map((d) => d.key);
   assert.ok(changed.includes('theme'), 'a real change is listed');
   assert.ok(!changed.includes('auto_trim'), 'set to its default is not a change');
