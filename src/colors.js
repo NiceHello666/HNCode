@@ -9,7 +9,13 @@ const DEPTH = colorDepth();
 // `process`. One guard at the top of the module is cheaper than a second copy of the colour
 // rules, which is exactly the drift this migration exists to remove.
 const HAS_PROCESS = typeof process !== 'undefined' && !!process.env;
-export const TRUECOLOR = DEPTH >= 24 || (HAS_PROCESS && (process.env.COLORTERM === 'truecolor' || /^xterm.*-256color$|.*-truecolor$/.test(process.env.TERM || '')));
+export const TRUECOLOR = DEPTH >= 24 || (HAS_PROCESS && (process.env.COLORTERM === 'truecolor' || /^xterm.*-256color$|.*-truecolor$/.test(process.env.TERM || '')))
+  // A SWITCH FOR THE TERMINALS THAT CLAIM TRUECOLOR AND DO NOT HAVE IT.
+  //
+  // Some terminals answer `getColorDepth()` with 24 and then render `38;2;r;g;b` as a flat approximation — the
+  // shimmer's whole ramp collapses into two visible steps and the light crawls one cell at a time. The reader can
+  // say so, and the banded palette is then used instead of a ramp the terminal cannot show.
+  && !(HAS_PROCESS && process.env.HNCODE_NO_TRUECOLOR);
 
 function rgb(r, g, b) { return TRUECOLOR ? `\x1b[38;2;${r};${g};${b}m` : `\x1b[38;5;${ansi256(r, g, b)}m`; }
 function brgb(r, g, b) { return TRUECOLOR ? `\x1b[48;2;${r};${g};${b}m` : `\x1b[48;5;${ansi256(r, g, b)}m`; }
