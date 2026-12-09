@@ -131,60 +131,30 @@ function readSession(id) {
  */
 // A HUNDRED BY DEFAULT. A session opened without a limit is the transcript the window draws first,
 // and 300 rows of it is ~27,000 DOM nodes to build before anything can be typed into.
-function sessionMessages(id, limit = 100, before = null) {
+async function sessionMessages(id, limit = 100, before = null) {
   const doc = readSession(id);
-  // AN UNREADABLE SESSION SAYS SO. The terminal marks the session and starts a fresh one
-  // rather than showing a blank conversation; a window that returned zero rows left the reader
-  // looking at nothing with no hint that the file was damaged.
+  // AN UNREADABLE SESSION SAYS SO. The terminal marks the session and starts a fresh one rather than showing a
+  // blank conversation; a window that returned zero rows left the reader looking at nothing with no hint that the
+  // file was damaged.
   if (!doc) {
     let exists = false;
     try { exists = fs.existsSync(path.join(sessionsDir(), id + '.json')); } catch { /* gone */ }
     return { rows: [], total: 0, broken: exists };
   }
-  const all = (doc.messages || []).filter((x) => x && x.role && x.role !== 'system');
-  const end = before == null ? all.length : Math.max(0, Math.min(all.length, before));
-  const start = Math.max(0, end - Math.max(1, limit));
-  // toolCallId -> { name, args }, from every assistant message in the session.
-  const calls = new Map();
-  for (const x of all) {
-    if (x.role !== 'assistant' || !Array.isArray(x.toolCalls)) continue;
-    for (const c of x.toolCalls) {
-      if (c && c.id) calls.set(c.id, { name: c.name || c.function?.name || '', args: c.args || c.arguments || {} });
-    }
-  }
+  // THE ROWS ARE BUILT BY THE CLI'S OWN FUNCTION. A joining window receives its transcript from the server, and
+  // both have to be the same shape or a shared conversation draws differently from a local one.
+  const { transcriptRows } = await loadTranscriptRows();
+  const page = transcriptRows(doc.messages, { limit, before });
+  return { rows: page.rows, total: page.total, start: page.start };
+}
 
-  const rows = all.slice(start, end).map((x) => {
-    if (x.role === 'tool' || x.role === 'tool_result') {
-      const meta = calls.get(x.toolCallId) || {};
-      return {
-        role: 'tool',
-        // THE CALL ID COMES BACK TOO. The window keys card caches and its "which card is this" lookups on
-        // it; without one, every card rebuilt from a saved session was anonymous — clicking one updated a
-        // `tool` object that no element could be found from, so nothing opened.
-        id: x.toolCallId || '',
-        name: meta.name || x.toolName || x.name || '',
-        args: meta.args || {},
-        text: typeof x.content === 'string' ? x.content : (typeof x.text === 'string' ? x.text : ''),
-        failed: x.failed === true,
-        // AND THE DIFF. It is written to the record with the tool result, precisely so a reopened
-        // conversation can draw the same diff instead of a paragraph of receipt text.
-        diff: x.editDiff && typeof x.editDiff === 'object' ? x.editDiff : null,
-        at: x.at || 0,
-      };
-    }
-    // A message whose content is only tool calls has no prose. Sending "[]" put a literal
-    // "..." in the transcript for every assistant turn that called something.
-    let text = '';
-    if (typeof x.content === 'string') text = x.content;
-    else if (Array.isArray(x.content)) {
-      text = x.content.filter((c) => c && c.type === 'text').map((c) => c.text).join('');
-    }
-    // THE REASONING IS PART OF THE RECORD. It travels as `thinking` so the window can rebuild its
-    // collapsed card when a session is reopened — without it the card existed only while the turn
-    // streamed, and finishing the turn re-read the file and erased it.
-    return { role: x.role, text, thinking: typeof x.thinking === 'string' ? x.thinking : '', at: x.at || 0 };
-  });
-  return { rows, total: all.length, start, end };
+/** The row builder, loaded once from the CLI's source. */
+let _transcriptRows = null;
+async function loadTranscriptRows() {
+  if (_transcriptRows) return _transcriptRows;
+  const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'transcript-rows.js')).href;
+  _transcriptRows = await import(url);
+  return _transcriptRows;
 }
 
 function deleteSession(id) {

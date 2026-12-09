@@ -1027,6 +1027,41 @@ function paintConvoTitle(title) {
   document.title = named ? named + ' \u2014 HNCode' : 'HNCode';
 }
 
+/**
+ * Build the rows a window draws from the flat transcript rows.
+ *
+ * ONE FUNCTION FOR BOTH PATHS. A locally opened session and a joined conversation receive the same row shape — a
+ * tool row already resolved against its call — and both need the reader's disclosure state carried across a
+ * reload. `openByIndex` is POSITIONAL because a saved row carries no identity to key on; a row list is built in
+ * write order front to back, so position is the only stable correspondence there is.
+ */
+function rowsToMessages(rows, openByIndex = []) {
+  let seenTools = 0;
+  return (Array.isArray(rows) ? rows : [])
+    .map((m) => {
+      if (m.role !== 'tool') {
+        return { role: m.role, text: m.text || '', thinking: m.thinking || '', tools: [], streaming: false };
+      }
+      const prev = openByIndex[seenTools];
+      seenTools += 1;
+      const open = prev === undefined ? toolStartsOpen() : prev;
+      // THE ID AND THE DIFF TRAVEL WITH THE ROW. A card without an id cannot be found again after a repaint, so
+      // clicking it changed a value nothing was looking at.
+      return {
+        role: 'tool',
+        tool: {
+          id: m.id || '', name: m.name, args: m.args, output: m.text,
+          status: m.failed ? 'err' : 'ok', open,
+          ...(m.diff ? { diff: m.diff } : {}),
+        },
+      };
+    })
+    // EMPTY ROWS ARE DROPPED AT THE SOURCE. A session holds an assistant message for every model call, and the ones
+    // that only called tools have no prose. A row whose only content is its reasoning still counts: that card is
+    // the record of the step.
+    .filter((m) => m.role === 'tool' || m.text || String(m.thinking || '').trim());
+}
+
 async function openSession(id, opts = {}) {
   // ONLY THE TURN BELONGING TO THIS CONVERSATION IS STOPPED. This used to stop whatever was
   // running, which killed the work in another session the moment you glanced at a different one —
@@ -1217,32 +1252,7 @@ async function openSession(id, opts = {}) {
   for (const old of state.messages) {
     if (old && old.role === 'tool' && old.tool) openByIndex.push(old.tool.open);
   }
-  let seenTools = 0;
-  state.messages = page.rows
-    .map((m) => (m.role === 'tool'
-      ? (() => {
-        // POSITIONAL, AND ONLY WHEN THE PREVIOUS LIST ALSO HAD A TOOL THERE.
-        const prev = openByIndex[seenTools];
-        seenTools += 1;
-        const open = prev === undefined ? toolStartsOpen() : prev;
-        // THE ID AND THE DIFF TRAVEL WITH THE ROW. A card without an id cannot be found again after a
-        // repaint, so clicking it changed a value nothing was looking at — which is why an Edit card from a
-        // reopened session would not open.
-        return {
-          role: 'tool',
-          tool: {
-            id: m.id || '', name: m.name, args: m.args, output: m.text,
-            status: m.failed ? 'err' : 'ok', open,
-            ...(m.diff ? { diff: m.diff } : {}),
-          },
-        };
-      })()
-      : { role: m.role, text: m.text, thinking: m.thinking || '', tools: [], streaming: false }))
-    // EMPTY ROWS ARE DROPPED AT THE SOURCE. A session file holds an assistant message for every
-    // model call, and the ones that only called tools have no prose; carrying them through the
-    // list meant every renderer downstream had to remember to skip them. A row whose only content
-    // is its reasoning still counts: that card is the record of the step.
-    .filter((m) => m.role === 'tool' || m.text || String(m.thinking || '').trim());
+  state.messages = rowsToMessages(page.rows, openByIndex);
   // The file exists but could not be parsed. A blank transcript would read as an empty
   // conversation; this says what happened and leaves the file untouched.
   if (page.broken) {
@@ -2753,6 +2763,18 @@ async function openShareSheet() {
   if (port) port.value = prefs.port;
   if (host) host.value = prefs.publicHost;
 
+  // WHICH CONVERSATION THIS LINK OPENS. The dialog asked only how to reach this machine, so the reader handed out
+  // an invitation without knowing what was on the other end of it — and a peer joined a room with nothing in it.
+  const what = $('#csWhat');
+  if (what) {
+    const title = String(($('#convoTitle') || {}).textContent || '').trim();
+    if (!state.currentId) what.textContent = t('collab.shareNoSession');
+    else what.textContent = t('collab.shareWhat', {
+      title: title || t('collab.shareUntitled'),
+      n: (state.messages || []).length,
+    });
+  }
+
   if (name && !name.value) {
     try {
       const defaults = await window.hncode.collab.shareDefaults();
@@ -3117,8 +3139,24 @@ $('#cjConfirm')?.addEventListener('click', async () => {
     if (note) note.textContent = '';
     applyCollabInfo(r.info);
     showContextNotice(t('collab.joined'));
-    // THE TRANSCRIPT IS THE PEER'S, drawn by the same openSession the rail uses.
-    await openSession(collab.sessionId);
+    // THE TRANSCRIPT COMES FROM THE HOST. `openSession` would read this machine's session file, and the shared
+    // conversation is not on this machine — that read returned nothing and the window showed an empty room. The
+    // rows are already in the info the peer answered with, built by the same function a local session uses.
+    showPage(null);
+    showNewPane(false);
+    state.currentId = collab.sessionId;
+    state.activeTurn = false;
+    state.turnSessionId = null;
+    state.historyStart = 0;
+    state.historyTotal = Number(r.info.totalMessages) || 0;
+    state.messages = rowsToMessages(r.info.messages || []);
+    state._paintedCount = 0;
+    state._paintedSession = null;
+    paintConvoTitle(collab.title || '');
+    renderModelChip();
+    renderWorkspace();
+    renderMessages();
+    requestAnimationFrame(scrollToBottom);
   } catch (e) {
     if (note) note.textContent = t('collab.joinFailed', { msg: (e && e.message) || e });
   } finally {

@@ -91,7 +91,9 @@ const cases = [
   // THE REASONING SURVIVES THE TURN. It was persisted nowhere, so the card only existed while the
   // stream was live: finishing the turn re-read the file and the reasoning vanished.
   ['the record keeps its reasoning', agent, 'thinking: thought && thought.trim() ? thought : undefined'],
-  ['the window can rebuild that card', main, 'thinking: typeof x.thinking === \'string\''],
+  // THE ROW BUILDER MOVED AND IS NOW SHARED. The window and the server both draw a transcript from one function,
+  // so the reasoning field is asserted where it lives rather than where it used to be.
+  ['the window can rebuild that card', read('src/transcript-rows.js'), "thinking: typeof x.thinking === 'string'"],
   // PICKING A THINKING LEVEL KEEPS THE LIST OPEN, so the levels can still be compared.
   ['the effort list does not fold on pick', app, 'THE LIST STAYS OPEN'],
   // THE PLAN SURVIVES THE TURN, the same way the reasoning does. The terminal keeps its todo list

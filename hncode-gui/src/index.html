@@ -258,6 +258,10 @@
       <div class="confirm-backdrop" id="collabShareSheet" hidden>
         <div class="confirm-card collab-share-card">
           <h2 data-i18n="collab.shareTitle">Share this conversation</h2>
+          <!-- WHAT IS BEING SHARED. The dialog asked only how to reach this machine and never said which
+               conversation the link would open — so the reader handed out an invitation without knowing what
+               was on the other end of it, and a peer joined an empty room. -->
+          <p class="collab-sharing-what" id="csWhat"></p>
           <div class="field">
             <label data-i18n="collab.yourName">Your name</label>
             <input class="form-input" id="csName" type="text" maxlength="40" autocomplete="off">
