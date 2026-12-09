@@ -136,6 +136,7 @@ export const PATCH_TARGETS = [
   "collab-peer.js#fingerprintOf",
   "collab-peer.js#inspectPeer",
   "collab-peer.js#PeerConn._die",
+  "collab-peer.js#PeerConn._dropEarly",
   "collab-peer.js#PeerConn._early",
   "collab-peer.js#PeerConn._onData",
   "collab-peer.js#PeerConn._waitFor",
@@ -200,6 +201,7 @@ export const PATCH_TARGETS = [
   "config.js#appendMemory",
   "config.js#bareModelId",
   "config.js#clampRatio",
+  "config.js#clearProviderKey",
   "config.js#costFromCatalog",
   "config.js#DEFAULTS",
   "config.js#effectiveSnapshot",
@@ -303,6 +305,8 @@ export const PATCH_TARGETS = [
   "format.js#stallIntensity",
   "format.js#trimDecimal",
   "format.js#usagePercent",
+  "forward.js#closeForward",
+  "forward.js#openForward",
   "fx.js#clearRateCache",
   "fx.js#convert",
   "fx.js#costCurrency",
@@ -495,6 +499,10 @@ export const PATCH_TARGETS = [
   "migrate.js#readArchiveManifest",
   "migrate.js#sizeOf",
   "migrate.js#writeArchive",
+  "natpmp.js#defaultGateway",
+  "natpmp.js#externalAddress",
+  "natpmp.js#mapPort",
+  "natpmp.js#unmapPort",
   "notebook.js#cellSource",
   "notebook.js#checkIndex",
   "notebook.js#deleteCell",
@@ -676,6 +684,7 @@ export const PATCH_TARGETS = [
   "screen.js#StylePool.get",
   "screen.js#StylePool.intern",
   "screen.js#unionRect",
+  "serve.js#eventBeforeCut",
   "serve.js#serve",
   "serve.js#servePidPath",
   "serve.js#serveSocketPath",
@@ -1026,6 +1035,9 @@ export const PATCH_TARGETS = [
   "update.js#updateBackground",
   "update.js#updateLockFile",
   "update.js#updateStampFile",
+  "upnp.js#closePort",
+  "upnp.js#externalIP",
+  "upnp.js#openPort",
   "version.js#localVersion",
   "voice.js#backends",
   "voice.js#cleanTranscript",
@@ -1073,4 +1085,4 @@ export const PATCH_TARGET_SET = new Set(PATCH_TARGETS);
 /** True when `target` names a real, patchable symbol. */
 export function isPatchTarget(target) { return PATCH_TARGET_SET.has(String(target)); }
 
-export const GENERATED_FROM = "hncode src/ (103 files, 1060 symbols)";
+export const GENERATED_FROM = "hncode src/ (106 files, 1072 symbols)";
