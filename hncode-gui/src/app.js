@@ -1601,6 +1601,14 @@ function directiveActions(text) {
     'git-commit': (a) => ({ cmd: `git commit -m ${JSON.stringify(a.message || 'commit')}` }),
     'git-push': (a) => ({ cmd: `git push ${a.remote || ''} ${a.branch || ''}`.trim() }),
     'git-stage': (a) => ({ cmd: `git add ${a.path || '.'}`.trim() }),
+    'git-create-branch': (a) => ({ cmd: `git switch -c ${JSON.stringify(a.branch || '')}`.trim() }),
+    'git-create-pr': (a) => ({
+      // GH FIRST, the codex shape: `gh pr create` is the whole job when it is installed. Without
+      // it the reader is pointed at the compare URL git gives us, which GitHub turns into the
+      // same pull request after two clicks.
+      cmd: `gh pr create${a.is_draft ? ' --draft' : ''}${a.title ? ` --title ${JSON.stringify(a.title)}` : ''}`,
+      fallback: 'git remote get-url origin',
+    }),
   };
   const dirs = findDirectives(String(text || ''));
   for (const d of dirs) {
@@ -1608,7 +1616,7 @@ function directiveActions(text) {
     if (!run) continue;
     const spec = run(d.attributes || {});
     if (!spec.cmd) continue;
-    const btn = el('button', 'msg-directive', d.name.replace(/^git-/, 'git '));
+    const btn = el('button', 'msg-directive', d.name.replace(/^git-/, 'git ').replace(/-([a-z])/g, (_, c) => ' ' + c.toUpperCase()));
     btn.type = 'button';
     btn.title = spec.cmd;
     btn.addEventListener('click', () => {
