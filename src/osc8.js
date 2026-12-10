@@ -30,6 +30,13 @@ export function urlSpans(text) {
     // A TRAILING PUNCTUATION CLAUSE is prose, not the URL: `see https://x.` links the sentence's
     // full stop to the site. The common set — a sentence's punctuation — is cut off the END.
     let url = m[0].replace(/[.,;:!?]+$/, '');
+    // WEB DESTINATIONS ONLY, the codex whitelist. The regex admits any scheme, and a model-crafted
+    // `file://` or `javascript:` link written INTO the transcript must not become clickable — a
+    // terminal that honours OSC 8 opens it with the OS handler. http/https with a host is the safe set.
+    if (!/^https?:\/\//i.test(url) || !/^https?:\/\/[^/\s]+/i.test(url)) {
+      if (m[0].length !== url.length) URL_RE.lastIndex = m.index + url.length;
+      continue;
+    }
     out.push({ start: m.index, end: m.index + url.length, url });
     if (m[0].length !== url.length) URL_RE.lastIndex = m.index + url.length;
   }
