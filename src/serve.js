@@ -54,6 +54,9 @@ import { rewind as rewindFiles, describeRewind } from './file-history.js';
 // The Goal tool's store is a module-level singleton that `startTUI` fills in for the terminal. A server never
 // starts a terminal, so it has to install its own or the tool is inert — see `installGoalBinding`.
 import { installGoalStore } from './tools/goal.js';
+// MCP ELICITATION. A server may ask the reader a question mid-session; the hook routes the form to
+// whichever conversation is live, so the window can draw it and answer through the `_ask` channel.
+import { setElicitationHook } from './mcp.js';
 import { transcriptRows } from './transcript-rows.js';
 // THE TERMINAL'S OWN TASK ORDERING AND KEYBINDING LOADER. `/tasks` and `/keybindings` run here now, and a second
 // sort or a second parser would be a second opinion about what is running and what a key does.
@@ -142,6 +145,10 @@ const IDLE_DROP_MS = 120_000;
 // HOW LONG A COMMAND WAITS FOR THE WINDOW TO ANSWER A PICKER. Long enough for a reader to choose from a list,
 // short enough that a closed window does not leave a session waiting on a dialog nobody can see.
 const ASK_TIMEOUT_MS = 300_000;
+
+// HOW LONG A FORM STAYS OPEN. The same bargain mcp.js strikes for its own elicitation hook: the
+// reader answers at their own pace, so the wait is long by design and a timeout answers `cancel`.
+const ELICITATION_ASK_TIMEOUT_MS = 15 * 60_000;
 
 /**
  * One running conversation.
@@ -378,7 +385,7 @@ class LiveSession {
    */
   _ask(spec) {
     const id = `ask${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    const kind = spec.kind === 'editor' ? 'editor' : 'picker';
+    const kind = spec.kind === 'editor' ? 'editor' : spec.kind === 'form' ? 'form' : 'picker';
     const items = Array.isArray(spec.items) ? spec.items : [];
     this.pendingAsks.set(id, { kind, spec, items });
     if (kind === 'picker') {
@@ -391,6 +398,17 @@ class LiveSession {
         searchable: spec.searchable !== false,
         hint: String(spec.hint || ''),
       });
+    } else if (kind === 'form') {
+      // AN MCP ELICITATION: the server asked the READER a question with a schema. The window draws
+      // text / boolean / enum fields from it and answers with the values; this side hands the values
+      // back to whoever asked (see settleAsk). A LONG timeout, because the reader answers at their
+      // own pace — the same bargain mcp.js's own elicitation hook strikes.
+      this.publish('form-request', {
+        id,
+        title: String(spec.title || ''),
+        message: String(spec.message || ''),
+        schema: spec.schema || {},
+      });
     } else {
       this.publish('editor-request', {
         id,
@@ -399,12 +417,16 @@ class LiveSession {
         hint: String(spec.hint || ''),
       });
     }
+    // THE FORM STAYS OPEN AS LONG AS THE READER NEEDS. A picker and an editor answer in seconds and
+    // keep the short timer; a form is a question the server asked the person, and closing it under
+    // them hands the server a cancel that was never theirs to give.
+    const timeoutMs = kind === 'form' ? ELICITATION_ASK_TIMEOUT_MS : ASK_TIMEOUT_MS;
     const timer = setTimeout(() => {
       if (!this.pendingAsks.has(id)) return;
       this.pendingAsks.delete(id);
       this.publish('notice', { text: 'no answer came from the window', role: 'error' });
-      try { if (kind === 'picker') spec.onCancel && spec.onCancel(); } catch { /* the command is already over */ }
-    }, ASK_TIMEOUT_MS);
+      try { if (kind !== 'form') spec.onCancel && spec.onCancel(); } catch { /* the command is already over */ }
+    }, timeoutMs);
     if (timer.unref) timer.unref();
     return { id };
   }
@@ -426,6 +448,12 @@ class LiveSession {
         const at = Number(payload && payload.index);
         if (!Number.isInteger(at) || at < 0 || at >= items.length) return true;
         spec.onPick && spec.onPick(items[at], at);
+      } else if (kind === 'form') {
+        // THE VALUES GO BACK WHOLE. An MCP form's fields arrive as a plain object keyed by property
+        // name; cancelling is the reader's answer and reaches the server as `cancel`, never as a
+        // missing value the server might read as an empty string.
+        if (payload && payload.cancelled) { spec.onCancel && spec.onCancel(); return true; }
+        spec.onValues && spec.onValues((payload && payload.values) || {});
       } else {
         if (payload && payload.cancelled) { spec.onCancel && spec.onCancel(); return true; }
         spec.onSave && spec.onSave(String((payload && payload.text) || ''));
@@ -1278,7 +1306,8 @@ export class SessionServer {
         return;
       }
       case 'pick':
-      case 'editor_save': {
+      case 'editor_save':
+      case 'form_save': {
         // THE WINDOW ANSWERED THE DIALOG A COMMAND PUT UP. `target` names which request it answers; an answer to a
         // dialog that has already timed out is refused rather than applied to whatever took its place.
         const live = session();
@@ -1518,6 +1547,23 @@ export async function serve(opts = {}) {
     fs.writeFileSync(pidFile, String(process.pid), 'utf8');
   } catch { /* a machine without a writable home still runs a server, just not a single one */ }
   process.stderr.write(`hncode serve: listening on ${at}\n`);
+  // THE ELICITATION ROUTE. A server's question goes to the conversation the reader is LOOKING AT —
+  // the live session that is attached, or the only one running when none is attached, which is the
+  // same rule the window uses to decide who a notice belongs to. No live session answers `cancel`.
+  setElicitationHook(async (req) => {
+    const live = [...server.sessions.values()].find((s) => s.attached) || null;
+    if (!live) return { action: 'cancel' };
+    return new Promise((resolve) => {
+      live._ask({
+        kind: 'form',
+        title: req.server ? `${req.server} is asking` : 'A question',
+        message: req.message,
+        schema: req.requestedSchema,
+        onValues: (values) => resolve({ action: 'accept', content: values }),
+        onCancel: () => resolve({ action: 'cancel' }),
+      }).id;
+    });
+  });
   const stop = () => {
     try { fs.unlinkSync(servePidPath()); } catch { /* already gone */ }
     server.close();

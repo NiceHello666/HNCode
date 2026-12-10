@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('hncode', {
     // that has already closed cannot land on whatever took its place.
     pick: (id, target, index, cancelled) => ipcRenderer.invoke('turn:askAnswer', id, 'pick', target, { index, cancelled }),
     editorSave: (id, target, text, cancelled) => ipcRenderer.invoke('turn:askAnswer', id, 'editor_save', target, { text, cancelled }),
+    // THE VALUES OUT OF AN MCP ELICITATION FORM. Whole object, keyed by property name.
+    formSave: (id, target, values, cancelled) => ipcRenderer.invoke('turn:askAnswer', id, 'form_save', target, { values, cancelled }),
     onStart: (fn) => ipcRenderer.on('turn-start', (_e, p) => fn(p)),
     onEvent: (fn) => ipcRenderer.on('turn-event', (_e, p) => fn(p)),
     // The state of every session this process owns, pushed whenever it changes.
@@ -173,6 +175,8 @@ contextBridge.exposeInMainWorld('hncode', {
   },
   shell: {
     run: (command, cwd) => ipcRenderer.invoke('shell:run', command, cwd),
+    // Ctrl+G: the draft goes to the system editor and comes back with whatever was saved.
+    compose: (initial) => ipcRenderer.invoke('editor:compose', initial),
   },
   app: {
     reload: () => ipcRenderer.invoke('app:reload'),

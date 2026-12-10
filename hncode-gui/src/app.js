@@ -2613,16 +2613,37 @@ function paintUndoList() {
   }
 }
 
-/** The confirmation line, and the button that becomes real once a row is picked. */
+/** The confirmation line, and the buttons that become real once a row is picked. */
 function paintUndoConfirm() {
   const box = $('#undoConfirm');
   const go = $('#undoGo');
+  const edit = $('#undoEdit');
   if (!box || !go) return;
-  if (undoChosen == null) { box.hidden = true; go.disabled = true; return; }
+  if (undoChosen == null) { box.hidden = true; go.disabled = true; if (edit) edit.disabled = true; return; }
   const drops = undoPicks.length - undoChosen;
   box.hidden = false;
   go.disabled = false;
+  if (edit) edit.disabled = false;
   box.textContent = t('undo.confirm', { n: drops });
+}
+
+/**
+ * The prompt the picked row holds, WHOLE. `undoLabel` truncates for display; edit wants the
+ * real text, which is what the reader wrote and what they expect to get back.
+ */
+function undoPromptText(m) {
+  return String((m && (m.content ?? m.text)) || '');
+}
+
+/** Put a prompt back into the composer, whichever of the two is on screen. */
+function restorePromptToComposer(text) {
+  const box = $('#newPane').hidden ? $('#prompt') : $('#newPrompt');
+  if (!box) return;
+  box.value = text;
+  box.style.height = '';
+  box.focus();
+  box.setSelectionRange(text.length, text.length);
+  box.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 function openUndoSheet() {
@@ -2666,6 +2687,78 @@ $('#undoGo')?.addEventListener('click', () => {
     showContextNotice(t('undo.failed', { msg: '' }));
   });
 });
+
+/**
+ * EDIT, not just rewind. The picked prompt comes back into the composer AND the turns after it are
+ * dropped — the codex backtrack shape: "I misspoke, let me say it again" is one decision, and making
+ * the reader rewind first and retype second loses what they wrote.
+ */
+$('#undoEdit')?.addEventListener('click', () => {
+  if (undoChosen == null || !state.currentId) return;
+  const drops = undoPicks.length - undoChosen;
+  const prompt = undoPromptText(undoPicks[undoChosen]);
+  const go = $('#undoGo');
+  const edit = $('#undoEdit');
+  go.disabled = true;
+  if (edit) edit.disabled = true;
+  window.hncode.turn.undo(state.currentId, drops).then((r) => {
+    $('#undoSheet').hidden = true;
+    if (r && r.error) { showContextNotice(t('undo.failed', { msg: r.error })); return; }
+    if (r && Array.isArray(r.messages)) {
+      openSession(state.currentId, { keepQueue: true })
+        .then(() => restorePromptToComposer(prompt))
+        .catch(() => { /* the rewind still happened; the prompt is in the notice below */ });
+    }
+    showContextNotice(t('undo.editDone', { n: r && r.count ? r.count : drops }));
+  }).catch(() => {
+    go.disabled = false;
+    if (edit) edit.disabled = false;
+    showContextNotice(t('undo.failed', { msg: '' }));
+  });
+});
+
+/**
+ * ESC BACKTRACK, the codex shape: the first Esc primes it (and the footer hint says so), the second
+ * opens this sheet. A reader who missespoke reaches it in two keystrokes instead of remembering that
+ * a rewind button exists somewhere.
+ */
+let backtrackPrimed = null;   // the timer that un-primes, or null
+
+function primeBacktrack() {
+  if (backtrackPrimed) return false;
+  if (!$('#newPane').hidden) return false;     // nothing to backtrack on an empty session
+  if (!state.currentId) return false;
+  backtrackPrimed = setTimeout(() => { backtrackPrimed = null; paintBacktrackHint(false); }, 2500);
+  paintBacktrackHint(true);
+  return true;
+}
+
+/** The composer's hint line, primed or not. Reuses the mic-note slot to avoid a new row. */
+function paintBacktrackHint(on) {
+  const note = $('#micNote');
+  if (!note) return;
+  note.textContent = on ? t('undo.primed') : '';
+  note.hidden = !on;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.repeat) return;
+  // A sheet owns Escape first — every one of them answers it — so backtrack only primes from the plain
+  // view, where nothing else is waiting for the key.
+  const anySheet = ['#undoSheet', '#confirmSheet', '#panelSheet', '#pickSheet', '#editorSheet',
+    '#keysSheet', '#captureSheet', '#collabChatSheet', '#collabInfoSheet']
+    .some((sel) => { const n = $(sel); return n && !n.hidden; });
+  if (anySheet || state.activeTurn) return;
+  if (backtrackPrimed) {
+    clearTimeout(backtrackPrimed);
+    backtrackPrimed = null;
+    paintBacktrackHint(false);
+    e.preventDefault();
+    openUndoSheet();
+  } else if (primeBacktrack()) {
+    e.preventDefault();
+  }
+}, true);
 
 // THE ROOM, IN A SHEET. The lines themselves are drawn in the transcript; this is where a reader goes to read
 // them and to say one.
@@ -3769,6 +3862,117 @@ $('#editorBody')?.addEventListener('keydown', (e) => {
 });
 
 /**
+ * AN MCP ELICITATION, AS A FORM.
+ *
+ * The server sent a JSON schema (`requestedSchema`) describing the answer it wants; this draws each
+ * property as the control its `type` names — a string becomes a text field, a boolean a checkbox,
+ * and an enum (either `enum` directly or inside an `anyOf`) a select. Everything else degrades to a
+ * text field, because a question the reader cannot answer is worse than one they answer by hand.
+ *
+ * THE VALUES GO BACK WHOLE, keyed by property name. Cancelling is a real answer — the server is
+ * told `cancel` — not an empty submission.
+ */
+let formRequest = null;
+
+function openFormSheet(request) {
+  const sheet = $('#formSheet');
+  if (!sheet) return;
+  formRequest = {
+    sessionId: request.sessionId || state.currentId,
+    id: String(request.id || ''),
+  };
+  $('#formTitle').textContent = String(request.title || '');
+  const msg = $('#formMessage');
+  msg.textContent = String(request.message || '');
+  msg.hidden = !request.message;
+  const box = $('#formFields');
+  box.textContent = '';
+  const schema = (request.schema && typeof request.schema === 'object') ? request.schema : {};
+  const props = (schema.properties && typeof schema.properties === 'object') ? schema.properties : {};
+  for (const [name, p] of Object.entries(props)) {
+    const type = (p && p.type) || (p && Array.isArray(p.anyOf) && (p.anyOf.find((x) => x && x.type) || {}).type) || 'string';
+    const enumValues = p && (Array.isArray(p.enum) ? p.enum : (Array.isArray(p.anyOf) ? ((p.anyOf.find((x) => x && Array.isArray(x.enum)) || {}).enum) : null));
+    const label = p && typeof p.title === 'string' && p.title ? p.title : name;
+    const desc = p && typeof p.description === 'string' ? p.description : '';
+    const row = el('div', 'form-field');
+    const lab = el('label', 'form-label', label);
+    lab.htmlFor = `form-f-${name}`;
+    row.appendChild(lab);
+    let input;
+    if (enumValues) {
+      input = el('select', 'form-input');
+      for (const v of enumValues) {
+        const opt = el('option', '', String(v));
+        opt.value = String(v);
+        input.appendChild(opt);
+      }
+      input.id = `form-f-${name}`;
+    } else if (type === 'boolean') {
+      const wrap = el('label', 'form-check');
+      input = document.createElement('input');
+      input.type = 'checkbox';
+      input.id = `form-f-${name}`;
+      wrap.appendChild(input);
+      if (desc) wrap.appendChild(el('span', 'form-check-desc', desc));
+      row.appendChild(wrap);
+      box.appendChild(row);
+      continue;
+    } else if (type === 'number' || type === 'integer') {
+      input = document.createElement('input');
+      input.type = 'number';
+      input.id = `form-f-${name}`;
+    } else {
+      input = document.createElement('input');
+      input.type = 'text';
+      input.id = `form-f-${name}`;
+    }
+    input.className = 'form-input';
+    input.dataset.field = name;
+    input.dataset.type = type;
+    if (desc) input.title = desc;
+    // THE DEFAULT THE SERVER ASKED FOR. A form that opens blank makes the reader retype what the
+    // schema already knows; `default` is the server's own suggestion.
+    const dv = p && p.default;
+    if (dv !== undefined) input.value = String(dv);
+    row.appendChild(input);
+    box.appendChild(row);
+  }
+  sheet.hidden = false;
+  const first = box.querySelector('input, select');
+  if (first) first.focus();
+}
+
+function answerForm(values, cancelled) {
+  if (!formRequest) return;
+  const { sessionId, id } = formRequest;
+  formRequest = null;
+  $('#formSheet').hidden = true;
+  window.hncode.turn.formSave(sessionId, id, values || {}, !!cancelled)
+    .catch(() => { /* the server has its own timeout */ });
+}
+
+$('#formSubmit')?.addEventListener('click', () => {
+  const box = $('#formFields');
+  if (!box) return;
+  const values = {};
+  for (const input of box.querySelectorAll('[data-field]')) {
+    const name = input.dataset.field;
+    if (input.dataset.type === 'boolean') values[name] = input.checked;
+    else if (input.dataset.type === 'number' || input.dataset.type === 'integer') values[name] = Number(input.value);
+    else values[name] = input.value;
+  }
+  answerForm(values, false);
+});
+$('#formCancel')?.addEventListener('click', () => answerForm(null, true));
+$('#formSheet')?.addEventListener('click', (e) => {
+  if (e.target === $('#formSheet')) answerForm(null, true);
+});
+$('#formFields')?.addEventListener('keydown', (e) => {
+  // Enter SUBMITS the form — the same bargain the composer makes.
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ($('#formSubmit') || {}).click(); }
+});
+
+/**
  * Append streamed output to an open tool card.
  *
  * Two costs were paid on EVERY chunk: a scan of every `.tool` element in the transcript to find
@@ -3913,6 +4117,11 @@ function onTurnEvent({ sessionId, event }) {
       return;
     case 'editor-request':
       openEditorSheet(event);
+      return;
+    case 'form-request':
+      // AN MCP ELICITATION. The server asked a question; the fields are drawn from the schema and
+      // the values go back whole (see answerForm).
+      openFormSheet(event);
       return;
     case 'data': {
       const m = currentAssistant();
@@ -7064,6 +7273,24 @@ document.addEventListener('keydown', (e) => {
     const input = $('#findInput');
     if (input) { input.focus(); input.select(); }
   }
+  // CTRL+G, the terminal's external-editor chord. The composer's whole draft goes to the system
+  // editor and comes back as whatever was saved: a long prompt is easier to write in an editor
+  // that has real navigation than in a growing textarea. The main process owns the spawn.
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
+    const editing = document.activeElement;
+    if (!editing || !(editing.tagName === 'TEXTAREA' || editing.tagName === 'INPUT') || editing.id === 'findInput' || editing.id === 'pickSearch') return;
+    e.preventDefault();
+    const box = editing;
+    (async () => {
+      const r = await window.hncode.shell.compose(box.value || '');
+      if (!r || !r.ok) { showContextNotice(r && r.error ? r.error : t('editor.failed')); return; }
+      box.value = String(r.text || '').replace(/\r\n/g, '\n');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+      showContextNotice(t('editor.done'));
+    })().catch(() => showContextNotice(t('editor.failed')));
+  }
 }, true);
 document.addEventListener('keydown', (e) => {
   if ($('#findBar')?.hidden !== false) return;
@@ -7144,7 +7371,7 @@ $('#prompt').addEventListener('keydown', (e) => {
   if (open && e.key === 'Escape') { e.preventDefault(); hidePopover($('#commandPanel')); return; }
   // Prompt history, the terminal's ↑. One implementation for both composers.
   if (walkHistory(e, e.target)) return;
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); rememberPrompt(e.target.value); send(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); rememberPrompt(e.target.value, state.attachments); send(); }
 });
 
 /**
@@ -7167,22 +7394,41 @@ function walkHistory(e, input) {
   // A field that is somehow not an integer is treated as "not browsing" rather than being
   // incremented into NaN, which took neither branch and did nothing.
   if (!Number.isInteger(state.historyIdx) || (state.historyIdx === -1 && up)) {
+    // THE DRAFT'S OWN ATTACHMENTS ARE STASHED WITH ITS TEXT. Moving through history must be able
+    // to put both back, or stepping down to the draft restores the words and drops the picture.
     state.historyDraft = input.value;
+    state.historyDraftAtt = state.attachments.slice();
     state.historyIdx = hist.length;
   }
   state.historyIdx += up ? -1 : 1;
   if (state.historyIdx >= hist.length) {
     state.historyIdx = -1;
     input.value = state.historyDraft || '';
+    state.attachments = (state.historyDraftAtt || []).slice();
+    paintAttachments();
   } else if (state.historyIdx < 0) {
     state.historyIdx = 0;
-    input.value = hist[0];
+    applyHistoryEntry(hist[0], input);
   } else {
-    input.value = hist[state.historyIdx];
+    applyHistoryEntry(hist[state.historyIdx], input);
   }
   input.setSelectionRange(input.value.length, input.value.length);
   input.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
+}
+
+/**
+ * One history entry onto the composer: its text and, when it carried attachments, those too.
+ *
+ * THE ATTACHMENT BAR IS THE PROOF. Text restored alone would leave the reader believing the picture
+ * is still there when the bar is empty; restoring both is the only state that tells the truth. An
+ * entry older than this feature carries no `att`, which reads exactly as "no attachments" — the same
+ * reading a bare string always had.
+ */
+function applyHistoryEntry(entry, input) {
+  input.value = histText(entry);
+  state.attachments = histAtt(entry).slice();
+  paintAttachments();
 }
 
 const PROMPT_HISTORY_MAX = 200;
@@ -7190,18 +7436,39 @@ function promptHistory() {
   try { return JSON.parse(localStorage.getItem('hncode.history.' + (state.currentId || 'new')) || '[]'); }
   catch { return []; }
 }
-function rememberPrompt(text) {
+/**
+ * Send-time snapshot of the composer: the text AND what was attached to it.
+ *
+ * ONE ENTRY SHAPE, TWO FIELDS. Older history stored a bare string; every reader below accepts both,
+ * so nothing breaks on the first run after this change. An attachment whose data was a pasted IMAGE
+ * rides as its data URL (it already does — `state.attachments` holds `{data, name, mimeType}`), so
+ * a restored draft re-attaches the picture exactly as it went out.
+ */
+function rememberPrompt(text, attachments) {
   const t2 = String(text || '').trim();
   if (!t2) return;
   const key = 'hncode.history.' + (state.currentId || 'new');
   let hist = [];
   try { hist = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* start over */ }
-  if (hist[hist.length - 1] === t2) return;
-  hist.push(t2);
+  const last = hist[hist.length - 1];
+  const lastText = typeof last === 'string' ? last : (last && last.text);
+  if (lastText === t2) return;
+  const att = (Array.isArray(attachments) && attachments.length) ? attachments.slice() : null;
+  hist.push(att ? { text: t2, att } : t2);
   while (hist.length > PROMPT_HISTORY_MAX) hist.shift();
   try { localStorage.setItem(key, JSON.stringify(hist)); } catch { /* quota: history is a nicety */ }
   state.historyIdx = -1;
   state.historyDraft = '';
+}
+
+/** The text of a history entry, whatever shape it was stored in. */
+function histText(entry) {
+  return typeof entry === 'string' ? entry : String((entry && entry.text) || '');
+}
+
+/** The attachments of a history entry, or [] when it predates them. */
+function histAtt(entry) {
+  return (entry && Array.isArray(entry.att)) ? entry.att : [];
 }
 
 /**
@@ -7456,7 +7723,7 @@ $('#newPrompt').addEventListener('keydown', (e) => {
   if (mention.keydown(e, e.target)) return;
   // Prompt history, the terminal's ↑. One implementation for both composers.
   if (walkHistory(e, e.target)) return;
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); rememberPrompt(e.target.value); send(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); rememberPrompt(e.target.value, state.attachments); send(); }
 });
 $('#newPrompt').addEventListener('input', (e) => {
   autosizeComposer(e.target);

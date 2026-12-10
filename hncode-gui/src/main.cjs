@@ -1964,7 +1964,7 @@ ipcMain.handle('files:tree', async (_e, root, query) => {
 });
 
 ipcMain.handle('turn:askAnswer', async (_e, sessionId, op, target, payload) => {
-  const name = op === 'editor_save' ? 'editor_save' : 'pick';
+  const name = op === 'editor_save' ? 'editor_save' : op === 'form_save' ? 'form_save' : 'pick';
   const body = payload && typeof payload === 'object' ? payload : {};
   if (peerConn) {
     const r = await collabForward(name, { target: String(target || ''), ...body }).catch(() => null);
@@ -2238,6 +2238,48 @@ ipcMain.handle('turn:stdin', (_e, sessionId, text) => writeToChild(sessionId, { 
 // turn runs inside the resident server, which is every turn this window starts.
 // The composer's `!` escape runs through the same shell a terminal would use.
 ipcMain.handle('shell:run', (_e, command, cwd) => runShell(command, cwd));
+
+/**
+ * Ctrl+G: hand the composer draft to the system editor, and take back what it saved.
+ *
+ * THE MAIN PROCESS OWNS THE SPAWN, because only it can run a console program and wait: an editor like
+ * vim or notepad needs a real process lifecycle, and the renderer has no terminal to give one. A temp
+ * file is the contract — the editor creates or fills it on save, which is the save signal itself.
+ *
+ * `editor` may be named by HNCODE_EDITOR / VISUAL / EDITOR; without any, a short list of common ones
+ * is probed with `where`. A GUI editor (notepad) answers when its window closes, which IS the save;
+ * a terminal editor runs to exit the same way.
+ */
+ipcMain.handle('editor:compose', async (_e, initial) => {
+  const cp = require('node:child_process');
+  const editor = String(process.env.HNCODE_EDITOR || process.env.VISUAL || process.env.EDITOR || '').trim();
+  let chosen = editor;
+  if (!chosen) {
+    for (const name of ['notepad.exe', 'vim', 'nvim', 'vi']) {
+      try {
+        cp.execFileSync(process.platform === 'win32' ? 'where' : 'which', [name], { stdio: 'ignore' });
+        chosen = name;
+        break;
+      } catch { /* not on PATH; try the next */ }
+    }
+  }
+  if (!chosen) return { ok: false, error: 'No editor found. Set HNCODE_EDITOR, VISUAL or EDITOR.' };
+  const tmp = path.join(os.tmpdir(), `hncode-compose-${process.pid}-${Date.now().toString(36)}.md`);
+  try { if (initial) fs.writeFileSync(tmp, String(initial), 'utf8'); } catch { /* start empty */ }
+  try {
+    await new Promise((resolve) => {
+      const child = cp.spawn(chosen, [tmp], { stdio: 'ignore', shell: /\s/.test(chosen) });
+      child.on('exit', resolve);
+      child.on('error', () => resolve());
+    });
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || String(e) };
+  }
+  let text = '';
+  try { text = fs.readFileSync(tmp, 'utf8'); } catch { /* never saved: the buffer stays as it was */ }
+  try { fs.unlinkSync(tmp); } catch { /* best effort */ }
+  return { ok: true, text };
+});
 
 // A terminal cannot do this, which is what makes it a legitimate desktop-only action.
 

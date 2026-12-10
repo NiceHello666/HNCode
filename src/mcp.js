@@ -58,6 +58,59 @@ export const CONNECT_TIMEOUT_MS = 8_000;
 // (the CLI startup and the TUI's /mcp). Kept in this module rather than passed
 // around so the status view can always see the real state.
 let liveConnections = [];
+
+// ---- elicitation ------------------------------------------------------------
+//
+// A server may ask the READER a question — one form: text, boolean, or a pick from an enum.
+// The MCP spec calls this elicitation. The form is handed to the front end through a hook, and
+// the answer comes back the same way; the hook is a property, not an import, because the TUI,
+// the resident server and a headless run each have a different thing to show a form with.
+
+/**
+ * The active elicitation hook: `async (req) => result`.
+ *
+ * `req` is `{ server, message, requestedSchema }` exactly as the spec frames it. The hook returns
+ * `{ action: 'accept', content } | { action: 'decline' } | { action: 'cancel' }` — or null, which
+ * answers the server with `cancel` too. A hook that throws is a cancelled form, never a crash.
+ */
+export let elicitationHook = null;
+
+export function setElicitationHook(fn) { elicitationHook = typeof fn === 'function' ? fn : null; }
+
+/**
+ * How long a server's question stays open.
+ *
+ * A READER question, so it is long by design: a form the reader is reading at their own pace must
+ * not time out under them. Fifteen minutes covers reading a schema, thinking, and answering; past
+ * that the server is told `cancel` rather than being left hanging forever.
+ */
+export const ELICITATION_TIMEOUT_MS = 15 * 60_000;
+
+/** Answer a server's `elicitation/create` with whatever the front end's hook returns. */
+async function handleElicitation(state, msg) {
+  const params = (msg.params && typeof msg.params === 'object') ? msg.params : {};
+  const req = {
+    server: state.name || '',
+    message: String(params.message || ''),
+    requestedSchema: params.requestedSchema || {},
+  };
+  let result;
+  try {
+    result = elicitationHook
+      ? await Promise.race([
+          elicitationHook(req),
+          new Promise((r) => setTimeout(() => r({ action: 'cancel' }), ELICITATION_TIMEOUT_MS)),
+        ])
+      : { action: 'cancel' };
+  } catch { result = { action: 'cancel' }; }
+  // NORMALISED: the hook may omit content on accept, or return an unknown action. The spec's three
+  // actions are the only ones a server can read; anything else is a cancel so the server never
+  // waits on a malformed answer.
+  const action = (result && ['accept', 'decline', 'cancel'].includes(result.action)) ? result.action : 'cancel';
+  const reply = { jsonrpc: '2.0', id: msg.id, result: { action, ...(action === 'accept' ? { content: result.content || {} } : {}) } };
+  try { writeMessage(state, reply); } catch { /* transport closed: the server is gone, nothing to answer */ }
+}
+
 export function setLiveConnections(conns) { liveConnections = conns || []; }
 export function getLiveConnections() { return liveConnections; }
 
@@ -218,9 +271,21 @@ function handleMessage(state, msg) {
     else p.resolve(msg.result);
     return;
   }
-  // A server-initiated REQUEST (e.g. sampling). Answer politely so the server
-  // does not hang; hncode does not implement sampling, so it is "not supported".
+  // A server-initiated REQUEST. Two of them are answered, one is refused:
+  //
+  //   elicitation/create — the MCP server asking the READER a question (a form: text, boolean,
+  //   enum pick). codex renders it as a real form; refusing it made a server that wanted one
+  //   piece of information hang or degrade for nothing. The form travels to the front end,
+  //   which answers through the same pending slot it already drives for pickers and approvals.
+  //
+  //   everything else (sampling/createMessage, roots/list) — refused as before. Sampling asks
+  //   THIS program to run a model call on the server's behalf, which is a capability we have
+  //   deliberately not exposed; a polite "not supported" lets the server fall back.
   if (msg.method && msg.id != null) {
+    if (msg.method === 'elicitation/create') {
+      handleElicitation(state, msg);
+      return;
+    }
     try {
       writeMessage(state, { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: `method not supported: ${msg.method}` } });
     } catch { /* transport closed */ }

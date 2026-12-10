@@ -327,13 +327,18 @@
            transcript truncates, created files are removed, and there is no redo. -->
       <div class="confirm-backdrop" id="undoSheet" hidden>
         <div class="confirm-card undo-card">
-          <h2 data-i18n="undo.title">Rewind to just before…</h2>
+          <h2 id="undoTitle" data-i18n="undo.title">Rewind to just before…</h2>
           <div class="undo-list" id="undoList"></div>
           <div class="undo-confirm" id="undoConfirm" hidden>
             <p class="confirm-text" id="undoConfirmText"></p>
           </div>
           <div class="field-footer">
             <button class="btn" id="undoCancel" type="button" data-i18n="undo.cancel">Cancel</button>
+            <!-- THE TWO WAYS OUT. Edit takes the prompt back into the composer and drops
+                 the turns; Rewind only drops them. One sheet, two verbs, because they are
+                 the same decision — "this turn went wrong" — with two things a reader
+                 wants to do about it. -->
+            <button class="btn" id="undoEdit" type="button" data-i18n="undo.edit" disabled>Edit</button>
             <button class="btn primary" id="undoGo" type="button" data-i18n="undo.go" disabled>Rewind</button>
           </div>
         </div>
@@ -393,6 +398,21 @@
           <div class="field-footer">
             <button class="btn" id="editorCancel" type="button" data-i18n="editor.cancel">Cancel</button>
             <button class="btn primary" id="editorSave" type="button" data-i18n="editor.save">Save</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- AN MCP ELICITATION. The server asked the reader a question with a schema; the fields are
+           drawn from it — text, boolean, enum — and the values go back whole. A cancelled form is
+           the reader's own answer, which is why Cancel is a real answer and not just an exit. -->
+      <div class="confirm-backdrop" id="formSheet" hidden>
+        <div class="confirm-card editor-card">
+          <h2 id="formTitle"></h2>
+          <p class="hint" id="formMessage"></p>
+          <div class="form-fields" id="formFields"></div>
+          <div class="field-footer">
+            <button class="btn" id="formCancel" type="button" data-i18n="editor.cancel">Cancel</button>
+            <button class="btn primary" id="formSubmit" type="button" data-i18n="editor.save">Submit</button>
           </div>
         </div>
       </div>

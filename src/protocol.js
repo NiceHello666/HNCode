@@ -112,6 +112,10 @@ export const EVENTS = {
   // A MULTILINE BUFFER A COMMAND WANTS EDITED — an output style, a keybinding file. The window owns the editing
   // surface; the command owns what the text means.
   'editor-request': { fields: ['id', 'title', 'text', 'hint'] },
+  // AN MCP ELICITATION, AS A FORM. The server asked the READER a question with a JSON schema; the
+  // window draws text / boolean / enum fields from `schema` and answers with the values through the
+  // `form_save` request. `message` is the server's own wording.
+  'form-request': { fields: ['id', 'title', 'message', 'schema'] },
 };
 
 // The requests a front end may make.
@@ -180,6 +184,9 @@ export const REQUESTS = {
   pick: { fields: ['target', 'index', 'cancelled'], result: 'boolean' },
   // THE TEXT OUT OF AN EDITOR REQUEST. `text` is the whole buffer; `cancelled` means it was dismissed unsaved.
   editor_save: { fields: ['target', 'text', 'cancelled'], result: 'boolean' },
+  // THE VALUES OUT OF AN MCP ELICITATION FORM. `values` is a plain object keyed by property name;
+  // `cancelled` is the reader's own answer and reaches the server as `cancel`, not as empty fields.
+  form_save: { fields: ['target', 'values', 'cancelled'], result: 'boolean' },
 };
 
 /**

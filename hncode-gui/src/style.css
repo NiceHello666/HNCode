@@ -3228,6 +3228,21 @@ input[type=checkbox]:not(.switch):checked::after {
 }
 .editor-body:focus { outline: none; border-color: var(--accent); }
 
+/* THE MCP ELICITATION FORM. Reuses the editor card's width; the fields stack in a labelled column.
+   A checkbox row inverts the layout — control first, description after — because a yes/no needs its
+   label beside it, not above it. */
+.form-fields { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; margin: 10px 0 8px; }
+.form-field { display: flex; flex-direction: column; gap: 4px; }
+.form-label { font-size: 12px; color: var(--fg-dim); }
+.form-input {
+  padding: 8px 10px; background: var(--input); color: var(--fg);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  font-family: var(--mono); font-size: 12px;
+}
+.form-input:focus { outline: none; border-color: var(--accent); }
+.form-check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-dim); cursor: pointer; }
+.form-check input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); }
+
 /* ---- the plan dock, above the composer ------------------------------------------------ */
 /* OUT OF THE CARD, NOT FLOATING ABOVE IT. Full card width, it read as another block in the
    column; narrowed on both sides and rounded like a panel behind the card, it reads as a drawer
