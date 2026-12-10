@@ -5793,13 +5793,20 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   const bodyOrigin = state && state._bodyScreenTop != null
     ? { screenTop: state._bodyScreenTop, bodyTop: state._bodyTop != null ? state._bodyTop : 0 }
     : null;
-  // ONLY THE WINDOW CAN HOLD A PICTURE.
+  // ONLY THE WINDOW — AND THE WINDOW'S TOP EDGE — CAN HOLD A PICTURE.
   //
   // `body` is `total` rows long so callers can address it by absolute row, but only the viewport has content: a
   // 1000-row transcript in a 40-row window is 956 empty strings. Walking all of them ran the marker search a thousand
   // times a frame to look for images that could only be in the forty on screen.
+  //
+  // THE SCAN MUST START `rows-1` BEFORE the window, not AT it. A picture is 2–3 body rows tall, and one that
+  // begins a row above the window still shows its lower rows inside it — that straddler is exactly the case the
+  // top-edge crop exists for, and starting the scan at `viewportTop` silently dropped every one of them: the
+  // picture vanished entirely the moment its first row scrolled off, instead of being cropped to what is visible.
+  // A formula is at most TEX_MAX_ROWS body rows tall, so backing up that far bounds the scan to a window-sized walk.
+  const scanStart = Math.max(0, viewportTop - (12 - 1));   // TEX_MAX_ROWS from src/tex/index.js
   const bodyScanEnd = Math.min(body.length, viewportTop + bodyH);
-  for (let i = viewportTop; i < bodyScanEnd; i++) {
+  for (let i = scanStart; i < bodyScanEnd; i++) {
     const bodyRow = body[i];
     if (!bodyRow) continue;
     if (!isImageRow(bodyRow)) continue;

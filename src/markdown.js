@@ -29,6 +29,22 @@ function loadTex() {
   }
   return null;
 }
+
+/**
+ * Resolve once the TeX module has landed, or immediately when it is already here.
+ *
+ * THE ASYNC LOADER AND THE SYNCHRONOUS RENDERER. `renderMdText` is called per row inside a paint,
+ * which cannot await — so the first frame a formula appears in draws the Unicode fallback and kicks
+ * the loader off, exactly the bargain mermaid strikes below. A TEST (or any caller that can await)
+ * uses this to hold until the loader settles, so its assertions run against the real placement
+ * rather than against the fallback frame.
+ */
+export async function texReady() {
+  if (texMod) return texMod;
+  if (!texLoading) loadTex();
+  if (texLoading) await texLoading;
+  return texMod;
+}
 import { encodeImageRow } from './image-row.js';
 import { terminalCaps } from './term-caps.js';
 import { col, visualCol, wrapWords, wrapStyled } from './text.js';

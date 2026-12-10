@@ -16,9 +16,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTerminalCaps } from '../src/term-caps.js';
 import { placementRows } from '../src/screen-diff.js';
+import { texReady } from '../src/markdown.js';
 import {
   composeFrame, makeState, paintCellFrame, resetCellFrame, resetShownImages,
 } from '../src/tui.js';
+
+// THE LAZY TeX LOADER, BEFORE ANY ASSERTION. The renderer is synchronous inside a paint, so the
+// FIRST frame a formula appears in draws the Unicode fallback while the module loads — by design,
+// the same bargain mermaid strikes. A test that asserts on the FIRST paint therefore has to hold
+// until the loader settles, or it measures the fallback and reports the painter as broken.
+await texReady();
 
 const CELL = { w: 10, h: 20 };
 
