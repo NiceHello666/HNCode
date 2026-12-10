@@ -213,6 +213,46 @@ export function isLightTheme(name) {
   return !!(t && Array.isArray(t.bg) && t.bg[0] > 128);
 }
 
+/**
+ * The perceptual distance between two RGB triples, in CIE76 ΔE.
+ *
+ * WHY NOT RGB EUCLIDEAN. A "distance" in raw RGB disagrees with the eye: two greens 60 units apart
+ * read as nearly identical, while the same gap between two greys is obvious. ΔE converts through
+ * linear RGB into Lab (D65) and measures there, so a caller that picks a colour FOR READABILITY —
+ * an accent on a probed background, a warning tint against a theme — thresholds on a number that
+ * means roughly the same thing for every hue.
+ *
+ * THE THRESHOLDS ARE THE CLASSIC ONES: ΔE below ~2.3 is imperceptible, above ~10 clearly
+ * different. A picker choosing between candidates wants the LARGER ΔE against its background.
+ *
+ * The same formula codex's color.rs uses, so the two front ends can compare numbers.
+ */
+export function perceptualDistance(a, b) {
+  const srgbToLinear = (c) => {
+    const v = (c & 255) / 255;
+    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  const rgbToXyz = (r, g, b) => {
+    const lr = srgbToLinear(r), lg = srgbToLinear(g), lb = srgbToLinear(b);
+    return [
+      lr * 0.4124 + lg * 0.3576 + lb * 0.1805,
+      lr * 0.2126 + lg * 0.7152 + lb * 0.0722,
+      lr * 0.0193 + lg * 0.1192 + lb * 0.9505,
+    ];
+  };
+  const xyzToLab = (x, y, z) => {
+    const f = (t) => (t > 0.008856 ? Math.pow(t, 1 / 3) : 7.787 * t + 16 / 116);
+    const fx = f(x / 0.95047), fy = f(y / 1.0), fz = f(z / 1.08883);
+    return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+  };
+  const [x1, y1, z1] = rgbToXyz(a[0] & 255, a[1] & 255, a[2] & 255);
+  const [x2, y2, z2] = rgbToXyz(b[0] & 255, b[1] & 255, b[2] & 255);
+  const [l1, a1, b1] = xyzToLab(x1, y1, z1);
+  const [l2, a2, b2] = xyzToLab(x2, y2, z2);
+  const dl = l1 - l2, da = a1 - a2, db = b1 - b2;
+  return Math.sqrt(dl * dl + da * da + db * db);
+}
+
 export const C = {
   reset: '\x1b[0m',
   bold: '\x1b[1m',
