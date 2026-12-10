@@ -7847,7 +7847,16 @@ chatBody.addEventListener('scroll', (e) => {
   if (gap < 8) state.pinnedToBottom = true;
   else if (gap > 48) state.pinnedToBottom = false;
   refreshJumpLatest();
-  if (n.scrollTop < 80) loadEarlierMessages();
+  // THE PAGE-IN IS THROTTLED, the codex reflow debounce at window scale: a fast scroll to the top
+  // fires dozens of scroll events inside a second, and each one would start a 300-message read and
+  // a full rebuild before the previous one landed. One in-flight page plus a 150ms quiet gap is the
+  // same behaviour the reader sees, without the pile-up.
+  const now = Date.now();
+  if (n.scrollTop < 80 && !state.loadingHistory
+      && now - (state._lastPageIn || 0) > 150) {
+    state._lastPageIn = now;
+    loadEarlierMessages();
+  }
 });
 
 /**
