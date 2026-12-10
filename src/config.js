@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import cp from 'node:child_process';
 import { parse } from './toml.js';
 import { pluginConfigDefaults } from './plugin.js';
 
@@ -17,6 +18,36 @@ import { pluginConfigDefaults } from './plugin.js';
 // wrote into the developer's actual home directory.
 function homeDir() {
   return process.env.HNCODE_HOME || os.homedir();
+}
+
+// ---- screen-reader detection (the codex screen_reader bargain) --------------
+
+// MEMOISED ONCE PER PROCESS. The answer cannot change meaningfully during a
+// session (a reader started mid-session changes nothing the animations already
+// chose), so the probe runs at most once and its cost is a few milliseconds.
+let narratorMemo = undefined;
+
+/**
+ * Is Windows Narrator running in this session?
+ *
+ * THE ONLY WINDOWS SIGNAL. Other accessibility aids set a system flag a process can query;
+ * Narrator does not — the honest check is whether its process exists in OUR login session. A
+ * `tasklist` filter is the portable way to ask without native calls, and `false` is cached as
+ * firmly as `true` so a machine without Narrator never pays for the probe twice.
+ *
+ * Best-effort everywhere: a failure to spawn, a garbled table, anything at all — the answer is
+ * false and the animations run, which is the pre-probe behaviour and a safe default.
+ */
+export function narratorRunning() {
+  if (narratorMemo !== undefined) return narratorMemo;
+  narratorMemo = false;
+  if (process.platform !== 'win32') return false;
+  try {
+    const r = cp.spawnSync('tasklist', ['/FI', 'IMAGENAME eq Narrator.exe', '/FO', 'CSV', '/NH'],
+      { timeout: 3000, windowsHide: true });
+    narratorMemo = /Narrator\.exe/i.test(String((r && r.stdout) || ''));
+  } catch { narratorMemo = false; }
+  return narratorMemo;
 }
 
 export const DEFAULTS = {
@@ -706,9 +737,16 @@ const b = baseUrl.replace(/\/+$/, '');
     // user who finds the motion distracting or nauseating, and for a terminal that
     // repaints badly, this is the difference between usable and not. Default OFF —
     // motion is the intended experience, so this is an opt-out.
+    //
+    // THE SCREEN-READER PROBE, the codex screen_reader bargain: a reader user never asked for the
+    // sweeps, and a one-time process check is the only signal Windows gives (Narrator does not set
+    // the accessibility flag other aids do). When no explicit setting exists, a running Narrator
+    // answers true. The probe is a bounded `tasklist` — a few milliseconds, once per startup.
     reducedMotion: process.env.HNCODE_REDUCED_MOTION
       ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_REDUCED_MOTION)
-      : (root.reduced_motion === true || root.reduced_motion === 'true'),
+      : (root.reduced_motion === true || root.reduced_motion === 'true')
+        ? true
+        : narratorRunning(),
     // SHIMMER EDGE (`shimmer_edge`): `cosine` gives the sweep a soft LEADING edge
     // like codex's, `linear` keeps the original hard-on/soft-off ramp. Exposed
     // because the two are a matter of taste and the cost is one branch.
