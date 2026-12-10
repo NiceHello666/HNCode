@@ -12587,6 +12587,11 @@ export function tokenize(str) {
         const modStr = (rawParams.match(/;(\d+)/) || [])[1];
         const mod = modStr ? parseInt(modStr, 10) - 1 : 0;
         const shift = (mod & 1) !== 0, ctrl = (mod & 4) !== 0;
+        // ALT: xterm's modifier bit 2 (value 2). Alt+Arrow is a real chord — the fast
+        // agent switch — and a terminal that sends it through CSI with the modifier
+        // set would otherwise deliver a plain `left`/`right`, indistinguishable from
+        // an unmofified press.
+        const alt = (mod & 2) !== 0;
         const base = csiName(params, fin);
         // THREE STATES, NOT A BOOLEAN. `undefined` means the terminal did not report an event type at all — a
         // legacy terminal — so the caller keeps its time-gap guess. `3` is a release and produces no key. Anything
@@ -12601,6 +12606,14 @@ export function tokenize(str) {
           if (eventType === undefined) return { key };
           return eventType === 2 ? { key, held: true } : { key };
         };
+        // ALT+ARROW gets its own token before the shift/ctrl cases: a plain arrow would collide
+        // with the composer's vertical move, and Alt is neither Shift nor Ctrl.
+        if (alt && !shift && !ctrl && ['up', 'down', 'left', 'right'].includes(base)) {
+          const tok = modTag('m-' + base);
+          if (tok) out.push(tok);
+          i = j + 1;
+          continue;
+        }
         if (shift && !ctrl && ['up', 'down', 'left', 'right', 'home', 'end'].includes(base)) {
           const tok = modTag('shift-' + base);
           if (tok) out.push(tok);
@@ -18939,6 +18952,33 @@ export async function startTUI(opts) {
     // something else. Any overlay that is up now means the key belongs to it, and the branch below is the only place
     // that decides.
     const overlayForKey = state.picker || state.form || state.panel || state.menuOpen || state.editor;
+    // ALT+LEFT / ALT+RIGHT — the codex fast agent switch. Cycles through the RUNNING subagents,
+    // opening a panel on each: a lead with three workers could otherwise only reach them by typing
+    // `/agents` and then copying an id into `/agents message <id> …`. The loop is order-stable
+    // (listRuns order), so repeated presses walk the same ring, and Right arrives back where Left
+    // started.
+    if ((t.key === 'm-left' || t.key === 'm-right') && !state.editor && !overlayForKey) {
+      const runs = listRuns();
+      if (!runs.length) {
+        notice(uiText('No subagent is running.'), 'info');
+        renderFrame();
+        return;
+      }
+      const dir = t.key === 'm-right' ? 1 : -1;
+      const last = state._agentCycle;
+      let at = last ? (runs.findIndex((r) => r.runId === last.runId) + dir + runs.length) % runs.length : (dir > 0 ? 0 : runs.length - 1);
+      const run = runs[at];
+      state._agentCycle = run;
+      const rows = [`Subagent ${at + 1} of ${runs.length}`, '', `${run.runId}  ${run.type}  ${run.agentId}`];
+      if (run.description) rows.push('', run.description);
+      const lastMsg = (run.messages && run.messages.length) ? run.messages[run.messages.length - 1] : null;
+      rows.push('', lastMsg ? `last message (${new Date(lastMsg.at).toLocaleTimeString().slice(0, 8)}):` : 'no messages yet');
+      if (lastMsg) for (const ln of String(lastMsg.text).replace(/\r\n/g, '\n').split('\n').slice(0, 12)) rows.push('  ' + ln);
+      rows.push('', 'Alt+←/→ next · /agents message <id> <text> to reply');
+      openPanel('Subagent', rows);
+      renderFrame();
+      return;
+    }
     if (t.key === 'c-y' && !state.editor && !overlayForKey) {
       const target = [...state.chat].reverse().find((m) => m
         && (m.role === 'tool_result' || m.role === 'assistant')
