@@ -1,0 +1,20 @@
+
+鉁?failing tests:
+
+test at test\features.test.mjs:440:1
+鉁?a half-written message is parked with its session (3.5391ms)
+  AssertionError [ERR_ASSERTION]: the draft is saved on the way out
+      at TestContext.<anonymous> (file:///D:/hncode/hncode-gui/test/features.test.mjs:446:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'async function openSession(id, opts = {}) {\r\n  // ONLY THE TURN BELONGING TO THIS CONVERSATION IS STOPPED. This used to stop whatever was\r\n  // running, which killed the work in another session the moment you glanced at a different one 鈥擻r\n  // the window is the only surface where two conversations can be in flight, and switching away\r\n  // is the ordinary thing to do.\r\n  if (state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId)) {\r\n    stopTurnAndCloseDialogs();\r\n  }\r\n  // A QUEUE BELONGS TO ITS SESSION, and it is KEPT there. Lines typed against one conversation\r\n  // were being dropped the moment another was opened 鈥?the work had been written and the\r\n  // person had moved away for a second. They are parked per session and brought back when that\r\n  // session is opened again; only an explicit "new session" clears one.\r\n  if (!opts.keepQueue && state.currentId && state.currentId !== id) {\r\n    state.queuesBySession.set(state.currentId, state.queued.slice());\r\n    state.queued = (state.queuesBySession.get(id) || []).slice();\r\n    renderQueue();\r\n    // AND THE DRAFT IN THE BOX. It is the same kind of work as a queued line 鈥?already written,\r\n    // not yet sent 鈥?and switching away threw it out. Parked by session and brought back, so\r\n    // moving between two conversations never costs what was typed.\r\n    //\r\n    // THE PARK IS ON DISK, not only in memory. A draft that survives a session switch but not a\r\n    // window restart is half a park: the user who quit mid-sentence loses the sentence anyway.\r\n    // localStorage under the session id, the same store the prompt history uses.\r\n    const box = $(\'#prompt\');\r\n    if (box) {\r\n      const leaving = String(box.value || \'\');\r\n      parkDraft(state.currentId, leaving);\r\n      // The `input` handler is what keeps the send button and the queue in step.\r\n      box.value = loadDraft(id);\r\n      box.dispatchEvent(new Event(\'input\', { bubbles: true }));\r\n    }\r\n  }\r\n  // A PENDING QUESTION BE',
+    expected: /state\.draftsBySession\.set\(state\.currentId/,
+    operator: 'match',
+    diff: 'simple'
+  }

@@ -1275,13 +1275,16 @@ async function openSession(id, opts = {}) {
     // AND THE DRAFT IN THE BOX. It is the same kind of work as a queued line — already written,
     // not yet sent — and switching away threw it out. Parked by session and brought back, so
     // moving between two conversations never costs what was typed.
+    //
+    // THE PARK IS ON DISK, not only in memory. A draft that survives a session switch but not a
+    // window restart is half a park: the user who quit mid-sentence loses the sentence anyway.
+    // localStorage under the session id, the same store the prompt history uses.
     const box = $('#prompt');
     if (box) {
       const leaving = String(box.value || '');
-      if (leaving.trim()) state.draftsBySession.set(state.currentId, leaving);
-      else state.draftsBySession.delete(state.currentId);
+      parkDraft(state.currentId, leaving);
       // The `input` handler is what keeps the send button and the queue in step.
-      box.value = state.draftsBySession.get(id) || '';
+      box.value = loadDraft(id);
       box.dispatchEvent(new Event('input', { bubbles: true }));
     }
   }
@@ -7675,6 +7678,40 @@ function movePromptHistory(from, to) {
 function forgetPromptHistory(id) {
   if (!id) return;
   try { localStorage.removeItem('hncode.history.' + id); } catch { /* nothing to remove */ }
+  // AND ITS PARKED DRAFT. Both live under the session id, and both are work the reader typed —
+  // a session that is gone takes both with it, or they sit on disk forever.
+  try { localStorage.removeItem('hncode.draft.' + id); } catch { /* nothing to remove */ }
+  state.draftsBySession.delete(id);
+}
+
+/**
+ * The composer draft, parked on DISK by session.
+ *
+ * `draftsBySession` (the in-memory map) already survives a session switch; this is the half it
+ * cannot cover — a window restart. localStorage under the session id, written on every park and
+ * read when the session opens. An empty draft REMOVES the entry: a park that keeps stale text
+ * after the user cleared the box would resurrect words they deliberately deleted.
+ */
+function parkDraft(id, text) {
+  if (!id) return;
+  const key = 'hncode.draft.' + id;
+  try {
+    const t = String(text || '');
+    if (t.trim()) localStorage.setItem(key, t);
+    else localStorage.removeItem(key);
+  } catch { /* quota: a draft is a nicety */ }
+  // The in-memory map stays the working copy for the current window.
+  if (String(text || '').trim()) state.draftsBySession.set(id, String(text));
+  else state.draftsBySession.delete(id);
+}
+
+function loadDraft(id) {
+  if (!id) return '';
+  // THE LIVE MAP FIRST — a draft parked this session is fresher than the disk copy, which may
+  // predate edits made since.
+  if (state.draftsBySession.has(id)) return state.draftsBySession.get(id) || '';
+  try { return localStorage.getItem('hncode.draft.' + id) || ''; }
+  catch { return ''; }
 }
 
 /**
@@ -7750,7 +7787,7 @@ $('#newSession').addEventListener('click', () => {
     const box = $('#prompt');
     if (box) {
       const leaving = String(box.value || '');
-      if (leaving.trim()) state.draftsBySession.set(state.currentId, leaving);
+      parkDraft(state.currentId, leaving);
       box.value = '';
       box.dispatchEvent(new Event('input', { bubbles: true }));
     }

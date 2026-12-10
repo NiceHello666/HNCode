@@ -439,14 +439,17 @@ test('a repaint re-applies the search marks', () => {
 });
 test('a half-written message is parked with its session', () => {
   // The composer belonged to the window: switching conversations threw the draft away, which is
-  // the one piece of work the window can never reconstruct.
+  // the one piece of work the window can never reconstruct. The park is ON DISK now, so a draft
+  // also survives a window restart — parkDraft writes localStorage under the session id and
+  // loadDraft reads it back, with the in-memory map still the live copy for this window.
   const app2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
   assert.match(app2, /draftsBySession: new Map\(\)/, 'drafts are parked per session');
+  assert.match(app2, /function parkDraft\(/, 'the park writes through to localStorage');
   const open = app2.slice(app2.indexOf('async function openSession('));
-  assert.match(open.slice(0, 2000), /state\.draftsBySession\.set\(state\.currentId/, 'the draft is saved on the way out');
-  assert.match(open.slice(0, 2000), /state\.draftsBySession\.get\(id\)/, 'and restored on the way in');
+  assert.match(open.slice(0, 2000), /parkDraft\(state\.currentId/, 'the draft is saved on the way out');
+  assert.match(open.slice(0, 2000), /loadDraft\(id\)/, 'and restored on the way in');
   // Deleting the session must drop it, or it outlives the conversation it was written for.
-  assert.match(app2, /state\.draftsBySession\.delete\(s\.id\)/, 'a deleted session takes its draft');
+  assert.match(app2, /state\.draftsBySession\.delete\(id\)/, 'a deleted session takes its draft');
 });
 
 test('a written config still parses', () => {
