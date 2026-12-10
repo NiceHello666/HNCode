@@ -463,9 +463,30 @@ function toolResultText(value) {
     if (typeof value.content === 'string') return value.content;
     if (typeof value.error === 'string') return value.error;
     if (typeof value.text === 'string') return value.text;
-    try { return JSON.stringify(value); } catch { return String(value); }
+    try { return formatJsonCompact(value); } catch { return String(value); }
   }
   return String(value);
+}
+
+/**
+ * A JSON object as ONE readable line, or the compact stringify when that is already fine.
+ *
+ * COMPACT JSON IS HARD TO SCAN AND HARD TO WRAP. `{"a":1,"b":2}` has no space between fields, so
+ * the terminal's own wrapping breaks a key from its value; pretty-printing spends a row per field,
+ * which for a tool result is rows the reader scrolls past. The middle shape — separators spaced,
+ * braces tight — wraps at the spaces and stays one line.
+ *
+ * The MODEL reads this text too, so the shape is chosen for both readers: a model parses spaced
+ * JSON as easily as compact, and the spaces cost a few tokens at most.
+ */
+function formatJsonCompact(value) {
+  const s = JSON.stringify(value);
+  // Only a top-level OBJECT benefits: a bare array is usually a list of short items that wraps
+  // fine, and a scalar round-trips through stringify unchanged.
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return s;
+  // A RESULT WITH NO FIELDS, or a tiny one, has nothing to space out.
+  if (s.length < 40) return s;
+  return s.replace(/([,{:])/g, '$1 ').replace(/\{"\s+/g, '{"');
 }
 
 
