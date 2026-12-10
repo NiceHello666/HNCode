@@ -14385,8 +14385,41 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
  *
  * Never throws: a window title is cosmetic and must not be able to fail a turn.
  */
+/**
+ * Strip what an OSC title must never carry.
+ *
+ * THE TITLE IS ASSEMBLED FROM UNTRUSTED TEXT — the model names the session, the model writes the
+ * prompt the name came from. Three things have to go before the text sits inside an escape
+ * sequence:
+ *
+ *   CONTROL CHARACTERS — an ESC or a BEL in the middle of the title would terminate or reshape the
+ *   sequence, turning a title into an attack on the terminal's parser.
+ *
+ *   BIDI AND INVISIBLE FORMATTING CODEPOINTS — the family the Trojan Source writeups cover. A
+ *   title that LOOKS like `sessions/evıl` can carry overrides that reorder it into something else
+ *   on a terminal that honours them; stripping the marks makes what is shown what is there.
+ *
+ *   REDUNDANT WHITESPACE — cosmetic, but a title of ten spaces is a title nobody can read.
+ *
+ * Everything else passes through, including any script: a Chinese or Arabic title is fine, and
+ * stripping non-ASCII wholesale would break it.
+ */
+const BIDI_AND_INVISIBLE = /[\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u00AD]/g;
+
+export function sanitizeTitle(text) {
+  let s = String(text == null ? '' : text);
+  // Controls first: anything below 0x20 except nothing — a tab reads as noise in a title too —
+  // plus DEL and the C1 range a terminal may act on.
+  s = s.replace(/[\u0000-\u001F\u007F-\u009F]/g, '');
+  s = s.replace(BIDI_AND_INVISIBLE, '');
+  s = s.replace(/\s+/g, ' ').trim();
+  // A TITLE THAT STRIPPED TO NOTHING IS NOT A TITLE. Returning a stable placeholder keeps the
+  // window bar honest instead of leaving whatever the terminal had before us.
+  return s || '';
+}
+
 export function writeWindowTitle(session, stdout) {
-  const title = String((session && session.title) || '').trim();
+  const title = sanitizeTitle((session && session.title) || '');
   try { stdout.write(`\x1b]0;${title || 'Untitled'}\x07`); } catch { /* cosmetic */ }
 }
 
@@ -15251,6 +15284,17 @@ export async function startTUI(opts) {
     // which left a selection beyond MAX_MENU rows invisible — the renderer only
     // walks [offset, offset+MAX_MENU), so nothing at all appeared highlighted.
     state.mentionOffset = windowOffset(state.mentionSel, state.mentionOffset, state.mentionList.length);
+    // TASKS JOIN THE LIST. `@task:…` references a background task, and a reader who has one running
+    // wants it reachable the same way a file is. The label carries the id; a match on the id or the
+    // summary ranks like everything else.
+    try {
+      const tasks = sortedTasks(state.agent && state.agent.ctx ? state.agent.ctx : { tasks: state.tasks || {} });
+      for (const tk of tasks.slice(0, 12)) {
+        const label = `task:${tk.taskId}`;
+        if (q && !label.toLowerCase().includes(q)) continue;
+        state.mentionList.push({ rel: label, isDir: false, isTask: true });
+      }
+    } catch { /* no task store: files only, as before */ }
     state.mentionOpen = state.mentionList.length > 0;
   }
 
@@ -19934,6 +19978,35 @@ function wheelStep(state, family) {
     dropScrollPin(state);
   }
 
+  /**
+   * `@task:<id>` -> a quoted block carrying that task's output.
+   *
+   * THE MENTION IS A READER'S SHORTCUT FOR "put the result in the prompt". The model could call
+   * TaskOutput itself, but the reader who types `@task:bash1 看看哪里错了` means "its output IS part
+   * of my question" — and a tool call between the question and the answer loses that shape.
+   *
+   * THE CAP IS DELIBERATE. A task's full output can be megabytes; a mention is a citation, not a
+   * dump. The tail wins because a build log's error is at the END, and the note says how much was
+   * cut so the model knows the citation is partial.
+   */
+  const TASK_MENTION_CAP = 4000;
+
+  function expandTaskMentions(text) {
+    const s = String(text || '');
+    if (!/@task:[\w-]+/.test(s)) return s;
+    const tasks = (state.agent && state.agent.ctx && state.agent.ctx.tasks) || state.tasks || {};
+    return s.replace(/@task:([\w-]+)/g, (whole, id) => {
+      const t = tasks[id];
+      if (!t) return whole;   // unknown id: leave it, the model will ask
+      const output = String(t.output || '');
+      const status = STATUS_LABEL[t.status] || t.status || 'unknown';
+      const body = output.length > TASK_MENTION_CAP
+        ? `…[truncated, showing the last ${TASK_MENTION_CAP} of ${output.length} characters]\n` + output.slice(-TASK_MENTION_CAP)
+        : (output || '(no output yet)');
+      return `<task-output id="${id}" status="${status}">\n${body}\n</task-output>`;
+    });
+  }
+
   async function submit(forceText) {
     // `forceText` means the text came from somewhere other than the composer
     // (the queue drain). Clearing the composer in that case would throw away
@@ -19943,6 +20016,10 @@ function wheelStep(state, family) {
     const fromComposer = forceText === undefined;
     const raw = fromComposer ? state.input : forceText;
     let text = expandPastes(raw, state.pastes).trim();
+    // TASK MENTIONS EXPAND INTO THE MODEL'S COPY ONLY. `@task:<id>` becomes a quoted block carrying
+    // the task's output, so the model reads the result without a tool call. The mention text stays
+    // in what the transcript shows — the same split the paste markers already make.
+    text = expandTaskMentions(text);
     if (fromComposer) {
       state.input = ''; state.caret = 0;
       state.pastes.clear(); state.pasteCounter = 0;

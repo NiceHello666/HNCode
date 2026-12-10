@@ -178,6 +178,10 @@ contextBridge.exposeInMainWorld('hncode', {
     // Ctrl+G: the draft goes to the system editor and comes back with whatever was saved.
     compose: (initial) => ipcRenderer.invoke('editor:compose', initial),
   },
+  git: {
+    // The branch of ONE folder, for the rail's meta line. Cached by the renderer per workspace.
+    branch: (cwd) => ipcRenderer.invoke('git:branch', cwd),
+  },
   app: {
     reload: () => ipcRenderer.invoke('app:reload'),
     doctor: () => ipcRenderer.invoke('app:doctor'),

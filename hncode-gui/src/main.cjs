@@ -1792,6 +1792,25 @@ ipcMain.handle('sessions:list', async () => {
 });
 ipcMain.handle('sessions:messages', (_e, id, limit, before) => sessionMessages(id, limit, before));
 ipcMain.handle('sessions:delete', (_e, id) => deleteSession(id));
+
+/**
+ * The git branch of ONE folder, for the rail's meta line.
+ *
+ * THE MAIN PROCESS OWNS THE SPAWN: the renderer has no child_process, and the rail caches per
+ * workspace, so this runs at most once a minute per folder. A folder without git, or without a
+ * repo, answers '' — which the row simply does not show.
+ */
+ipcMain.handle('git:branch', (_e, cwd) => {
+  const ws = String(cwd || '');
+  if (!ws) return '';
+  try {
+    const r = require('node:child_process').execFileSync(
+      'git', ['rev-parse', '--abbrev-ref', 'HEAD'],
+      { cwd: ws, timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+    return String(r || '').trim();
+  } catch { return ''; }
+});
 ipcMain.handle('sessions:rename', async (_e, id, title) => renameSession(id, title));
 /**
  * Archive or restore a session.

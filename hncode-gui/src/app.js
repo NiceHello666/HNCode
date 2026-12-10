@@ -33,6 +33,7 @@ import { createCapture } from './capture.js';
 import { createMention } from './mention.js';
 import { createQuestionDialog } from './questions.js';
 import { wakeAsyncBlocks, renderMarkdown, setMarkdownLang } from './markdown.js';
+import { findDirectives } from '../node_modules/@hncode/hncode/src/assistant-directives.js';
 import { createProviderPane } from './providers.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -409,6 +410,79 @@ function parseDiff(text) {
  */
 const SESSIONS_PER_PAGE = 50;
 
+/**
+ * The git branch a session ran on, as a display label.
+ *
+ * CACHED PER WORKSPACE with a short TTL: a probe is a subprocess, and forty sessions in one repo
+ * must not spawn forty `git rev-parse` runs. The cache lives across rebuilds because the rail
+ * rebuilds often and the branch rarely changes mid-window. Empty is cached too — a folder without
+ * git must not retry on every rebuild.
+ */
+const branchCache = new Map();   // workspace -> { branch, at }
+const BRANCH_TTL_MS = 60_000;
+
+function sessionBranch(s) {
+  const ws = String((s && s.workspace) || '');
+  if (!ws) return '';
+  const hit = branchCache.get(ws);
+  if (hit && Date.now() - hit.at < BRANCH_TTL_MS) return hit.branch;
+  // ASYNC MARKER: the branch is requested here and painted when it lands. The row carries its
+  // workspace so the patch finds the right one after a rebuild.
+  branchCache.set(ws, { branch: '', at: Date.now() });
+  window.hncode.git.branch(ws).then((b) => {
+    const cached = branchCache.get(ws) || {};
+    branchCache.set(ws, { branch: String(b || ''), at: Date.now() });
+    if (String(b || '') && cached.branch !== b) {
+      for (const row of document.querySelectorAll(`.session[data-branch-pending="${CSS.escape(ws)}"]`)) {
+        const meta = row.querySelector('.session-meta');
+        if (meta && !meta.querySelector('.session-meta-branch')) {
+          const elb = document.createElement('span');
+          elb.className = 'session-meta-branch';
+          elb.textContent = String(b);
+          meta.appendChild(elb);
+        }
+        row.removeAttribute('data-branch-pending');
+      }
+    }
+  }).catch(() => { /* no git: nothing shown, cached as empty */ });
+  return '';
+}
+
+/**
+ * The recent transcript, drawn inline under an expanded row.
+ *
+ * LOADED FROM THE SERVER, not from this window's memory: the rail lists sessions that are not
+ * open, and their transcript lives on disk. The read is the same one opening a session does, but
+ * only the reader's own prompts are kept — a preview of system rows or harness text is noise.
+ */
+async function loadTranscriptPreview(s, box) {
+  box.appendChild(el('div', 'session-transcript-loading', t('sessions.previewLoading')));
+  try {
+    const full = await window.hncode.sessions.read(s.id);
+    box.textContent = '';
+    const msgs = (full && Array.isArray(full.messages)) ? full.messages : [];
+    const picks = [];
+    for (let i = msgs.length - 1; i >= 0 && picks.length < 5; i--) {
+      const m = msgs[i];
+      const text = String((m && (m.content ?? m.text)) || '').replace(/\s+/g, ' ').trim();
+      if (!text || m.role !== 'user') continue;
+      if (/<system-reminder>/.test(text.slice(0, 80)) || text.startsWith('[hncode]')) continue;
+      picks.push(text);
+    }
+    if (!picks.length) {
+      box.appendChild(el('div', 'session-transcript-empty', t('sessions.previewEmpty')));
+      return;
+    }
+    for (const text of picks.reverse()) {
+      box.appendChild(el('div', 'session-transcript-line',
+        text.length > 120 ? text.slice(0, 117) + '…' : text));
+    }
+  } catch {
+    box.textContent = '';
+    box.appendChild(el('div', 'session-transcript-empty', t('sessions.previewFailed')));
+  }
+}
+
 function sessionRow(s) {
   // A RUNNING SESSION SAYS SO ON ITS ROW, from the pushed snapshot rather than from anything
   // this row asks for. That is what makes two turns running at once legible: each row reports
@@ -445,7 +519,43 @@ function sessionRow(s) {
     const folder = String(s.workspace).split(/[\\/]/).filter(Boolean).slice(-2).join('/');
     row.appendChild(el('div', 'session-why', folder));
   }
-  row.appendChild(el('div', 'session-meta', relativeTime(s.updatedAt) + (s.turns ? ' \u00b7 ' + t('sessions.turns', { n: s.turns }) : '')));
+  // META, THE CODEX SHAPE: double time (created and updated) plus the git branch the session ran
+  // on. Both times say different things — "started when" vs "last touched when" — and a session
+  // that ran for an hour is misread by showing only one. The branch answers "which repo state was
+  // this", which the folder alone cannot.
+  const meta = el('div', 'session-meta');
+  meta.appendChild(el('span', 'session-meta-time',
+    `${relativeTime(s.createdAt)} → ${relativeTime(s.updatedAt)}`));
+  const branch = sessionBranch(s);
+  if (branch) meta.appendChild(el('span', 'session-meta-branch', branch));
+  else if (s.workspace) row.dataset.branchPending = s.workspace;
+  if (s.turns) meta.appendChild(el('span', 'session-meta-turns', t('sessions.turns', { n: s.turns })));
+  row.appendChild(meta);
+  // EXPANDED: the recent transcript inline, where the codex picker puts it. Loaded lazily on the
+  // first expansion and cached on the row's data, so re-expanding costs nothing and a collapsed
+  // session costs no read at all.
+  const preview = el('div', 'session-transcript');
+  preview.hidden = true;
+  row.appendChild(preview);
+  // A CHEVRON TO EXPAND BY, outside the click-to-open. The row body opens the conversation; the
+  // chevron is the disclosure, and stopping the click there is what keeps the two apart.
+  const chevron = el('button', 'session-expand', '›');
+  chevron.type = 'button';
+  chevron.title = t('sessions.expand');
+  chevron.setAttribute('aria-expanded', 'false');
+  chevron.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = preview.hidden;
+    preview.hidden = !open;
+    row.classList.toggle('expanded', open);
+    chevron.textContent = open ? '⌄' : '›';
+    chevron.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open && !preview.dataset.loaded) {
+      preview.dataset.loaded = '1';
+      loadTranscriptPreview(s, preview);
+    }
+  });
+  row.appendChild(chevron);
   row.addEventListener('click', () => { openSession(s.id).catch((e) => showContextNotice(t('error.openFailed', { msg: (e && e.message) || e }))); });
   // EACH ROW IS A STOP IN THE TAB ORDER, so the rail can be walked from the keyboard. Without it
   // the only way through forty conversations was the pointer, and the rail is the window's one
@@ -621,14 +731,16 @@ function openSessionMenu(e, s) {
   document.querySelectorAll('.ctx-menu').forEach((n) => n.remove());
   const menu = el('div', 'ctx-menu');
   const items = [
-    [t('sessions.archive'), async () => {
-      // AN ARCHIVED SESSION IS KEPT, not deleted. It stays in the store with a flag and leaves the rail;
-      // /archive list in the terminal brings one back, and so does this menu's own un-archive action below.
-      // A conversation that has served its purpose is not worth deleting — the cost block above answers
-      // "what did I spend on it", and the file is the record.
-      await window.hncode.sessions.setArchived(s.id, true);
-      showContextNotice(t('sessions.archived'));
-      if (state.currentId === s.id) showNewPane(true);
+    // ARCHIVE OR RESTORE, BY CURRENT STATE. The rail shows un-archived sessions by default, so a
+    // row in it offers Archive; an archived row (reached by reopening one by id) offers Restore.
+    [s.archived ? t('sessions.unarchive') : t('sessions.archive'), async () => {
+      // AN ARCHIVED SESSION IS KEPT, not deleted. It stays in the store with a flag and leaves the
+      // rail; restoring puts it back. A conversation that has served its purpose is not worth
+      // deleting — the cost block above answers "what did I spend on it", and the file is the record.
+      const want = !s.archived;
+      await window.hncode.sessions.setArchived(s.id, want);
+      showContextNotice(want ? t('sessions.archived') : t('sessions.restored'));
+      if (want && state.currentId === s.id) showNewPane(true);
       refreshSessions();
     }],
     [t('sessions.fork'), async () => {
@@ -824,9 +936,18 @@ function sessionContextBlock(s) {
 function filteredSessions() {
   const q = ($('#searchInput').value || '').trim().toLowerCase();
   if (!q) return state.sessions;
-  return state.sessions.filter((s) => String(s.title).toLowerCase().includes(q)
-    || String(s.preview).toLowerCase().includes(q)
-    || String(s.workspace).toLowerCase().includes(q));
+  // THE CODEX FIELD SET: title, preview, workspace — and the id and git branch, which are what a
+  // reader actually has when they have lost a session ("it was on main", or a fragment of the id
+  // from a share link). The branch is the CACHED one, never a fresh probe: search must stay free.
+  return state.sessions.filter((s) => {
+    if (String(s.title).toLowerCase().includes(q)) return true;
+    if (String(s.preview).toLowerCase().includes(q)) return true;
+    if (String(s.workspace).toLowerCase().includes(q)) return true;
+    if (String(s.id || '').toLowerCase().includes(q)) return true;
+    const hit = branchCache.get(String(s.workspace || ''));
+    if (hit && hit.branch && hit.branch.toLowerCase().includes(q)) return true;
+    return false;
+  });
 }
 
 function renderSessions(reset = true) {
@@ -1422,6 +1543,43 @@ function cachedMarkdown(text) {
   return copy;
 }
 
+/**
+ * The action buttons an assistant message's directives offer.
+ *
+ * THE RECOGNISED SET is the git verbs codex's own renderer acts on. Each button runs the command
+ * through the same shell escape `!` uses, so the output lands in a tool card like every other
+ * command, and the CWD comes from the directive's own attribute — a model that annotated the reply
+ * with a cwd means THAT folder, not whatever the window has open.
+ *
+ * CLICKING IS DELIBERATE. A directive is a suggestion the model made, not a command that ran: the
+ * button runs it, and the reader decides.
+ */
+function directiveActions(text) {
+  const out = [];
+  const DIRECTIVE_RUNS = {
+    'git-commit': (a) => ({ cmd: `git commit -m ${JSON.stringify(a.message || 'commit')}` }),
+    'git-push': (a) => ({ cmd: `git push ${a.remote || ''} ${a.branch || ''}`.trim() }),
+    'git-stage': (a) => ({ cmd: `git add ${a.path || '.'}`.trim() }),
+  };
+  const dirs = findDirectives(String(text || ''));
+  for (const d of dirs) {
+    const run = DIRECTIVE_RUNS[d.name];
+    if (!run) continue;
+    const spec = run(d.attributes || {});
+    if (!spec.cmd) continue;
+    const btn = el('button', 'msg-directive', d.name.replace(/^git-/, 'git '));
+    btn.type = 'button';
+    btn.title = spec.cmd;
+    btn.addEventListener('click', () => {
+      btn.disabled = true;
+      const inDir = (d.attributes && d.attributes.cwd) || '';
+      void runShellEscape(inDir ? `cd ${JSON.stringify(inDir)}; ${spec.cmd}` : spec.cmd);
+    });
+    out.push(btn);
+  }
+  return out;
+}
+
 /** Build the DOM for one message, appended into `frag`. `isNew` marks it for the entrance animation. */
 /**
  * A message's text, with any environment block removed.
@@ -1579,6 +1737,18 @@ function renderMessageInto(frag, m, isNew = false) {
   const row = el('div', 'msg-row');
   row.appendChild(txt);
   body.appendChild(row);
+  // ASSISTANT DIRECTIVES become action buttons under the reply. `::name{attrs}` in the model's
+  // markdown is a claim the harness can act on — ::git-commit, ::git-push — and a button the reader
+  // clicks is how the claim becomes a command without retyping it into the composer. Recognised
+  // names only: an unknown directive renders as it is, still readable, not a dead button.
+  if (m.role === 'assistant' && !m.streaming) {
+    const actions = directiveActions(m.text);
+    if (actions.length) {
+      const bar = el('div', 'msg-directives');
+      for (const a of actions) bar.appendChild(a);
+      body.appendChild(bar);
+    }
+  }
   if (m.role === 'assistant') {
     // AN ICON BESIDE THE WORD. The label says what it does and the icon lets it be found without reading, which
     // is what a reader scanning a long reply does. The icon swaps to a tick on success — a word changing to

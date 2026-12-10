@@ -32,6 +32,7 @@ function loadTex() {
 import { encodeImageRow } from './image-row.js';
 import { terminalCaps } from './term-caps.js';
 import { col, visualCol, wrapWords, wrapStyled } from './text.js';
+import { hyperlinkText } from './osc8.js';
 
 /**
  * Mermaid is loaded on first use, not at import.
@@ -465,11 +466,12 @@ export function markdownLineToRows(line, width, fg, codeFg, isContinuation) {
   // printed verbatim — a literal `**` in the middle of a sentence. Rendering first turns the
   // markers into colour, and the wrap then measures what the terminal will show.
   if (/[*`\[$]|\\\(/.test(t)) {
-    for (const w of wrapStyled(inlineMarkdown(t, codeFg, fg), width)) out.push(col(w, fg));
+    for (const w of wrapStyled(inlineMarkdown(t, codeFg, fg), width)) out.push(hyperlinkText(col(w, fg)));
     return out;
   }
-  // Plain - apply default foreground color
-  for (const w of wrapWords(t, width)) out.push(col(w, fg));
+  // Plain - apply default foreground color. HYPERLINKED LAST, on the finished row: the OSC 8
+  // wrapper adds zero visible columns, so a measurer never sees it and the frame cannot move.
+  for (const w of wrapWords(t, width)) out.push(hyperlinkText(col(w, fg)));
   return out;
 }
 
