@@ -48,8 +48,11 @@ export function createMention({ t, $, state }) {
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
       const row = el('div', 'mention-item' + (i === selected ? ' on' : ''));
-      row.appendChild(el('span', 'mention-icon', f.dir ? '▸' : '·'));
+      row.appendChild(el('span', 'mention-icon', f.dir ? '▸' : (f.isTask ? '◳' : '·')));
       row.appendChild(el('span', 'mention-path', f.rel));
+      // A TASK ROW NAMES WHAT IT IS. A path's identity is its own text; a task id like `bash1`
+      // says nothing, so the summary sits beside it in the dim style the rest of the UI uses.
+      if (f.isTask && f.sub) row.appendChild(el('span', 'mention-sub', f.sub));
       row.addEventListener('mousedown', (e) => {
         e.preventDefault();                 // keep focus in the textarea
         accept(i);
@@ -73,7 +76,7 @@ export function createMention({ t, $, state }) {
     panel.style.bottom = (window.innerHeight - r.top + 8) + 'px';
   }
 
-  /** Look up workspace files for the token currently under the caret. */
+  /** Look up workspace files for the token currently under the caret, plus any running tasks. */
   async function refresh(input) {
     const next = tokenAt(input.value, input.selectionStart ?? input.value.length);
     if (!next) { close(); return false; }
@@ -84,6 +87,18 @@ export function createMention({ t, $, state }) {
     try {
       files = await window.hncode.files.mention(state.workspace || '', next.query) || [];
     } catch { files = []; }
+    // TASKS JOIN THE LIST, the same way the terminal's mention does: `@task:<id>` cites a
+    // background task, and the summary after the id is what a reader recognises it by. The
+    // snapshot rides every tool_result, so it is as live as a window can be.
+    const tasks = (Array.isArray(state.liveTasks) ? state.liveTasks : [])
+      .filter((tk) => tk && tk.id)
+      .map((tk) => ({
+        rel: 'task:' + tk.id,
+        dir: false,
+        isTask: true,
+        sub: String(tk.summary || tk.status || ''),
+      }));
+    files = [...files, ...tasks];
     if (!files.length) { close(); return false; }
     selected = Math.min(selected, files.length - 1);
     paint();

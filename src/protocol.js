@@ -53,8 +53,10 @@ export const EVENTS = {
   tool_use: { fields: ['id', 'name', 'args'] },
   // A piece of the tool's output.
   tool_output: { fields: ['id', 'chunk'] },
-  // The tool finished. `failed` is true when it did not succeed.
-  tool_result: { fields: ['id', 'name', 'output', 'failed', 'diff', 'editDiff', 'content', 'text'] },
+  // The tool finished. `failed` is true when it did not succeed. `tasks` is a snapshot of the
+  // background-task store at this moment — the window has no other channel for it, and the
+  // `@task:` mention list needs one to offer anything.
+  tool_result: { fields: ['id', 'name', 'output', 'failed', 'diff', 'editDiff', 'content', 'text', 'tasks'] },
   // The tool wants the person to type something.
   tool_stdin_waiting: { fields: ['id', 'waiting'] },
   // A round of the agent's loop began.

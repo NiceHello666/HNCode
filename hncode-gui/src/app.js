@@ -143,6 +143,9 @@ const state = {
   // working directory, newest folder first). The terminal's session picker offers the same two views, and a
   // window that only has one of them cannot answer "which conversation was in that project".
   railGrouping: localStorage.getItem('hncode.railGrouping') === 'folder' ? 'folder' : 'day',
+  // The background-task snapshot, published with every tool_result. Empty until a turn runs one;
+  // the `@task:` mention list reads it.
+  liveTasks: [],
 };
 
 /** How each permission level is described. The chip shows the name; the popover shows both. */
@@ -4442,6 +4445,10 @@ function onTurnEvent({ sessionId, event }) {
       if (tool.startedAt) tool.elapsedMs = Math.max(0, Date.now() - tool.startedAt);
       if (tool.failed) tool.status = 'err';
       else if (!tool.status || tool.status === 'running') tool.status = 'ok';
+      // THE TASK SNAPSHOT RIDES ALONG. The server publishes the background-task store with every
+      // result; this is what keeps the `@task:` mention list alive in a window, which has no other
+      // channel to the task store.
+      if (Array.isArray(event.tasks)) state.liveTasks = event.tasks;
       break;
     }
     case 'result':

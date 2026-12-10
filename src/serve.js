@@ -649,6 +649,19 @@ class LiveSession {
       'attempt', 'goal', 'owner', 'round', 'waiting', 'editDiff'];
     const payload = {};
     for (const f of FIELDS) if (e[f] !== undefined) payload[f] = e[f];
+    // EVERY TOOL RESULT IS A CHANCE TO PUBLISH THE TASK LIST. Background tasks are created by
+    // Bash/Agent calls, so a result that LAUNCHED or SETTLED one changed the set; the terminal
+    // reads its own store, but a window has no channel for it. A snapshot with each result keeps
+    // the window's `@task:` mention list live, which is what `@task:` needs to offer anything.
+    if (e.type === 'tool_result' && this.state.agent && this.state.agent.ctx) {
+      try {
+        const tasks = sortedTasks(this.state.agent.ctx).slice(0, 20).map((t) => ({
+          id: t.taskId, kind: t.kind || '', status: t.status || '',
+          summary: String(t.summary || t.description || t.command || t.prompt || '').slice(0, 80),
+        }));
+        payload.tasks = tasks;
+      } catch { /* the mention list simply stays empty */ }
+    }
     // `tool_result` carries its verdict, decided once by the same predicate the terminal uses.
     if (e.type === 'tool_result') {
       // THE WIRE NAME IS `diff`; the agent's field is `editDiff`. Renamed here so neither side has to
