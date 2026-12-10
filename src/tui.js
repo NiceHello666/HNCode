@@ -15786,6 +15786,14 @@ export async function startTUI(opts) {
     replaceSession: (next) => { session = next; state.session = next; sessHost.session = next; writeWindowTitle(next, stdout); try { sessHost.persistState(); } catch { /* the move already succeeded */ } },
     persistState: () => sessHost.persistState(),
     noteCtxAfterShrink: (tokens) => noteCtxAfterShrink(tokens),
+    // THE QUEUE'S LIVE VIEW. `/team msg` and the steer path push the new queue list to a watching
+    // web UI through pubStatusField; the guard in dispatch tolerates a host without it, but the
+    // terminal's own host should answer — sessHost does, and cmdHost inherits from it anyway.
+    // Declared explicitly so the host-surface test can see the name.
+    pubStatusField: (field, value) => { try { sessHost.pubStatusField(field, value); } catch { /* best effort */ } },
+    // /model's footer recompute, reached from module-level dispatch through the host (see the note
+    // on the call site — sessHost here is a ReferenceError).
+    refreshPickerFooter: () => refreshPickerFooter(),
   });
   // The session-naming implementation, reached by `runTurn` THROUGH the host.
   //

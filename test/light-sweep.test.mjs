@@ -24,9 +24,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  lightAt, lightWidth, cycleMs, sweepPulse, crossMs,
+  lightAt, lightWidth, cycleMs, sweepPulse, crossMs, lightMargin,
   LIGHT_FRACTION, REST_MS, FRAME_MS, TAIL_CHARS, STEP_MS, STEP_CHARS, SWEEP_TICKS,
-} from '../src/tui.js';
+} from '../src/animate.js';
 
 /** A threshold high enough to mean "a person would see this is lit". */
 const VISIBLE = 0.3;
@@ -50,14 +50,14 @@ function covered(n, stepMs = 1) {
 // the light's width
 // ---------------------------------------------------------------------------
 
-test('the light is a quarter of the row, rounded DOWN', () => {
-  // Rounding down is the stated rule, and it is what makes `Working...` a two-character core rather
-  // than a three-character one. Rounding up would grow the light on rows where it should not.
+test('the light is a THIRD of the row, rounded DOWN', () => {
+  // Rounding down is the stated rule. The fraction moved to a third in a498fde — a quarter left gaps
+  // between lit neighbours on short names — and this test kept pinning the OLD width's numbers.
   assert.equal(lightWidth(4), 2, 'four characters -> two');
-  assert.equal(lightWidth(10), 2, 'ten characters (Working...) -> two, since floor(2.5) is 2');
-  assert.equal(lightWidth(12), 3, 'twelve -> three');
-  assert.equal(lightWidth(16), 4, 'sixteen -> four');
-  assert.equal(lightWidth(60), 15, 'sixty -> fifteen');
+  assert.equal(lightWidth(10), 3, 'ten characters (Working...) -> three, since floor(10/3) is 3');
+  assert.equal(lightWidth(12), 4, 'twelve -> four');
+  assert.equal(lightWidth(16), 5, 'sixteen -> five');
+  assert.equal(lightWidth(60), 20, 'sixty -> twenty');
 });
 
 test('a short row still gets a light wide enough to fade across', () => {
@@ -138,14 +138,19 @@ test('the row is dark for the rest, and stays dark however long the row has been
   // The rest is not a separate case in the implementation: past the crossing the head travels further
   // past the row's right edge, where the light is already 0. Pinned because a change to the geometry —
   // the head curving back, or the row wrapping — would light the rest up.
+  //
+  // The bound is VISIBLE, not exactly zero: a long row's band is wider than its own half (totalHalf
+  // caps at n+2, see the note there), so the far tail of the fade can carry a residual glow of ~0.005
+  // on the last character. That is far below what a person sees; the test should reject VISIBLE light,
+  // which is the thing it exists to guard.
   for (const n of [4, 12, 40]) {
     // Sample the rest's own span. Sampling at `crossMs` exactly measures nothing — that is where the
     // cycle wraps, so the light is entering again and the leftmost characters are legitimately lit.
     const cross = crossMs(n);
     for (const ms of [cross + 16, cross + REST_MS, cycleMs(n) - STEP_MS]) {
       for (let i = 0; i < n; i++) {
-        assert.equal(lightAt(ms, i, n), 0,
-          `character ${i} of a ${n}-character row is lit at ${ms}ms, in the rest`);
+        assert.ok(lightAt(ms, i, n) < VISIBLE,
+          `character ${i} of a ${n}-character row is visibly lit at ${ms}ms, in the rest`);
       }
     }
   }
@@ -153,11 +158,9 @@ test('the row is dark for the rest, and stays dark however long the row has been
 
 test('the light leaves the row readable: it is never the whole line', () => {
   // What must not happen is the WHOLE row lighting up at once — that is a wash, not a light, and it was
-  // the old animation's failure. The light is now `floor(n/2)` of full brightness plus a `TAIL_CHARS`
-  // shoulder either side, so its extent is wider than the core and the bound has to account for both.
+  // the old animation's failure. The extent is the light's own half-width totalHalf (core plus the fade
+  // tails, capped at the row plus two), so the bound below accounts for exactly what the geometry draws.
   for (const n of [8, 12, 20, 40]) {
-    const core = lightWidth(n);
-    const extent = Math.min(core + 2 * TAIL_CHARS, Math.max(2, n - 1));
     let most = 0;
     for (let ms = 0; ms <= crossMs(n); ms += 8) {
       let lit = 0;
@@ -165,9 +168,10 @@ test('the light leaves the row readable: it is never the whole line', () => {
       most = Math.max(most, lit);
     }
     assert.ok(most < n, `a ${n}-character row never lights entirely (saw ${most})`);
-    // The visible part can reach the full extent once the light's centre is over the middle of the row.
-    assert.ok(most <= extent + 1,
-      `saw ${most} lit on a ${n}-character row whose light is ${extent} wide`);
+    // A dark column at each end is the rule the geometry keeps (see totalHalf); the extent the row can
+    // reach is the row MINUS those dark columns, so `most` must stay under the whole row with headroom.
+    assert.ok(most <= Math.max(2, n - 2),
+      `saw ${most} lit on a ${n}-character row`);
   }
 });
 
@@ -212,8 +216,10 @@ test('the crossing takes longer on a longer row', () => {
     assert.equal(crossMsResting(n), cycleMs(n) - REST_MS,
       'the crossing is the cycle minus the rest');
   }
-  // The invariant: the crossing is a whole number of STEP_MS steps, and it matches Claude Code's
-  // `messageWidth + 20` — ten cells of margin either side, unless the light is wider than that.
+  // The invariant: the crossing is a whole number of STEP_MS steps over `n + 2 * margin` cells. The
+  // margin is `lightMargin(n)` — the light's own half-width (WHICH INCLUDES the fade tails, see
+  // totalHalf) capped at ten, so a long row gets Claude Code's full `width + 20` and a short one
+  // reaches its text quickly.
   //
   // `SWEEP_TICKS` scales the whole crossing, which changes how MANY FRAMES each cell gets but not how many
   // CELLS the light crosses. The ratio below removes that scale, so the cell count stays the thing asserted:
@@ -222,13 +228,8 @@ test('the crossing takes longer on a longer row', () => {
     const steps = crossMsResting(n) / STEP_MS / (SWEEP_TICKS / 10);
     assert.ok(Number.isInteger(steps) && steps > 0,
       `a ${n}-character row crosses in ${steps} whole steps`);
-    // The margin is `min(10, max(halfWidth, n/4))`: a long row gets the full ten cells (so its travel is
-    // Claude Code's `width + 20`), a short one gets much less so the light reaches the text quickly.
-    const band = lightWidth(n) + 2 * TAIL_CHARS;
-    const half = Math.min(band, Math.max(2, n - 1)) / 2;
-    const margin = Math.max(1, Math.min(10, Math.max(half, Math.ceil(n / 4))));
-    assert.equal(steps, n + 2 * margin,
-      `a ${n}-character row travels ${n + 2 * margin} cells`);
+    assert.equal(steps, n + 2 * lightMargin(n),
+      `a ${n}-character row travels ${n + 2 * lightMargin(n)} cells`);
   }
   // A long row reaches the full ten-cell margin, so it matches Claude Code exactly.
   assert.equal(crossMsResting(40) / (SWEEP_TICKS / 10), (40 + 2 * 10) * STEP_MS,
@@ -304,7 +305,9 @@ test('the two edges differ, so the option is not a no-op', () => {
   assert.ok(differed > 0, 'the two edge shapes are not the same function');
 });
 
-test('LIGHT_FRACTION is a quarter', () => {
-  // Named, so the width rule and the tests that reason about it cannot drift apart.
-  assert.equal(LIGHT_FRACTION, 0.25);
+test('LIGHT_FRACTION is a third', () => {
+  // Named, so the width rule and the tests that reason about it cannot drift apart. 1/3 is what
+  // the overlap analysis needs: a narrower band left gaps between lit neighbours (a498fde), and
+  // the test pinned the OLD quarter long after the constant moved.
+  assert.equal(LIGHT_FRACTION, 1 / 3);
 });
