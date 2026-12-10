@@ -20,7 +20,7 @@ import cp from 'node:child_process';
 import {
   C, TRUECOLOR, blockCursor, showCursor, hideCursor, alternateScreen, clearScreen, clearAndSetBg, setTheme, setLightBackground, currentTheme, THEME_NAMES, THEME_LABELS, isLightTheme, hasTheme, lerpColor, bgRgb,
 } from './colors.js';
-import { copyText, readText, warmClipboard, readClipboardContentAsync, readClipboardTextOnly, imageUrlFromClipboardText, cleanupPastedImages, stopClipboardHelper } from './clipboard.js';
+import { copyText, readText, warmClipboard, readClipboardContentAsync, readClipboardTextOnly, imageUrlFromClipboardText, cleanupPastedImages, stopClipboardHelper, copyViaOsc52 } from './clipboard.js';
 import { Dictation } from './voice.js';
 import { visualWidth, estimateTokens, estimateTokensFloat, estimateMessagesTokens, estimateMessageTokens, messageTokens, expandTabs } from './term.js';
 import { contextBreakdown } from './context.js';
@@ -17746,7 +17746,12 @@ export async function startTUI(opts) {
     // work" with no way to tell why.
     if (!text) { notice(uiText('Nothing to copy'), 'error'); return; }
     try {
-      const ok = copyText(text); // src/clipboard.js: clip.exe on Windows
+      let ok = copyText(text); // src/clipboard.js: clip.exe on Windows
+      if (ok === false) {
+        // THE REMOTE FALLBACK. Native copying fails exactly when this process sits on a box the
+        // reader is not at; the terminal is the one channel that still reaches their side.
+        ok = copyViaOsc52(text, stdout);
+      }
       if (ok === false) { notice(uiText('Clipboard unavailable'), 'error'); return; }
       const n = text.split('\n').length;
       notice(`Copied ${text.length} chars (${n} line${n === 1 ? '' : 's'})`, 'info');
@@ -20546,6 +20551,12 @@ function titleFromPrompt(text) {
     stdout.write('\x1b[<u\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l');
     stdout.write(alternateScreen(false));
     stdout.write(showCursor());
+    // THE WINDOW TITLE COMES BACK DOWN. We wrote `HNCode — <session>` over whatever the shell had,
+    // and leaving it up after exit means every later tab of that shell still says the session's name
+    // — a title that describes a conversation that is over. codex clears rather than restores: the
+    // previous title is not portable to read back, but an empty set lets the terminal show its own
+    // default again.
+    try { stdout.write('\x1b]0;\x07'); } catch { /* cosmetic */ }
     // The TUI no longer owns stdout, so plugin logging goes back to the console. Without this a later
     // load — a second /reload, or a command run after the screen is released — would be swallowed.
     try { setPluginLoggerTui(false); } catch { /* the logger is best-effort */ }
