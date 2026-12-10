@@ -31,11 +31,13 @@ test('expandPastes replaces every marker with its payload, text or image', () =>
     [1, { text: 'a\nb', lines: 2, kind: 'paste' }],
     [3, { text: 'C:\\tmp\\shot.png', lines: 1, kind: 'image' }],
   ]);
-  assert.equal(expandPastes(pasteMarker(3, 1, 'image'), pastes), 'C:\\tmp\\shot.png');
+  // A PATH IS QUOTED: a Windows path with spaces or parens splits a command without them, and the
+  // window put this path in, not the reader. Prose is untouched.
+  assert.equal(expandPastes(pasteMarker(3, 1, 'image'), pastes), '"C:\\tmp\\shot.png"');
   assert.equal(expandPastes(pasteMarker(1, 2), pastes), 'a\nb');
   // Mixed, and the surrounding text is preserved verbatim.
   assert.equal(expandPastes(`see ${pasteMarker(3, 1, 'image')} and ${pasteMarker(1, 2)}`, pastes),
-    'see C:\\tmp\\shot.png and a\nb');
+    'see "C:\\tmp\\shot.png" and a\nb');
 });
 
 test('expandPastes leaves an unknown marker alone', () => {
