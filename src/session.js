@@ -697,8 +697,12 @@ function skipJsonValue(text, at) {
 // The session list for the /sessions picker. Metadata only — see readSessionMeta
 // for why. Entries carry no `messages`, which every caller already treats as
 // "not loaded yet".
-export function listSessions(storeDir) {
+//
+// `opts.archived` selects which side of the archive line to return: nothing (the default) is the ordinary list,
+// `true` is the archived ones, `'all'` is both. The picker's archive view is what asks for `true`.
+export function listSessions(storeDir, opts = {}) {
   const out = [];
+  const want = opts.archived;
   for (const { meta, hasMessages } of scanCached(storeDir)) {
     // FIX: fall back to createdAt so a legacy session written with a
     // post-messages updatedAt still sorts reasonably instead of as 0.
@@ -707,6 +711,12 @@ export function listSessions(storeDir) {
     // did for `--continue`, so publishing it costs nothing — and it is the only reliable way to
     // tell a real conversation from a file a process opened and abandoned.
     meta.hasMessages = !!hasMessages;
+    // THE FLAG IS ON THE METADATA HEAD, so the filter costs nothing extra: an archived session carries
+    // `archivedAt` among its scalars, ahead of `messages`.
+    const archived = !!meta.archivedAt;
+    meta.archived = archived;
+    if (want === true && !archived) continue;
+    if (want !== true && want !== 'all' && archived) continue;
     out.push(meta);
   }
   out.sort((a, b) => ((b.updatedAt || 0) - (a.updatedAt || 0)) || String(a.id).localeCompare(String(b.id)));
@@ -717,4 +727,37 @@ export function deleteSession(id, storeDir) {
   // Drop the cached entry if present (before unlink, so the path is known).
   try { cacheFor(storeDir, false)?.delete(sessionFile(id, storeDir)); } catch {}
   try { fs.unlinkSync(sessionFile(id, storeDir)); return true; } catch { return false; }
+}
+
+/**
+ * Archive a session, or bring one back.
+ *
+ * AN ARCHIVED SESSION IS KEPT, NOT MOVED AWAY. It stays in the same file with a flag, so nothing has to be relocated,
+ * restored or found again — and a restore is one field. The LISTING filters on it, which is the whole of the
+ * behaviour: the conversation is still there, still openable by id, and no longer in the way.
+ *
+ * A MISSING FLAG MEANS NOT ARCHIVED, so every session written before this existed reads correctly.
+ */
+export function setArchived(id, archived, storeDir) {
+  const file = sessionFile(id, storeDir);
+  let doc;
+  try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return false; }
+  if (!doc || typeof doc !== 'object') return false;
+  if (archived) doc.archivedAt = Date.now();
+  else delete doc.archivedAt;
+  try {
+    const tmp = `${file}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(doc), 'utf8');
+    fs.renameSync(tmp, file);
+  } catch { return false; }
+  cacheFor(storeDir, false)?.delete(file);
+  return true;
+}
+
+/** Whether a session is archived. A session that cannot be read answers false rather than throwing. */
+export function isArchived(id, storeDir) {
+  try {
+    const doc = JSON.parse(fs.readFileSync(sessionFile(id, storeDir), 'utf8'));
+    return !!(doc && doc.archivedAt);
+  } catch { return false; }
 }

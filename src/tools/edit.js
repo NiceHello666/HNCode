@@ -53,6 +53,16 @@ trusting numbers from a moment ago. A file with CRLF endings needs those in a mu
       replace_all: { type: 'boolean', default: false, description: 'Replace every occurrence. Without it, a match that is not unique is rejected.' },
       start_line: { type: 'integer', minimum: 1, description: 'First line to replace, 1-based. Requires end_line and new_string. With old_string, the first line to SEARCH in.' },
       end_line: { type: 'integer', minimum: 1, description: 'Last line to replace, 1-based. Requires start_line. With old_string, the last line to search in.' },
+      hashes: {
+        type: 'array',
+        items: { type: 'string' },
+        description: [
+          'Line anchors from Read with anchors:true, in the form "12:ab3d" (line number + the #hash Read printed).',
+          'EVERY anchor is verified against the file BEFORE any edit: an anchor whose line no longer carries that',
+          'exact content rejects the whole call, because the line you are describing is not the line on disk — an',
+          'earlier edit in this turn moved it. Cheaper than replacing a neighbouring line by trusting a number.',
+        ].join(' '),
+      },
     },
     // Three accepted shapes:
     //   line-range        start_line + end_line + new_string
@@ -93,6 +103,35 @@ trusting numbers from a moment ago. A file with CRLF endings needs those in a mu
       return `Error reading ${args.path}: ${e.message}`;
     }
     const { start_line, end_line } = args;
+
+    // ---- HASHLINE ANCHORS ---------------------------------------------------
+    //
+    // Verified BEFORE any edit runs, so a failed anchor rejects the whole call: a partial application
+    // would leave the caller unable to tell which half landed.
+    //
+    // WHY CONTENT, NOT NUMBERS. Every edit shifts the lines below it, so a second edit that trusts the
+    // numbers from the first Read lands on the wrong lines — the duplicate-neighbour bug, again and
+    // again. An anchor pins each change to the TEXT the model saw at that line: if the line still
+    // carries that content, the edit goes where it was meant to; if it does not, the file moved under
+    // the caller and refusing is the only honest answer.
+    if (Array.isArray(args.hashes) && args.hashes.length) {
+      const all = content.split(/\r\n|\r|\n/);
+      const bad = [];
+      for (const one of args.hashes) {
+        const m = /^\s*(\d+)\s*:\s*([A-Za-z0-9]+)\s*$/.exec(String(one || ''));
+        if (!m) { bad.push(`"${one}" (not line:hash)`); continue; }
+        const n = Number(m[1]);
+        const want = m[2];
+        // THE HASH IS FULL FNV-1a, NOT A PREFIX MATCH. `hashStr` returns the full base36 digest and
+        // Read prints all of it; comparing with startsWith would let a caller truncate to one character
+        // and collide across a 4096-line file in practice. Exact string, same function both sides.
+        const got = n >= 1 && n <= all.length ? hashStr(all[n - 1]) : null;
+        if (got !== want) bad.push(`${n}:${want}${got ? ` (now ${got})` : ' (line is gone)'}`);
+      }
+      if (bad.length) {
+        return `Edit rejected: ${bad.length} of ${args.hashes.length} anchor${args.hashes.length === 1 ? '' : 's'} do not match ${args.path} — ${bad.join('; ')}. The file moved since you Read it: Read it again (anchors: true) and re-send the edit against the current lines.`;
+      }
+    }
     // THREE shapes, not two.
     //
     //   line-range  start_line + end_line + new_string

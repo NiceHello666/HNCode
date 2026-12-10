@@ -487,6 +487,23 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 /* The browser's own clear button belongs to no other control here. */
 .rail-search-input::-webkit-search-cancel-button { display: none; }
 
+/* THE SEARCH FIELD AND THE GROUPING SWITCH SHARE A ROW. The switch belongs beside the search because both
+   answer "which sessions am I looking at", and a second toolbar row for one 34px button is a band of empty
+   space in the narrowest column of the window. */
+.rail-find { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; }
+.rail-find .rail-search-input { flex: 1; min-width: 0; margin: 0; }
+.rail-group-toggle {
+  flex: 0 0 auto;
+  display: grid; place-items: center;
+  width: 34px; height: 34px;
+  border: 1px solid var(--line); border-radius: var(--r);
+  color: var(--fg-faint);
+  transition: color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
+}
+.rail-group-toggle svg { width: 14px; height: 14px; }
+.rail-group-toggle:hover { color: var(--fg); background: var(--panel-2); }
+.rail-group-toggle.on { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+
 .rail-list { flex: 1; overflow-y: auto; min-height: 0; }
 
 /* A SEPARATOR, NOT A HEADER BAR: it marks where the day changes and stays quieter than the
@@ -3149,6 +3166,68 @@ input[type=checkbox]:not(.switch):checked::after {
   border: 1px solid var(--line); border-radius: var(--r);
 }
 .collab-chat-input:focus { outline: none; border-color: var(--accent); }
+
+/* ---- a command's panel, picker and editor --------------------------------------------- */
+/* THREE SHEETS FOR THREE SHAPES OF ANSWER. A panel is a block of text to read, a picker a list to choose from, an
+   editor a buffer to change. All three are what a slash command in the terminal would have drawn in its own frame;
+   here they are the window's frames, so a command that worked in one front end works in the other. */
+.panel-card {
+  width: min(900px, calc(100vw - 48px));
+  max-height: calc(100vh - 96px);
+  display: flex; flex-direction: column;
+}
+.panel-body {
+  flex: 1; min-height: 0; overflow: auto;
+  margin: 10px 0 12px; padding: 12px;
+  background: var(--input); border: 1px solid var(--line); border-radius: var(--r-sm);
+  font-family: var(--mono); font-size: 12px; line-height: 1.55;
+  color: var(--fg-dim);
+  white-space: pre; tab-size: 4;
+  user-select: text;
+}
+.pick-card {
+  width: min(560px, calc(100vw - 48px));
+  max-height: calc(100vh - 96px);
+  display: flex; flex-direction: column;
+}
+.pick-search {
+  margin: 10px 0 8px;
+  padding: 8px 11px; font: inherit; font-size: 13px;
+  background: var(--input); color: var(--fg);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+}
+.pick-search:focus { outline: none; border-color: var(--accent); }
+.pick-list {
+  flex: 1; min-height: 0; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--input);
+}
+.pick-row {
+  display: flex; align-items: baseline; gap: 10px; width: 100%;
+  padding: 8px 11px; text-align: left;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12px; cursor: pointer;
+}
+.pick-row:last-child { border-bottom: 0; }
+.pick-row:hover, .pick-row.on { background: var(--accent-soft); }
+.pick-label { flex: 0 0 auto; color: var(--fg); }
+.pick-sub { flex: 1 1 auto; min-width: 0; color: var(--fg-faint); font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-empty { padding: 12px; color: var(--fg-faint); font-size: 12px; }
+.editor-card {
+  width: min(900px, calc(100vw - 48px));
+  height: calc(100vh - 120px);
+  display: flex; flex-direction: column;
+}
+.editor-body {
+  flex: 1; min-height: 0; resize: none;
+  margin: 10px 0 8px; padding: 12px;
+  background: var(--input); color: var(--fg);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  font-family: var(--mono); font-size: 12px; line-height: 1.55;
+  white-space: pre; tab-size: 4;
+}
+.editor-body:focus { outline: none; border-color: var(--accent); }
+
 /* ---- the plan dock, above the composer ------------------------------------------------ */
 /* OUT OF THE CARD, NOT FLOATING ABOVE IT. Full card width, it read as another block in the
    column; narrowed on both sides and rounded like a panel behind the card, it reads as a drawer

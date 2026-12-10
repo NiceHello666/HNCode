@@ -181,6 +181,9 @@ export class SessionHost {
     s.focus = !!st.focus;
     s.swarm = !!st.swarm;
     s.todos = st.todos || [];
+    // THE QUEUE TRAVELS WITH THE SESSION. A line typed while a turn ran was held in memory only, so a restart lost
+    // it — the reader had already decided what to say next and had nothing to show for it.
+    s.queued = Array.isArray(st.queued) ? st.queued.slice() : [];
     return s;
   }
 

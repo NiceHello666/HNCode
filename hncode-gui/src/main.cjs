@@ -1756,7 +1756,10 @@ ipcMain.handle('sessions:list', async () => {
     // `createdAt === updatedAt` holds for any record written in one go — this directory has a real
     // four-message transcript with both timestamps equal. A record that never held a message has
     // nothing to open.
-    const usable = items.filter((s) => s && s.id && (s.hasMessages !== false));
+// NOTHING TO OPEN. The metadata head carries `archivedAt` once a session is archived, and the rail's
+    // default view is the UN-archived ones — the same view `listSessions` returns by default. An archived
+    // conversation stays openable by id and comes back through its own menu action.
+    const usable = items.filter((s) => s && s.id && (s.hasMessages !== false) && !s.archived);
     return usable.map((s) => ({
       // The CLI metadata has no preview; the title is the closest thing to one.
       preview: s.title || '',
@@ -1790,6 +1793,19 @@ ipcMain.handle('sessions:list', async () => {
 ipcMain.handle('sessions:messages', (_e, id, limit, before) => sessionMessages(id, limit, before));
 ipcMain.handle('sessions:delete', (_e, id) => deleteSession(id));
 ipcMain.handle('sessions:rename', async (_e, id, title) => renameSession(id, title));
+/**
+ * Archive or restore a session.
+ *
+ * THE CLI'S OWN OPERATION, run in this process because the main process is the one that owns the store
+ * path: `setArchived` edits the file in place and leaves everything else alone, so a conversation the
+ * reader archived is exactly the conversation they get back on restore.
+ */
+ipcMain.handle('sessions:setArchived', async (_e, id, archived) => {
+  if (!id) return false;
+  const sess = await loadHncodeSession();
+  try { return sess.setArchived(String(id), !!archived); }
+  catch { return false; }
+});
 /**
  * A session's small metadata, for state the window cannot see any other way.
  *
@@ -1897,6 +1913,68 @@ ipcMain.handle('turn:dispatch', async (_e, sessionId, cmd, arg) => {
     return true;
   } catch (e) {
     rendererLog('[dispatch] ' + ((e && e.message) || e));
+    return false;
+  }
+});
+
+/**
+ * `/search` — a project-wide grep whose hits the window lists.
+ *
+ * THE TERMINAL'S OWN GREP TOOL, imported rather than re-implemented: it already honours the ignore files, the
+ * workspace boundary and the output cap, and a second search would answer a different question than the agent's
+ * own tool does.
+ */
+ipcMain.handle('search:grep', async (_e, root, query) => {
+  const pattern = String(query || '').trim();
+  if (!root || !pattern) return [];
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'tools', 'index.js')).href;
+    const { getTool } = await import(url);
+    const tool = getTool('Grep');
+    if (!tool) return [];
+    const out = await tool.execute(
+      { pattern, path: '.', output_mode: 'content', '-n': true, head_limit: 200 },
+      { cwd: root, workspace: root, allowExternal: false, signal: { aborted: false } },
+    );
+    const text = typeof out === 'string' ? out : '';
+    return text.split('\n')
+      .filter((l) => l && !/^\[?error/i.test(l) && !/^\(no matches\)/i.test(l))
+      .slice(0, 200)
+      .map((line) => {
+        // A DRIVE COLON IS PART OF THE PATH on Windows (`D:\a\b.js:12:x`), so the split anchors on `:<digits>:`.
+        const m = /^(.*?):(\d+):(.*)$/.exec(line);
+        if (!m) return { path: '', line: 0, text: line.slice(0, 200) };
+        return { path: m[1], line: Number(m[2]), text: m[3].trim().slice(0, 200) };
+      });
+  } catch (e) {
+    rendererLog('[search] ' + ((e && e.message) || e));
+    return [];
+  }
+});
+
+/**
+ * `/files` — the workspace as a flat list of paths, for the window's own tree.
+ *
+ * The walker is the CLI's: the same one Grep and Glob use, so the browser cannot show a file the tools would refuse
+ * to search. How deep a node is open is a view fact, so the tree itself is built in the renderer.
+ */
+ipcMain.handle('files:tree', async (_e, root, query) => {
+  if (!root) return [];
+  return cachedMention(root, query);
+});
+
+ipcMain.handle('turn:askAnswer', async (_e, sessionId, op, target, payload) => {
+  const name = op === 'editor_save' ? 'editor_save' : 'pick';
+  const body = payload && typeof payload === 'object' ? payload : {};
+  if (peerConn) {
+    const r = await collabForward(name, { target: String(target || ''), ...body }).catch(() => null);
+    return !!(r && r.ok && r.result);
+  }
+  try {
+    if (sessionId) await openResident(sessionId);
+    return await residentRequest(name, { target: String(target || ''), ...body }, 10_000);
+  } catch (e) {
+    rendererLog('[ask] ' + ((e && e.message) || e));
     return false;
   }
 });

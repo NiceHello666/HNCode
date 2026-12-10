@@ -27,7 +27,7 @@ import { todosAllComplete } from '../node_modules/@hncode/hncode/src/panels.js';
 // THE STATUS SENTENCE IS THE TERMINAL'S, not a second spelling of it: the same function builds
 // it for both front ends, so the figures, their order and the words around them cannot drift.
 import { statusTallyText, setStatusLang } from '../node_modules/@hncode/hncode/src/status-line.js';
-import { createCommandRunner, NATIVE_COMMANDS } from './command-runner.js';
+import { createCommandRunner, NATIVE_COMMANDS, KNOWN_COMMANDS } from './command-runner.js';
 import { createSessionActions } from './session-actions.js';
 import { createCapture } from './capture.js';
 import { createMention } from './mention.js';
@@ -138,6 +138,10 @@ const state = {
   runtime: {},
   // Pasted images waiting for the next message. Bytes, not paths: see attachImage.
   attachments: [],
+  // HOW THE RAIL IS GROUPED: 'day' (newest first, separated by calendar day) or 'folder' (one block per
+  // working directory, newest folder first). The terminal's session picker offers the same two views, and a
+  // window that only has one of them cannot answer "which conversation was in that project".
+  railGrouping: localStorage.getItem('hncode.railGrouping') === 'folder' ? 'folder' : 'day',
 };
 
 /** How each permission level is described. The chip shows the name; the popover shows both. */
@@ -196,6 +200,9 @@ function applyLang(lang) {
   // language switch left one line of the interface in the previous language — the most prominent
   // one, in the middle of an otherwise translated window.
   if ($('#newPane') && !$('#newPane').hidden) typeGreeting();
+  // THE GROUPING SWITCH'S TOOLTIP IS A SENTENCE TOO, and its text depends on which view is on — so it is
+  // rewritten here rather than left in whichever language it was first painted in.
+  paintGroupToggle();
   updateAbout();
 }
 
@@ -614,6 +621,16 @@ function openSessionMenu(e, s) {
   document.querySelectorAll('.ctx-menu').forEach((n) => n.remove());
   const menu = el('div', 'ctx-menu');
   const items = [
+    [t('sessions.archive'), async () => {
+      // AN ARCHIVED SESSION IS KEPT, not deleted. It stays in the store with a flag and leaves the rail;
+      // /archive list in the terminal brings one back, and so does this menu's own un-archive action below.
+      // A conversation that has served its purpose is not worth deleting — the cost block above answers
+      // "what did I spend on it", and the file is the record.
+      await window.hncode.sessions.setArchived(s.id, true);
+      showContextNotice(t('sessions.archived'));
+      if (state.currentId === s.id) showNewPane(true);
+      refreshSessions();
+    }],
     [t('sessions.fork'), async () => {
       // A RUNNING TURN IS NOT ON DISK YET. The fork copies the FILE, so the turn in flight would
       // be missing from the copy — a fork that looks like the conversation but silently lacks
@@ -724,9 +741,18 @@ function openSessionMenu(e, s) {
   // hold it, and opening the conversation to find out means losing the one you were reading. Read
   // from the record rather than the list projection: the list is metadata only by design.
   menu.insertBefore(sessionContextBlock(s), menu.firstChild);
-  menu.style.left = Math.min(e.clientX, window.innerWidth - 180) + 'px';
-  menu.style.top = Math.min(e.clientY, window.innerHeight - 120) + 'px';
+  // ON SCREEN, MEASURED RATHER THAN GUESSED. The menu carries a cost block plus six actions, and the
+  // fixed insets it used (120px tall, 180px wide) were smaller than the thing being placed — so a menu
+  // opened near the bottom or the right edge of the window came out cut off, its last actions outside
+  // the viewport. The node is measured AFTER it is in the DOM but before the reader sees a wrong place,
+  // and each axis clamps against the real height.
+  menu.style.visibility = 'hidden';
   document.body.appendChild(menu);
+  const mw = menu.offsetWidth || 180;
+  const mh = menu.offsetHeight || 240;
+  menu.style.left = Math.max(4, Math.min(e.clientX, window.innerWidth - mw - 4)) + 'px';
+  menu.style.top = Math.max(4, Math.min(e.clientY, window.innerHeight - mh - 4)) + 'px';
+  menu.style.visibility = '';
   const close = () => { menu.remove(); document.removeEventListener('mousedown', onDoc, true); document.removeEventListener('keydown', onKey); };
   const onDoc = (ev) => { if (!menu.contains(ev.target)) close(); };
   const onKey = (ev) => { if (ev.key === 'Escape') close(); };
@@ -837,16 +863,63 @@ function renderSessions(reset = true) {
   // A HUNDRED ROWS IN ONE ORDER IS A LIST NOBODY FINDS ANYTHING IN. The rows arrive newest first,
   // and a separator at each boundary is the smallest thing that makes the order readable — it
   // marks the group the reader is in without restructuring what the paging appends to.
-  let lastGroup = from > 0 ? dayGroup(shown[from - 1].updatedAt) : null;
+  //
+  // TWO WAYS TO GROUP, because there are two questions: "what did I do recently" and "which
+  // conversation was in that project". The folder view orders by folder and then by recency, so a
+  // block appears once and its newest conversation is at the top of it.
+  const folderView = state.railGrouping === 'folder';
+  const ordered = folderView ? byFolder(shown) : shown;
+  let lastGroup = from > 0 ? groupLabel(ordered[from - 1], folderView) : null;
   for (let i = from; i < to; i++) {
-    const group = dayGroup(shown[i].updatedAt);
+    const group = groupLabel(ordered[i], folderView);
     if (group !== lastGroup) {
       list.appendChild(el('div', 'rail-group', group));
       lastGroup = group;
     }
-    list.appendChild(sessionRow(shown[i]));
+    list.appendChild(sessionRow(ordered[i]));
   }
   state.sessionShown = to;
+}
+
+/**
+ * The sessions ordered by folder, newest folder first.
+ *
+ * WITHIN A FOLDER the newest conversation comes first, so the block reads the way the day view does. The folder
+ * order is the newest conversation in each one: a project touched this morning belongs above one touched last
+ * week, which is the order the reader already expects from the day view.
+ */
+function byFolder(list) {
+  const rank = new Map();
+  for (const s of list) {
+    const key = folderOf(s);
+    const at = Number(s.updatedAt) || 0;
+    if (!rank.has(key) || at > rank.get(key)) rank.set(key, at);
+  }
+  return list.slice().sort((a, b) => {
+    const ka = folderOf(a);
+    const kb = folderOf(b);
+    if (ka !== kb) return (rank.get(kb) || 0) - (rank.get(ka) || 0) || ka.localeCompare(kb);
+    return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
+  });
+}
+
+/**
+ * The folder a session ran in, as the rail names it.
+ *
+ * THE LAST TWO SEGMENTS, because the full path does not fit and the tail is what identifies a project: two
+ * checkouts of the same repo differ there, and the drive letter does not. A session with no recorded folder
+ * gets a label of its own rather than an empty header, which would read as a missing row.
+ */
+function folderOf(s) {
+  const ws = String((s && s.workspace) || '');
+  if (!ws) return '';
+  return ws.split(/[\\/]/).filter(Boolean).slice(-2).join('/');
+}
+
+/** The heading a row belongs under, for whichever view is on. */
+function groupLabel(s, folderView) {
+  if (!folderView) return dayGroup(s.updatedAt);
+  return folderOf(s) || t('sessions.noFolder');
 }
 
 /**
@@ -3526,6 +3599,176 @@ function showContextNotice(text) {
 }
 
 /**
+ * A BLOCK OF LINES A COMMAND WROTE, in its own sheet.
+ *
+ * The terminal opens a full-screen panel for these, because a diff in the scrollback is unreadable once the next
+ * tool result lands under it. The window gets the same shape: a titled frame, monospace, scrollable, and a Copy
+ * button because the first thing anyone does with `git log` output is take it somewhere.
+ */
+function showPanel(title, lines) {
+  const body = $('#panelBody');
+  const head = $('#panelTitle');
+  if (!body || !head) return;
+  head.textContent = String(title || '');
+  body.textContent = (Array.isArray(lines) ? lines : []).map((l) => String(l == null ? '' : l)).join('\n');
+  body.scrollTop = 0;
+  $('#panelSheet').hidden = false;
+}
+
+$('#panelClose')?.addEventListener('click', () => { $('#panelSheet').hidden = true; });
+$('#panelSheet')?.addEventListener('click', (e) => {
+  if (e.target === $('#panelSheet')) $('#panelSheet').hidden = true;
+});
+$('#panelCopy')?.addEventListener('click', async () => {
+  const got = await copyToClipboard(($('#panelBody') || {}).textContent || '');
+  showContextNotice(t(got ? 'panel.copied' : 'panel.copyFailed'));
+});
+
+/**
+ * A LIST TO CHOOSE FROM.
+ *
+ * TWO SOURCES. A request from the server (`/log`, `/output-style`) carries labels only — a picker item holds
+ * callbacks on the terminal side, and a callback cannot travel — so the answer is the POSITION of the row and the
+ * server runs what it kept. A picker the window opened itself (`/search`, `/files`) keeps its own `onPick`, because
+ * the callback is already on this side.
+ *
+ * A picker that is not searchable hides the field rather than showing one that filters nothing: a control that does
+ * nothing is worse than no control.
+ */
+let pickRequest = null;
+
+function paintPicks() {
+  const list = $('#pickList');
+  if (!list || !pickRequest) return;
+  const q = String(($('#pickSearch') || {}).value || '').trim().toLowerCase();
+  list.textContent = '';
+  const rows = pickRequest.items
+    .map((it, i) => ({ it, i }))
+    .filter(({ it }) => !q || String(it.label || '').toLowerCase().includes(q)
+      || String(it.sub || '').toLowerCase().includes(q));
+  if (!rows.length) {
+    list.appendChild(el('div', 'pick-empty', t('pick.none')));
+    return;
+  }
+  for (const { it, i } of rows) {
+    const row = el('button', 'pick-row');
+    row.type = 'button';
+    row.setAttribute('role', 'option');
+    row.appendChild(el('span', 'pick-label', it.label));
+    if (it.sub) row.appendChild(el('span', 'pick-sub', it.sub));
+    row.addEventListener('click', () => answerPick(i, false));
+    list.appendChild(row);
+  }
+}
+
+/** Take the sheet down and run whichever half owns this picker. */
+function answerPick(index, cancelled) {
+  if (!pickRequest) return;
+  const { sessionId, id, items, onPick, onCancel } = pickRequest;
+  pickRequest = null;
+  $('#pickSheet').hidden = true;
+  if (onPick || onCancel) {
+    // THE WINDOW'S OWN PICKER. Its callback is here, so it runs here — no round trip, and no timeout to wait out.
+    try {
+      if (cancelled) { if (onCancel) onCancel(); return; }
+      const chosen = items[index];
+      if (chosen && onPick) onPick(chosen, index);
+    } catch (e) {
+      showContextNotice(t('cmd.dispatchFailed', { name: 'pick', why: (e && e.message) || '' }));
+    }
+    return;
+  }
+  window.hncode.turn.pick(sessionId, id, index, !!cancelled).catch(() => { /* the command has its own timeout */ });
+}
+
+function openPickSheet(request) {
+  const sheet = $('#pickSheet');
+  if (!sheet) return;
+  pickRequest = {
+    sessionId: request.sessionId || state.currentId,
+    id: String(request.id || ''),
+    items: Array.isArray(request.items) ? request.items : [],
+    onPick: typeof request.onPick === 'function' ? request.onPick : null,
+    onCancel: typeof request.onCancel === 'function' ? request.onCancel : null,
+  };
+  $('#pickTitle').textContent = String(request.title || '');
+  const hint = $('#pickHint');
+  hint.textContent = String(request.hint || '');
+  hint.hidden = !request.hint;
+  const search = $('#pickSearch');
+  search.value = '';
+  search.hidden = request.searchable === false;
+  paintPicks();
+  sheet.hidden = false;
+  if (request.searchable === false) search.blur();
+  else search.focus();
+}
+
+/** Open the sheet for a picker this window owns. Named separately so a caller reads as what it does. */
+function openPick(spec) { openPickSheet(spec); }
+
+$('#pickSearch')?.addEventListener('input', paintPicks);
+$('#pickSearch')?.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const first = $('#pickList')?.querySelector('.pick-row');
+  if (first) first.click();
+});
+$('#pickCancel')?.addEventListener('click', () => answerPick(-1, true));
+$('#pickSheet')?.addEventListener('click', (e) => {
+  if (e.target === $('#pickSheet')) answerPick(-1, true);
+});
+
+/**
+ * A BUFFER A COMMAND WANTS EDITED.
+ *
+ * The window owns the editing surface, the command owns what the text means: `/keybindings edit` and
+ * `/output-style edit` both hand over a file's text and take back whatever the reader leaves.
+ */
+let editorRequest = null;
+
+function openEditorSheet(request) {
+  const sheet = $('#editorSheet');
+  if (!sheet) return;
+  editorRequest = {
+    sessionId: request.sessionId || state.currentId,
+    id: String(request.id || ''),
+  };
+  $('#editorTitle').textContent = String(request.title || '');
+  const hint = $('#editorHint');
+  hint.textContent = String(request.hint || '');
+  hint.hidden = !request.hint;
+  const body = $('#editorBody');
+  body.value = String(request.text || '');
+  sheet.hidden = false;
+  body.focus();
+  body.setSelectionRange(0, 0);
+  body.scrollTop = 0;
+}
+
+function answerEditor(text, cancelled) {
+  if (!editorRequest) return;
+  const { sessionId, id } = editorRequest;
+  editorRequest = null;
+  $('#editorSheet').hidden = true;
+  window.hncode.turn.editorSave(sessionId, id, text, !!cancelled)
+    .catch(() => { /* the command has its own timeout */ });
+}
+
+$('#editorSave')?.addEventListener('click', () => answerEditor(($('#editorBody') || {}).value || '', false));
+$('#editorCancel')?.addEventListener('click', () => answerEditor('', true));
+$('#editorSheet')?.addEventListener('click', (e) => {
+  if (e.target === $('#editorSheet')) answerEditor('', true);
+});
+$('#editorBody')?.addEventListener('keydown', (e) => {
+  // Ctrl+S SAVES. The terminal's editor uses the same chord, and a textarea would otherwise only ever lose the
+  // buffer — there is no other way out that keeps what was typed.
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    answerEditor($('#editorBody').value, false);
+  }
+});
+
+/**
  * Append streamed output to an open tool card.
  *
  * Two costs were paid on EVERY chunk: a scan of every `.tool` element in the transcript to find
@@ -3658,6 +3901,19 @@ function onTurnEvent({ sessionId, event }) {
   // `currentAssistant()` is deliberately NOT called here: gauge and lifecycle events must
   // not create a message row.
   switch (event.type) {
+    case 'panel':
+      // A BLOCK OF LINES A COMMAND WROTE. `/git`, `/log`, `/diff`, `/checkpoints` and the rest draw into a panel in
+      // the terminal; a toast would have been gone before a diff could be read, so this gets a sheet.
+      showPanel(event.title, event.lines);
+      return;
+    case 'picker-request':
+      // A LIST A COMMAND WANTS CHOSEN FROM. Answering it is what lets the command finish: `onPick` runs on the
+      // server, so the dialog is only the reader's half.
+      openPickSheet(event);
+      return;
+    case 'editor-request':
+      openEditorSheet(event);
+      return;
     case 'data': {
       const m = currentAssistant();
       const chunk = String(event.text || '');
@@ -4851,10 +5107,12 @@ async function send() {
     }
     const [command, ...rest] = text.slice(1).split(/\s+/);
     const arg = rest.join(' ');
-    // Try a native control FIRST. A command like /model must not create a session id —
+    // Try a known command FIRST. A command like /model must not create a session id —
     // that would leave the next ordinary message looking for a saved session that does not
-    // exist, and it would lose the workspace.
-    if (NATIVE_COMMANDS.has(command) && runCommand(command, arg)) {
+    // exist, and it would lose the workspace. "Known" covers both the ones this window answers
+    // itself and the ones the server runs; `run` decides which, and returns false for anything
+    // it will not consume.
+    if (KNOWN_COMMANDS.has(command) && runCommand(command, arg)) {
       input.value = '';
       input.style.height = '';
       return;
@@ -6577,12 +6835,28 @@ $('#composer').addEventListener('submit', (e) => {
  */
 function createDictation({ getInput }) {
   const mic = $('#micBtn');
+  const micNew = $('#newMicBtn');
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  // NO RECOGNISER MEANS NO BUTTON. Showing one that cannot work is worse than not having it.
-  if (!Rec || !mic) {
+  // NO RECOGNISER MEANS NO BUTTON, on EITHER composer. The empty state carries its own mic (the new
+  // session is where a conversation begins), and hiding only one of them left a visible button that did
+  // nothing at all — which is exactly the "点不动" a reader reported.
+  if (!Rec || (!mic && !micNew)) {
     if (mic) mic.hidden = true;
+    if (micNew) micNew.hidden = true;
     return { available: false, toggle() {}, holdStart() {}, holdEnd() {} };
   }
+  const note = $('#micNote');
+  const noteNew = $('#newMicNote');
+  // THE NOTE BESIDE WHICHEVER MIC WAS TOUCHED. The two composers are siblings and only one is on screen;
+  // painting the failure beside the other one put the message on a hidden row.
+  const notes = () => [note, noteNew].filter(Boolean);
+  const paintNote = (msg, bad) => {
+    for (const n of notes()) {
+      n.textContent = msg || '';
+      n.hidden = !msg;
+      n.classList.toggle('failed', !!bad);
+    }
+  };
   let rec = null;
   let on = false;
   let held = false;
@@ -6590,33 +6864,29 @@ function createDictation({ getInput }) {
   // WHY THE LAST ATTEMPT DID NOT WORK, said next to the button. The failure used to arrive as a
   // transcript row far from the thing that was clicked, so a button that lit up for 300ms and went
   // dark again looked like it had done nothing at all.
-  const note = $('#micNote');
+  const mics = () => [mic, micNew].filter(Boolean);
   let sayTimer = null;
-  const paintNote = (msg, bad) => {
-    if (!note) return;
-    note.textContent = msg || '';
-    note.hidden = !msg;
-    note.classList.toggle('failed', !!bad);
-  };
   const say = (msg) => {
-    mic.title = msg || t('voice.hint');
+    for (const m of mics()) m.title = msg || t('voice.hint');
     if (!msg) return;
     paintNote(msg, true);
-    mic.classList.add('failed');
+    for (const m of mics()) m.classList.add('failed');
     clearTimeout(sayTimer);
     sayTimer = setTimeout(() => {
-      mic.classList.remove('failed');
-      mic.title = t('voice.hint');
+      for (const m of mics()) m.classList.remove('failed');
+      for (const m of mics()) m.title = t('voice.hint');
       paintNote('', false);
     }, 8000);
   };
   const setOn = (v) => {
     on = v;
-    mic.classList.toggle('on', v);
-    mic.setAttribute('aria-pressed', v ? 'true' : 'false');
-    mic.title = v ? t('voice.listening') : t('voice.hint');
+    for (const m of mics()) {
+      m.classList.toggle('on', v);
+      m.setAttribute('aria-pressed', v ? 'true' : 'false');
+      m.title = v ? t('voice.listening') : t('voice.hint');
+    }
     if (v) { clearTimeout(sayTimer); paintNote(t('voice.listening'), false); }
-    else if (note && !note.classList.contains('failed')) paintNote('', false);
+    else if (!notes().some((n) => n.classList.contains('failed'))) paintNote('', false);
   };
   const stop = () => { try { rec && rec.stop(); } catch { /* already stopped */ } };
   const start = () => {
@@ -6667,7 +6937,9 @@ function createDictation({ getInput }) {
   // which the keyboard handler below decides by timing.
   const holdStart = () => { held = true; if (!on) start(); };
   const holdEnd = () => { held = false; if (on) stop(); };
-  mic.addEventListener('click', () => toggle());
+  // BOTH BUTTONS TOGGLE. Only the conversation's mic was wired, so the new-session pane's mic drew
+  // itself, accepted the click, and did nothing — the report was "点不动".
+  for (const m of mics()) m.addEventListener('click', () => toggle());
   return { available: true, toggle, holdStart, holdEnd, isOn: () => on };
 }
 
@@ -7201,6 +7473,27 @@ $('#searchInput').addEventListener('input', () => renderSessions(true));
 $('#searchInput').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('#searchInput').value = ''; renderSessions(true); $('#searchInput').blur(); }
 });
+
+// WHICH WAY THE RAIL IS GROUPED. Kept in localStorage because it is a reading habit, not a session fact:
+// someone who thinks in projects wants that view every time the window opens.
+$('#railGroupToggle')?.addEventListener('click', () => {
+  state.railGrouping = state.railGrouping === 'folder' ? 'day' : 'folder';
+  try { localStorage.setItem('hncode.railGrouping', state.railGrouping); } catch { /* a private window refuses */ }
+  paintGroupToggle();
+  renderSessions(true);
+});
+
+/** The switch says which view is on: its icon alone cannot. */
+function paintGroupToggle() {
+  const btn = $('#railGroupToggle');
+  if (!btn) return;
+  const folder = state.railGrouping === 'folder';
+  btn.classList.toggle('on', folder);
+  btn.title = t(folder ? 'sessions.groupByDay' : 'sessions.groupByFolder');
+  btn.dataset.i18nTitle = folder ? 'sessions.groupByDay' : 'sessions.groupByFolder';
+  btn.setAttribute('aria-pressed', folder ? 'true' : 'false');
+}
+paintGroupToggle();
 
 // All three chips open the SAME picker, anchored to whichever one the pointer is on. The third is
 // the one in Settings, which used to have no control at all.
@@ -8353,8 +8646,9 @@ function updateCommandPanel() {
   if (!value.startsWith('/') || value.includes(' ')) { panel.hidden = true; return; }
   const q = value.slice(1).toLowerCase();
   // Only offer commands with a real control here; the rest would be sent as a prompt the
-  // headless CLI does not dispatch, which looks like a click that does nothing.
-  const native = state.commands.filter((c) => NATIVE_COMMANDS.has(c.name)
+  // headless CLI does not dispatch, which looks like a click that does nothing. "Real control"
+  // includes the ones the server runs — a forwarded command still ends somewhere.
+  const native = state.commands.filter((c) => KNOWN_COMMANDS.has(c.name)
     && (c.name.toLowerCase().includes(q)
       || (c.aliases || []).some((al) => al.toLowerCase().includes(q))));
   // A PLUGIN'S entry has a real control too — its own, in the main process — so it belongs in the
@@ -8791,6 +9085,7 @@ const runCommand = createCommandRunner({
   $, el, t, state, notice: showContextNotice, paintGoalLine, openSettings, renderPermission, closeModelPopover, openSub, openModelPopover,
   openStatsPanel,
   openUndoSheet,
+  openPick,
   sendText: sendTextThroughComposer,
   refreshSessions,
   applyTheme,

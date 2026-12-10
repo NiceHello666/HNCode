@@ -52,7 +52,8 @@ const cases = [
   ['send is disabled until a folder exists', app, 'btn.disabled = !mine && !canSend'],
   ['both context rings update', app, "{ ring: $('#newCtxRing'), fill: $('#newCtxFill') }"],
   ['stderr is surfaced', app, 'turn.onStderr'],
-  ['command palette is filtered', app, 'NATIVE_COMMANDS.has(c.name)'],
+  // The palette lists what the window can actually run: its own commands and the ones the server runs.
+  ['command palette is filtered', app, 'KNOWN_COMMANDS.has(c.name)'],
   // THE TRANSCRIPT IS NOT RE-READ WHEN A TURN ENDS. It was built from the events, and under a
   // resident server the write happens on the server's schedule — reading the file back here could
   // put the pre-turn transcript on screen and erase the answer that had just streamed.

@@ -32,7 +32,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-import { resolveConfig } from './config.js';
+import { resolveConfig, pickApiKey } from './config.js';
 import * as sess from './session.js';
 // THE TURN IS THE TERMINAL'S. See the note on `LiveSession`: a second implementation drifted, and
 // the thing it lost first was the system prompt.
@@ -55,6 +55,10 @@ import { rewind as rewindFiles, describeRewind } from './file-history.js';
 // starts a terminal, so it has to install its own or the tool is inert — see `installGoalBinding`.
 import { installGoalStore } from './tools/goal.js';
 import { transcriptRows } from './transcript-rows.js';
+// THE TERMINAL'S OWN TASK ORDERING AND KEYBINDING LOADER. `/tasks` and `/keybindings` run here now, and a second
+// sort or a second parser would be a second opinion about what is running and what a key does.
+import { sortedTasks } from './agent-task.js';
+import { loadKeybindings } from './keybindings.js';
 
 /**
  * Whether a transcript event survives an undo that cuts the messages at `cutAt`.
@@ -135,6 +139,10 @@ export function serveSocketPath() {
 // window that was closed without saying goodbye does not hold a session open forever.
 const IDLE_DROP_MS = 120_000;
 
+// HOW LONG A COMMAND WAITS FOR THE WINDOW TO ANSWER A PICKER. Long enough for a reader to choose from a list,
+// short enough that a closed window does not leave a session waiting on a dialog nobody can see.
+const ASK_TIMEOUT_MS = 300_000;
+
 /**
  * One running conversation.
  *
@@ -158,6 +166,9 @@ class LiveSession {
     this.pendingApprovals = new Map();
     // Questions wait in their own map: an approval resolves to true/false, a question to answers.
     this.pendingQuestions = new Map();
+    // A PICKER OR AN EDITOR THE WINDOW IS SHOWING. Keyed by the id the request went out with, because the answer
+    // names it — the envelope's own id belongs to the answer message, not to the dialog.
+    this.pendingAsks = new Map();
     this.stopped = false;
 
     // THE SAME STATE AND HOST THE TERMINAL BUILD. `runTurn` reads the session through them —
@@ -223,21 +234,206 @@ class LiveSession {
     this.host.sendPrompt = (text, opts) => this.runTurn(String(text || ''), opts);
     this.host.saveSession = () => { try { this.save(); } catch { /* best effort */ } };
     this.host.renderFrame = () => { /* nothing is painted here; the window repaints from the events */ };
-    // THE INTERACTIVE HALF OF A COMMAND. A picker, a form and an editor all need a reader to answer them, and a
-    // server has none — so a command that reaches for one says so instead of throwing. The window implements the
-    // few that matter (`/undo`, `/memory`, `/permissions`) against its own controls.
-    const noReader = (what) => () => {
-      this.publish('notice', { text: `${what} needs a window to answer it; use the desktop app.`, role: 'error' });
+    this.host.noteCtxAfterShrink = (tokens) => {
+      this.state.ctxReportedOnce = false;
+      this.state.ctxSource = 'estimate';
+      this.state.ctxTokens = Number(tokens) || 0;
+      this.state.ctxPercent = this.state.ctxMax > 0 ? this.state.ctxTokens / this.state.ctxMax * 100 : 0;
+      this.publish('context', { tokens: this.state.ctxTokens, max: this.state.ctxMax || this.cfg.maxContextTokens });
     };
-    this.host.openPicker = noReader('that choice');
-    this.host.openForm = noReader('that form');
-    this.host.openEditor = noReader('that editor');
+    // THE INTERACTIVE HALF OF A COMMAND. A picker, an editor and a form all need a reader to answer them, and this
+    // process has none — so the request travels to the window, which draws it, and the answer comes back as the
+    // `pick` / `editor_save` requests. `openPanel` needs no answer: the lines go out and the command is done.
+    //
+    // WHAT THIS REPLACED. Each of these used to be a refusal saying "use the desktop app" — which was true and
+    // useless: the desktop app was what sent the command. So every `/git`, `/log`, `/diff`, `/keybindings`,
+    // `/experiments` and `/output-style` answered with a line telling the reader to go where they already were.
+    this.host.openPanel = (title, lines) => {
+      this.publish('panel', {
+        title: String(title || ''),
+        lines: (Array.isArray(lines) ? lines : []).map((l) => String(l == null ? '' : l)),
+      });
+    };
+    this.host.openPicker = (spec) => this._ask({ ...(spec || {}), kind: 'picker' });
+    this.host.openEditor = (spec) => this._ask({ ...(spec || {}), kind: 'editor' });
+    // A FORM needs more than two answers — fields, a chooser, a submit — and the window has no sheet for one. Say
+    // so plainly rather than pretending; every command that reaches for one has a typed path that does the same.
+    this.host.openForm = () => {
+      this.publish('notice', { text: 'that form needs a terminal; the typed command does the same thing', role: 'error' });
+    };
     this.host.quit = () => { /* there is no terminal to quit */ };
+    // THE TASK BROWSER, AS A PANEL. The terminal's version is a full-screen takeover with a stop key and live
+    // refresh; here the same rows arrive as a block of text, which is what the window can draw and what a reader
+    // needs to answer "what is still running". `sortedTasks` is the terminal's own ordering.
+    this.host.openTasksPanel = () => {
+      try {
+        const ctx = this.state.agent && this.state.agent.ctx;
+        const rows = ctx ? sortedTasks(ctx) : [];
+        if (!rows.length) {
+          this.publish('panel', { title: 'Background tasks', lines: ['No background tasks.'] });
+          return;
+        }
+        this.publish('panel', {
+          title: `Background tasks (${rows.length})`,
+          lines: rows.map((t) => {
+            const when = t.startedAt ? new Date(t.startedAt).toLocaleTimeString().slice(0, 8) : '';
+            const what = String(t.summary || t.description || t.command || t.prompt || '').slice(0, 120);
+            return `  ${String(t.status || 'running').padEnd(10)} ${String(t.id || '').padEnd(12)} ${when}  ${what}`;
+          }),
+        });
+      } catch (e) {
+        this.publish('notice', { text: `could not list tasks: ${(e && e.message) || e}`, role: 'error' });
+      }
+    };
+    // THE PLUGIN AND SKILL BROWSERS ARE THE WINDOW'S OWN PAGES. A command that opens one from the server would open
+    // a second copy of a page the rail already has, so the answer names where it is.
+    this.host.openRegistryBrowser = (kind) => {
+      this.publish('notice', {
+        text: `the ${kind} list is in the window's rail, under ${kind === 'skills' ? 'Skills' : 'Plugins'}`,
+        role: 'system',
+      });
+    };
+    // KEYBINDINGS ARE A TERMINAL SURFACE. The window has its own shortcut sheet and remapping a key the terminal
+    // will never see is not an operation this process can perform — so the loader runs, and its verdict is reported.
+    this.host.refreshKeybindings = () => {
+      try {
+        const loaded = loadKeybindings();
+        return loaded;
+      } catch (e) {
+        this.publish('notice', { text: `could not read keybindings: ${(e && e.message) || e}`, role: 'error' });
+        return { bindings: new Map(), errors: [] };
+      }
+    };
+    // A TEAMMATE IS AN AGENT IN THIS PROCESS, so this is the terminal's own spawner — imported here rather than
+    // copied. A member with no agent is a line in a file nobody reads.
+    this.host.spawnTeammates = async (teamName, members) => {
+      try {
+        const { spawnMany } = await import('./team/spawn.js');
+        return spawnMany(teamName, members, {
+          cfg: this.cfg,
+          cwd: this.state.cwd || this.cfg.workspace,
+          onEvent: (ev) => {
+            if (ev.type === 'start') this.publish('notice', { text: `Teammate ${ev.name} started (${ev.taskId}).`, role: 'system' });
+            if (ev.type === 'error') this.publish('notice', { text: `Teammate ${ev.name} failed: ${ev.error}`, role: 'error' });
+          },
+        });
+      } catch (e) {
+        this.publish('notice', { text: `could not start teammates: ${(e && e.message) || e}`, role: 'error' });
+        return [];
+      }
+    };
+    // THERE IS NO TTY HERE. `/vim` hands the composer to $EDITOR, which needs a terminal this process does not have;
+    // the window's own composer is the editor in that sense, so this reports rather than failing silently.
+    this.host.editComposerExternal = () => ({
+      ok: false,
+      saved: false,
+      text: '',
+      error: 'the external editor needs a terminal — the composer is already an editor here',
+    });
+    // `/move` HANDS BACK A NEW SESSION. The record, the state and the folder all have to follow, or every later save
+    // writes the directory the session was moved away from.
+    this.host.replaceSession = (next) => {
+      if (!next) return;
+      this.record = next;
+      this.messages = Array.isArray(next.messages) ? next.messages : [];
+      next.messages = this.messages;
+      this.state.session = next;
+      this.host.session = next;
+      this.cfg.workspace = next.workspace || this.cfg.workspace;
+      this.state.workspace = next.workspace || this.state.workspace;
+      this.state.cwd = next.workspace || this.state.cwd;
+      try { this.save(); } catch { /* the move already happened in memory */ }
+    };
+    this.host.persistState = () => { try { this.save(); } catch { /* best effort */ } };
+    // A FULL RELOAD IS A CONFIG RELOAD. Plugins are loaded when this process starts and the window reloads them
+    // through its own registry, so the answer is the fresh config plus an empty notice list.
+    this.host.reloadConfig = () => {
+      try {
+        const fresh = resolveConfig();
+        Object.assign(this.cfg, fresh);
+        return fresh;
+      } catch (e) {
+        this.publish('notice', { text: `could not reload config: ${(e && e.message) || e}`, role: 'error' });
+        return null;
+      }
+    };
+    this.host.reloadPlugins = async () => [];
     // THE STATUS FIELDS A COMMAND PUBLISHES. The terminal's host has a view that carries them; here they are
     // events like everything else, so a `/compact` that reports its queue does not throw for want of a method.
     this.host.pubStatusField = (field, value) => {
       this.publish('status', { field: String(field || ''), value });
     };
+  }
+
+  /**
+   * Put a question to the window on a command's behalf and hand the answer back to that command.
+   *
+   * IT ANSWERS THE CALLBACK, NOT THE CALLER. `openPicker` in the terminal returns nothing: the command hands over
+   * `onPick` and expects it to run when the reader chooses. So the request goes out and, when the answer arrives,
+   * the same callback the terminal would run is called — with the SAME item object, so a command that reads a
+   * field off it (`style`, `hit`, `action`) works on both front ends.
+   *
+   * A DIALOG NOBODY ANSWERS DOES NOT HOLD THE SESSION. If the window closes with a picker still up, the timer
+   * fires, the command is told, and `onCancel` runs — which is what the terminal does when the reader presses Esc.
+   */
+  _ask(spec) {
+    const id = `ask${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const kind = spec.kind === 'editor' ? 'editor' : 'picker';
+    const items = Array.isArray(spec.items) ? spec.items : [];
+    this.pendingAsks.set(id, { kind, spec, items });
+    if (kind === 'picker') {
+      this.publish('picker-request', {
+        id,
+        title: String(spec.title || ''),
+        // LABELS AND SUBTITLES ONLY. A picker item carries callbacks in the terminal, and a callback cannot travel;
+        // what the window shows is what it can name, and what it names is the INDEX it sends back.
+        items: items.map((it) => ({ label: String((it && it.label) || ''), sub: String((it && it.sub) || '') })),
+        searchable: spec.searchable !== false,
+        hint: String(spec.hint || ''),
+      });
+    } else {
+      this.publish('editor-request', {
+        id,
+        title: String(spec.title || ''),
+        text: String(spec.text || ''),
+        hint: String(spec.hint || ''),
+      });
+    }
+    const timer = setTimeout(() => {
+      if (!this.pendingAsks.has(id)) return;
+      this.pendingAsks.delete(id);
+      this.publish('notice', { text: 'no answer came from the window', role: 'error' });
+      try { if (kind === 'picker') spec.onCancel && spec.onCancel(); } catch { /* the command is already over */ }
+    }, ASK_TIMEOUT_MS);
+    if (timer.unref) timer.unref();
+    return { id };
+  }
+
+  /**
+   * Take an answer to `_ask` and run what the command asked for.
+   *
+   * `index` is a POSITION, not a label: two rows can read the same and only one of them is the one clicked.
+   */
+  settleAsk(target, payload) {
+    const key = String(target || '');
+    const pending = this.pendingAsks.get(key);
+    if (!pending) return false;
+    this.pendingAsks.delete(key);
+    const { kind, spec, items } = pending;
+    try {
+      if (kind === 'picker') {
+        if (payload && payload.cancelled) { spec.onCancel && spec.onCancel(); return true; }
+        const at = Number(payload && payload.index);
+        if (!Number.isInteger(at) || at < 0 || at >= items.length) return true;
+        spec.onPick && spec.onPick(items[at], at);
+      } else {
+        if (payload && payload.cancelled) { spec.onCancel && spec.onCancel(); return true; }
+        spec.onSave && spec.onSave(String((payload && payload.text) || ''));
+      }
+    } catch (e) {
+      this.publish('notice', { text: `that choice could not be applied: ${(e && e.message) || e}`, role: 'error' });
+    }
+    return true;
   }
 
   /** Send one protocol event to every subscriber. */
@@ -761,6 +957,10 @@ export class SessionServer {
     // A COPY PER SESSION: `runTurn` sets `cfg.workspace` from the session, and a shared object
     // meant two conversations on this server overwrote each other's working directory.
     const own = { ...this.cfg, workspace: record.workspace || this.cfg.workspace };
+    // AND ITS OWN KEY, when the provider declared a pool. Two conversations on the same provider then
+    // split the quota instead of racing for it; the draw is by id, so the session keeps its key across
+    // restarts and its cache prefix stays warm.
+    own.apiKey = pickApiKey(own, record.id);
     const live = new LiveSession({ cfg: own, record });
     this.sessions.set(record.id, live);
     if (key && key !== record.id) this.sessions.set(key, live);
@@ -1075,6 +1275,15 @@ export class SessionServer {
       case 'interrupt': {
         const live = session();
         ctx.reply(msg.id, true, live.interrupt());
+        return;
+      }
+      case 'pick':
+      case 'editor_save': {
+        // THE WINDOW ANSWERED THE DIALOG A COMMAND PUT UP. `target` names which request it answers; an answer to a
+        // dialog that has already timed out is refused rather than applied to whatever took its place.
+        const live = session();
+        const took = live.settleAsk(msg.target, msg);
+        ctx.reply(msg.id, true, took);
         return;
       }
       case 'background': {

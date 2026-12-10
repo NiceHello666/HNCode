@@ -209,6 +209,7 @@ import { statusTallyText, setStatusLang } from './status-line.js';
 import { listStyles, findStyle, styleReminder, writeStyleTemplate, styleDirs, nameFromFile } from './output-styles.js';
 import { EXPERIMENTS, experimentState, enabledExperiments, mergeExperiments, pruneUnknown, describeExperiments, isExperiment } from './experiments.js';
 import { forkMessages, SideThread, recapMessages, digestStats, SIDE_RO_TOOLS, SIDE_TOOL_REFUSAL, sideToolAllowed } from './side-thread.js';
+import { matchKeywords, keywordInstructions } from './magic-keywords.js';
 import { listSchedules, dueSchedules, markRun, describeSchedules, validateEntry, dueWithHistory, readHistory as readScheduleHistory, writeHistory as writeScheduleHistory } from './schedule.js';
 import { packSession, serializeTeleport, parseTeleport, unpackInto, teleportFileName, describeTeleport } from './teleport.js';
 import { buildSteps, renderStep, replaySummary, stateAtStep } from './rollout.js';
@@ -478,6 +479,31 @@ export const AFFINITY_INSTRUCTIONS = {
     + '  case, a better place for the change.\n'
     + '- Offer one or two concrete next steps when they are obvious — not a list of everything possible.',
 };
+
+/**
+ * The tools this turn can actually reach, for a keyword that names one.
+ *
+ * A keyword whose tool is filtered out — `orchestrate` under Plan mode, which drops AgentSwarm — would tell the
+ * model to use something it does not have. The filter is on `cfg.toolFilter`, set for the turn by `runTurn`.
+ */
+function keywordTools(cfg) {
+  const filter = cfg && Array.isArray(cfg.toolFilter) ? cfg.toolFilter : null;
+  if (filter) return new Set(filter);
+  try { return new Set(toolNames()); } catch { return new Set(); }
+}
+
+/**
+ * The prompt-cache key for this turn: the session id, plus an epoch once /fresh has bumped one.
+ *
+ * THE PLAIN ID WHEN THERE IS NO EPOCH. A key that carried a suffix from the start would throw away every warm
+ * prefix the moment this shipped, so an ordinary session has to keep exactly the key it had before. Only a session
+ * whose reader ran /fresh changes, which is the whole point of that command.
+ */
+function cacheSessionKey(session, cfg) {
+  const id = (session && session.id) || (cfg && cfg.sessionId) || '';
+  const epoch = Number(session && session.freshEpoch) || 0;
+  return epoch > 0 ? `${id}:f${epoch}` : id;
+}
 
 // Appended to the system prompt while PLAN MODE is on (/plan). Without this the
 // mode only removed the write tools, leaving the model with no idea what it was
@@ -6347,7 +6373,10 @@ export function makeState({ cfg, session, opts }) {
     composerSel: null,
     pastes: new Map(),
     pasteCounter: 0,
-    queued: [],
+    // A QUEUED LINE SURVIVES A RESTART. The composer collects these while a turn runs, and they used to live only
+    // in memory — closing the terminal threw away whatever the reader had typed next. They are written with the
+    // session now, so a resume brings back both the conversation and the line that was waiting for it.
+    queued: Array.isArray(session && session.queued) ? session.queued.slice() : [],
     running: false,
     spin: 0,
     workMsg: WORKING_MESSAGES[0],   // chosen once per turn
@@ -7019,6 +7048,11 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
       if (key === 'max_context_tokens') cfg.maxContextTokens = Number(raw) || cfg.maxContextTokens;
       if (key === 'provider') cfg.provider = raw;
+      // THE FALLBACK CHAIN is a comma-separated string in the settings UI and an array on cfg. Split once here,
+      // so every reader (the LLM client, /model) sees the same list.
+      if (key === 'fallback_models') {
+        cfg.fallbackModels = raw.split(',').map((s) => s.trim()).filter(Boolean);
+      }
       if (key === 'model') { cfg.model = raw; state.modelLabel = raw; }
       if (key === 'effort') { cfg.effort = raw; state.effort = raw; }
       if (key === 'secondary_model') cfg.secondaryModel = raw;
@@ -8057,6 +8091,124 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           return true;
         },
       });
+      return;
+    }
+    case 'archive': {
+      // ARCHIVE THE SESSION ON SCREEN, OR BRING ONE BACK.
+      //
+      // An archived session is KEPT — the file stays where it is and gains `archivedAt` — so this is the answer for
+      // a conversation that has served its purpose but is not worth deleting. `/sessions archived` is the view that
+      // shows them, and picking one there un-archives it.
+      const parts = raw.trim().split(/\s+/).filter(Boolean);
+      const sub = (parts[0] || '').toLowerCase();
+      if (sub === 'list' || sub === 'archived') {
+        const rows = sess.listSessions(undefined, { archived: true });
+        if (!rows.length) { app(uiText('No archived sessions.')); return; }
+        openPicker({
+          title: uiText('Archived sessions'),
+          hint: '↑↓ move · Enter restore · Del delete · Esc close',
+          items: rows.slice(0, 100).map((s) => ({
+            label: (s.title || uiText('untitled')).slice(0, 30),
+            sub: `${new Date(s.updatedAt || s.createdAt || 0).toLocaleString().slice(0, 19)} · ${s.workspace || ''}`,
+            id: s.id,
+          })),
+          onPick: (it) => {
+            if (!it || !it.id) return true;
+            const ok = sess.setArchived(it.id, false);
+            app(ok ? `Restored ${it.id.slice(0, 8)}.` : `Could not restore ${it.id.slice(0, 8)}.`);
+            return true;
+          },
+          onDelete: (it) => {
+            if (!it || !it.id) return false;
+            const ok = sess.deleteSession(it.id);
+            deleteHistory(it.id);
+            app(ok ? `Deleted session ${it.id.slice(0, 8)}.` : `Could not delete ${it.id.slice(0, 8)}.`);
+            return true;
+          },
+        });
+        return;
+      }
+      if (!session || !session.id) { appErr(uiText('There is no session to archive yet.')); return; }
+      const want = sub === 'off' || sub === 'unarchive' || sub === 'restore' ? false : true;
+      const ok = sess.setArchived(session.id, want);
+      if (!ok) { appErr(`Could not ${want ? 'archive' : 'restore'} ${session.id.slice(0, 8)}.`); return; }
+      app(want
+        ? uiText('Archived this session. /sessions archived lists them; /archive off brings it back.')
+        : uiText('This session is no longer archived.'));
+      return;
+    }
+    case 'fresh': {
+      // RESET THE PROVIDER'S STREAM STATE, AND NOTHING ELSE.
+      //
+      // A wedged stream — an endpoint that keeps sending an empty response, a cached prefix that has gone stale behind
+      // the provider's own cache, a connection that answers nothing — is not fixed by compacting the conversation and
+      // is not fixed by restarting the program. It is fixed by making the NEXT request look like a different
+      // conversation to the provider, which is what a fresh cache key does.
+      //
+      // THE LOCAL TRANSCRIPT IS NOT TOUCHED. The reader's conversation is the one thing that has to survive: /fresh is
+      // for a turn that stopped working, not for a conversation that went wrong. /compact and /undo are the other
+      // halves of the same repair kit.
+      //
+      // THE KEY IS THE SESSION ID PLUS A COUNTER, and the counter lives on the record so it survives a restart. A
+      // stream that wedged before the restart is still wedged after it, and a counter that reset would hand the
+      // provider the same broken prefix back.
+      const sid = (session && session.id) || '';
+      if (!sid) { appErr(uiText('There is no session yet.')); return; }
+      if (state.running) { appErr(uiText('A turn is running — stop it first.')); return; }
+      const next = (Number(session.freshEpoch) || 0) + 1;
+      session.freshEpoch = next;
+      state.freshEpoch = next;
+      try { saveSession(session); } catch { /* best effort: the key still changed for this run */ }
+      app(uiText('Provider stream state reset. The conversation is unchanged; the next request opens a fresh cache key.'));
+      renderFrame();
+      return;
+    }
+    case 'advisor': {
+      // THE SECOND MODEL THAT WATCHES. Bare /advisor reports; a name sets it; `off` clears it. Persisted
+      // like every other model setting, and OFF IS THE DEFAULT — each pass costs one side request on the
+      // reader's account, so this is opt-in, not ambient.
+      const arg = raw.trim();
+      if (!arg) {
+        app(cfg.advisorModel
+          ? `Advisor: ${cfg.advisorModel} — reviews each step. /advisor off to stop.`
+          : uiText('Advisor: off. /advisor <model> to have a second model review each step.'));
+        return;
+      }
+      if (arg.toLowerCase() === 'off' || arg.toLowerCase() === 'none') {
+        cfg.advisorModel = '';
+        try { setConfigString('advisor_model', ''); } catch (e) { appErr(`Could not save this setting: ${e.message}`); }
+        app(uiText('Advisor: off.'));
+        return;
+      }
+      if (!(cfg.raw && cfg.raw.models && cfg.raw.models[arg])) {
+        appErr(uiText(`No model named "${arg}". /model lists the pool.`));
+        return;
+      }
+      cfg.advisorModel = arg;
+      try { setConfigString('advisor_model', arg); } catch (e) { appErr(`Could not save this setting: ${e.message}`); }
+      app(`Advisor: ${arg} — reviews each step and may leave one note.`);
+      return;
+    }
+    case 'pause': {
+      // HOLD THE AGENT AT THE NEXT SAFE BOUNDARY.
+      //
+      // Esc KILLS: the request is aborted, the running tool is stopped, whatever was in flight is lost. A pause
+      // is the other half of that: in-flight work finishes, the agent stops at the step boundary, and /pause
+      // resume lets it carry on with nothing lost. The reader pauses to read what was done so far, not to end it.
+      const arg = raw.trim().toLowerCase();
+      const agent = state.agent;
+      if (arg === 'resume' || arg === 'on' || arg === 'go') {
+        if (!agent || !agent.paused) { app(uiText('The agent is not paused.')); return; }
+        agent.resume();
+        app(uiText('Resumed.'));
+        renderFrame();
+        return;
+      }
+      if (!state.running || !agent) { appErr(uiText('No turn is running.')); return; }
+      if (agent.paused) { app(uiText('Already paused — /pause resume to let it continue.')); return; }
+      agent.pause();
+      app(uiText('Pausing at the next safe boundary — in-flight calls finish first. /pause resume to continue.'));
+      renderFrame();
       return;
     }
     case 'tasks': {
@@ -10033,7 +10185,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       //
       // Plus the tool schemas, like every other writer: `/trim` counts messages, and the request also
       // carries the tools, so leaving them out dropped the gauge by that much more than was freed.
-      sessHost.noteCtxAfterShrink(after + (cfg.toolDefTokens || 0));
+      h.noteCtxAfterShrink(after + (cfg.toolDefTokens || 0));
       state.ctxPercent = usagePercent(state.ctxTokens, state.ctxMax || cfg.maxContextTokens || 1);
       if (session) {
         try {
@@ -10865,6 +11017,59 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         else cp.execSync('pbcopy', { input: last.text });
         app(`Copied to clipboard (${last.text.length} characters).`);
       } catch { appErr(uiText('Clipboard unavailable.')); }
+      return;
+    }
+    case 'annotate': {
+      // PIN NOTES TO A SOURCE, AND PUT THE ANNOTATED TEXT IN THE COMPOSER.
+      //
+      // Feedback a reader can point at — "this line, not that one" — is worth far more than a paragraph the
+      // model must interpret. The source becomes numbered lines, the reader edits notes onto them in the
+      // editor they already have, and what comes back is dropped into the composer with the anchors intact:
+      // the reader sends it when it reads right, alongside anything else they wanted to say.
+      //
+      // TWO SOURCES. `last` annotates the most recent assistant reply, which is where "your answer was
+      // wrong about X" lives; anything else is read as a file path, where "this function is wrong" lives.
+      // Both go through the SAME editor and the SAME paste shape, so there is one thing to learn.
+      const arg = raw.trim();
+      const isReply = !arg || arg === 'last';
+      let title = '';
+      let bodyText = '';
+      if (isReply) {
+        const last = [...state.chat].reverse().find((m) => m.role === 'assistant' && (m.text || '').trim());
+        if (!last) { appErr(uiText('No assistant reply to annotate.')); return; }
+        title = uiText('Annotate the last reply');
+        bodyText = String(last.text).replace(/\r\n/g, '\n');
+      } else {
+        const file = arg.replace(/^~/, os.homedir());
+        let p;
+        try { p = resolvePath(file, { cwd: state.cwd, workspace: state.workspace }); } catch (e) { appErr(e.message); return; }
+        try { bodyText = fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n'); }
+        catch (e) { appErr(`Could not read ${arg}: ${e.message}`); return; }
+        title = `Annotate ${p.replace(/\\/g, '/')}`;
+      }
+      // NUMBERED, so a note can name its line: `3: this check is backwards`.
+      const numbered = bodyText.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
+      openEditor({
+        title,
+        hint: 'Add notes as `LINE: note` lines. Ctrl+S puts the result in the composer · Esc cancels.',
+        text: numbered,
+        onSave: (value) => {
+          // NOTES ONLY, back in `source:line — note` form. Lines left untouched carry no note and are
+          // dropped: the paste is the feedback, not a copy of the source.
+          const src = isReply ? 'reply' : arg.replace(/\\/g, '/');
+          const notes = [];
+          for (const line of String(value || '').split('\n')) {
+            const m = /^\s*(\d+)\s*:\s*(.+)$/.exec(line);
+            if (m && m[2].trim()) notes.push(`${src}:${m[1]} — ${m[2].trim()}`);
+          }
+          if (!notes.length) { app(uiText('No notes — nothing added to the composer.')); return; }
+          state.input = notes.map((n) => `- ${n}`).join('\n') + '\n\n';
+          state.caret = state.input.length;
+          refreshMenu(state);
+          renderFrame();
+          app(uiText('Notes are in the composer — add your own words and send.'));
+        },
+      });
       return;
     }
     case 'add-dir': {
@@ -12632,6 +12837,20 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
     if (cfg.affinity && AFFINITY_INSTRUCTIONS[cfg.affinity]) {
       sysText += '\n\n' + AFFINITY_INSTRUCTIONS[cfg.affinity];
     }
+    // MAGIC KEYWORDS: a standalone word in THIS message asks for a different way of working on this turn only.
+    // See src/magic-keywords.js for the matching rules — a word inside a code span, a fence or an identifier does
+    // not count, because those appear in real prompts all the time and firing on them would change a turn by
+    // accident. The word stays in the user's message; what it adds is an instruction here.
+    if (!asSystem && cfg.magicKeywords !== false) {
+      const active = keywordTools(cfg);
+      const hit = matchKeywords(String(text || ''), active);
+      if (hit.length) {
+        sysText += '\n\n' + keywordInstructions(hit);
+        // SAID OUT LOUD, because a hidden instruction the reader cannot see is indistinguishable from the model
+        // behaving oddly. A notice names what fired and can be turned off with `magic_keywords = false`.
+        try { viewCur.note(`magic keyword: ${hit.join(', ')}`); } catch { /* a notice must not break a turn */ }
+      }
+    }
     // PLAN MODE (/plan): tell the model what to PRODUCE. The tool filter alone
     // only removed its write tools — this is what makes it emit a plan block. A user's own
     // `plan_instructions` is APPENDED, never substituted: replacing this would silently
@@ -13049,13 +13268,16 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       cfg: {
         ...cfg,
         swarm: !!state.swarm,
-        sessionId: (session && session.id) || cfg.sessionId,
         tasks: (state.tasks = state.tasks || {}),
         // The team tools reach the rest of the world through `ctx` (see tools/team.js), and
         // `ctx` IS this object. Spawning is injected here because only the TUI owns the task
         // registry, the model config and the frame callbacks a teammate needs.
         // The one definition, so the tool and `/team add` cannot start different things.
         spawnTeammates: spawn,
+        // A FRESH EPOCH GIVES THE PROVIDER A DIFFERENT CACHE KEY, which is the whole of what /fresh does. Suffixed
+        // only when it is set, so an ordinary session keeps the plain id it has always had — a key that changed
+        // for everyone would throw away every warm prefix on upgrade.
+        sessionId: cacheSessionKey(session, cfg),
       },
       messages, onApproval,
       // Shell hooks are re-read per turn so an edit to hooks.json (or a /hooks
@@ -13653,6 +13875,23 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // continue. Without a row here the transcript simply grew a second
           // assistant bubble with no sign of why, which reads as a glitch.
           viewCur.addChat({ role: 'system', text: `Output limit reached — the answer continues (attempt ${e.attempt}/3).` });
+        }
+        else if (e.type === 'model_fallback') {
+          // THE CHAIN SWITCHED MODELS. Said in the transcript, because the rest of the turn is answered by a
+          // different provider at different rates and the reader must be able to see that happened.
+          viewCur.addChat({
+            role: 'system',
+            text: `${e.from || 'the model'} hit a quota wall (HTTP ${e.status}) — continuing on ${e.to}.`,
+          });
+        }
+        else if (e.type === 'advisor_note') {
+          // THE ADVISOR LEFT A NOTE. A blocker draws the warning colour — the same one an unfinished turn
+          // uses — and a note or concern stays plain: the reviewer's voice is not a failure, and colouring
+          // every note red would make the one real blocker invisible.
+          viewCur.addChat({
+            role: e.severity === 'blocker' ? 'warn' : 'system',
+            text: `advisor ${e.severity}: ${String(e.text || '').replace(/^(note|concern|blocker):\s*/i, '')}`,
+          });
         }
         else if (e.type === 'results_trimmed') {
           // Old tool result bodies were replaced by a pointer to disk to shrink the
@@ -15489,6 +15728,7 @@ export async function startTUI(opts) {
     // `/move` rebinds the closure's session, so every later save writes the new one — and the title bar follows.
     replaceSession: (next) => { session = next; state.session = next; sessHost.session = next; writeWindowTitle(next, stdout); try { sessHost.persistState(); } catch { /* the move already succeeded */ } },
     persistState: () => sessHost.persistState(),
+    noteCtxAfterShrink: (tokens) => noteCtxAfterShrink(tokens),
   });
   // The session-naming implementation, reached by `runTurn` THROUGH the host.
   //
@@ -18343,6 +18583,47 @@ export async function startTUI(opts) {
         renderFrame();
         return;
       }
+    }
+    // Ctrl+R — REVERSE SEARCH through the prompt history. ↑↓ walks the list one entry at a time; this
+    // answers "I typed something like this last week", which walking cannot reach in 500 entries. The
+    // search is over the session's own history file, so nothing from another conversation can land in the
+    // composer. The draft is kept: closing the search returns what was being typed, the same bargain ↑↓
+    // makes.
+    if (t.key === 'c-r' && !state.picker && !state.form && !state.panel && !state.editor && !state.question && !state.menuOpen) {
+      const hist = Array.isArray(state.history) ? state.history.filter((x) => x && x.trim()) : [];
+      if (!hist.length) {
+        app(uiText('No prompt history yet — send a message first.'));
+        renderFrame();
+        return;
+      }
+      // NEWEST FIRST, so the entry the reader just sent is the first thing they see.
+      const items = hist.slice().reverse().map((h, i) => ({
+        label: h.length > 80 ? h.slice(0, 79) + '…' : h,
+        sub: h.split('\n').length > 1 ? `(${h.split('\n').length} lines)` : '',
+        _text: h,
+      }));
+      openPicker({
+        title: 'Search prompts',
+        searchable: true,
+        hint: 'type to filter · Enter paste into composer · Esc cancel',
+        keepInput: true,
+        items,
+        onPick: (it) => {
+          if (!it || !it._text) return true;
+          // REPLACES the composer. The reader picked a whole entry from a search; the half-typed draft
+          // was already stashed by openPicker's keepInput and is recoverable with ↑, so overwriting is
+          // the honest reading of "I chose this one".
+          state.input = it._text;
+          state.caret = state.input.length;
+          state.draftInput = '';
+          state.historyIdx = -1;
+          refreshMenu(state);
+          renderFrame();
+          return true;
+        },
+      });
+      renderFrame();
+      return;
     }
     // Ctrl+A — SELECT ALL of the composer. An ordinary editor key, and its absence was conspicuous:
 

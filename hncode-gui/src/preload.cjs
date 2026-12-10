@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('hncode', {
     rename: (id, title) => ipcRenderer.invoke('sessions:rename', id, title),
     setMode: (id, mode) => ipcRenderer.invoke('sessions:setMode', id, mode),
     setWorkspace: (id, dir) => ipcRenderer.invoke('sessions:setWorkspace', id, dir),
+    // ARCHIVE: the session stays in the store with a flag and leaves the rail. `list` brings it back.
+    setArchived: (id, archived) => ipcRenderer.invoke('sessions:setArchived', id, archived),
   },
   turn: {
     start: (id, text, opts) => ipcRenderer.invoke('turn:start', id, text, opts),
@@ -37,6 +39,10 @@ contextBridge.exposeInMainWorld('hncode', {
     dispatch: (id, cmd, arg) => ipcRenderer.invoke('turn:dispatch', id, cmd, arg),
     // Rewind the conversation and the files its turns touched. The server refuses a mid-turn rewind.
     undo: (id, count) => ipcRenderer.invoke('turn:undo', id, count),
+    // THE ANSWER TO A PICKER OR AN EDITOR THE SERVER PUT UP. `target` names the request, so an answer to a dialog
+    // that has already closed cannot land on whatever took its place.
+    pick: (id, target, index, cancelled) => ipcRenderer.invoke('turn:askAnswer', id, 'pick', target, { index, cancelled }),
+    editorSave: (id, target, text, cancelled) => ipcRenderer.invoke('turn:askAnswer', id, 'editor_save', target, { text, cancelled }),
     onStart: (fn) => ipcRenderer.on('turn-start', (_e, p) => fn(p)),
     onEvent: (fn) => ipcRenderer.on('turn-event', (_e, p) => fn(p)),
     // The state of every session this process owns, pushed whenever it changes.
@@ -129,6 +135,11 @@ contextBridge.exposeInMainWorld('hncode', {
   commands: {
     list: () => ipcRenderer.invoke('commands:list'),
   },
+  search: {
+    // `/search` — a project-wide grep. The Grep tool runs in the main process, so the hits arrive already
+    // filtered by the workspace's ignore files.
+    grep: (root, query) => ipcRenderer.invoke('search:grep', root, query),
+  },
   media: {
     save: (dataUrl, name, workspace) => ipcRenderer.invoke('media:save', dataUrl, name, workspace),
   },
@@ -193,6 +204,8 @@ contextBridge.exposeInMainWorld('hncode', {
   },
   files: {
     mention: (root, query) => ipcRenderer.invoke('files:mention', root, query),
+    // `/files` — the workspace as a flat list, for the window's own tree.
+    tree: (root, query) => ipcRenderer.invoke('files:tree', root, query),
   },
   theme: {
     get: () => ipcRenderer.invoke('theme:get'),

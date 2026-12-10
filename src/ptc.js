@@ -10,43 +10,26 @@
 import { Worker } from 'node:worker_threads';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pluginTools } from './plugin.js';
+import { combinedTools } from './tools/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 
 /**
- * The tools this program ships that are safe to call from generated code.
- *
- * A hardcoded list is right for the built-ins — whether `Write` belongs in a sandbox is a decision about THIS
- * program, and it should be made once, here, and not by whoever writes the next tool.
- *
- * It is the wrong shape for a PLUGIN, though: a plugin already knows whether its own tool touches anything, and
- * the core cannot keep a list of names it has never heard of. A plugin spec declaring `programmatic: true` joins
- * this set at call time — see `callableTools()`.
- */
-const BUILTIN_CALLABLE = [
-  'Read', 'FileLines', 'Glob', 'Grep', 'Git', 'FetchURL', 'WebSearch',
-  'TodoList', 'TaskList', 'TaskOutput', 'Memory', 'ListTeammates', 'TeamTaskList',
-  'ActivateSkill', 'Goal', 'Diagnostics',
-];
-
-/**
- * Which tools `callTool` may reach right now.
- *
- * Read fresh on every run rather than captured at import: a plugin loaded after this module still gets in, and a
- * plugin that unloaded takes its tools with it.
+ * All registered tools except PTC itself. Resolve fresh so tools loaded by plugins are available too.
  */
 export function callableTools() {
-  const names = new Set(BUILTIN_CALLABLE);
-  for (const t of pluginTools) {
-    if (t && t.programmatic === true && t.name) names.add(t.name);
-  }
-  return [...names];
+  return [...new Set(combinedTools().map((tool) => tool.name))].filter((name) => name !== 'PTC');
 }
 
-/** Kept for callers that want the built-in set only. */
-export const CALLABLE_TOOLS = [...BUILTIN_CALLABLE];
+/** Kept for callers that inspect the built-in set. */
+export const CALLABLE_TOOLS = [
+  'Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'TodoList', 'FetchURL', 'WebSearch',
+  'ReadMediaFile', 'GenerateImage', 'FileLines', 'Git', 'AskUserQuestion', 'Agent', 'AgentSwarm',
+  'TaskList', 'TaskOutput', 'TaskStop', 'TaskWait', 'TaskInput', 'AgentList', 'AgentMessage',
+  'AgentInterrupt', 'AgentClose', 'NotebookEdit', 'Diagnostics', 'Memory', 'Goal',
+  'ActivateSkill',
+];
 
 export const DEFAULT_LIMITS = {
   // A code body that orchestrates twenty calls is already unusual; five hundred is a loop that has gone wrong.

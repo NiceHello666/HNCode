@@ -326,6 +326,7 @@ const SETTING_KEYS = [
   'compact_keep_ratio', 'auto_update', 'render_fps', 'cost_currency',
   'trim_threshold', 'trim_keep_ratio',
   'save_history', 'save_thinking', 'cny_per_usd',
+  'magic_keywords',
   'telemetry',
 ];
 

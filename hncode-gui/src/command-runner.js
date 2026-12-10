@@ -39,12 +39,43 @@ export const NATIVE_COMMANDS = new Set([
   'memory', 'logout', 'permissions', 'statusline',
   // Destroys work, so it answers through a sheet with a confirm step, never straight from a typed Enter.
   'undo',
+  // A SEARCH IS THE WINDOW'S OWN. The terminal's `/search` writes into `state.picker`, which does not exist here —
+  // so the same Grep tool runs in the main process and the hits land in a sheet that inserts `path:line` into the
+  // composer.
+  'search',
+  // THE FILE TREE IS THE WINDOW'S OWN for the same reason: the terminal opens a `state.fileTree` overlay.
+  'files',
 ]);
+
+// COMMANDS THE SERVER RUNS, with no window-side implementation at all.
+//
+// The window sends the name and the argument; the terminal's own `dispatch` does the rest. What comes back is a
+// `panel` event for anything that printed a block, a `notice` for a line, or a `picker-request` when the command
+// needs an answer — and the three sheets in index.html are what draw those.
+//
+// WHY NOT IMPLEMENT THEM HERE. `/commit` stages, drafts a message and commits; `/worktree new` moves the session into
+// a new checkout. Both are already written against the terminal's state, and a second copy in the renderer would be
+// a second git client that drifts. Forwarding is one line each and cannot disagree.
+export const FORWARDED = new Set([
+  // git
+  'git', 'add', 'diff', 'log', 'branch', 'commit', 'push', 'stash', 'rebase', 'worktree', 'pr', 'review',
+  // panels, pickers and editors
+  'checkpoints', 'replay', 'recap', 'teleport', 'agents', 'tasks', 'btw', 'team',
+  'output-style', 'experiments', 'keybindings', 'mcp', 'mcp-config', 'hooks', 'memory-profile', 'doctor',
+  'all-sessions',
+  // one setting each
+  'sampling', 'set', 'affinity', 'auto-title', 'save-history', 'reduced-motion', 'auto-update', 'cache',
+  'subagent-model', 'secondary-model', 'set-system-prompt', 'websearch-api', 'move', 'update',
+  'plugins', 'import-skill',
+]);
+
+/** Everything the window can answer by itself, either locally or through the server. */
+export const KNOWN_COMMANDS = new Set([...NATIVE_COMMANDS, ...FORWARDED]);
 
 
 export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, openSettings, renderPermission,
   closeModelPopover, openSub, openModelPopover, openStatsPanel, refreshSessions, applyTheme, applyLang,
-  sendText, openUndoSheet }) {
+  sendText, openUndoSheet, openPick }) {
   // Synchronous on purpose: the caller uses the return value to decide whether the command was
   // consumed here or should be left as a prompt for the model. An async function would always
   // return a truthy Promise and swallow every command.
@@ -458,6 +489,72 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
         if (typeof openUndoSheet === 'function') openUndoSheet();
         return true;
 
+      case 'search': {
+        // A GREP, THEN A LIST. The terminal's `/search` writes into `state.picker`, which this side does not have —
+        // so the same Grep tool runs in the main process and the hits open in a picker. Choosing one puts
+        // `path:line` in the composer, which is exactly what the terminal inserts.
+        const root = state.workspace || '';
+        if (!root) { notice(t('cmd.needWorkspace')); return true; }
+        const typed = String(arg || '').trim();
+        if (!typed) {
+          // NOTHING TYPED. A search for the empty string is every line of the project, so the pattern is the
+          // reader's next decision and this says so rather than opening a list of everything.
+          notice(t('cmd.searchNeedPattern'));
+          return true;
+        }
+        (async () => {
+          const hits = await window.hncode.search.grep(root, typed).catch(() => []);
+          openPick({
+            title: t('cmd.searchTitle', { q: typed }),
+            items: hits.length
+              ? hits.map((h) => ({ label: h.path ? `${h.path}:${h.line}` : h.text, sub: h.text }))
+              : [{ label: t('cmd.searchNone'), sub: '' }],
+            onPick: (it) => {
+              if (!it || !it.sub) return true;
+              const input = $('#prompt')?.matches(':focus') ? $('#prompt') : $('#newPrompt');
+              if (!input) return true;
+              input.value = (input.value || '') + String(it.label || '');
+              input.setSelectionRange(input.value.length, input.value.length);
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              input.focus();
+              return true;
+            },
+          });
+        })().catch(() => notice(t('cmd.searchFailed')));
+        return true;
+      }
+
+      case 'files': {
+        // THE WORKSPACE AS A LIST, in a picker. A tree control is a whole surface; the terminal's browser ends up
+        // showing paths anyway, and a filterable list of them fits the sheet.
+        const root = state.workspace || '';
+        if (!root) { notice(t('cmd.needWorkspace')); return true; }
+        const filter = String(arg || '').trim().toLowerCase();
+        (async () => {
+          const rows = await window.hncode.files.tree(root, '').catch(() => []);
+          const shown = rows
+            .filter((f) => !filter || String(f.rel).toLowerCase().includes(filter))
+            .slice(0, 400);
+          openPick({
+            title: t('cmd.filesTitle', { n: shown.length }),
+            items: shown.length
+              ? shown.map((f) => ({ label: f.rel, sub: f.dir ? t('cmd.filesDir') : '' }))
+              : [{ label: t('cmd.filesNone'), sub: '' }],
+            onPick: (it) => {
+              if (!it) return true;
+              const input = $('#prompt')?.matches(':focus') ? $('#prompt') : $('#newPrompt');
+              if (!input) return true;
+              input.value = (input.value || '') + String(it.label || '');
+              input.setSelectionRange(input.value.length, input.value.length);
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+              input.focus();
+              return true;
+            },
+          });
+        })().catch(() => notice(t('cmd.filesFailed')));
+        return true;
+      }
+
       case 'statusline': {
         // THE STATUS ROW IS ALWAYS ON SCREEN here — there is no terminal to toggle it in, and the figures it
         // shows (rounds, steps, rate, spend) are on the footer and the stats panel already. Saying so beats a
@@ -467,7 +564,17 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
       }
 
       default:
-        return false;             // leave it as a prompt for the agent
+        // THE SERVER RUNS IT. Everything in FORWARDED is a command the terminal already implements, and the server
+        // calls that same function — so `/log` prints the same commits, `/commit` drafts the same message, and
+        // `/output-style` opens the same list. What comes back is a panel, a notice or a picker the window draws.
+        //
+        // A COMMAND THAT IS NOT IN EITHER SET is left as a prompt: the model understands "review this" and "summarise
+        // where we got to", and swallowing it here would take that answer away.
+        if (!FORWARDED.has(name)) return false;
+        if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
+        window.hncode.turn.dispatch(state.currentId, name, arg || '')
+          .catch((e) => notice(t('cmd.dispatchFailed', { name, why: (e && e.message) || '' })));
+        return true;
     }
   };
 }
