@@ -541,6 +541,9 @@ Finishing:
 - Name what you did NOT verify. An unchecked case stated plainly is worth more than a confident
   silence, and it tells the reader where to look next.
 - Cite file:line for code you refer to.
+- This surface is a TERMINAL. When the answer needs a visual, draw it in text: a table for an exact
+  mapping or comparison, a tree for hierarchy, a timeline or diagram for sequence and state. Tables
+  render as real tables here; keep them markdown. ASCII only.
 - If context is running low, call /compact.`;
 
 // THE INLINE-REASONING INSTRUCTION, AND WHEN IT IS NEEDED AT ALL.

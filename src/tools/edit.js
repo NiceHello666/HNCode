@@ -39,29 +39,24 @@ the wrong place.
 
 BOTH BOUNDS ARE INCLUSIVE, so new_string must have exactly end_line - start_line + 1 lines: a line outside
 the range is not deleted, and restating one here leaves a duplicate. In SUBSTRING mode new_string holds
-ONLY the replacement — including the line above or below old_string writes it twice. To delete a line, make
-old_string that line and new_string "".
+ONLY the replacement — including a neighbouring line writes it twice. To delete a line, make old_string
+that line and new_string "".
 
 ONE EDIT AT A TIME. Every edit shifts the lines below it, so read again before the next one rather than
-trusting numbers from a moment ago. A file with CRLF endings needs those in a multi-line match.`,
+trusting numbers from a moment ago. CRLF endings need those in a multi-line match.`,
   parameters: {
     type: 'object',
     properties: {
       path: { type: 'string', description: 'Path to the file to edit.' },
       old_string: { type: 'string', description: 'Exact text to replace, whitespace and newlines included. Omit for pure line-range mode. With start_line/end_line, only the occurrence inside that range is replaced.' },
-      new_string: { type: 'string', description: 'Replacement text, written VERBATIM: no indentation is added or removed, so write the leading spaces on every line yourself, the first one included. Read prints `12\\t    return x`; you send `    return x`.' },
+      new_string: { type: 'string', description: 'Replacement text, VERBATIM: no indentation is added or removed, so write the leading spaces on every line yourself. Read prints `12\\t    return x`; you send `    return x`.' },
       replace_all: { type: 'boolean', default: false, description: 'Replace every occurrence. Without it, a match that is not unique is rejected.' },
       start_line: { type: 'integer', minimum: 1, description: 'First line to replace, 1-based. Requires end_line and new_string. With old_string, the first line to SEARCH in.' },
       end_line: { type: 'integer', minimum: 1, description: 'Last line to replace, 1-based. Requires start_line. With old_string, the last line to search in.' },
       hashes: {
         type: 'array',
         items: { type: 'string' },
-        description: [
-          'Line anchors from Read with anchors:true, in the form "12:ab3d" (line number + the #hash Read printed).',
-          'EVERY anchor is verified against the file BEFORE any edit: an anchor whose line no longer carries that',
-          'exact content rejects the whole call, because the line you are describing is not the line on disk — an',
-          'earlier edit in this turn moved it. Cheaper than replacing a neighbouring line by trusting a number.',
-        ].join(' '),
+        description: 'Line anchors from Read anchors:true, "12:ab3d". EVERY one is verified before editing: a mismatch rejects the call — that line has moved.',
       },
     },
     // Three accepted shapes:
