@@ -67,6 +67,10 @@ export const FORWARDED = new Set([
   'sampling', 'set', 'affinity', 'auto-title', 'save-history', 'reduced-motion', 'auto-update', 'cache',
   'subagent-model', 'secondary-model', 'set-system-prompt', 'websearch-api', 'move', 'update',
   'plugins', 'import-skill',
+  // the repair kit and the second model: /fresh resets the provider's stream state, /annotate pins
+  // notes through the editor sheet, /pause holds the agent at a safe boundary, /advisor sets the
+  // reviewer.
+  'fresh', 'annotate', 'pause', 'advisor',
 ]);
 
 /** Everything the window can answer by itself, either locally or through the server. */
