@@ -624,6 +624,34 @@ async function copyToClipboard(text) {
   try { await navigator.clipboard.writeText(value); return true; } catch { return false; }
 }
 
+/**
+ * Copy a reply as RICH TEXT: the markdown AND its HTML rendering, together.
+ *
+ * THE HTML COMES FROM THE RENDERED BUBBLE, not from a second parser. The message's DOM is already
+ * the truth about what this reply looks like — tables, code blocks, links — so serialising it is
+ * both cheaper and guaranteed to agree with what the reader sees. Images and icons are stripped:
+ * a paste that fetches remote pictures is not a gift, and a local diagram belongs to the session
+ * it was drawn in.
+ */
+async function copyReplyRich(text, node) {
+  const value = String(text == null ? '' : text);
+  if (!value) return false;
+  let html = '';
+  try {
+    if (node) {
+      const clone = node.cloneNode(true);
+      clone.querySelectorAll('img, svg, .caret').forEach((n) => n.remove());
+      html = clone.innerHTML || '';
+    }
+  } catch { /* a plain-text copy is the fallback below */ }
+  try {
+    if (html && window.hncode.clipboard && window.hncode.clipboard.writeHtml) {
+      return !!(await window.hncode.clipboard.writeHtml(value, html));
+    }
+  } catch { /* fall through to plain text */ }
+  return copyToClipboard(value);
+}
+
 /** Read the clipboard, the same way. */
 async function readFromClipboard() {
   try {
@@ -1774,9 +1802,12 @@ function renderMessageInto(frag, m, isNew = false) {
     copy.addEventListener('click', async () => {
       // THROUGH THE MAIN PROCESS: the DOM clipboard refuses to work unless the document has
       // focus, and it said so by throwing into a catch that showed an exclamation mark.
+      // RICH, not plain: the bubble's own DOM is the HTML flavour, so a paste into Word or an
+      // email keeps the tables and code blocks this reply drew.
       const label = copy.querySelector('.msg-copy-label');
       const icon = copy.querySelector('svg');
-      if (await copyToClipboard(m.text)) {
+      const bubble = copy.closest('.msg-row')?.querySelector('.msg-text');
+      if (await copyReplyRich(m.text, bubble)) {
         if (label) label.textContent = t('chat.copied');
         if (icon) icon.replaceWith(msgIcon('check'));
         copy.classList.add('done');

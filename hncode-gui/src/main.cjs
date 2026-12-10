@@ -2712,6 +2712,25 @@ ipcMain.handle('clipboard:read', () => {
   try { return clipboard.readText(); } catch { return ''; }
 });
 
+/**
+ * Copy a reply as RICH TEXT: markdown in, HTML on the clipboard beside the plain text.
+ *
+ * WHY BOTHER. A reply pasted into Word, an email or a chat window reads as a wall of `**` and
+ * backticks when it goes as plain text; the same reply pasted as HTML keeps its headings, its
+ * bold, its code blocks and its links. Electron's `clipboard.write` takes both flavours at once,
+ * and the receiving application picks the one it understands — the plain text stays the fallback.
+ *
+ * THE CONVERTER IS THE RENDERER'S OWN MARKDOWN PIPE, not a second parser here: the window already
+ * renders these replies, so the HTML it shows and the HTML it copies cannot disagree about what a
+ * table or a fence means. Images are dropped — a paste that fetches remote pictures is not a gift.
+ */
+ipcMain.handle('clipboard:writeHtml', (_e, text, html) => {
+  try {
+    clipboard.write({ text: String(text == null ? '' : text), html: String(html == null ? '' : html) });
+    return true;
+  } catch { return false; }
+});
+
 // Model and provider configuration. The renderer sees only these three calls — it never
 // reads config.toml itself.
 ipcMain.handle('models:read', () => readModels());

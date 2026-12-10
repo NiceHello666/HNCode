@@ -82,6 +82,8 @@ contextBridge.exposeInMainWorld('hncode', {
   clipboard: {
     write: (text) => ipcRenderer.invoke('clipboard:write', String(text == null ? '' : text)),
     read: () => ipcRenderer.invoke('clipboard:read'),
+    // Plain text AND html on the clipboard together; the receiving application picks its flavour.
+    writeHtml: (text, html) => ipcRenderer.invoke('clipboard:writeHtml', String(text == null ? '' : text), String(html == null ? '' : html)),
   },
   models: {
     read: () => ipcRenderer.invoke('models:read'),
