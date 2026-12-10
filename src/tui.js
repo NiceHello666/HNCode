@@ -20067,6 +20067,36 @@ function wheelStep(state, family) {
     });
   }
 
+  /**
+   * `$server__tool` -> the tool's schema, quoted for the model.
+   *
+   * THE CODEX `$` SIGIL, adapted to this codebase's names. A registered MCP tool is `mcp__server__
+   * tool`, and the expansion carries its JSON schema: the model reads the arguments it takes from
+   * the prompt, no tools/ listing or schema Read needed. THE CAP mirrors the task mention: a schema
+   * can be large, and a citation is not a dump.
+   *
+   * Unknown names pass through UNEXPANDED — the model sees the literal text, knows the citation did
+   * not resolve, and can say so. Silently dropping it would read as the reader never having typed it.
+   */
+  const TOOL_MENTION_CAP = 4000;
+
+  function expandToolMentions(text) {
+    const s = String(text || '');
+    if (!/\$[A-Za-z][\w]*(?:__[\w]+)+/.test(s)) return s;
+    return s.replace(/\$([A-Za-z][\w]*(?:__[\w]+)+)/g, (whole, name) => {
+      const t = getTool(name);
+      if (!t) return whole;
+      let schema = '{}';
+      try { schema = JSON.stringify(t.parameters || {}); } catch { /* leave the default */ }
+      const desc = String(t.description || '').slice(0, 300);
+      let body = `name: ${t.name}\ndescription: ${desc}\nschema: ${schema}`;
+      if (body.length > TOOL_MENTION_CAP) {
+        body = body.slice(0, TOOL_MENTION_CAP) + '\n…[schema truncated]';
+      }
+      return `<tool-reference name="${t.name}">\n${body}\n</tool-reference>`;
+    });
+  }
+
   async function submit(forceText) {
     // `forceText` means the text came from somewhere other than the composer
     // (the queue drain). Clearing the composer in that case would throw away
@@ -20080,6 +20110,11 @@ function wheelStep(state, family) {
     // the task's output, so the model reads the result without a tool call. The mention text stays
     // in what the transcript shows — the same split the paste markers already make.
     text = expandTaskMentions(text);
+    // TOOL MENTIONS, the codex `$` sigil. `$server__tool` cites a REGISTERED MCP tool by name: the
+    // expansion is the tool's schema, which tells the model the arguments it takes without a tools/
+    // listing round trip. Unknown names pass through — the model will say so, which is the honest
+    // answer to a typo. Files keep the `@` sigil; tasks got `@task:`; this is the third family.
+    text = expandToolMentions(text);
     if (fromComposer) {
       state.input = ''; state.caret = 0;
       state.pastes.clear(); state.pasteCounter = 0;
