@@ -20324,7 +20324,27 @@ function wheelStep(state, family) {
   // starting, an abort, an error, the turn finishing) must call this: leaving text in
   // the buffer would let the answer keep trickling out after the turn it belonged to
   // had already ended, which reads as the UI lagging behind reality.
-  function flushStream() { return sessHost.flushStream(); }
+  /**
+   * The turn's flush. Besides draining the paced buffer, it RELEASES the table holdback: whatever
+   * a streaming bubble held back is appended back into its text, so the finished table renders in
+   * full exactly once. Releasing here rather than at the next append means a reply that ENDS in a
+   * table does not wait for a chunk that never comes.
+   */
+  function flushStream() {
+    const out = sessHost.flushStream();
+    releaseHoldback();
+    return out;
+  }
+
+  /** Put every held-back table tail back into its bubble. Called only from flushStream. */
+  function releaseHoldback() {
+    for (const row of state.chat) {
+      if (row && row.role === 'assistant' && row._held) {
+        row.text = (row.text || '') + (row.text ? '\n' : '') + row._held;
+        row._held = '';
+      }
+    }
+  }
 
   // Live split of the streamed reply into prose vs. plan block.
   // While Plan mode is on and the model is inside the plan tags, the text is routed into
@@ -20403,16 +20423,62 @@ function wheelStep(state, family) {
     }
   }
 
+  /**
+   * TABLE HOLDBACK, the codex streaming rule.
+   *
+   * A table re-flows when any row arrives: a new row can change every column's width, so a header
+   * line already painted renders one shape and the finished table another — the reader watches the
+   * same rows redraw, which reads as flicker. The fix is to keep everything from the table's header
+   * onward OUT of the painted bubble until either the table ends (a blank line, non-table prose) or
+   * the turn's flush arrives.
+   *
+   * ONLY THE TAIL IS HELD. Rows before the table are stable and paint as they arrive, so a long
+   * reply pays the holdback only on the table it actually contains. The held text is APPENDED back
+   * by flushStream at turn end, so nothing is ever dropped — the buffer here is a delay, not a loss.
+   */
   function appendAssistantRaw(text) {
     const last = state.chat[state.chat.length - 1];
+    const t = String(text || '');
     if (last && last.role === 'assistant') {
-      last.text += text;
+      last.text += t;
     } else {
-      state.chat.push({ role: 'assistant', text: text || '', _conv: true });
+      state.chat.push({ role: 'assistant', text: t, _conv: true });
     }
-
+    holdbackTail(last);
 
     anchorScroll();
+  }
+
+  /**
+   * Pull the trailing unterminated table out of a streaming bubble's text, holding it on the row.
+   *
+   * The scan is a TAIL SCAN, deliberately: a table that closed several paragraphs ago is stable and
+   * never re-enters the holdback. Only from the LAST pipe-row run to the end of the text can be in
+   * flux.
+   */
+  function holdbackTail(row) {
+    if (!row || typeof row.text !== 'string') return;
+    const lines = row.text.split('\n');
+    const isTableSep = (l) => /^\s*\|?\s*:?-{2,}.*\|/.test(l) || /^\s*\|[-: ]+\|/.test(l);
+    // Walk BACKWARD for the start of the trailing pipe-table run: a line with a pipe, walking up
+    // while every line above it also has one and there is no blank line between. A header is only
+    // CONFIRMED when a delimiter follows it; prose ending in a pipe character is left alone.
+    let start = lines.length;
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const l = lines[i];
+      if (!l.trim()) break;                    // a blank line ends any run
+      if (!l.includes('|')) break;             // non-table prose ends the run
+      start = i;
+    }
+    if (start >= lines.length) { row._held = ''; return; }
+    const tail = lines.slice(start);
+    // A CONFIRMED table needs the delimiter pair. Without one, the run might be a single stray
+    // pipe line — hold it anyway while streaming (one line), because its delimiter may be the very
+    // next chunk; the turn-end flush releases it if it never comes.
+    const confirmed = tail.some(isTableSep);
+    if (!confirmed && tail.length > 1) { row._held = ''; return; }
+    row._held = tail.join('\n');
+    row.text = lines.slice(0, start).join('\n');
   }
 
 
