@@ -9,6 +9,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('hncode', {
   sessions: {
     list: () => ipcRenderer.invoke('sessions:list'),
+    // The archived side of the store, for the rail's archive view. Same row shape as `list`.
+    listArchived: () => ipcRenderer.invoke('sessions:listArchived'),
     // THE STORE CHANGED ON DISK, often because the terminal wrote it. The rail listens to this
     // instead of polling: a conversation running in `hncode` shows up here as it is saved.
     onStoreChanged: (fn) => ipcRenderer.on('sessions:changed', () => fn()),

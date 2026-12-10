@@ -61,6 +61,12 @@
         <button class="rail-group-toggle" id="railGroupToggle" type="button" title="Group by folder" data-i18n-title="sessions.groupByFolder">
           <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h5l1.2 1.5H14v6.5H2z"/></svg>
         </button>
+        <!-- THE ARCHIVE VIEW. An archived conversation leaves the list and becomes unfindable in a
+             rail that only shows live sessions — the only way back was the terminal's /archive. This
+             toggle lists the archived ones; restoring one is the same right-click, already state-aware. -->
+        <button class="rail-group-toggle" id="railArchiveToggle" type="button" title="Show archived sessions" data-i18n-title="sessions.showArchived">
+          <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h12v3H2zM3.5 7v5.5h9V7M6.5 9h3"/></svg>
+        </button>
       </div>
       <div class="rail-list" id="sessionList" role="listbox"></div>
     </aside>

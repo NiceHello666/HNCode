@@ -146,6 +146,8 @@ const state = {
   // The background-task snapshot, published with every tool_result. Empty until a turn runs one;
   // the `@task:` mention list reads it.
   liveTasks: [],
+  // Whether the rail is showing the ARCHIVED sessions instead of the live ones.
+  railArchived: false,
 };
 
 /** How each permission level is described. The chip shows the name; the popover shows both. */
@@ -1072,7 +1074,12 @@ function loadMoreSessions() {
 }
 
 async function refreshSessions() {
-  const next = await window.hncode.sessions.list();
+  // THE ARCHIVE VIEW READS THE OTHER SIDE OF THE STORE. Everything downstream — merge, render, the
+  // context menu — is identical; only the source differs. Pending entries are a live-view idea and
+  // are skipped below for the archived side.
+  const next = state.railArchived
+    ? await window.hncode.sessions.listArchived()
+    : await window.hncode.sessions.list();
   // A TURN ENDS FREQUENTLY AND THE RAIL RARELY GAINS OR LOSES A ROW. Comparing the ids and titles skips the
   // rebuild that `updatedAt` alone would always trigger — that field changes on every turn, so a full
   // comparison meant a hundred rows were rebuilt every time one finished.
@@ -1084,8 +1091,8 @@ async function refreshSessions() {
   const onDisk = new Set(live.map((s) => s.id));
   // A PENDING ROW SURVIVES ONLY WHILE THE DISK LACKS IT. As soon as the record is written the real entry
   // wins — including its title, which the server derives from the first line. Keeping the optimistic one on
-  // top is what left a named conversation showing "untitled".
-  const pending = (state.sessions || []).filter((s) => s._pending && !onDisk.has(s.id));
+  // top is what left a named conversation showing "untitled". No optimistic row exists on the archived side.
+  const pending = state.railArchived ? [] : (state.sessions || []).filter((s) => s._pending && !onDisk.has(s.id));
   const merged = [...pending, ...live];
   const prev = state.sessions || [];
   const sameShape = prev.length === merged.length
@@ -7984,6 +7991,25 @@ function paintGroupToggle() {
   btn.setAttribute('aria-pressed', folder ? 'true' : 'false');
 }
 paintGroupToggle();
+
+// THE ARCHIVE VIEW. An archived conversation leaves the rail and, until now, the only way back ran
+// through the terminal's `/archive`. This toggle lists the archived ones; the rows are the same shape
+// and the same menu, and the menu already offers Restore for a row with `archived` set.
+$('#railArchiveToggle')?.addEventListener('click', () => {
+  state.railArchived = !state.railArchived;
+  paintArchiveToggle();
+  renderSessions(true);
+});
+
+function paintArchiveToggle() {
+  const btn = $('#railArchiveToggle');
+  if (!btn) return;
+  btn.classList.toggle('on', !!state.railArchived);
+  btn.title = t(state.railArchived ? 'sessions.showArchivedOff' : 'sessions.showArchived');
+  btn.dataset.i18nTitle = state.railArchived ? 'sessions.showArchivedOff' : 'sessions.showArchived';
+  btn.setAttribute('aria-pressed', state.railArchived ? 'true' : 'false');
+}
+paintArchiveToggle();
 
 // All three chips open the SAME picker, anchored to whichever one the pointer is on. The third is
 // the one in Settings, which used to have no control at all.

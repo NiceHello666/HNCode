@@ -1762,6 +1762,9 @@ ipcMain.handle('sessions:list', async () => {
     const usable = items.filter((s) => s && s.id && (s.hasMessages !== false) && !s.archived);
     return usable.map((s) => ({
       // The CLI metadata has no preview; the title is the closest thing to one.
+      // `archived` rides so the renderer's context menu can offer the right verb for a row it
+      // reaches through the archive view.
+      archived: false,
       preview: s.title || '',
       id: s.id,
       title: s.title || '',
@@ -1789,6 +1792,33 @@ ipcMain.handle('sessions:list', async () => {
       todos: Array.isArray(s.todos) ? s.todos : [],
     }));
   } catch { return listSessions(); }
+});
+/**
+ * The ARCHIVED sessions, for the rail's archive view.
+ *
+ * SAME SHAPE AS `sessions:list`. The renderer's rows and menu are identical in both views — the
+ * only difference is which side of the flag the list came from — so this returns the same fields
+ * with `archived: true`, and `setArchived(id, false)` is all restore needs.
+ */
+ipcMain.handle('sessions:listArchived', async () => {
+  try {
+    const sess = await loadHncodeSession();
+    const items = sess.listSessions({ archived: true });
+    return (Array.isArray(items) ? items : [])
+      .filter((s) => s && s.id && (s.hasMessages !== false))
+      .map((s) => ({
+        archived: true,
+        preview: s.title || '',
+        id: s.id,
+        title: s.title || '',
+        workspace: s.workspace || '',
+        model: s.model || '',
+        updatedAt: s.updatedAt || s.createdAt || 0,
+        createdAt: s.createdAt || 0,
+        turns: s.rounds || 0,
+        hasMessages: s.hasMessages !== false,
+      }));
+  } catch { return []; }
 });
 ipcMain.handle('sessions:messages', (_e, id, limit, before) => sessionMessages(id, limit, before));
 ipcMain.handle('sessions:delete', (_e, id) => deleteSession(id));
