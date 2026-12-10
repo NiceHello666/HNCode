@@ -8,7 +8,10 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractPlan, PLAN_OPEN_TAG, PLAN_CLOSE_TAG, PLAN_MODE_INSTRUCTION } from '../src/tui.js';
+// extractPlan and the tags live in tui.js; the INSTRUCTION is built there too but exported from
+// agent.js (it rides the system prompt, which is agent.js's file).
+import { extractPlan, PLAN_OPEN_TAG, PLAN_CLOSE_TAG } from '../src/tui.js';
+import { PLAN_MODE_INSTRUCTION } from '../src/agent.js';
 
 test('a pipe-delimited plan block is extracted', () => {
   const text = `Here is what I found.\n\n<|plan|>\n## Step one\n- src/a.js: do the thing.\n</|plan|>`;
