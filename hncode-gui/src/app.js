@@ -60,6 +60,7 @@ window.addEventListener('error', (e) => {
   try { showContextNotice(t('error.unexpected', { msg })); } catch { /* before the DOM exists */ }
 });
 
+let lastPasteAt = 0;   // Date.now() of the last composer paste (the Enter-suppress window).
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -6350,6 +6351,9 @@ function withAttachmentPaths(text, paths) {
 async function onComposerPaste(e) {
   const dt = e.clipboardData;
   if (!dt) return;
+  // THE SUPPRESS WINDOW STARTS HERE. See the keydown handlers — an Enter inside 120ms of this
+  // paste is part of the paste, not a submit (the codex paste_burst window).
+  lastPasteAt = Date.now();
   const pasted = String(dt.getData('text/plain') || '');
   // A CLIPBOARD THAT CARRIES AN IMAGE IS AN IMAGE, whatever else it also carries.
   //
@@ -7912,6 +7916,15 @@ $('#prompt').addEventListener('keydown', (e) => {
     return;
   }
   if (open && e.key === 'Escape') { e.preventDefault(); hidePopover($('#commandPanel')); return; }
+  // PASTE ENTER SUPPRESSION, the codex paste_burst window (PASTE_ENTER_SUPPRESS_WINDOW, 120ms).
+  // An Enter arriving just after a paste is part of the paste — clipboard managers and IMEs
+  // replay programmatic key events, and a multi-line paste followed by a keydown Enter in the
+  // same burst SUBMITTED the message and threw away the rest of the clipboard. Inside the
+  // window, Enter is a newline; a real second press (a human re-presses) still submits.
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && Date.now() - lastPasteAt < 120) {
+    e.preventDefault();
+    return;
+  }
   // Prompt history, the terminal's ↑. One implementation for both composers.
   if (walkHistory(e, e.target)) return;
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); rememberPrompt(e.target.value, state.attachments); send(); }
@@ -8309,6 +8322,11 @@ $('#newPrompt').addEventListener('keydown', (e) => {
   if (mention.keydown(e, e.target)) return;
   // Prompt history, the terminal's ↑. One implementation for both composers.
   if (walkHistory(e, e.target)) return;
+  // THE SAME PASTE-ENTER WINDOW as the main composer (the codex paste_burst suppression).
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && Date.now() - lastPasteAt < 120) {
+    e.preventDefault();
+    return;
+  }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); rememberPrompt(e.target.value, state.attachments); send(); }
 });
 $('#newPrompt').addEventListener('input', (e) => {
