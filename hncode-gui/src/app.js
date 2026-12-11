@@ -3949,6 +3949,41 @@ function updateContextRing(tokens, max, breakdown) {
 }
 
 
+/**
+ * Pull the trailing unterminated table out of a streaming bubble's text, holding it on the
+ * message. THE CLI's holdbackTail (tui.js), ported: the scan is a TAIL SCAN, deliberately —
+ * a table that closed several paragraphs ago is stable and never re-enters the holdback.
+ *
+ * THE HELD TEXT IS NOT LOST. `m.text` keeps everything (the hold lives on `m._held`), so the
+ * turn-end rebuild — which reads `m.text` — paints the whole reply including the completed
+ * table. The hold is a delay, not a loss.
+ */
+function holdbackTail(m) {
+  if (!m || typeof m.text !== 'string') return;
+  const lines = m.text.split('\n');
+  const isTableSep = (l) => /^\s*\|?\s*:?-{2,}.*\|/.test(l) || /^\s*\|[-: ]+\|/.test(l);
+  // Walk BACKWARD for the start of the trailing pipe-table run: a line with a pipe, walking up
+  // while every line above it also has one and there is no blank line between. A header is only
+  // CONFIRMED when a delimiter follows it; prose ending in a pipe character is left alone.
+  let start = lines.length;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i];
+    if (!l.trim()) break;                    // a blank line ends any run
+    if (!l.includes('|')) break;             // non-table prose ends the run
+    start = i;
+  }
+  if (start >= lines.length) { m._held = ''; return; }
+  const tail = lines.slice(start);
+  // A CONFIRMED table needs the delimiter pair. Without one, the run might be a single stray
+  // pipe line — hold it anyway while streaming (one line), because its delimiter may be the very
+  // next chunk; the turn-end flush releases it if it never comes.
+  const confirmed = tail.some(isTableSep);
+  if (!confirmed && tail.length > 1) { m._held = ''; return; }
+  m._held = tail.join('\n');
+  m.text = lines.slice(0, start).join('\n');
+}
+
+
 /** Replace the text of the last message in place, keeping its node (and its place) stable. */
 // STREAMING UPDATES ARE COALESCED TO ONE PAINT PER FRAME. Chunks can arrive faster than the
 // display refreshes; a querySelector + full textContent rewrite for each of them was the last
@@ -4591,6 +4626,13 @@ function onTurnEvent({ sessionId, event }) {
       const m = currentAssistant();
       const chunk = String(event.text || '');
       m.text += chunk;
+      // THE TABLE HOLDBACK, the CLI's two-region rule ported here (tui.js holdbackTail): a
+      // streaming markdown table re-flows on every row, and the reader watched rows redraw.
+      // The trailing unterminated pipe-table run is held OUT of the painted text until either
+      // the table closes or the turn's flush releases it. Prose before the table paints as it
+      // arrives, so a long reply pays the holdback only on the table it actually contains.
+      // Nothing is dropped: turn-end rebuild reads m.text, which still carries everything.
+      holdbackTail(m);
       // Update only the node for this reply. Rebuilding the whole list on every token made
       // earlier bubbles replay their entrance animation and re-parsed every message, so a
       // fast stream looked like one sudden block at the end.
@@ -5010,6 +5052,15 @@ async function onTurnDone({ sessionId, finalId, code }) {
     pendingApprovals.length = 0;
     state.activeTurn = false;
     state.turnSessionId = null;
+    // RELEASE EVERY HELD TABLE TAIL before the final repaint (the CLI's releaseHoldback). The
+    // hold lives on `_held`, and the text on `m.text` — putting the tail back is what makes the
+    // finished reply show the completed table instead of ending at the prose before it.
+    for (const m of state.messages) {
+      if (m && m._held) {
+        m.text = (m.text || '') + (m.text ? '\n' : '') + m._held;
+        m._held = '';
+      }
+    }
     updateComposer();
     $('#approvalDock').hidden = true;
     paintWaitingTitle(false);
