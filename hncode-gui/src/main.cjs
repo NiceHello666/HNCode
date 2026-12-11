@@ -193,11 +193,11 @@ let rendererLog = (s) => { try { process.stderr.write('[hncode-gui] ' + s + '\n'
 /**
  * Where the CLI lives, in priority order.
  *
- * The BUNDLED copy comes first, and that is the whole point of shipping it as a dependency: a
- * user who double-clicks the installer gets a working app without ever installing hncode, and
- * the version they get is the one this GUI was built against rather than whatever happens to be
- * global on their machine. A developer running from source falls through to the checkout, and
- * HNCODE_BIN still overrides both.
+ * SELF-CONTAINED, TWO WAYS. The checkout comes first — `hncode-gui/` sits inside the CLI's own
+ * repository, so a developer's change takes effect with no npm publish and no stale node_modules
+ * snapshot in between. Then the VENDORED copy: a full CLI shipped inside this package, so an
+ * installer carries the exact version the GUI was built against and never resolves one from npm.
+ * HNCODE_BIN overrides everything.
  */
 function hncodePath() {
   if (process.env.HNCODE_BIN && fs.existsSync(process.env.HNCODE_BIN)) return process.env.HNCODE_BIN;
@@ -211,21 +211,38 @@ function hncodePath() {
 
   const candidates = [];
 
-  // 1. Inside this package. Unpacked from the asar, because it is executed as a file.
-  candidates.push(path.join(
-    process.resourcesPath || '',
-    'app.asar.unpacked', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode' + ext,
-  ));
-
-  // 2. The same place when running unpackaged (npm start), which is how a dev run finds it.
-  candidates.push(path.join(__dirname, '..', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode' + ext));
-
-  // 3. The checkout this GUI was built from, for working on both at once.
+  // 1. THE CHECKOUT THIS GUI LIVES IN, FIRST. `hncode-gui/` sits inside the CLI's repository, so
+  //    `../../bin/hncode` is the SOURCE the developer is editing — and using it means a change to
+  //    src/ takes effect on the next launch, with no npm publish and no stale node_modules
+  //    snapshot in between. The old order put the installed package first, which is how the
+  //    window loaded a WEEK-OLD copy of the CLI while the source had today's fix: the renderer
+  //    imported a module the snapshot lacked and the whole app died at load.
   candidates.push(path.join(__dirname, '..', '..', 'bin', 'hncode' + ext));
 
-  // 4. A global install, for a user who already had hncode.
+  // 2. THE VENDORED COPY, the self-contained answer for a machine without the checkout. A full
+  //    copy of the CLI ships INSIDE this package (vendor/hncode/), so the installer carries the
+  //    exact version the GUI was built against and never resolves one from npm at install time.
+  candidates.push(path.join(__dirname, '..', 'vendor', 'hncode', 'bin', 'hncode' + ext));
+
+  // 3. The packaged copy, when running from an installed app. The vendor directory is packed into
+  //    the asar; files inside it are readable from the renderer AND from here without unpacking,
+  //    because nothing in it is executed as a file by Node itself — the CLI runs under the system
+  //    Node via its .cmd/.sh shim, whose path works inside the asar for the existsSync check.
+  candidates.push(path.join(
+    process.resourcesPath || '',
+    'app.asar', 'vendor', 'hncode', 'bin', 'hncode' + ext,
+  ));
+  candidates.push(path.join(
+    process.resourcesPath || '',
+    'app.asar.unpacked', 'vendor', 'hncode', 'bin', 'hncode' + ext,
+  ));
+
+  // 4. A global install, for a user who already had hncode and wants THIS app to use it.
+  candidates.push(path.join(os.homedir(), 'AppData', 'Roaming', 'npm', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode' + ext));
   candidates.push(path.join(os.homedir(), 'AppData', 'Roaming', 'npm', 'node_modules', 'hncode', 'bin', 'hncode' + ext));
+  candidates.push(path.join('/usr', 'local', 'lib', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode' + ext));
   candidates.push(path.join('/usr', 'local', 'lib', 'node_modules', 'hncode', 'bin', 'hncode' + ext));
+  candidates.push(path.join('/usr', 'lib', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode' + ext));
   candidates.push(path.join('/usr', 'lib', 'node_modules', 'hncode', 'bin', 'hncode' + ext));
 
   for (const c of candidates) if (c && fs.existsSync(c)) return c;
