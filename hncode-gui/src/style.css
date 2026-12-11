@@ -777,10 +777,11 @@ html.reduced-motion {
   overflow: hidden;
 }
 .tool-summary { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; font-size: 13px; cursor: pointer; user-select: none; }
-/* TWO CALLS IN A ROW are separated by a hairline, not by air: the cards touch, and the border
-   between them says "these are two things". The reply that follows the last one is separated by
-   the message margin, which is where a real break belongs. */
-.tool + .tool { border-top: none; border-top-left-radius: 0; border-top-right-radius: 0; }
+/* TWO CALLS IN A ROW keep a small gap, not a hairline. Flush stacking put four cards in one
+   unbroken block — the border between them was a 1px line inside two rounded rectangles, and the
+   reader could not say where one call ended. 4px is the codex rhythm: close enough to read as one
+   step, enough air to see the seams. */
+.tool + .tool { margin-top: 4px; }
 /* LEAVING A COMMAND RUNNING WITHOUT THE TURN WAITING FOR IT. Quiet until pointed at: it is an escape
    hatch, not an action anybody takes often. */
 .tool-detach {
@@ -2034,21 +2035,11 @@ html.reduced-motion {
  * pointer at all, a plan card with no styling of its own, and chevrons that each turned in their own way.
  */
 
-/* A BUBBLE ANSWERS THE POINTER. It is not a control, so the answer is small: the surface lifts a shade and gains
-   a hair of shadow, which is enough to say "there is a copy button under here" before the button itself fades in. */
-.msg.assistant .msg-text, .msg.user .msg-text {
-  transition: background var(--dur-fast) var(--ease-standard),
-    box-shadow var(--dur-fast) var(--ease-standard),
-    border-color var(--dur-fast) var(--ease-standard);
-}
-.msg.assistant:hover .msg-text {
-  background: var(--panel-3);
-  box-shadow: var(--shadow-sm);
-}
-.msg.user:hover .msg-text {
-  background: color-mix(in srgb, var(--bubble) 92%, var(--fg));
-  box-shadow: var(--shadow-sm);
-}
+/* NO HOVER TINT ON A BUBBLE. The bubble is not a control: nothing on it is clickable, so a
+   repaint on hover says "this is a button" and it is not one. The copy button fades in on the
+   row's hover — that is the affordance, and it is enough. The old rule lifted the whole bubble
+   a shade on hover, which on a user bubble mixed the fill toward the foreground and read as a
+   pressed state that nothing had pressed. */
 
 /* THE PLAN CARD. It rendered with no styling at all — a bare line, the class names doing the work that CSS
    never wrote. It gets the disclosure treatment the tool cards have, with the same chevron and the same curve. */

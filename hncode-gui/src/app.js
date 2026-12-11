@@ -1142,8 +1142,16 @@ function filteredSessions() {
   // THE FILTER LAYER COMES FIRST, the codex two-layer model: the toolbar answers "which project"
   // (This folder / All) BEFORE the search box narrows further. A reader in D:\tmpai asking for
   // "main" should not see another repo's session that happens to be on main.
-  const base = state.railFilter === 'cwd' && state.workspace
-    ? state.sessions.filter((s) => s.workspace && pathsMatchish(s.workspace, state.workspace))
+  //
+  // FILTER:[folder] WITH NO WORKSPACE IS STILL A FILTER. Falling through to "everything" when
+  // `state.workspace` is empty made the toggle lie: the icon said [folder], the list said all,
+  // and the cwd spans appeared with it — a reader who turned the filter off and on could not
+  // tell whether it had done anything. An empty workspace matches nothing, which is the honest
+  // answer (and it fixes itself the moment a session is opened or a folder is picked).
+  const base = state.railFilter === 'cwd'
+    ? (state.workspace
+        ? state.sessions.filter((s) => s.workspace && pathsMatchish(s.workspace, state.workspace))
+        : [])
     : state.sessions;
   const q = ($('#searchInput').value || '').trim().toLowerCase();
   if (!q) return base;
