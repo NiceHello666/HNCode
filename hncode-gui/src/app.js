@@ -138,15 +138,15 @@ const state = {
   runtime: {},
   // Pasted images waiting for the next message. Bytes, not paths: see attachImage.
   attachments: [],
-  // HOW THE RAIL IS GROUPED: 'day' (newest first, separated by calendar day) or 'folder' (one block per
-  // working directory, newest folder first). The terminal's session picker offers the same two views, and a
-  // window that only has one of them cannot answer "which conversation was in that project".
-  railGrouping: localStorage.getItem('hncode.railGrouping') === 'folder' ? 'folder' : 'day',
   // The background-task snapshot, published with every tool_result. Empty until a turn runs one;
   // the `@task:` mention list reads it.
   liveTasks: [],
   // Whether the rail is showing the ARCHIVED sessions instead of the live ones.
   railArchived: false,
+  // THE FILTER (codex SessionFilterMode): 'cwd' shows only the sessions of the CURRENT workspace;
+  // 'all' shows every session on the machine. This is how the codex rail answers "which project"
+  // — a filter on the flat list, not a grouping of it.
+  railFilter: localStorage.getItem('hncode.railFilter') === 'all' ? 'all' : 'cwd',
   // WHICH TIME the rail sorts and shows: 'updated' (default) or 'created'. A session's meta line
   // shows the sort key's own time — the codex picker draws Created's stamp when sorted by Created —
   // so the order and the label can never disagree about what "recent" means.
@@ -212,9 +212,12 @@ function applyLang(lang) {
   // language switch left one line of the interface in the previous language — the most prominent
   // one, in the middle of an otherwise translated window.
   if ($('#newPane') && !$('#newPane').hidden) typeGreeting();
-  // THE GROUPING SWITCH'S TOOLTIP IS A SENTENCE TOO, and its text depends on which view is on — so it is
-  // rewritten here rather than left in whichever language it was first painted in.
-  paintGroupToggle();
+  // THE TOOLBAR TOOLTIPS ARE SENTENCES TOO, and their text depends on which control is on — so they are
+  // rewritten here rather than left in whichever language they were first painted in.
+  paintSortToggle();
+  paintDensityToggle();
+  paintArchiveToggle();
+  paintFilterToggle();
   updateAbout();
 }
 
@@ -1153,12 +1156,18 @@ function sessionContextBlock(s) {
   return box;
 }
 function filteredSessions() {
+  // THE FILTER LAYER COMES FIRST, the codex two-layer model: the toolbar answers "which project"
+  // (This folder / All) BEFORE the search box narrows further. A reader in D:\tmpai asking for
+  // "main" should not see another repo's session that happens to be on main.
+  const base = state.railFilter === 'cwd' && state.workspace
+    ? state.sessions.filter((s) => s.workspace && pathsMatchish(s.workspace, state.workspace))
+    : state.sessions;
   const q = ($('#searchInput').value || '').trim().toLowerCase();
-  if (!q) return state.sessions;
+  if (!q) return base;
   // THE CODEX FIELD SET: title, preview, workspace — and the id and git branch, which are what a
   // reader actually has when they have lost a session ("it was on main", or a fragment of the id
   // from a share link). The branch is the CACHED one, never a fresh probe: search must stay free.
-  return state.sessions.filter((s) => {
+  return base.filter((s) => {
     if (String(s.title).toLowerCase().includes(q)) return true;
     if (String(s.preview).toLowerCase().includes(q)) return true;
     if (String(s.workspace).toLowerCase().includes(q)) return true;
@@ -1167,6 +1176,17 @@ function filteredSessions() {
     if (hit && hit.branch && hit.branch.toLowerCase().includes(q)) return true;
     return false;
   });
+}
+
+/**
+ * Two workspace paths naming the same folder.
+ *
+ * CASE-INSENSITIVE and slash-normalised, because Windows reports the same directory as `D:\tmpai`
+ * and `d:/tmpai` in different places and a filter that missed half the matches would look broken.
+ */
+function pathsMatchish(a, b) {
+  const norm = (p) => String(p || '').replace(/[\\/]+/g, '\\').replace(/\\$/, '').toLowerCase();
+  return norm(a) === norm(b);
 }
 
 function renderSessions(reset = true) {
@@ -1203,95 +1223,42 @@ function renderSessions(reset = true) {
 
   const from = state.sessionShown || 0;
   const to = Math.min(shown.length, from + SESSIONS_PER_PAGE);
-  // A HUNDRED ROWS IN ONE ORDER IS A LIST NOBODY FINDS ANYTHING IN. The rows arrive newest first,
-  // and a separator at each boundary is the smallest thing that makes the order readable — it
-  // marks the group the reader is in without restructuring what the paging appends to.
+  // ONE FLAT LIST, the codex shape — no group headers. "Which project" is answered by the Filter
+  // toolbar (This folder / All), not by restructuring the list; "when" is answered by the sort
+  // key's own timestamp on each row. A header between rows would break the scrollback rhythm the
+  // picker keeps.
   //
-  // TWO WAYS TO GROUP, because there are two questions: "what did I do recently" and "which
-  // conversation was in that project". The folder view orders by folder and then by recency, so a
-  // block appears once and its newest conversation is at the top of it.
-  //
-  // THE SORT KEY IS THE READER'S. 'updated' (default) or 'created' — the codex picker's two sort
-  // controls — and the list re-sorts under whichever is chosen. The day-group header follows the
-  // same key, so the labels describe what the order actually is.
-  const folderView = state.railGrouping === 'folder';
-  const byTime = shown.slice().sort((a, b) =>
-    (Number(b[state.railSortKey === 'created' ? 'createdAt' : 'updatedAt']) || 0)
-    - (Number(a[state.railSortKey === 'created' ? 'createdAt' : 'updatedAt']) || 0));
-  const ordered = folderView ? byFolder(byTime) : byTime;
-  const keyFor = (s) => (state.railSortKey === 'created' ? s.createdAt : s.updatedAt);
-  let lastGroup = from > 0 ? groupLabel({ updatedAt: keyFor(ordered[from - 1]) }, folderView) : null;
+  // THE SORT KEY IS THE READER'S. 'updated' (default) or 'created', applied across the whole list.
+  // ZEBRA: even rows carry a faint background (the codex dense_zebra_style, 4% overlay), which is
+  // how a wide comfortable row keeps its two meta lines readable without drawing borders.
+  const keyField = state.railSortKey === 'created' ? 'createdAt' : 'updatedAt';
+  const ordered = shown.slice().sort((a, b) =>
+    (Number(b[keyField]) || 0) - (Number(a[keyField]) || 0));
   for (let i = from; i < to; i++) {
-    const group = groupLabel({ updatedAt: keyFor(ordered[i]) }, folderView);
-    if (group !== lastGroup) {
-      list.appendChild(el('div', 'rail-group', group));
-      lastGroup = group;
-    }
-    list.appendChild(sessionRow(ordered[i]));
+    const row = sessionRow(ordered[i]);
+    if (i % 2 === 1) row.classList.add('zebra');
+    list.appendChild(row);
+  }
+  // THE MORE LINE, codex render_list's edge marker: the list continues past what is drawn, and a
+  // reader scrolling to the bottom sees WHY it stops rather than hitting a dead end.
+  if (to < shown.length) {
+    list.appendChild(el('div', 'rail-more', shown.length - to + ' ' + t('sessions.moreBelow')));
   }
   state.sessionShown = to;
-}
-
-/**
- * The sessions ordered by folder, newest folder first.
- *
- * WITHIN A FOLDER the newest conversation comes first, so the block reads the way the day view does. The folder
- * order is the newest conversation in each one: a project touched this morning belongs above one touched last
- * week, which is the order the reader already expects from the day view.
- */
-function byFolder(list) {
-  // The rank uses the SAME time the sort key chose, so the folder order and the row times tell
-  // one story.
-  const field = state.railSortKey === 'created' ? 'createdAt' : 'updatedAt';
-  const rank = new Map();
-  for (const s of list) {
-    const key = folderOf(s);
-    const at = Number(s[field]) || 0;
-    if (!rank.has(key) || at > rank.get(key)) rank.set(key, at);
-  }
-  return list.slice().sort((a, b) => {
-    const ka = folderOf(a);
-    const kb = folderOf(b);
-    if (ka !== kb) return (rank.get(kb) || 0) - (rank.get(ka) || 0) || ka.localeCompare(kb);
-    return (Number(b[field]) || 0) - (Number(a[field]) || 0);
-  });
 }
 
 /**
  * The folder a session ran in, as the rail names it.
  *
  * THE LAST TWO SEGMENTS, because the full path does not fit and the tail is what identifies a project: two
- * checkouts of the same repo differ there, and the drive letter does not. A session with no recorded folder
- * gets a label of its own rather than an empty header, which would read as a missing row.
+ * checkouts of the same repo differ there, and the drive letter does not. Used by the Filter toolbar
+ * (This folder / All) and the search-hit explanation, not by any grouping — the codex rail is ONE
+ * flat list, and "which project" is a filter question, not a structural one.
  */
 function folderOf(s) {
   const ws = String((s && s.workspace) || '');
   if (!ws) return '';
   return ws.split(/[\\/]/).filter(Boolean).slice(-2).join('/');
-}
-
-/** The heading a row belongs under, for whichever view is on. */
-function groupLabel(s, folderView) {
-  if (!folderView) return dayGroup(s.updatedAt);
-  return folderOf(s) || t('sessions.noFolder');
-}
-
-/**
- * Which bucket a timestamp belongs to, as the label to print.
- *
- * Compared by calendar day, not by elapsed hours: something from 23:30 last night is "yesterday"
- * at 00:30, even though it is only an hour old.
- */
-function dayGroup(ts) {
-  const at = Number(ts) || 0;
-  if (!at) return t('sessions.groupEarlier');
-  const now = new Date();
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const day = 86400_000;
-  if (at >= midnight) return t('sessions.groupToday');
-  if (at >= midnight - day) return t('sessions.groupYesterday');
-  if (at >= midnight - 7 * day) return t('sessions.groupWeek');
-  return t('sessions.groupEarlier');
 }
 
 /** Append the next page when the rail is scrolled near its end. */
@@ -8237,30 +8204,33 @@ $('#searchInput').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('#searchInput').value = ''; renderSessions(true); $('#searchInput').blur(); }
 });
 
-// WHICH WAY THE RAIL IS GROUPED. Kept in localStorage because it is a reading habit, not a session fact:
-// someone who thinks in projects wants that view every time the window opens.
-$('#railGroupToggle')?.addEventListener('click', () => {
-  state.railGrouping = state.railGrouping === 'folder' ? 'day' : 'folder';
-  try { localStorage.setItem('hncode.railGrouping', state.railGrouping); } catch { /* a private window refuses */ }
-  paintGroupToggle();
+// THE TOOLBAR, the codex picker's control line: Filter / Status / Sort / View, one text control
+// each. Every value renders as `[word]`, the way codex's toolbar_value brackets the active choice.
+// Kept in localStorage because these are reading habits, not session facts.
+
+// FILTER: This folder / All. A reader working in one repo wants that repo's conversations; a
+// reader hunting for an old one wants everything the machine has.
+$('#railFilterToggle')?.addEventListener('click', () => {
+  state.railFilter = state.railFilter === 'cwd' ? 'all' : 'cwd';
+  try { localStorage.setItem('hncode.railFilter', state.railFilter); } catch { /* a private window refuses */ }
+  paintFilterToggle();
   renderSessions(true);
 });
 
-/** The switch says which view is on: its icon alone cannot. */
-function paintGroupToggle() {
-  const btn = $('#railGroupToggle');
-  if (!btn) return;
-  const folder = state.railGrouping === 'folder';
-  btn.classList.toggle('on', folder);
-  btn.title = t(folder ? 'sessions.groupByDay' : 'sessions.groupByFolder');
-  btn.dataset.i18nTitle = folder ? 'sessions.groupByDay' : 'sessions.groupByFolder';
-  btn.setAttribute('aria-pressed', folder ? 'true' : 'false');
+function paintFilterToggle() {
+  const value = $('#railFilterValue');
+  const btn = $('#railFilterToggle');
+  if (!value || !btn) return;
+  const cwd = state.railFilter === 'cwd';
+  value.textContent = cwd ? '[folder]' : '[all]';
+  btn.title = t(cwd ? 'sessions.filterAll' : 'sessions.filterCwd');
+  btn.dataset.i18nTitle = cwd ? 'sessions.filterAll' : 'sessions.filterCwd';
 }
-paintGroupToggle();
+paintFilterToggle();
 
-// THE ARCHIVE VIEW. An archived conversation leaves the rail and, until now, the only way back ran
-// through the terminal's `/archive`. This toggle lists the archived ones; the rows are the same shape
-// and the same menu, and the menu already offers Restore for a row with `archived` set.
+// STATUS: Active / Archived. An archived conversation leaves the rail and, until this control, the
+// only way back ran through the terminal's /archive. Rows are the same shape and the same menu in
+// both halves; the menu already offers the right verb for a row with `archived` set.
 $('#railArchiveToggle')?.addEventListener('click', () => {
   state.railArchived = !state.railArchived;
   paintArchiveToggle();
@@ -8268,17 +8238,18 @@ $('#railArchiveToggle')?.addEventListener('click', () => {
 });
 
 function paintArchiveToggle() {
+  const value = $('#railStatusValue');
   const btn = $('#railArchiveToggle');
-  if (!btn) return;
-  btn.classList.toggle('on', !!state.railArchived);
-  btn.title = t(state.railArchived ? 'sessions.showArchivedOff' : 'sessions.showArchived');
-  btn.dataset.i18nTitle = state.railArchived ? 'sessions.showArchivedOff' : 'sessions.showArchived';
-  btn.setAttribute('aria-pressed', state.railArchived ? 'true' : 'false');
+  if (!value || !btn) return;
+  const archived = !!state.railArchived;
+  value.textContent = archived ? '[archived]' : '[active]';
+  btn.title = t(archived ? 'sessions.showArchivedOff' : 'sessions.showArchived');
+  btn.dataset.i18nTitle = archived ? 'sessions.showArchivedOff' : 'sessions.showArchived';
 }
 paintArchiveToggle();
 
-// THE SORT KEY TOGGLE: updated <-> created, persisted like the grouping. The meta rows re-read the
-// key, so no extra paint pass is needed beyond the list rebuild.
+// SORT: updated / created. The meta rows re-read the key, so no extra paint pass is needed beyond
+// the list rebuild.
 $('#railSortToggle')?.addEventListener('click', () => {
   state.railSortKey = state.railSortKey === 'updated' ? 'created' : 'updated';
   try { localStorage.setItem('hncode.railSortKey', state.railSortKey); } catch { /* a private window refuses */ }
@@ -8287,17 +8258,17 @@ $('#railSortToggle')?.addEventListener('click', () => {
 });
 
 function paintSortToggle() {
+  const value = $('#railSortValue');
   const btn = $('#railSortToggle');
-  if (!btn) return;
+  if (!value || !btn) return;
   const created = state.railSortKey === 'created';
-  btn.classList.toggle('on', created);
+  value.textContent = created ? '[created]' : '[updated]';
   btn.title = t(created ? 'sessions.sortUpdated' : 'sessions.sortCreated');
   btn.dataset.i18nTitle = created ? 'sessions.sortUpdated' : 'sessions.sortCreated';
-  btn.setAttribute('aria-pressed', created ? 'true' : 'false');
 }
 paintSortToggle();
 
-// THE DENSITY TOGGLE: dense (one line) <-> comfortable (title + meta + preview).
+// VIEW: dense (one line) / comfy (title + meta + preview).
 $('#railDensityToggle')?.addEventListener('click', () => {
   state.railDense = !state.railDense;
   paintDensityToggle();
@@ -8305,12 +8276,13 @@ $('#railDensityToggle')?.addEventListener('click', () => {
 });
 
 function paintDensityToggle() {
+  const value = $('#railDensityValue');
   const btn = $('#railDensityToggle');
-  if (!btn) return;
-  btn.classList.toggle('on', !!state.railDense);
-  btn.title = t(state.railDense ? 'sessions.comfortable' : 'sessions.dense');
-  btn.dataset.i18nTitle = state.railDense ? 'sessions.comfortable' : 'sessions.dense';
-  btn.setAttribute('aria-pressed', state.railDense ? 'true' : 'false');
+  if (!value || !btn) return;
+  const dense = !!state.railDense;
+  value.textContent = dense ? '[dense]' : '[comfy]';
+  btn.title = t(dense ? 'sessions.comfortable' : 'sessions.dense');
+  btn.dataset.i18nTitle = dense ? 'sessions.comfortable' : 'sessions.dense';
 }
 paintDensityToggle();
 

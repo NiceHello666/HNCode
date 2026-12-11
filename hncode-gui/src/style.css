@@ -506,15 +506,23 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 
 .rail-list { flex: 1; overflow-y: auto; min-height: 0; }
 
-/* A SEPARATOR, NOT A HEADER BAR: it marks where the day changes and stays quieter than the
-   rows it separates. */
-.rail-group {
-  padding: 8px 10px 3px;
-  font-size: 10px;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  color: var(--fg-faint);
+/* THE TOOLBAR, the codex control line: four text controls, the active value in brackets. The
+   label is dim; the value is the part the eye scans. */
+.rail-toolbar { display: flex; gap: 2px; padding: 4px 8px; flex-wrap: wrap; }
+.rail-tool {
+  display: inline-flex; align-items: baseline; gap: 3px;
+  border: none; background: none; cursor: pointer;
+  font-size: 10.5px; padding: 2px 4px; border-radius: var(--r-sm);
+  color: var(--fg-dim);
 }
+.rail-tool:hover { background: var(--panel-2); color: var(--fg); }
+.rail-tool-label { color: var(--fg-faint); }
+.rail-tool-value { color: var(--fg); font-weight: 600; white-space: nowrap; }
+
+/* THE MORE LINE (codex more_line): the list continues past what is drawn. Dim, one row, sits at
+   the end where a reader scrolling hard arrives. */
+.rail-more { padding: 6px 12px; font-size: 10.5px; color: var(--fg-faint); }
+
 .session {
   display: flex; flex-direction: column; gap: 3px;
   padding: 10px 12px;
@@ -533,6 +541,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   border-radius: var(--r-sm);
 }
 .session.active { background: var(--panel-3); }
+/* ZEBRA, the codex dense_zebra_style: every other row carries a faint background (half of
+   panel-2's strength), which is how a two-line comfortable row stays readable without borders.
+   Quieter than hover and active, which always win. */
+.session.zebra { background: rgba(115, 115, 115, .04); }
+html[data-theme="light"] .session.zebra { background: rgba(255, 255, 255, .05); }
+.session.zebra:hover { background: var(--panel-2); }
 /* A RUNNING SESSION, on its own row. One small mark rather than a moving bar: several turns
    can run at once, and a rail of spinners is noise. */
 .session.running .session-title::after {

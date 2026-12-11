@@ -55,28 +55,27 @@
       </nav>
       <div class="rail-find">
         <input class="rail-search-input" id="searchInput" type="search" autocomplete="off" data-i18n-ph="sessions.searchPh">
-        <!-- WHICH WAY THE LIST IS GROUPED. Two views of the same list: by day, or by the folder each
-             conversation ran in. The terminal's session picker offers both, and a rail that can only
-             sort by time cannot answer "which conversation was in that project". -->
-        <button class="rail-group-toggle" id="railGroupToggle" type="button" title="Group by folder" data-i18n-title="sessions.groupByFolder">
-          <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h5l1.2 1.5H14v6.5H2z"/></svg>
-        </button>
-        <!-- THE ARCHIVE VIEW. An archived conversation leaves the list and becomes unfindable in a
-             rail that only shows live sessions — the only way back was the terminal's /archive. This
-             toggle lists the archived ones; restoring one is the same right-click, already state-aware. -->
-        <button class="rail-group-toggle" id="railArchiveToggle" type="button" title="Show archived sessions" data-i18n-title="sessions.showArchived">
-          <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h12v3H2zM3.5 7v5.5h9V7M6.5 9h3"/></svg>
-        </button>
-        <!-- THE SORT KEY: updated or created. The codex picker exposes both, and the meta line
-             follows the choice — order and label stay the same number. -->
-        <button class="rail-group-toggle" id="railSortToggle" type="button" title="Sort by last update" data-i18n-title="sessions.sortUpdated">
-          <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v11M3 13l-2-2.5M3 13l2-2.5M13 14V3M13 3l-2 2.5M13 3l2 2.5"/></svg>
-        </button>
-        <!-- DENSE OR COMFORTABLE, the codex density toggle. Dense packs date and title onto one
-             line; comfortable draws the meta rows and previews under it. -->
-        <button class="rail-group-toggle" id="railDensityToggle" type="button" title="Dense view" data-i18n-title="sessions.dense">
-          <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5h12M2 8h12M2 12.5h12"/></svg>
-        </button>
+        <!-- THE TOOLBAR, the codex picker's control line: Filter / Status / Sort / Density, one
+             text control each, the active value in brackets. "Which project" is answered by FILTER
+             (This folder / All) on the flat list — never by grouping the list itself. -->
+        <div class="rail-toolbar">
+          <button class="rail-tool" id="railFilterToggle" type="button" title="Filter: this folder" data-i18n-title="sessions.filterCwd">
+            <span class="rail-tool-label">Filter:</span>
+            <span class="rail-tool-value" id="railFilterValue">[folder]</span>
+          </button>
+          <button class="rail-tool" id="railArchiveToggle" type="button" title="Show archived sessions" data-i18n-title="sessions.showArchived">
+            <span class="rail-tool-label">Status:</span>
+            <span class="rail-tool-value" id="railStatusValue">[active]</span>
+          </button>
+          <button class="rail-tool" id="railSortToggle" type="button" title="Sort by last update" data-i18n-title="sessions.sortUpdated">
+            <span class="rail-tool-label">Sort:</span>
+            <span class="rail-tool-value" id="railSortValue">[updated]</span>
+          </button>
+          <button class="rail-tool" id="railDensityToggle" type="button" title="Dense view" data-i18n-title="sessions.dense">
+            <span class="rail-tool-label">View:</span>
+            <span class="rail-tool-value" id="railDensityValue">[comfy]</span>
+          </button>
+        </div>
       </div>
       <div class="rail-list" id="sessionList" role="listbox"></div>
     </aside>
