@@ -455,12 +455,61 @@ const SESSIONS_PER_PAGE = 50;
  * rebuilds often and the branch rarely changes mid-window. Empty is cached too — a folder without
  * git must not retry on every rebuild.
  */
-const branchCache = new Map();   // workspace -> { branch, at }
+const branchCache = new Map();   // workspace -> { branch, stats, at }
 const BRANCH_TTL_MS = 60_000;
+
+/**
+ * The git summary for one workspace: branch name plus +N/-N against the default branch.
+ *
+ * THE DIFF STAT IS THE CODEX branch_summary.rs GitBranchDiffStats: merge-base HEAD against a
+ * verified default-branch ref, then `diff --numstat` over that range. Committed changes only —
+ * the dirty worktree is the thing being worked on right now, not a fact about the branch, and
+ * codex ignores it for the same reason. All probes best-effort: no git, no default branch, or
+ * a failed command answers an empty summary and the row simply shows less.
+ */
+const statsCache = new Map();    // workspace -> { add, del } | null (probe failed / not git)
+const STATS_TTL_MS = 120_000;    // stats change rarely; double the branch TTL
+
+function gitStats(ws) {
+  if (!ws) return;
+  const hit = statsCache.get(ws);
+  if (hit && Date.now() - hit.at < STATS_TTL_MS) return;
+  statsCache.set(ws, { at: Date.now(), value: null });
+  window.hncode.git.branchStats(ws).then((s) => {
+    const value = (s && Number.isFinite(s.add)) ? { add: s.add, del: s.del } : null;
+    statsCache.set(ws, { at: Date.now(), value });
+    if (!value) return;
+    // REPAINT THE ROWS that carry this workspace, like the branch patch does.
+    for (const row of document.querySelectorAll(`.session[data-branch-pending="${CSS.escape(ws)}"], .session[data-stats-pending="${CSS.escape(ws)}"]`)) {
+      paintStats(row, value);
+      row.removeAttribute('data-stats-pending');
+    }
+  }).catch(() => { /* best-effort stays absent */ });
+}
+
+/** Put (or update) the +N/-N span on one row's meta line. Two coloured children — one per count. */
+function paintStats(row, value) {
+  const meta = row.querySelector('.session-meta');
+  if (!meta) return;
+  let span = meta.querySelector('.session-meta-stats');
+  if (!span) {
+    span = document.createElement('span');
+    span.className = 'session-meta-stats';
+    // AFTER the branch, the codex footer order: date, folder, branch, changes.
+    const branch = meta.querySelector('.session-meta-branch');
+    meta.insertBefore(span, branch ? branch.nextSibling : null);
+  }
+  span.replaceChildren(
+    el('span', 'st-add', `+${value.add}`),
+    document.createTextNode(' '),
+    el('span', 'st-del', `-${value.del}`),
+  );
+}
 
 function sessionBranch(s) {
   const ws = String((s && s.workspace) || '');
   if (!ws) return '';
+  gitStats(ws);
   const hit = branchCache.get(ws);
   if (hit && Date.now() - hit.at < BRANCH_TTL_MS) return hit.branch;
   // ASYNC MARKER: the branch is requested here and painted when it lands. The row carries its
@@ -480,6 +529,10 @@ function sessionBranch(s) {
         }
         row.removeAttribute('data-branch-pending');
       }
+      // The stats patch only repaints rows marked pending; this branch patch may be the one
+      // that first finds rows, so carry the stats in with it if they are already known.
+      const st = statsCache.get(ws);
+      if (st && st.value) for (const row of document.querySelectorAll(`.session[data-branch-pending="${CSS.escape(ws)}"]`)) paintStats(row, st.value);
     }
   }).catch(() => { /* no git: nothing shown, cached as empty */ });
   return '';
@@ -586,7 +639,8 @@ function sessionRow(s) {
   const showCwd = !!cwd && state.railFilter !== 'cwd';
   const branch = sessionBranch(s);
   if (!branch && s.workspace) row.dataset.branchPending = s.workspace;
-  if (showCwd || branch) {
+  const knownStats = (() => { const w = String(s.workspace || ''); const h = statsCache.get(w); return (h && h.value) ? h.value : null; })();
+  if (showCwd || branch || knownStats) {
     const meta = el('div', 'session-meta');
     meta.appendChild(el('span', 'session-meta-time',
       state.railSortKey === 'created'
@@ -594,6 +648,8 @@ function sessionRow(s) {
         : relativeTime(s.updatedAt)));
     if (showCwd) meta.appendChild(el('span', 'session-meta-cwd', cwd));
     if (branch) meta.appendChild(el('span', 'session-meta-branch', branch));
+    if (knownStats) paintStats(row, knownStats);
+    else if (s.workspace) row.dataset.statsPending = s.workspace;
     row.appendChild(meta);
   }
   // EXPANDED: the recent transcript inline, where the codex picker puts it. Loaded lazily on the

@@ -190,6 +190,8 @@ contextBridge.exposeInMainWorld('hncode', {
   git: {
     // The branch of ONE folder, for the rail's meta line. Cached by the renderer per workspace.
     branch: (cwd) => ipcRenderer.invoke('git:branch', cwd),
+    // The +N/-N of that branch against its default (codex GitBranchDiffStats). Same cache shape.
+    branchStats: (cwd) => ipcRenderer.invoke('git:branchStats', cwd),
   },
   app: {
     reload: () => ipcRenderer.invoke('app:reload'),

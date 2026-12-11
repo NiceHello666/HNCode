@@ -3350,6 +3350,12 @@ input[type=checkbox]:not(.switch):checked::after {
 .session-meta-branch { color: var(--fg-dim); flex: 0 0 auto; }
 /* A WORD, not a glyph: "branch" is legible in every font; U+23F1 may render as an emoji box. */
 .session-meta-branch::before { content: 'branch '; }
+/* THE BRANCH DIFF, the codex branch-changes stat: committed +N/-N against the default branch.
+   The two counts are DIFFERENT COLOURS, so the span carries two child spans built in paintStats —
+   one colour per number is how a diff reads; a single tint for both says nothing. */
+.session-meta-stats { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.session-meta-stats .st-add { color: var(--ok); }
+.session-meta-stats .st-del { color: var(--err); }
 .session-expand {
   position: absolute; top: 6px; right: 6px;
   width: 20px; height: 20px; padding: 0;

@@ -1858,6 +1858,55 @@ ipcMain.handle('git:branch', (_e, cwd) => {
     return String(r || '').trim();
   } catch { return ''; }
 });
+
+/**
+ * The +N/-N of the current branch against its default branch — the codex
+ * branch_summary.rs GitBranchDiffStats, adapted to sync exec.
+ *
+ * THE RANGE IS THE MERGE BASE, not the remote head: `git merge-base HEAD <default>` finds the
+ * point the branch actually forked at, so `diff --numstat <base>..HEAD` counts what THIS branch
+ * changed and nothing else. The default ref prefers a remote-tracking ref
+ * (`refs/remotes/origin/HEAD`) because a stale local `main` would compare against nothing.
+ * Committed changes only: the dirty worktree is the thing being worked on right now, not a
+ * fact about the branch. Any failure — no git, no repo, no default branch — answers null and
+ * the row simply shows less.
+ */
+ipcMain.handle('git:branchStats', (_e, cwd) => {
+  const ws = String(cwd || '');
+  if (!ws) return null;
+  const run = (args) => {
+    try {
+      return String(require('node:child_process').execFileSync(
+        'git', args, { cwd: ws, timeout: 2500, stdio: ['ignore', 'pipe', 'ignore'] },
+      ) || '').trim();
+    } catch { return ''; }
+  };
+  // THE DEFAULT REF, in codex's priority order: the remote HEAD symbolic ref first, then a
+  // remote-tracking branch of origin/main|master, then a local main|master. First hit wins.
+  const candidates = [
+    run(['symbolic-ref', 'refs/remotes/origin/HEAD']).replace(/^refs\/remotes\//, ''),
+    'origin/main', 'origin/master', 'main', 'master',
+  ].filter(Boolean);
+  let base = '';
+  for (const ref of candidates) {
+    if (!ref) continue;
+    const mb = run(['merge-base', 'HEAD', ref]);
+    if (mb) { base = mb; break; }
+  }
+  if (!base) return null;
+  const numstat = run(['diff', '--numstat', `${base}..HEAD`]);
+  if (!numstat) return null;
+  let add = 0;
+  let del = 0;
+  for (const line of numstat.split('\n')) {
+    const cols = line.split('\t');
+    if (cols.length < 3) continue;
+    add += Number(cols[0]) || 0;
+    del += Number(cols[1]) || 0;
+  }
+  if (!add && !del) return null;
+  return { add, del };
+});
 ipcMain.handle('sessions:rename', async (_e, id, title) => renameSession(id, title));
 /**
  * Archive or restore a session.
