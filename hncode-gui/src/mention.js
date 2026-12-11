@@ -48,7 +48,9 @@ export function createMention({ t, $, state }) {
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
       const row = el('div', 'mention-item' + (i === selected ? ' on' : ''));
-      row.appendChild(el('span', 'mention-icon', f.dir ? '▸' : (f.isTask ? '◳' : '·')));
+      // PLAIN ASCII MARKERS. A directory is a trailing slash on its own text; a task is the word
+      // "task"; a file needs no marker. Glyphs like ▸/◳ render as boxes in fonts that lack them.
+      row.appendChild(el('span', 'mention-icon', f.dir ? '/' : (f.isTask ? 'task' : '')));
       row.appendChild(el('span', 'mention-path', f.rel));
       // A TASK ROW NAMES WHAT IT IS. A path's identity is its own text; a task id like `bash1`
       // says nothing, so the summary sits beside it in the dim style the rest of the UI uses.

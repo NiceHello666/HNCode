@@ -3253,7 +3253,8 @@ input[type=checkbox]:not(.switch):checked::after {
    paragraph of the conversation rather than as another list. */
 .session-meta { display: flex; align-items: baseline; gap: 8px; font-size: 11px; color: var(--fg-faint); flex-wrap: wrap; }
 .session-meta-branch { color: var(--fg-dim); }
-.session-meta-branch::before { content: '\23F1\FE0E '; }
+/* A WORD, not a glyph: "branch" is legible in every font; U+23F1 may render as an emoji box. */
+.session-meta-branch::before { content: 'branch '; }
 .session-meta-turns { margin-left: auto; }
 .session-expand {
   position: absolute; top: 6px; right: 6px;

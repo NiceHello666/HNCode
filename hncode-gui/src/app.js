@@ -617,8 +617,9 @@ function sessionRow(s) {
   preview.hidden = true;
   row.appendChild(preview);
   // A CHEVRON TO EXPAND BY, outside the click-to-open. The row body opens the conversation; the
-  // chevron is the disclosure, and stopping the click there is what keeps the two apart.
-  const chevron = el('button', 'session-expand', '›');
+  // chevron is the disclosure, and stopping the click there is what keeps the two apart. PLAIN
+  // ASCII, not decorative glyphs: a ">" and a "v" render in every font the window can load.
+  const chevron = el('button', 'session-expand', '>');
   chevron.type = 'button';
   chevron.title = t('sessions.expand');
   chevron.setAttribute('aria-expanded', 'false');
@@ -627,7 +628,7 @@ function sessionRow(s) {
     const open = preview.hidden;
     preview.hidden = !open;
     row.classList.toggle('expanded', open);
-    chevron.textContent = open ? '⌄' : '›';
+    chevron.textContent = open ? 'v' : '>';
     chevron.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open && !preview.dataset.loaded) {
       preview.dataset.loaded = '1';
@@ -758,9 +759,13 @@ async function openSessionTranscript(s) {
       // HARNESS ROWS ARE NOISE in a skim: system reminders and hncode's own markers say nothing a
       // reader is choosing between sessions to learn.
       if (/<system-reminder>/.test(text.slice(0, 80)) || text.startsWith('[hncode]')) continue;
-      const who = m.role === 'user' ? '▸' : m.role === 'assistant' ? '·' : '…';
+      // PLAIN PREFIXES, no decorative glyphs: the speaker is a WORD, not a symbol a reader has to
+      // learn. "you:" and "ai:" are self-explaining; a triangle and a bullet are not.
+      const who = m.role === 'user' ? 'you:'
+        : m.role === 'assistant' ? 'ai: '
+        : 'sys: ';
       for (const ln of text.replace(/\r\n/g, '\n').split('\n')) {
-        lines.push(who === '…' ? `      ${ln}` : `${who} ${ln}`);
+        lines.push(who === 'sys: ' ? `   ${who}${ln}` : `${who} ${ln}`);
       }
       lines.push('');
     }
@@ -6204,9 +6209,10 @@ function paintAttachments() {
     box.hidden = !state.attachments.length;
     state.attachments.forEach((a, i) => {
       const chip = el('span', 'attach-chip');
-      // WHICH KIND IT IS, in one glyph: an image travels as bytes and a file as a path, and a
+      // WHICH KIND IT IS, in a WORD: an image travels as bytes and a file as a path, and a
       // reader who cannot tell them apart has no way to predict what the model will receive.
-      chip.appendChild(el('span', 'attach-kind', a.data ? '\u25a3' : '\u25a4'));
+      // Glyphs like ▣/▤ render as boxes in fonts that lack them; "img"/"file" never do.
+      chip.appendChild(el('span', 'attach-kind', a.data ? 'img' : 'file'));
       chip.appendChild(el('span', 'attach-name', a.name || t('chat.imageN', { n: i + 1 })));
       const x = el('button', 'attach-x', '\u00d7');
       x.type = 'button';
