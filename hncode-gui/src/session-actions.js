@@ -41,28 +41,30 @@ export function createSessionActions({ t, $, state, openCapture, exportMd, copyT
     const bar = el('div', 'session-actions');
     bar.id = 'sessionActions';
 
-    const copy = el('button', 'sa-btn', '⧉', t('action.copyLast'));
+    // PLAIN WORDS, not glyphs. /// render as boxes in fonts that lack them; "copy", "png",
+    // "md" and "ok" never do, and each is short enough to keep the bar one row.
+    const copy = el('button', 'sa-btn', 'copy', t('action.copyLast'));
     copy.type = 'button';
     copy.addEventListener('click', async () => {
       // THE CLIPBOARD IS THE MAIN PROCESS'S. `navigator.clipboard` throws "Document is not
       // focused" when the window is not the focused one, and the catch turned that into a quiet
       // "!" — a button that had failed looked exactly like one that had done nothing.
       if (await copyText(reply.text)) {
-        copy.textContent = '✓';
+        copy.textContent = 'ok';
       } else {
         copy.textContent = '!';
       }
-      setTimeout(() => { copy.textContent = '⧉'; }, 1400);
+      setTimeout(() => { copy.textContent = 'copy'; }, 1400);
     });
     bar.appendChild(copy);
 
     // The image action needs the main process: only it can rasterise a window.
-    const image = el('button', 'sa-btn', '▣', t('action.saveImage'));
+    const image = el('button', 'sa-btn', 'png', t('action.saveImage'));
     image.type = 'button';
     image.addEventListener('click', () => openCapture && openCapture());
     bar.appendChild(image);
 
-    const md = el('button', 'sa-btn', '⌸', t('action.exportMd'));
+    const md = el('button', 'sa-btn', 'md', t('action.exportMd'));
     md.type = 'button';
     md.addEventListener('click', async () => {
       const rows = (state.messages || []).map((m) => ({ role: m.role, text: m.text || '', tools: m.tools || [] }));

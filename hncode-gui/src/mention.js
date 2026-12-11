@@ -49,7 +49,7 @@ export function createMention({ t, $, state }) {
       const f = files[i];
       const row = el('div', 'mention-item' + (i === selected ? ' on' : ''));
       // PLAIN ASCII MARKERS. A directory is a trailing slash on its own text; a task is the word
-      // "task"; a file needs no marker. Glyphs like ▸/◳ render as boxes in fonts that lack them.
+      // "task"; a file needs no marker. Glyphs of this kind render as boxes in fonts that lack them.
       row.appendChild(el('span', 'mention-icon', f.dir ? '/' : (f.isTask ? 'task' : '')));
       row.appendChild(el('span', 'mention-path', f.rel));
       // A TASK ROW NAMES WHAT IT IS. A path's identity is its own text; a task id like `bash1`

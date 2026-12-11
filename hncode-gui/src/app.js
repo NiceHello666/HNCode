@@ -2593,7 +2593,8 @@ function renderTool(tool, isNew = false) {
   // from reaching the toggle behind it.
   const copyText = tool.diff ? (tool.diff.raw || tool.output || '') : (tool.output || '');
   if (String(copyText).trim()) {
-    const copy = el('button', 'tool-copy', '\u29c9');
+    // PLAIN WORDS. \u29c9/\u2713 render as boxes in fonts that lack them; "copy"/"ok" never do.
+    const copy = el('button', 'tool-copy', 'copy');
     copy.type = 'button';
     copy.title = t('tool.copy');
     copy.addEventListener('click', async (e) => {
@@ -2602,18 +2603,18 @@ function renderTool(tool, isNew = false) {
       // window is not the focused one, and this catch turned that into a quiet "!" — a button that
       // had failed looked exactly like one that had done nothing.
       if (await copyToClipboard(String(copyText))) {
-        copy.textContent = '\u2713';
+        copy.textContent = 'ok';
       } else {
         copy.textContent = '!';
       }
-      setTimeout(() => { copy.textContent = '\u29c9'; }, 1400);
+      setTimeout(() => { copy.textContent = 'copy'; }, 1400);
     });
     sum.appendChild(copy);
   }
 
-  // A CHEVRON, NOT A TRIANGLE. `▶` renders as a filled arrowhead that reads as a media control;
-  // `›` is the angle every disclosure in this window uses, and it turns on open like the rest.
-  sum.appendChild(el('span', 'tool-chevron', '›'));
+  // A CHEVRON, NOT A TRIANGLE. A filled arrowhead reads as a media control; the angle here is the
+  // one every disclosure in this window uses, and it turns on open like the rest.
+  sum.appendChild(el('span', 'tool-chevron', '>'));
   // The toggle starts from what is ON SCREEN, not from the stored flag: a failed card renders open
   // while `tool.open` is still undefined, so `!tool.open` would keep it open on the first click.
   sum.addEventListener('click', () => {
@@ -2790,8 +2791,9 @@ function renderDiff(diff) {
   return box;
 }
 
-/** Lines that name a failure, in the shapes CLI tools actually print them. */
-const ERROR_LINE = /\b(error|failed|failure|fatal|exception|traceback|cannot|refused|denied|panic)\b|\bexit code [1-9]|✗|✖|ERR!/i;
+/** Lines that name a failure, in the shapes CLI tools actually print them. ASCII only: a failure glyph in the
+ *  pattern matches tool output that PRINTS the glyph rather than a failure, and reads as noise. */
+const ERROR_LINE = /\b(error|failed|failure|fatal|exception|traceback|cannot|refused|denied|panic)\b|\bexit code [1-9]|ERR!/i;
 
 /** The fallback: the raw output, still coloured when it happens to look like a diff. */
 function renderPlain(output, args, isDiff = false) {
@@ -6211,7 +6213,7 @@ function paintAttachments() {
       const chip = el('span', 'attach-chip');
       // WHICH KIND IT IS, in a WORD: an image travels as bytes and a file as a path, and a
       // reader who cannot tell them apart has no way to predict what the model will receive.
-      // Glyphs like ▣/▤ render as boxes in fonts that lack them; "img"/"file" never do.
+      // Glyphs like / render as boxes in fonts that lack them; "img"/"file" never do.
       chip.appendChild(el('span', 'attach-kind', a.data ? 'img' : 'file'));
       chip.appendChild(el('span', 'attach-name', a.name || t('chat.imageN', { n: i + 1 })));
       const x = el('button', 'attach-x', '\u00d7');
@@ -7190,7 +7192,7 @@ function renderModelList(filter) {
     for (const m of models) {
       const row = el('div', 'model-item' + (m.id === state.selectedModel ? ' on' : ''));
       row.appendChild(el('span', 'mi-name', m.label));
-      if (m.id === state.selectedModel) row.appendChild(el('span', 'mi-check', '✓'));
+      if (m.id === state.selectedModel) row.appendChild(el('span', 'mi-check', '[now]'));
       row.addEventListener('click', () => {
         // Only the DEFAULT slot is what the composer sends. A subagent or secondary choice is
         // a different setting, and moving the composer's chip for it would misreport the turn.
@@ -7307,7 +7309,7 @@ function renderEffortList() {
   for (const level of levels) {
     const row = el('div', 'model-item' + (level === chosen ? ' on' : ''));
     row.appendChild(el('span', 'mi-name', t(EFFORT_LABEL[level] || level)));
-    if (level === chosen) row.appendChild(el('span', 'mi-check', '✓'));
+    if (level === chosen) row.appendChild(el('span', 'mi-check', '[now]'));
     row.addEventListener('click', () => {
       state.selectedEffort = level;
       window.hncode.models.save({ model: state.selectedModel, effort: level });
@@ -9613,7 +9615,7 @@ function paintTodos() {
   for (const item of todos) {
     const row = el('div', 'todo-item');
     const mark = el('span', 'todo-mark ' + (item.status || 'pending'),
-      item.status === 'done' ? '✓' : item.status === 'in_progress' ? '◐' : '○');
+      item.status === 'done' ? '[done]' : item.status === 'in_progress' ? '[....]' : '[    ]');
     row.appendChild(mark);
     const title = el('span', 'todo-title', item.title || '');
     if (item.status === 'done') title.classList.add('done');

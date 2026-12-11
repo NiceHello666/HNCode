@@ -2872,9 +2872,9 @@ input[type=checkbox]:not(.switch):checked {
   background: var(--solid); border-color: var(--solid);
 }
 input[type=checkbox]:not(.switch):checked::after {
-  content: '✓'; position: absolute; inset: 0;
+  content: 'x'; position: absolute; inset: 0;
   display: flex; align-items: center; justify-content: center;
-  color: var(--solid-fg); font-size: 10px; line-height: 1;
+  color: var(--solid-fg); font-size: 10px; line-height: 1; font-weight: bold;
 }
 
 /* ---- AskUserQuestion, docked above the input --------------------------------------- */
