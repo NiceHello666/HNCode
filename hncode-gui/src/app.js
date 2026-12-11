@@ -1224,14 +1224,24 @@ function renderSessions(reset = true) {
 /**
  * The folder a session ran in, as the rail names it.
  *
- * THE LAST TWO SEGMENTS, because the full path does not fit and the tail is what identifies a project: two
- * checkouts of the same repo differ there, and the drive letter does not. Used by the row's own cwd
- * span (shown under Filter: [all], the codex show_cwd rule) and the search-hit explanation.
+ * HOME-RELATIVE, the codex form (format_directory_display + relativize_to_home): a workspace
+ * inside the user home reads "~/code/project", anything else reads as itself. THE HOME COMES
+ * FROM THE MAIN PROCESS (window.hncode.home(), fetched once at startup) because the renderer
+ * has no Node and `os` does not exist here — an earlier attempt called os.homedir() directly
+ * and took the whole rail down with a ReferenceError on the first render.
  */
+let _userHome = '';
 function folderOf(s) {
   const ws = String((s && s.workspace) || '');
   if (!ws) return '';
-  return ws.split(/[\\/]/).filter(Boolean).slice(-2).join('/');
+  const norm = ws.replace(/[\\/]+/g, '/');
+  const home = _userHome.replace(/[\\/]+/g, '/');
+  if (home && (norm.toLowerCase() === home.toLowerCase()
+      || norm.toLowerCase().startsWith(home.toLowerCase() + '/'))) {
+    const rel = norm.slice(home.length);
+    return rel ? '~' + rel : '~';
+  }
+  return norm;
 }
 
 /** Append the next page when the rail is scrolled near its end. */
@@ -10017,6 +10027,9 @@ window.addEventListener('focus', () => {
 async function startApp() {
   // The config decides what is drawn before the first frame, not when Settings is opened.
   try { state.cfg = await window.hncode.settings.read(); applyDisplaySettings(); } catch { /* defaults */ }
+  // THE USER HOME, for HOME-RELATIVE paths in the rail (~/code/project). Fetched once; the rail
+  // renders on this same pass, so it has to be in hand before the first sessionRow draws.
+  try { _userHome = String(await window.hncode.home() || ''); } catch { _userHome = ''; }
   // The newest session's folder is the default for a new session. Without this the composer
   // has no workspace until a manual pick, and the send button cannot become enabled.
   if (!state.workspace) {

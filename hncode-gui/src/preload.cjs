@@ -7,6 +7,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('hncode', {
+  // THE USER HOME, for paths the renderer shows in HOME-RELATIVE form (~/code/project). The
+  // renderer has no Node, so it cannot call os.homedir() itself.
+  home: () => ipcRenderer.invoke('app:home'),
   sessions: {
     list: () => ipcRenderer.invoke('sessions:list'),
     // The archived side of the store, for the rail's archive view. Same row shape as `list`.

@@ -654,14 +654,22 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 /* THE PARTS OF ONE ANSWER SIT CLOSE. It used to be that every part carried the full message gap, so a
    step that reasoned, called a tool and then wrote read as unrelated boxes. The gap is on the message;
    pulling the parts up inside it is what makes them one block.
-   
-   A row that ends with prose keeps its distance, because that is where the reader starts again — this
-   only tightens the rows that are pure reasoning or a pure tool card. */
-.msg.assistant > .think-row + .tool,
-.msg.assistant > .tool + .think-row,
-.think-row + .msg-text,
+
+   A CHANGE OF SPEAKER — reasoning to tool, tool back to reasoning, tool to prose — gets 14px:
+   cards of the SAME kind stack flush (see .tool + .tool), but two different blocks need air
+   between them or the turn reads as one grey slab.
+
+   THE SELECTORS ARE SIBLING-LEVEL, not child-level. The cards live as DIRECT CHILDREN of
+   `.convo-body` once a turn ends (the rebuild flattens the message), so `.msg.assistant > .tool +
+   .think-row` matched nothing and the 6px it promised never happened — a tool card and the
+   reasoning around it sat 8px apart, all of it the think-row's own margin-bottom, and the join
+   read as one continuous slab. */
+.think-row + .tool,
+.tool + .think-row,
+.think-row + .msg-body,
+.tool + .msg-body,
 .tool + .msg-text {
-  margin-top: 6px;
+  margin-top: 14px;
 }
 /* AND A MESSAGE MADE ONLY OF PARTS loses most of its own gap. The class is set by the renderer:
    `:not(:has(.msg-text))` parses but matched nothing in this Chromium. */
@@ -3568,7 +3576,11 @@ body.resizing-dock { user-select: none; cursor: ns-resize; }
   align-self: stretch;
   width: 100%; max-width: 100%;
   box-sizing: border-box;
-  margin: 0 0 8px;
+  /* NO OWN MARGIN. The gaps between a think-row and its neighbours belong to ONE rule (the
+     .tool + .think-row group up top); this row carrying its own 8px stacked on top of it, so a
+     reasoning -> tool join measured 22px while the reverse measured 14px — an asymmetric join
+     that read as two different designs. */
+  margin: 0;
   border: 1px solid var(--line-soft); border-radius: var(--r-sm);
   background: var(--panel-2);
   overflow: hidden;

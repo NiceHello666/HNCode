@@ -2696,6 +2696,9 @@ ipcMain.handle('files:mention', async (_e, root, query) => {
 
 ipcMain.handle('lang:get', () => uiLang);
 ipcMain.handle('lang:set', (_e, lang) => { setLang(lang); return uiLang; });
+// THE USER HOME, for HOME-RELATIVE path display in the renderer (~/code/project). The rail's
+// folderOf needs it; the renderer has no Node of its own.
+ipcMain.handle('app:home', () => os.homedir());
 // THE CLI'S OWN VERSION TOO. The window ships separately from the package it drives, so
 // "which hncode is this actually running" is a question the About panel could not answer — the
 // two numbers disagree after an upgrade on one side only, and that is the first thing to check.
