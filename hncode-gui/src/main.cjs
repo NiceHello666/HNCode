@@ -2306,6 +2306,27 @@ ipcMain.handle('turn:stdin', (_e, sessionId, text) => writeToChild(sessionId, { 
 ipcMain.handle('shell:run', (_e, command, cwd) => runShell(command, cwd));
 
 /**
+ * Reveal ONE folder in the OS file manager.
+ *
+ * THE MAIN PROCESS OWNS THE SPAWN: the renderer has no shell, and the command differs per platform
+ * (`explorer /select,` on Windows wants BACKSLASHES and no quotes around the argument).
+ */
+ipcMain.handle('shell:reveal', (_e, dir) => {
+  const d = String(dir || '');
+  if (!d || !path.isAbsolute(d)) return false;
+  try {
+    if (process.platform === 'win32') {
+      spawn('explorer', [d], { detached: true, stdio: 'ignore' }).unref();
+    } else if (process.platform === 'darwin') {
+      spawn('open', [d], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      spawn('xdg-open', [d], { detached: true, stdio: 'ignore' }).unref();
+    }
+    return true;
+  } catch { return false; }
+});
+
+/**
  * Ctrl+G: hand the composer draft to the system editor, and take back what it saved.
  *
  * THE MAIN PROCESS OWNS THE SPAWN, because only it can run a console program and wait: an editor like

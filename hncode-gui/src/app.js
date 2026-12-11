@@ -147,6 +147,13 @@ const state = {
   liveTasks: [],
   // Whether the rail is showing the ARCHIVED sessions instead of the live ones.
   railArchived: false,
+  // WHICH TIME the rail sorts and shows: 'updated' (default) or 'created'. A session's meta line
+  // shows the sort key's own time — the codex picker draws Created's stamp when sorted by Created —
+  // so the order and the label can never disagree about what "recent" means.
+  railSortKey: localStorage.getItem('hncode.railSortKey') === 'created' ? 'created' : 'updated',
+  // SINGLE-LINE ROWS (codex dense view). Comfortable draws title + meta + preview; dense packs
+  // date and title onto one line, for scanning a long list.
+  railDense: false,
 };
 
 /** How each permission level is described. The chip shows the name; the popover shows both. */
@@ -273,10 +280,38 @@ function applyUiFont(family) {
 function relativeTime(ts) {
   if (!ts) return '';
   const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (s < 60) return t('time.justNow');
+  if (s === 0) return t('time.now');
+  if (s < 60) return t('time.secondsAgo', { n: s });
   if (s < 3600) return t('time.minutesAgo', { n: Math.floor(s / 60) });
   if (s < 86400) return t('time.hoursAgo', { n: Math.floor(s / 3600) });
   return t('time.daysAgo', { n: Math.floor(s / 86400) });
+}
+
+/**
+ * The LONG form, for the expanded detail block. The compact form above is built to fit one meta
+ * line ("3m"); the codex detail spells it out ("3 minutes ago"), because the block has room and
+ * the reader who expanded a row is reading, not scanning.
+ */
+function relativeTimeLong(ts) {
+  if (!ts) return '-';
+  const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (s === 0) return t('time.now');
+  const unit = (n, key) => t(key, { n }).split('{n}').join(n);
+  if (s < 60) return unit(s, 'time.second');
+  const m = Math.floor(s / 60);
+  if (m < 60) return unit(m, 'time.minute');
+  const h = Math.floor(m / 60);
+  if (h < 24) return unit(h, 'time.hour');
+  return unit(Math.floor(h / 24), 'time.day');
+}
+
+/** The absolute stamp, for the expanded detail. Local time, full precision. */
+function formatTimestamp(ts) {
+  const d = new Date(Number(ts) || 0);
+  if (!d.getTime()) return '-';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} `
+    + `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 /** The verb a tool is shown under. A name not in here is displayed as itself. */
@@ -459,11 +494,29 @@ function sessionBranch(s) {
  * open, and their transcript lives on disk. The read is the same one opening a session does, but
  * only the reader's own prompts are kept — a preview of system rows or harness text is noise.
  */
+/** The codex expanded_detail_line: a dim "Label:" and the value on one row. */
+function detailLine(label, value) {
+  const row = el('div', 'session-detail-line');
+  row.appendChild(el('span', 'session-detail-label', label));
+  row.appendChild(el('span', 'session-detail-value', value));
+  return row;
+}
+
 async function loadTranscriptPreview(s, box) {
   box.appendChild(el('div', 'session-transcript-loading', t('sessions.previewLoading')));
   try {
     const full = await window.hncode.sessions.read(s.id);
     box.textContent = '';
+    // THE EXPANDED DETAIL BLOCK comes first, the codex expanded_session_details: full-precision
+    // times, the workspace, the branch. The compact meta row above truncates for one line; the
+    // reader who expanded a row wants the real values.
+    const detail = el('div', 'session-detail');
+    detail.appendChild(detailLine(t('sessions.detailCreated'), formatTimestamp(s.createdAt)));
+    detail.appendChild(detailLine(t('sessions.detailUpdated'),
+      `${formatTimestamp(s.updatedAt)} · ${relativeTimeLong(s.updatedAt)}`));
+    detail.appendChild(detailLine(t('sessions.detailDirectory'), String(s.workspace || '') || '-'));
+    detail.appendChild(detailLine(t('sessions.detailBranch'), sessionBranch(s) || '-'));
+    box.appendChild(detail);
     const msgs = (full && Array.isArray(full.messages)) ? full.messages : [];
     const picks = [];
     for (let i = msgs.length - 1; i >= 0 && picks.length < 5; i--) {
@@ -511,6 +564,22 @@ function sessionRow(s) {
   // record written before that (or one whose title was cleared) has none. An empty title row made
   // the rail show a line with only an age on it, indistinguishable from a row that failed to draw.
   const title = String(s.title || '').trim() || t('sessions.untitled');
+  // THE SORT KEY'S OWN TIME, next to the title in dense view. The codex dense row draws the date
+  // column from whichever sort is active — and so does this, so the order a reader sees and the
+  // stamp they read it by are the same number.
+  const sortTime = relativeTime(state.railSortKey === 'created' ? s.createdAt : s.updatedAt);
+  if (state.railDense) {
+    // DENSE: one line. Date in the dim fixed-width slot the codex dense row uses, then the title.
+    // The preview, folder-why, meta and transcript block are all skipped — density is the point —
+    // and expansion is unavailable because the row has nowhere to put it.
+    row.appendChild(el('span', 'session-dense-date', sortTime));
+    row.appendChild(el('span', 'session-title', title));
+    row.addEventListener('click', () => { openSession(s.id).catch((e) => showContextNotice(t('error.openFailed', { msg: (e && e.message) || e }))); });
+    row.tabIndex = 0;
+    row.addEventListener('keydown', (e) => rowNavKey(e, row));
+    row.addEventListener('contextmenu', (e) => { e.preventDefault(); openSessionMenu(e, s); });
+    return row;
+  }
   row.appendChild(el('div', 'session-title', title));
   const sub = s.preview && s.preview !== s.title ? s.preview : '';
   if (sub) row.appendChild(el('div', 'session-preview', sub));
@@ -527,9 +596,15 @@ function sessionRow(s) {
   // on. Both times say different things — "started when" vs "last touched when" — and a session
   // that ran for an hour is misread by showing only one. The branch answers "which repo state was
   // this", which the folder alone cannot.
+  //
+  // THE SORT KEY LEADS. The codex footer draws the sort key's own date first — Created's stamp
+  // when sorted by Created — and this does the same, so the column the eye scans is the column
+  // the list is ordered by.
   const meta = el('div', 'session-meta');
   meta.appendChild(el('span', 'session-meta-time',
-    `${relativeTime(s.createdAt)} → ${relativeTime(s.updatedAt)}`));
+    state.railSortKey === 'created'
+      ? relativeTime(s.createdAt)
+      : relativeTime(s.updatedAt)));
   const branch = sessionBranch(s);
   if (branch) meta.appendChild(el('span', 'session-meta-branch', branch));
   else if (s.workspace) row.dataset.branchPending = s.workspace;
@@ -569,21 +644,24 @@ function sessionRow(s) {
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
     if (step) {
       e.preventDefault();
-      const rows = [...document.querySelectorAll('#sessionList .session')];
-      const at = rows.indexOf(row);
-      const next = rows[at + step];
-      // FOCUS ALONE DOES NOT BRING THE ROW INTO VIEW when the rail is scrolled: the caret would
-      // move to a row nobody can see.
-      const moveTo = (n) => { if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } };
-      if (next) moveTo(next);
-      else if (step > 0) {
-        // The last drawn row is not the last session: scrolling in appends the next page, and the
-        // focus has to be carried to it rather than stopping at the edge of the DOM.
-        const before = rows.length;
-        loadMoreSessions();
-        const grown = [...document.querySelectorAll('#sessionList .session')];
-        if (grown.length > before) moveTo(grown[before]);
-      }
+      rowNavKey(e, row);
+      return;
+    }
+    // CTRL+A ARCHIVES THE FOCUSED ROW, the codex picker's inline archive. In the archived view the
+    // same chord RESTORES — one key, whichever half of the store the rail is reading.
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      e.stopPropagation();
+      archiveSessionInline(s, row);
+      return;
+    }
+    // CTRL+T OPENS THE WHOLE TRANSCRIPT in the panel sheet — the codex open_selected_transcript.
+    // The inline preview caps at five prompts; this is the reader's "show me everything this
+    // conversation said, without opening it as the active session".
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't') {
+      e.preventDefault();
+      e.stopPropagation();
+      openSessionTranscript(s);
       return;
     }
     if (e.key === 'Enter' || e.key === ' ') {
@@ -599,6 +677,99 @@ function sessionRow(s) {
     openSessionMenu(e, s);
   });
   return row;
+}
+
+/** Arrow-key navigation shared by both row shapes (dense and comfortable). */
+function rowNavKey(e, row) {
+  const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+  if (!step) return false;
+  const rows = [...document.querySelectorAll('#sessionList .session')];
+  const at = rows.indexOf(row);
+  const next = rows[at + step];
+  // FOCUS ALONE DOES NOT BRING THE ROW INTO VIEW when the rail is scrolled: the caret would
+  // move to a row nobody can see.
+  const moveTo = (n) => { if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } };
+  if (next) moveTo(next);
+  else if (step > 0) {
+    // The last drawn row is not the last session: scrolling in appends the next page, and the
+    // focus has to be carried to it rather than stopping at the edge of the DOM.
+    const before = rows.length;
+    loadMoreSessions();
+    const grown = [...document.querySelectorAll('#sessionList .session')];
+    if (grown.length > before) moveTo(grown[before]);
+  }
+  return true;
+}
+
+/**
+ * Archive (or restore) WITHOUT leaving the rail — the codex picker's inline archive.
+ *
+ * THE ROW LEAVES IMMEDIATELY, like the codex handle_archive_result: the list shrinks at once and
+ * the selection moves to where the row was, instead of waiting for the store read that follows.
+ * The refresh that comes after is a CORRECTION, not the feedback — the reader saw the effect in
+ * the same frame they pressed the key.
+ */
+async function archiveSessionInline(s, row) {
+  const want = !s.archived;
+  const rows = [...document.querySelectorAll('#sessionList .session')];
+  const at = rows.indexOf(row);
+  try {
+    await window.hncode.sessions.setArchived(s.id, want);
+  } catch (e) {
+    showContextNotice(t('sessions.archiveFailed', { msg: (e && e.message) || e }));
+    return;
+  }
+  showContextNotice(want ? t('sessions.archived') : t('sessions.restored'));
+  // TOMBSTONE: block the row from re-appearing until the store settles, the codex seen-key rule.
+  archiveTombstones.set(s.id, Date.now());
+  row.remove();
+  state.sessions = (state.sessions || []).filter((x) => x.id !== s.id);
+  renderSessions(true);
+  // PUT THE FOCUS BACK where the reader was, so a second Ctrl+A walks down the list the way the
+  // terminal's does rather than dropping focus to the body.
+  const grown = [...document.querySelectorAll('#sessionList .session')];
+  const target = grown[Math.min(at, grown.length - 1)];
+  if (target) target.focus();
+  refreshSessions();
+  // THE TOMBSTONE EXPIRES. Once the refresh above has run, the store is authoritative again.
+  setTimeout(() => archiveTombstones.delete(s.id), 3000);
+}
+
+// Session ids just archived/restored inline, with the time they were pressed. Blocks an in-flight
+// store read from putting the row straight back before the store has caught up.
+const archiveTombstones = new Map();
+
+/**
+ * The WHOLE transcript in the panel sheet — the codex Ctrl+T open_selected_transcript.
+ *
+ * NOT the active session. Opening one rewired the window to it; this is a read-only look at a
+ * conversation the reader is deciding about. The rows are the same ones openSession builds, drawn
+ * as plain lines in the panel, so the panel answers "what is in here" without costing a switch.
+ */
+async function openSessionTranscript(s) {
+  showPanel(s.title || t('sessions.untitled'), [t('sessions.previewLoading')]);
+  try {
+    const full = await window.hncode.sessions.read(s.id);
+    const msgs = (full && Array.isArray(full.messages)) ? full.messages : [];
+    const lines = [];
+    for (const m of msgs) {
+      const text = String((m && (m.content ?? m.text)) || '').trim();
+      if (!text) continue;
+      // HARNESS ROWS ARE NOISE in a skim: system reminders and hncode's own markers say nothing a
+      // reader is choosing between sessions to learn.
+      if (/<system-reminder>/.test(text.slice(0, 80)) || text.startsWith('[hncode]')) continue;
+      const who = m.role === 'user' ? '▸' : m.role === 'assistant' ? '·' : '…';
+      for (const ln of text.replace(/\r\n/g, '\n').split('\n')) {
+        lines.push(who === '…' ? `      ${ln}` : `${who} ${ln}`);
+      }
+      lines.push('');
+    }
+    showPanel(s.title || t('sessions.untitled'),
+      lines.length ? lines : [t('sessions.previewEmpty')]);
+  } catch (e) {
+    showPanel(s.title || t('sessions.untitled'),
+      [t('sessions.previewFailed') + ((e && e.message) ? ` — ${e.message}` : '')]);
+  }
 }
 
 /**
@@ -821,6 +992,17 @@ function openSessionMenu(e, s) {
         showContextNotice(t('sessions.copyFailed'));
       }
     }],
+    // THE TRANSCRIPT, WITHOUT OPENING. The same read-only look the row's Ctrl+T gives; a menu entry
+    // is the discoverable half of that key, which is how a reader learns it exists.
+    [t('sessions.viewTranscript'), async () => {
+      openSessionTranscript(s);
+    }],
+    // REVEAL IN FILE EXPLORER, for a reader who wants the workspace's own tools — the terminal's
+    // session picker cannot offer it, and an app that knows the folder can.
+    ...(s.workspace ? [[t('sessions.reveal'), async () => {
+      try { await window.hncode.shell.reveal(String(s.workspace)); }
+      catch (e) { showContextNotice(t('sessions.copyFailed')); }
+    }]] : []),
     [t('confirm.delete'), async () => {
       // A RUNNING SESSION OWNS ITS FILE. Deleting one while its turn runs leaves the child
       // writing to a path that no longer exists, so the session reappears as a fragment —
@@ -989,6 +1171,9 @@ function renderSessions(reset = true) {
     list.textContent = '';
     state.sessionShown = 0;
   }
+  // DENSE is a class on the LIST, not per-row state: one toggle flips the whole rail, and CSS
+  // does the rest.
+  list.classList.toggle('dense', state.railDense);
 
   // THE JOINED CONVERSATION SITS ABOVE THIS MACHINE'S OWN. Its record lives on the peer and never appears in
   // `sessions:list`, so nothing else would draw it — and a session the rail does not show is one the reader
@@ -1020,11 +1205,19 @@ function renderSessions(reset = true) {
   // TWO WAYS TO GROUP, because there are two questions: "what did I do recently" and "which
   // conversation was in that project". The folder view orders by folder and then by recency, so a
   // block appears once and its newest conversation is at the top of it.
+  //
+  // THE SORT KEY IS THE READER'S. 'updated' (default) or 'created' — the codex picker's two sort
+  // controls — and the list re-sorts under whichever is chosen. The day-group header follows the
+  // same key, so the labels describe what the order actually is.
   const folderView = state.railGrouping === 'folder';
-  const ordered = folderView ? byFolder(shown) : shown;
-  let lastGroup = from > 0 ? groupLabel(ordered[from - 1], folderView) : null;
+  const byTime = shown.slice().sort((a, b) =>
+    (Number(b[state.railSortKey === 'created' ? 'createdAt' : 'updatedAt']) || 0)
+    - (Number(a[state.railSortKey === 'created' ? 'createdAt' : 'updatedAt']) || 0));
+  const ordered = folderView ? byFolder(byTime) : byTime;
+  const keyFor = (s) => (state.railSortKey === 'created' ? s.createdAt : s.updatedAt);
+  let lastGroup = from > 0 ? groupLabel({ updatedAt: keyFor(ordered[from - 1]) }, folderView) : null;
   for (let i = from; i < to; i++) {
-    const group = groupLabel(ordered[i], folderView);
+    const group = groupLabel({ updatedAt: keyFor(ordered[i]) }, folderView);
     if (group !== lastGroup) {
       list.appendChild(el('div', 'rail-group', group));
       lastGroup = group;
@@ -1042,17 +1235,20 @@ function renderSessions(reset = true) {
  * week, which is the order the reader already expects from the day view.
  */
 function byFolder(list) {
+  // The rank uses the SAME time the sort key chose, so the folder order and the row times tell
+  // one story.
+  const field = state.railSortKey === 'created' ? 'createdAt' : 'updatedAt';
   const rank = new Map();
   for (const s of list) {
     const key = folderOf(s);
-    const at = Number(s.updatedAt) || 0;
+    const at = Number(s[field]) || 0;
     if (!rank.has(key) || at > rank.get(key)) rank.set(key, at);
   }
   return list.slice().sort((a, b) => {
     const ka = folderOf(a);
     const kb = folderOf(b);
     if (ka !== kb) return (rank.get(kb) || 0) - (rank.get(ka) || 0) || ka.localeCompare(kb);
-    return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
+    return (Number(b[field]) || 0) - (Number(a[field]) || 0);
   });
 }
 
@@ -1115,12 +1311,16 @@ async function refreshSessions() {
   // turn ends, so a read in between returned a list without it — and assigning that list over the top
   // deleted the row the window had just added. The optimistic entries are the ones with a pending mark.
   const live = Array.isArray(next) ? next : [];
-  const onDisk = new Set(live.map((s) => s.id));
+  // TOMBSTONES HOLD. A row just archived/restored inline stays out of the merged list until its
+  // tombstone expires — the codex seen-key rule: an older page already in flight cannot put the
+  // session back into the picker in between.
+  const onDisk = new Set(live.filter((s) => !archiveTombstones.has(s.id)).map((s) => s.id));
+  const liveNoTombstone = live.filter((s) => !archiveTombstones.has(s.id));
   // A PENDING ROW SURVIVES ONLY WHILE THE DISK LACKS IT. As soon as the record is written the real entry
   // wins — including its title, which the server derives from the first line. Keeping the optimistic one on
   // top is what left a named conversation showing "untitled". No optimistic row exists on the archived side.
   const pending = state.railArchived ? [] : (state.sessions || []).filter((s) => s._pending && !onDisk.has(s.id));
-  const merged = [...pending, ...live];
+  const merged = [...pending, ...liveNoTombstone];
   const prev = state.sessions || [];
   const sameShape = prev.length === merged.length
     && prev.every((s, i) => s.id === merged[i].id && s.title === merged[i].title);
@@ -7509,14 +7709,34 @@ document.addEventListener('keydown', (e) => {
     (async () => {
       const r = await window.hncode.shell.compose(box.value || '');
       if (!r || !r.ok) { showContextNotice(r && r.error ? r.error : t('editor.failed')); return; }
-      box.value = String(r.text || '').replace(/\r\n/g, '\n');
-      box.dispatchEvent(new Event('input', { bubbles: true }));
-      box.focus();
-      box.setSelectionRange(box.value.length, box.value.length);
+      applyExternalEdit(box, String(r.text || '').replace(/\r\n/g, '\n'));
       showContextNotice(t('editor.done'));
     })().catch(() => showContextNotice(t('editor.failed')));
   }
 }, true);
+
+/**
+ * Apply an externally edited draft — the codex apply_external_edit contract.
+ *
+ * THE ATTACHMENTS FOLLOW THE TEXT. A paste chip the reader deleted while in the editor must not
+ * come back, and one they re-typed a marker for must not silently vanish: each attachment SURVIVES
+ * only while its name still appears in the returned text. The composer value, the attachment strip
+ * and the caret all land in the state the reader expects — cursor at the end, where an editor hand-off
+ * naturally resumes.
+ */
+function applyExternalEdit(box, text) {
+  box.value = text;
+  if (Array.isArray(state.attachments) && state.attachments.length) {
+    state.attachments = state.attachments.filter((a) => {
+      const name = String(a.name || '');
+      return !name || text.includes(name);
+    });
+    paintAttachments();
+  }
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  box.focus();
+  box.setSelectionRange(box.value.length, box.value.length);
+}
 document.addEventListener('keydown', (e) => {
   if ($('#findBar')?.hidden !== false) return;
   if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); }
@@ -8048,6 +8268,43 @@ function paintArchiveToggle() {
   btn.setAttribute('aria-pressed', state.railArchived ? 'true' : 'false');
 }
 paintArchiveToggle();
+
+// THE SORT KEY TOGGLE: updated <-> created, persisted like the grouping. The meta rows re-read the
+// key, so no extra paint pass is needed beyond the list rebuild.
+$('#railSortToggle')?.addEventListener('click', () => {
+  state.railSortKey = state.railSortKey === 'updated' ? 'created' : 'updated';
+  try { localStorage.setItem('hncode.railSortKey', state.railSortKey); } catch { /* a private window refuses */ }
+  paintSortToggle();
+  renderSessions(true);
+});
+
+function paintSortToggle() {
+  const btn = $('#railSortToggle');
+  if (!btn) return;
+  const created = state.railSortKey === 'created';
+  btn.classList.toggle('on', created);
+  btn.title = t(created ? 'sessions.sortUpdated' : 'sessions.sortCreated');
+  btn.dataset.i18nTitle = created ? 'sessions.sortUpdated' : 'sessions.sortCreated';
+  btn.setAttribute('aria-pressed', created ? 'true' : 'false');
+}
+paintSortToggle();
+
+// THE DENSITY TOGGLE: dense (one line) <-> comfortable (title + meta + preview).
+$('#railDensityToggle')?.addEventListener('click', () => {
+  state.railDense = !state.railDense;
+  paintDensityToggle();
+  renderSessions(true);
+});
+
+function paintDensityToggle() {
+  const btn = $('#railDensityToggle');
+  if (!btn) return;
+  btn.classList.toggle('on', !!state.railDense);
+  btn.title = t(state.railDense ? 'sessions.comfortable' : 'sessions.dense');
+  btn.dataset.i18nTitle = state.railDense ? 'sessions.comfortable' : 'sessions.dense';
+  btn.setAttribute('aria-pressed', state.railDense ? 'true' : 'false');
+}
+paintDensityToggle();
 
 // All three chips open the SAME picker, anchored to whichever one the pointer is on. The third is
 // the one in Settings, which used to have no control at all.

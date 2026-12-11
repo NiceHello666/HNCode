@@ -3271,6 +3271,31 @@ input[type=checkbox]:not(.switch):checked::after {
 }
 .session-transcript-loading, .session-transcript-empty { font-size: 11px; color: var(--fg-faint); font-style: italic; }
 
+/* THE EXPANDED DETAIL BLOCK (codex expanded_session_details). Label dim, value plain, one row
+   each — the full-precision facts the compact meta row truncates. */
+.session-detail { display: flex; flex-direction: column; gap: 2px; padding: 2px 8px 6px 12px; }
+.session-detail-line { display: flex; gap: 8px; font-size: 11px; min-width: 0; }
+.session-detail-label { color: var(--fg-faint); flex: 0 0 auto; }
+.session-detail-value { color: var(--fg-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* THE DENSE VIEW (codex dense rows): one line per session, date column then title. The meta rows,
+   preview and chevron simply are not drawn — density is the point — and the date slot is fixed
+   width so the titles start on one column however long their stamps are. */
+.session-dense-date { color: var(--fg-faint); flex: 0 0 64px; font-size: 11px; }
+#sessionList.dense .session {
+  display: flex; align-items: center; gap: 8px;
+  padding: 2px 10px; min-height: 24px;
+}
+#sessionList.dense .session-title {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#sessionList.dense .session-preview,
+#sessionList.dense .session-meta,
+#sessionList.dense .session-why,
+#sessionList.dense .session-transcript,
+#sessionList.dense .session-expand { display: none; }
+#sessionList.dense .session.active { background: var(--panel-3); }
+
 /* THE DIRECTIVE BAR under an assistant reply. Small buttons, quiet — a suggestion the model made,
    not a command that ran — and disabled once clicked so a double-click cannot run a push twice. */
 .msg-directives { display: flex; gap: 6px; margin: 6px 0 2px; flex-wrap: wrap; }

@@ -181,6 +181,8 @@ contextBridge.exposeInMainWorld('hncode', {
     run: (command, cwd) => ipcRenderer.invoke('shell:run', command, cwd),
     // Ctrl+G: the draft goes to the system editor and comes back with whatever was saved.
     compose: (initial) => ipcRenderer.invoke('editor:compose', initial),
+    // Reveal a folder in the OS file manager.
+    reveal: (dir) => ipcRenderer.invoke('shell:reveal', dir),
   },
   git: {
     // The branch of ONE folder, for the rail's meta line. Cached by the renderer per workspace.
