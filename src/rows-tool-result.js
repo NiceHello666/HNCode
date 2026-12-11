@@ -101,8 +101,11 @@ export function toolResultRows(msg, width, expanded) {
     for (const d of msg.diff) {
       if (emitted >= MAX) break;
       if (d.type === 'gap') {
-        diffRows.push({ text: col('  ⋮', C.gray), ind: cont, raw: true });
-        emitted++;
+        // A GAP IS NOT A ROW. The unchanged lines it stands for were elided, and the rows around
+        // it already say what happened — a blank line between them reads as a missing result,
+        // and a mark in the margin reads as a scrollbar handle that belongs to no scrollbar.
+        // The codex diff does the same: it shows the change and its context, and says nothing
+        // about what it left out.
         continue;
       }
       const no = String(d.no || 0).padStart(wNo);

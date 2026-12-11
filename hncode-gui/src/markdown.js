@@ -615,8 +615,9 @@ export function renderMarkdown(src) {
       continue;
     }
 
-    // A task item is a list item with a checkbox. ASCII: an empty bracket pair reads as "not done"
-    // and [x] as "done", in any font; ring/check glyphs may render as boxes or gain emoji colouring.
+    // A task item is a list item with a checkbox. THE BOX IS CSS (see .md-task-box): a bordered
+    // square that every font draws identically, with a rotated-corner check when done. The text
+    // content stays empty — a bracket pair in text reads as prose, and a glyph depends on the font.
     const task = /^\s*[-*+]\s+\[( |x|X)\]\s+(.*)$/.exec(line);
     if (task) {
       flush();
@@ -625,7 +626,7 @@ export function renderMarkdown(src) {
         const m = /^\s*[-*+]\s+\[( |x|X)\]\s+(.*)$/.exec(lines[i]);
         if (!m) break;
         const item = el2('li', 'md-task');
-        const box = el2('span', 'md-task-box', m[1] === ' ' ? '[ ]' : '[x]');
+        const box = el2('span', 'md-task-box', '');
         if (m[1] !== ' ') box.classList.add('done');
         item.appendChild(box);
         const span = el2('span');

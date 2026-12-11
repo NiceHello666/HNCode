@@ -55,27 +55,19 @@
       </nav>
       <div class="rail-find">
         <input class="rail-search-input" id="searchInput" type="search" autocomplete="off" data-i18n-ph="sessions.searchPh">
-        <!-- THE TOOLBAR, the codex picker's control line: Filter / Status / Sort / Density, one
-             text control each, the active value in brackets. "Which project" is answered by FILTER
-             (This folder / All) on the flat list — never by grouping the list itself. -->
-        <div class="rail-toolbar">
-          <button class="rail-tool" id="railFilterToggle" type="button" title="Filter: this folder" data-i18n-title="sessions.filterCwd">
-            <span class="rail-tool-label">Filter:</span>
-            <span class="rail-tool-value" id="railFilterValue">[folder]</span>
-          </button>
-          <button class="rail-tool" id="railArchiveToggle" type="button" title="Show archived sessions" data-i18n-title="sessions.showArchived">
-            <span class="rail-tool-label">Status:</span>
-            <span class="rail-tool-value" id="railStatusValue">[active]</span>
-          </button>
-          <button class="rail-tool" id="railSortToggle" type="button" title="Sort by last update" data-i18n-title="sessions.sortUpdated">
-            <span class="rail-tool-label">Sort:</span>
-            <span class="rail-tool-value" id="railSortValue">[updated]</span>
-          </button>
-          <button class="rail-tool" id="railDensityToggle" type="button" title="Dense view" data-i18n-title="sessions.dense">
-            <span class="rail-tool-label">View:</span>
-            <span class="rail-tool-value" id="railDensityValue">[comfy]</span>
-          </button>
-        </div>
+        <!-- THE VIEW CONTROLS, as ICONS on the search row. THE CODEX SET, exactly: Filter
+             (this folder / all), Status (active / archived), Sort (updated / created). There is
+             NO folder-grouping mode in the codex picker — "which project" is the Filter's job —
+             so there is no grouping button here either. -->
+        <button class="rail-icon-btn" id="railFilterToggle" type="button" title="Show only this folder" data-i18n-title="sessions.filterCwd">
+          <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h12l-4.5 5v5L6.5 15V8z"/></svg>
+        </button>
+        <button class="rail-icon-btn" id="railArchiveToggle" type="button" title="Show archived sessions" data-i18n-title="sessions.showArchived">
+          <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h12v3H2zM3.5 7v5.5h9V7M6.5 9.5h3"/></svg>
+        </button>
+        <button class="rail-icon-btn" id="railSortToggle" type="button" title="Sort by last update" data-i18n-title="sessions.sortUpdated">
+          <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 2v11M3.5 13l-1.8-2.2M3.5 13l1.8-2.2M12.5 14V3M12.5 3l-1.8 2.2M12.5 3l1.8 2.2"/></svg>
+        </button>
       </div>
       <div class="rail-list" id="sessionList" role="listbox"></div>
     </aside>

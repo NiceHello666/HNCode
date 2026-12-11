@@ -143,17 +143,13 @@ const state = {
   liveTasks: [],
   // Whether the rail is showing the ARCHIVED sessions instead of the live ones.
   railArchived: false,
-  // THE FILTER (codex SessionFilterMode): 'cwd' shows only the sessions of the CURRENT workspace;
-  // 'all' shows every session on the machine. This is how the codex rail answers "which project"
-  // — a filter on the flat list, not a grouping of it.
+  // THE FOLDER FILTER (codex SessionFilterMode): 'cwd' shows only sessions of the workspace this
+  // window has open, 'all' shows every session on the machine. This is how the codex picker
+  // answers "which project" — a filter on one flat list, never a grouping of it.
   railFilter: localStorage.getItem('hncode.railFilter') === 'all' ? 'all' : 'cwd',
-  // WHICH TIME the rail sorts and shows: 'updated' (default) or 'created'. A session's meta line
-  // shows the sort key's own time — the codex picker draws Created's stamp when sorted by Created —
-  // so the order and the label can never disagree about what "recent" means.
+  // WHICH TIME the rail sorts and shows: 'updated' (default) or 'created'. The meta line shows the
+  // sort key's own stamp, so the order and the label can never disagree.
   railSortKey: localStorage.getItem('hncode.railSortKey') === 'created' ? 'created' : 'updated',
-  // SINGLE-LINE ROWS (codex dense view). Comfortable draws title + meta + preview; dense packs
-  // date and title onto one line, for scanning a long list.
-  railDense: false,
 };
 
 /** How each permission level is described. The chip shows the name; the popover shows both. */
@@ -215,7 +211,6 @@ function applyLang(lang) {
   // THE TOOLBAR TOOLTIPS ARE SENTENCES TOO, and their text depends on which control is on — so they are
   // rewritten here rather than left in whichever language they were first painted in.
   paintSortToggle();
-  paintDensityToggle();
   paintArchiveToggle();
   paintFilterToggle();
   updateAbout();
@@ -567,22 +562,6 @@ function sessionRow(s) {
   // record written before that (or one whose title was cleared) has none. An empty title row made
   // the rail show a line with only an age on it, indistinguishable from a row that failed to draw.
   const title = String(s.title || '').trim() || t('sessions.untitled');
-  // THE SORT KEY'S OWN TIME, next to the title in dense view. The codex dense row draws the date
-  // column from whichever sort is active — and so does this, so the order a reader sees and the
-  // stamp they read it by are the same number.
-  const sortTime = relativeTime(state.railSortKey === 'created' ? s.createdAt : s.updatedAt);
-  if (state.railDense) {
-    // DENSE: one line. Date in the dim fixed-width slot the codex dense row uses, then the title.
-    // The preview, folder-why, meta and transcript block are all skipped — density is the point —
-    // and expansion is unavailable because the row has nowhere to put it.
-    row.appendChild(el('span', 'session-dense-date', sortTime));
-    row.appendChild(el('span', 'session-title', title));
-    row.addEventListener('click', () => { openSession(s.id).catch((e) => showContextNotice(t('error.openFailed', { msg: (e && e.message) || e }))); });
-    row.tabIndex = 0;
-    row.addEventListener('keydown', (e) => rowNavKey(e, row));
-    row.addEventListener('contextmenu', (e) => { e.preventDefault(); openSessionMenu(e, s); });
-    return row;
-  }
   row.appendChild(el('div', 'session-title', title));
   const sub = s.preview && s.preview !== s.title ? s.preview : '';
   if (sub) row.appendChild(el('div', 'session-preview', sub));
@@ -595,24 +574,28 @@ function sessionRow(s) {
     const folder = String(s.workspace).split(/[\\/]/).filter(Boolean).slice(-2).join('/');
     row.appendChild(el('div', 'session-why', folder));
   }
-  // META, THE CODEX SHAPE: double time (created and updated) plus the git branch the session ran
-  // on. Both times say different things — "started when" vs "last touched when" — and a session
-  // that ran for an hour is misread by showing only one. The branch answers "which repo state was
-  // this", which the folder alone cannot.
+  // META, THE CODEX FOOTER SHAPE: the sort key's own time, then the folder, then the branch —
+  // separated by spaces on ONE line (render_footer_lines: Date, Cwd, Branch). Nothing else goes
+  // here: a round count is a statistic about the conversation, not a fact a reader picks it by.
   //
-  // THE SORT KEY LEADS. The codex footer draws the sort key's own date first — Created's stamp
-  // when sorted by Created — and this does the same, so the column the eye scans is the column
-  // the list is ordered by.
-  const meta = el('div', 'session-meta');
-  meta.appendChild(el('span', 'session-meta-time',
-    state.railSortKey === 'created'
-      ? relativeTime(s.createdAt)
-      : relativeTime(s.updatedAt)));
+  // THE LINE IS SKIPPED WHEN IT WOULD SAY NOTHING. Under Filter: [folder] every row shares the
+  // folder, and a session with no branch has nothing left but its age — a column of identical
+  // "5 days ago" is not metadata, it is noise that pushes every row taller. The date is still
+  // there when there IS something beside it (a folder under [all], or a branch).
+  const cwd = folderOf(s);
+  const showCwd = !!cwd && state.railFilter !== 'cwd';
   const branch = sessionBranch(s);
-  if (branch) meta.appendChild(el('span', 'session-meta-branch', branch));
-  else if (s.workspace) row.dataset.branchPending = s.workspace;
-  if (s.turns) meta.appendChild(el('span', 'session-meta-turns', t('sessions.turns', { n: s.turns })));
-  row.appendChild(meta);
+  if (!branch && s.workspace) row.dataset.branchPending = s.workspace;
+  if (showCwd || branch) {
+    const meta = el('div', 'session-meta');
+    meta.appendChild(el('span', 'session-meta-time',
+      state.railSortKey === 'created'
+        ? relativeTime(s.createdAt)
+        : relativeTime(s.updatedAt)));
+    if (showCwd) meta.appendChild(el('span', 'session-meta-cwd', cwd));
+    if (branch) meta.appendChild(el('span', 'session-meta-branch', branch));
+    row.appendChild(meta);
+  }
   // EXPANDED: the recent transcript inline, where the codex picker puts it. Loaded lazily on the
   // first expansion and cached on the row's data, so re-expanding costs nothing and a collapsed
   // session costs no read at all.
@@ -1196,9 +1179,6 @@ function renderSessions(reset = true) {
     list.textContent = '';
     state.sessionShown = 0;
   }
-  // DENSE is a class on the LIST, not per-row state: one toggle flips the whole rail, and CSS
-  // does the rest.
-  list.classList.toggle('dense', state.railDense);
 
   // THE JOINED CONVERSATION SITS ABOVE THIS MACHINE'S OWN. Its record lives on the peer and never appears in
   // `sessions:list`, so nothing else would draw it — and a session the rail does not show is one the reader
@@ -1221,28 +1201,22 @@ function renderSessions(reset = true) {
     return;
   }
 
-  const from = state.sessionShown || 0;
-  const to = Math.min(shown.length, from + SESSIONS_PER_PAGE);
-  // ONE FLAT LIST, the codex shape — no group headers. "Which project" is answered by the Filter
-  // toolbar (This folder / All), not by restructuring the list; "when" is answered by the sort
-  // key's own timestamp on each row. A header between rows would break the scrollback rhythm the
-  // picker keeps.
-  //
-  // THE SORT KEY IS THE READER'S. 'updated' (default) or 'created', applied across the whole list.
-  // ZEBRA: even rows carry a faint background (the codex dense_zebra_style, 4% overlay), which is
-  // how a wide comfortable row keeps its two meta lines readable without drawing borders.
+  // THE SORT KEY IS THE READER'S ('updated' by default), applied across the whole list. ONE FLAT
+  // LIST, the codex shape: no group headers, no folder blocks. "Which project" is the Filter's
+  // job (This folder / All) and each row's own cwd span; the codex picker has no grouping mode,
+  // and inventing one would put headings between rows that it never drew.
   const keyField = state.railSortKey === 'created' ? 'createdAt' : 'updatedAt';
-  const ordered = shown.slice().sort((a, b) =>
+  const arranged = shown.slice().sort((a, b) =>
     (Number(b[keyField]) || 0) - (Number(a[keyField]) || 0));
+  const from = state.sessionShown || 0;
+  const to = Math.min(arranged.length, from + SESSIONS_PER_PAGE);
   for (let i = from; i < to; i++) {
-    const row = sessionRow(ordered[i]);
-    if (i % 2 === 1) row.classList.add('zebra');
-    list.appendChild(row);
+    list.appendChild(sessionRow(arranged[i]));
   }
-  // THE MORE LINE, codex render_list's edge marker: the list continues past what is drawn, and a
-  // reader scrolling to the bottom sees WHY it stops rather than hitting a dead end.
-  if (to < shown.length) {
-    list.appendChild(el('div', 'rail-more', shown.length - to + ' ' + t('sessions.moreBelow')));
+  // THE MORE LINE, the edge marker: the list continues past what is drawn, and a reader scrolling
+  // to the bottom sees WHY it stops rather than hitting a dead end.
+  if (to < arranged.length) {
+    list.appendChild(el('div', 'rail-more', arranged.length - to + ' ' + t('sessions.moreBelow')));
   }
   state.sessionShown = to;
 }
@@ -1251,9 +1225,8 @@ function renderSessions(reset = true) {
  * The folder a session ran in, as the rail names it.
  *
  * THE LAST TWO SEGMENTS, because the full path does not fit and the tail is what identifies a project: two
- * checkouts of the same repo differ there, and the drive letter does not. Used by the Filter toolbar
- * (This folder / All) and the search-hit explanation, not by any grouping — the codex rail is ONE
- * flat list, and "which project" is a filter question, not a structural one.
+ * checkouts of the same repo differ there, and the drive letter does not. Used by the row's own cwd
+ * span (shown under Filter: [all], the codex show_cwd rule) and the search-hit explanation.
  */
 function folderOf(s) {
   const ws = String((s && s.workspace) || '');
@@ -1865,9 +1838,19 @@ function msgIcon(kind) {
   svg.setAttribute('stroke-width', '1.4');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
-  const d = kind === 'check'
-    ? 'M3.5 8.5l3 3 6-6.5'
-    : 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7';
+  // ONE STROKE LANGUAGE: 1.4 stroke, round caps and joins, everything inside the same 16 grid. A
+  // path per kind; none of them is a font glyph, so none of them can render as a box.
+  const paths = {
+    // A tick, the success mark.
+    check: 'M3.5 8.5l3 3 6-6.5',
+    // Two overlapping pages, copy.
+    copy: 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7',
+    // A framed picture with mountains and a sun, save-image.
+    image: 'M2.5 3.5h11v9h-11zM2.5 10l3.5-3.5 3 3 2-2 2.5 2.5M10.2 6.2a.7.7 0 1 0 1.4 0 .7.7 0 0 0-1.4 0',
+    // A page with folded corner and text lines, export-markdown.
+    doc: 'M4 2h5.5L12.5 5v9h-8.5zM9.5 2v3.5H12.5M6 8.5h4M6 11h4',
+  };
+  const d = paths[kind] || paths.copy;
   const path = document.createElementNS(NS, 'path');
   path.setAttribute('d', d);
   svg.appendChild(path);
@@ -2558,30 +2541,37 @@ function renderTool(tool, isNew = false) {
   // COPYING A CARD'S OUTPUT IS THE ONE THING A TERMINAL DOES BETTER — select and copy is a drag
   // there, and the card had no way at all. The button sits on the summary row and stops the click
   // from reaching the toggle behind it.
+// THE CARD'S COPY BUTTON, an SVG icon like every other button in the window. Words ("copy"/"ok")
+// were the interim answer to a glyph that fonts may lack; the drawn icon is the real answer — the
+// same stroke language, round caps, and it cannot render as a box.
   const copyText = tool.diff ? (tool.diff.raw || tool.output || '') : (tool.output || '');
   if (String(copyText).trim()) {
-    // PLAIN WORDS. \u29c9/\u2713 render as boxes in fonts that lack them; "copy"/"ok" never do.
-    const copy = el('button', 'tool-copy', 'copy');
+    const copy = el('button', 'tool-copy');
     copy.type = 'button';
     copy.title = t('tool.copy');
+    copy.appendChild(msgIcon('copy'));
     copy.addEventListener('click', async (e) => {
       e.stopPropagation();
       // THROUGH THE MAIN PROCESS. `navigator.clipboard` throws "Document is not focused" when the
       // window is not the focused one, and this catch turned that into a quiet "!" — a button that
       // had failed looked exactly like one that had done nothing.
       if (await copyToClipboard(String(copyText))) {
-        copy.textContent = 'ok';
+        copy.replaceChildren(msgIcon('check'));
+        copy.classList.add('done');
       } else {
-        copy.textContent = '!';
+        copy.classList.add('failed');
       }
-      setTimeout(() => { copy.textContent = 'copy'; }, 1400);
+      setTimeout(() => {
+        copy.replaceChildren(msgIcon('copy'));
+        copy.classList.remove('done', 'failed');
+      }, 1400);
     });
     sum.appendChild(copy);
   }
 
-  // A CHEVRON, NOT A TRIANGLE. A filled arrowhead reads as a media control; the angle here is the
-  // one every disclosure in this window uses, and it turns on open like the rest.
-  sum.appendChild(el('span', 'tool-chevron', '>'));
+  // THE DISCLOSURE ANGLE, drawn by CSS (.tool-chevron::after) — an empty span that carries the
+  // rotation state, never a typed character.
+  sum.appendChild(el('span', 'tool-chevron'));
   // The toggle starts from what is ON SCREEN, not from the stored flag: a failed card renders open
   // while `tool.open` is still undefined, so `!tool.open` would keep it open on the first click.
   sum.addEventListener('click', () => {
@@ -2727,6 +2717,11 @@ function renderDiff(diff) {
   const paint = (rows) => {
     box.textContent = '';
     for (const row of rows || []) {
+      // A GAP IS NOT A ROW. The unchanged lines it stands for were elided, and the rows around it
+      // already say what happened — a blank row between them reads as a missing result, and a mark
+      // in the margin reads as a scrollbar handle that belongs to no scrollbar. The terminal does
+      // the same (see src/rows-tool-result.js).
+      if (row.type === 'gap') continue;
       const kind = row.type === 'add' ? 'add' : row.type === 'del' ? 'del' : 'ctx';
       const line = el('div', 'diff-row ' + kind);
       line.appendChild(el('span', 'diff-num', row.no == null ? '' : String(row.no)));
@@ -6302,6 +6297,9 @@ const sessionActions = createSessionActions({
   exportMd: exportSessionMd,
   // The clipboard goes through the main process — see `copyToClipboard`.
   copyText: (text) => copyToClipboard(text),
+  // The drawn icon set the message rows use, so one stroke language everywhere. Without it the
+  // action bar had no icon to draw and threw on the first copy.
+  msgIcon,
 });
 
 // THE PLAN DOCK OPENS AND CLOSES.
@@ -8204,12 +8202,11 @@ $('#searchInput').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('#searchInput').value = ''; renderSessions(true); $('#searchInput').blur(); }
 });
 
-// THE TOOLBAR, the codex picker's control line: Filter / Status / Sort / View, one text control
-// each. Every value renders as `[word]`, the way codex's toolbar_value brackets the active choice.
-// Kept in localStorage because these are reading habits, not session facts.
+// THE VIEW CONTROLS, as ICONS on the search row — the codex set: Filter, Status (archive), Sort.
+// Each is a reading habit kept in localStorage. Icons rather than the codex text toolbar because
+// that toolbar's line exists in a full-screen picker; in a 300px column it was four words of
+// chrome standing between the reader and the list.
 
-// FILTER: This folder / All. A reader working in one repo wants that repo's conversations; a
-// reader hunting for an old one wants everything the machine has.
 $('#railFilterToggle')?.addEventListener('click', () => {
   state.railFilter = state.railFilter === 'cwd' ? 'all' : 'cwd';
   try { localStorage.setItem('hncode.railFilter', state.railFilter); } catch { /* a private window refuses */ }
@@ -8218,19 +8215,19 @@ $('#railFilterToggle')?.addEventListener('click', () => {
 });
 
 function paintFilterToggle() {
-  const value = $('#railFilterValue');
   const btn = $('#railFilterToggle');
-  if (!value || !btn) return;
+  if (!btn) return;
   const cwd = state.railFilter === 'cwd';
-  value.textContent = cwd ? '[folder]' : '[all]';
+  btn.classList.toggle('on', cwd);
   btn.title = t(cwd ? 'sessions.filterAll' : 'sessions.filterCwd');
   btn.dataset.i18nTitle = cwd ? 'sessions.filterAll' : 'sessions.filterCwd';
+  btn.setAttribute('aria-pressed', cwd ? 'true' : 'false');
 }
 paintFilterToggle();
 
-// STATUS: Active / Archived. An archived conversation leaves the rail and, until this control, the
-// only way back ran through the terminal's /archive. Rows are the same shape and the same menu in
-// both halves; the menu already offers the right verb for a row with `archived` set.
+// ARCHIVED: whether the list reads the live half of the store or the archived one. Rows are the
+// same shape and the same menu in both halves; the menu already offers the right verb for a row
+// with `archived` set.
 $('#railArchiveToggle')?.addEventListener('click', () => {
   state.railArchived = !state.railArchived;
   paintArchiveToggle();
@@ -8238,18 +8235,17 @@ $('#railArchiveToggle')?.addEventListener('click', () => {
 });
 
 function paintArchiveToggle() {
-  const value = $('#railStatusValue');
   const btn = $('#railArchiveToggle');
-  if (!value || !btn) return;
+  if (!btn) return;
   const archived = !!state.railArchived;
-  value.textContent = archived ? '[archived]' : '[active]';
+  btn.classList.toggle('on', archived);
   btn.title = t(archived ? 'sessions.showArchivedOff' : 'sessions.showArchived');
   btn.dataset.i18nTitle = archived ? 'sessions.showArchivedOff' : 'sessions.showArchived';
+  btn.setAttribute('aria-pressed', archived ? 'true' : 'false');
 }
 paintArchiveToggle();
 
-// SORT: updated / created. The meta rows re-read the key, so no extra paint pass is needed beyond
-// the list rebuild.
+// SORT: updated / created. The meta rows re-read the key, so the list rebuild is the whole repaint.
 $('#railSortToggle')?.addEventListener('click', () => {
   state.railSortKey = state.railSortKey === 'updated' ? 'created' : 'updated';
   try { localStorage.setItem('hncode.railSortKey', state.railSortKey); } catch { /* a private window refuses */ }
@@ -8258,33 +8254,15 @@ $('#railSortToggle')?.addEventListener('click', () => {
 });
 
 function paintSortToggle() {
-  const value = $('#railSortValue');
   const btn = $('#railSortToggle');
-  if (!value || !btn) return;
+  if (!btn) return;
   const created = state.railSortKey === 'created';
-  value.textContent = created ? '[created]' : '[updated]';
+  btn.classList.toggle('on', created);
   btn.title = t(created ? 'sessions.sortUpdated' : 'sessions.sortCreated');
   btn.dataset.i18nTitle = created ? 'sessions.sortUpdated' : 'sessions.sortCreated';
+  btn.setAttribute('aria-pressed', created ? 'true' : 'false');
 }
 paintSortToggle();
-
-// VIEW: dense (one line) / comfy (title + meta + preview).
-$('#railDensityToggle')?.addEventListener('click', () => {
-  state.railDense = !state.railDense;
-  paintDensityToggle();
-  renderSessions(true);
-});
-
-function paintDensityToggle() {
-  const value = $('#railDensityValue');
-  const btn = $('#railDensityToggle');
-  if (!value || !btn) return;
-  const dense = !!state.railDense;
-  value.textContent = dense ? '[dense]' : '[comfy]';
-  btn.title = t(dense ? 'sessions.comfortable' : 'sessions.dense');
-  btn.dataset.i18nTitle = dense ? 'sessions.comfortable' : 'sessions.dense';
-}
-paintDensityToggle();
 
 // All three chips open the SAME picker, anchored to whichever one the pointer is on. The third is
 // the one in Settings, which used to have no control at all.
@@ -9586,8 +9564,9 @@ function paintTodos() {
   if (!todos.length) { box.appendChild(el('div', 'mm-empty', t('todo.empty'))); return; }
   for (const item of todos) {
     const row = el('div', 'todo-item');
-    const mark = el('span', 'todo-mark ' + (item.status || 'pending'),
-      item.status === 'done' ? '[done]' : item.status === 'in_progress' ? '[....]' : '[    ]');
+    // THE MARK IS CSS, not text: a drawn check when done, a filled dot when running, an empty
+    // circle when pending (see .todo-mark). Text brackets read as prose; a glyph needs a font.
+    const mark = el('span', 'todo-mark ' + (item.status || 'pending'), '');
     row.appendChild(mark);
     const title = el('span', 'todo-title', item.title || '');
     if (item.status === 'done') title.classList.add('done');
