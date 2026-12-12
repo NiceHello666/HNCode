@@ -224,17 +224,20 @@ function hncodePath() {
   //    exact version the GUI was built against and never resolves one from npm at install time.
   candidates.push(path.join(__dirname, '..', 'vendor', 'hncode', 'bin', 'hncode' + ext));
 
-  // 3. The packaged copy, when running from an installed app. The vendor directory is packed into
-  //    the asar; files inside it are readable from the renderer AND from here without unpacking,
-  //    because nothing in it is executed as a file by Node itself — the CLI runs under the system
-  //    Node via its .cmd/.sh shim, whose path works inside the asar for the existsSync check.
-  candidates.push(path.join(
-    process.resourcesPath || '',
-    'app.asar', 'vendor', 'hncode', 'bin', 'hncode' + ext,
-  ));
+  // 3. The packaged copy, when running from an installed app.
+  //
+  //    THE UNPACKED COPY COMES FIRST. `existsSync` can see a path INSIDE app.asar, but Node's module
+  //    loader cannot: `import(pathToFileURL('app.asar/vendor/hncode/src/toml.js'))` failed with
+  //    ENOENT in the installed app. Everything under vendor/hncode is unpacked by electron-builder
+  //    now, so every module this process imports through `srcModule()` has a real path. Keeping the
+  //    asar path as a candidate would still return an unimportable root before the real one.
   candidates.push(path.join(
     process.resourcesPath || '',
     'app.asar.unpacked', 'vendor', 'hncode', 'bin', 'hncode' + ext,
+  ));
+  candidates.push(path.join(
+    process.resourcesPath || '',
+    'app.asar', 'vendor', 'hncode', 'bin', 'hncode' + ext,
   ));
 
   // 4. A global install, for a user who already had hncode and wants THIS app to use it.

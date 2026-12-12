@@ -101,8 +101,11 @@ export function toolResultRows(msg, width, expanded) {
     for (const d of msg.diff) {
       if (emitted >= MAX) break;
       if (d.type === 'gap') {
-        diffRows.push({ text: col('  ⋮', C.gray), ind: cont, raw: true });
-        emitted++;
+        // A GAP IS NOT A ROW. The unchanged lines it stands for were elided, and the rows around
+        // it already say what happened — a blank line between them reads as a missing result,
+        // and a mark in the margin reads as a scrollbar handle that belongs to no scrollbar.
+        // The codex diff does the same: it shows the change and its context, and says nothing
+        // about what it left out.
         continue;
       }
       const no = String(d.no || 0).padStart(wNo);
@@ -184,13 +187,18 @@ export function toolResultRows(msg, width, expanded) {
       if (numbered) {
         // A READ CAN START INSIDE A BLOCK COMMENT. The `/**` may sit above the first visible row, so no cross-row state
         // can tell the highlighter the first row is a comment — it coloured `of`, `switch`, `from` in a JSDoc paragraph
-        // as keywords. A row that is plainly part of a block comment (` * …`, an opening `/**`, or the closing `*/`) is
-        // painted as a comment on its own merits; the opener also seeds the rows that follow.
+        // as keywords. A RECOGNISABLE row (` * …`, an opening `/**`) is hinted as a comment, but the STATE afterwards
+        // comes from the highlighter itself, not from a regex anymore.
+        //
+        // THE OLD REGEX WAS THE RESIDUE. `/\*\//` counts ANY occurrence, and a `/*` inside a string literal — a
+        // glob pattern, a URL, a CSS selector, half of a Go doc example — set `inComment` true, and every row below
+        // was then force-painted grey. The highlighter matches strings BEFORE comments precisely so this cannot
+        // happen; overriding its answer with a cruder pattern reintroduced the bug. Go hurt worst because its code
+        // is full of format strings and globs that carry `/*`.
         const content = expandTabs(numbered[2]);
-        const isBlockCommentRow = /^\s*(?:\/\*|\*|\*\/|\*\*)/.test(content);
+        const isBlockCommentRow = /^\s*(?:\/\*\*|\/\*$|\*$|\*\/\s*$|\*\s)/.test(content);
         const painted = paintCode(content, readLang, '', inComment || isBlockCommentRow);
-        if (/\/\*/.test(content) && !/\*\//.test(content)) inComment = true;
-        else if (/\*\//.test(content)) inComment = false;
+        inComment = painted.inComment;
         // The separator is a SPACE: the number is padded to the block's widest, so every row's code starts in the same
         // column.
         const text = `${col(numbered[1].padStart(numW), C.white)} ${painted.text}`;
@@ -206,25 +214,27 @@ export function toolResultRows(msg, width, expanded) {
         return;
       }
       const wrapped = ln === '' ? [''] : wrapWords(ln, bodyW);
-      // BASH OUTPUT SITS ON THE TERMINAL SURFACE, like text inside a real terminal emulator: the darkest recess on
-      // screen. Other tools keep the plain page background, so a command's output reads as "a terminal ran this" rather
-      // than as an ordinary result.
-      const termSurface = msg.toolName === 'Bash' || msg.toolName === 'Shell';
+      // TWO SURFACES, ONE RULE: a row of SOURCE CODE gets the code surface, everything else gets
+      // the terminal surface. Read/Edit/Write results are file content and share `codeBg` with the
+      // diff block above them; a shell's output, a search's hits, a tool's message and every other
+      // verdict sit on `termBg`, the recess that means "a program printed this".
+      //
+      // The split used to be "Bash and Shell" versus the page background, so the SAME kind of text
+      // changed surface depending on which tool happened to produce it — a Grep result and a Bash
+      // capture of the same grep looked like two different objects.
+      const codeSurface = !!readLang && !isErr;
+      const surface = codeSurface ? C.codeBg : C.termBg;
       wrapped.forEach((t, i) => {
-        if (termSurface) {
-          const surfaced = t.replace(/\x1b\[0m/g, `\x1b[0m${C.termBg}${color}`);
-          // A FOREGROUND IS NOT OPTIONAL HERE.
-          //
-          // This set only the background, so the text fell back to the terminal's own default colour. Against the very
-          // dark `termBg` that is readable on a light default and invisible on a dark one — which is exactly what a
-          // dark-background terminal showed: a solid dark block with no words in it.
-          //
-          // The `\x1b[0m` inside the row closes EVERYTHING, background included, so both have to be re-asserted after
-          // each one: the wash and the colour.
-          diffRows.push({ text: C.termBg + color + fitAnsi(surfaced, bodyW) + C.bgReset, ind: idx === 0 && i === 0 ? pre : cont, raw: true });
-        } else {
-          diffRows.push({ text: t, ind: idx === 0 && i === 0 ? pre : cont, color });
-        }
+        const surfaced = t.replace(/\x1b\[0m/g, `\x1b[0m${surface}${color}`);
+        // A FOREGROUND IS NOT OPTIONAL HERE.
+        //
+        // This set only the background, so the text fell back to the terminal's own default colour. Against the very
+        // dark `termBg` that is readable on a light default and invisible on a dark one — which is exactly what a
+        // dark-background terminal showed: a solid dark block with no words in it.
+        //
+        // The `\x1b[0m` inside the row closes EVERYTHING, background included, so both have to be re-asserted after
+        // each one: the background and the colour.
+        diffRows.push({ text: surface + color + fitAnsi(surfaced, bodyW) + C.bgReset, ind: idx === 0 && i === 0 ? pre : cont, raw: true });
       });
     });
     if (visible.length > MAX_RESULT_LINES) {

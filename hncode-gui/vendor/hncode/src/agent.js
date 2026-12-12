@@ -210,8 +210,16 @@ export function placeOf(zone) {
  * The language line is deliberately an instruction about the READER, not about the machine: a Chinese reader on an
  * English system still expects Chinese back, so the line says what to answer in and leaves the system locale to
  * describe the system.
+ *
+ * THE AFFINITY RIDES HERE TOO, and it is NOT switchable. It describes the person, not the machine, and every
+ * level is an instruction — there is no "off" that adds nothing, so a level left out would silently reassign the
+ * reader to whatever the prompt defaults to. Living in this block also means it is re-sent with every request,
+ * which is what keeps a level chosen mid-conversation true for the next turn.
+ *
+ * ONE LINE, because this block is paid for on every turn of every conversation. The old form was a paragraph of
+ * bullets per level — five rules to teach a dial that a sentence can set.
  */
-export function envBlock({ time = true, place = true, now = new Date() } = {}) {
+export function envBlock({ time = true, place = true, affinity = '', now = new Date() } = {}) {
   const parts = [];
   if (time) parts.push(`Current time: ${timeStamp(now)}`);
   if (place) {
@@ -221,6 +229,7 @@ export function envBlock({ time = true, place = true, now = new Date() } = {}) {
     const here = placeOf(zone);
     if (here) parts.push(`Location: ${here.country} — answer in ${here.language} unless the user writes in another language`);
   }
+  if (affinity) parts.push(`Affinity — ${affinity}`);
   if (!parts.length) return '';
   return `\n\n<env>${parts.join('\n')}</env>`;
 }

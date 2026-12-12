@@ -138,7 +138,14 @@ export function formatToolLine(msg, workspace, spin, pulseStart, shimmerEdge, ex
   // columns on every terminal. Anything narrower than that was wrapped BY THE TERMINAL,
   // taking two display rows where the frame counted one, and every row below moved down.
   // `width` is the row the caller has; the verb and the name come out of it first.
-  const argBudget = Math.max(8, (width || 0) - (msg.pending ? 'Using' : 'Used').length - 1 - name.length - 3);
+  //
+  // NO WIDTH MEANS NO COLUMN TO FIT, so the old 60 stands. A caller that passes 0 — the string
+  // builders in the tests, and any caller that wants the text rather than a fitted row — must not be
+  // squeezed to `Math.max(8, …)` of nothing: that turned every multi-line argument into eight
+  // characters, which is where the first line of a script went.
+  const argBudget = width > 0
+    ? Math.max(8, width - (msg.pending ? 'Using' : 'Used').length - 1 - name.length - 3)
+    : 60;
   const arg = keyArgument(name, msg.toolArgs, workspace, expanded, argBudget);
   const verb = msg.pending ? 'Using' : 'Used';
   let nameDisplay;

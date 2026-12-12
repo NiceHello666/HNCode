@@ -142,9 +142,12 @@ function stepOf(list, span) {
   if (step < 2) return 0;
   if (list[0] % step !== 0) return 0;
   for (let i = 2; i < list.length; i++) if (list[i] - list[i - 1] !== step) return 0;
-  // `list.length * step > span` is what tells `0/30` (two entries, 60 span) from the
-  // wildcard (60 entries, 60 span). Equal is a real step; covering the span is the wildcard.
-  return list.length * step > span ? step : 0;
+  // THE COUNT TIMES THE STEP EQUALS THE SPAN WHEN THE SET LITERALLY TILES IT, and that is a real
+  // step, not the wildcard: `*/30` over minutes is `{0,30}`, 2 × 30 = 60 = the span. Requiring
+  // `>` made every such expression fall through to "hourly at :00, :30" — correct but not what the
+  // reader wrote, and the same defect turned `*/2` over minutes into a list of thirty clock values.
+  // The wildcard itself cannot reach here: its step is 1, which the guard above rejects.
+  return list.length * step >= span ? step : 0;
 }
 
 /**
