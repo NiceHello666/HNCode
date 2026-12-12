@@ -4017,8 +4017,3 @@ html.reduced-motion *::after {
 .cmc-row .cmc-n { color: var(--fg-faint); min-width: 26px; text-align: right; }
 .cmc-empty { font-size: 10.5px; color: var(--fg-faint); padding: 2px 0; }
 
-
-/* A SPACER STANDING IN FOR A BLOCK THAT IS NOT DRAWN. The windowed transcript renders only
-   the rows around the viewport; these pads carry the heights of the rest so the scrollbar describes
-   the whole conversation. Zero-height when nothing is above or below. */
-.block-pad { flex: 0 0 auto; }
