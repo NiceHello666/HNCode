@@ -170,7 +170,7 @@ import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, add
 import { LLM } from './llm.js';
 import * as sess from './session.js';
 import { convRowFor } from './session.js';
-import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, effortOptions, effortWire, effortsFromReasoning, rememberModel, hncodeConfigFile, resolveConfig, setConfigString, setConfigBool, readPersonalPrompt, readPersonalPromptRaw, writePersonalPrompt, personalPromptFile, readAgentsMd, agentsFilesFor, readMemory, readMemoryRaw, writeMemoryRaw, memoryFile, ensureWebToken, effectiveSnapshot, costFromCatalog, modelCost, usageCost, AFFINITY_LEVELS, AFFINITY_ALIASES, resolveAffinity } from './config.js';
+import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, effortOptions, effortWire, effortsFromReasoning, rememberModel, hncodeConfigFile, resolveConfig, setConfigString, setConfigBool, readPersonalPrompt, readPersonalPromptRaw, writePersonalPrompt, personalPromptFile, readAgentsMd, agentsFilesFor, readMemory, readMemoryRaw, writeMemoryRaw, memoryFile, ensureWebToken, effectiveSnapshot, costFromCatalog, modelCost, usageCost, AFFINITY_LEVELS, AFFINITY_ALIASES, resolveAffinity, setNarratorDetectedHook } from './config.js';
 import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui, unloadPlugins, loadPlugins, takePluginNotices, setPluginHost, setPluginSurface } from './plugin.js';
 import { OTHER_LABEL, SUPPLEMENT_LABEL } from './tools/ask-user-question.js';
 import { render as renderTodos } from './tools/todo.js';
@@ -439,45 +439,28 @@ export function isPluginCommand(name) {
 
 // ---- user affinity -------------------------------------------------------------------------
 //
-// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Four levels, chosen with /affinity, injected into the system
-// prompt on every request because the level describes the person rather than one message.
+// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Five levels, chosen with /affinity, injected into the
+// environment block on every request because the level describes the person rather than one message.
 //
 // REPLACES CALM MODE, which was a boolean about narration: it could stop the model describing what it was about
 // to do, but not decide whether the model should volunteer an opinion at all. That second question is scope,
 // and it is the one the levels answer — a reader who wants no play-by-play may still want a risky assumption
 // pointed out. The narration rules moved into the generic Finishing rules and the SYSTEM_PROMPT.
 //
-// WHY THE LEVELS ARE INSTRUCTIONS AND NOT A NUMBER. "affinity: 2" means nothing to a model; what it can act on
-// is what to do differently. Each level is a complete rule, and the five are written to sound different from
-// each other so that moving one step actually changes the answer.
+// WHY ONE LINE PER LEVEL AND NOT A LIST OF RULES. The block is re-sent with every single request, so its cost is
+// paid on every turn of every conversation. A five-bullet paragraph per level taught the same thing five times
+// and charged the reader for it. One sentence, stated as a quantity, is what a model actually needs here —
+// "how much beyond the task" is a dial, not a policy.
 export const AFFINITY_INSTRUCTIONS = {
-  blunt:
-    'AFFINITY: blunt. The work, plainly said, and nothing around it.\n'
-    + '- Report what was done in as few words as the result needs. No preamble, no summary of the\n'
-    + '  request, no next steps, no options.\n'
-    + '- A failure is the one thing worth words: say what broke and what you need, then stop.\n'
-    + '- Do not soften a finding or add a caveat the reader did not ask for.',
-  calm:
-    'AFFINITY: calm. Quiet and hands-off.\n'
-    + '- Report the outcome in a line or two. Do not offer opinions, alternatives or follow-up ideas.\n'
-    + '- Do not raise problems you noticed outside the task, even real ones — unless one would make the\n'
-    + '  requested work wrong, in which case say so in one line and carry on.',
-  focused:
-    'AFFINITY: focused. Do the task, and keep everything else to a minimum.\n'
-    + '- No suggestion unless the task cannot be done correctly without one.\n'
-    + '- A risk you actually hit may be named in a clause of the report, not as advice.\n'
-    + '- Do not ask what to do next; the turn ends when the work is done.',
-  friendly:
-    'AFFINITY: friendly. Do the task, and mention what a careful colleague would mention.\n'
-    + '- Point out a problem you noticed in the code you touched — one line, and do not fix it unasked.\n'
-    + '- Name a trade-off you made where the choice was not obvious, so the reader can disagree.\n'
-    + '- Do not propose follow-up work unless leaving it undone makes the change unsafe.',
-  eager:
-    'AFFINITY: eager. Be an engaged collaborator, not only an executor.\n'
-    + '- Recommend the approach you would take, and say why, when there is a real choice to make.\n'
-    + '- Point out risks beyond the immediate task when they bear on it: a fragile assumption, a missing\n'
-    + '  case, a better place for the change.\n'
-    + '- Offer one or two concrete next steps when they are obvious — not a list of everything possible.',
+  blunt: 'AFFINITY: blunt. The work and nothing around it: no preamble, no summary of the request, no '
+    + 'suggestions, no next steps.',
+  calm: 'AFFINITY: calm. Quiet and hands-off: the outcome in a line or two, no opinions, alternatives or '
+    + 'follow-up ideas.',
+  focused: 'AFFINITY: focused. The task, and the rest to a minimum. No suggestion unless the work needs one.',
+  friendly: 'AFFINITY: friendly. The task, plus what a careful colleague would mention: a problem you saw, a '
+    + 'trade-off you made. Do not fix it unasked, and do not propose work nobody asked for.',
+  eager: 'AFFINITY: eager. An engaged collaborator, not only an executor. Recommend the approach when there is '
+    + 'a real choice, name risks that bear on the task, offer a next step when it is obvious.',
 };
 
 /**
@@ -4066,15 +4049,15 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       const labelW = visualCol(`${f.typeLabel}:`.padEnd(f.labelW + 1));
       let colCursor = labelW;
       typeOpts = types.map((t) => {
-        const brick = (typeActive ? '> ' : '  ') + t;
+        const brick = (t === f.type && typeActive ? '> ' : '') + t;
         const cw = visualCol(brick);
         const rec = { opt: t, colStart: colCursor, colEnd: colCursor + cw };
         colCursor += cw + 2;
         return rec;
       });
       const typeStr = types.map((t) => t === f.type
-        ? col((typeActive ? '> ' : '  ') + t, typeActive ? (C.cyan + C.bold) : C.cyan)
-        : col('  ' + t, C.gray)).join('  ');
+        ? col((typeActive ? '> ' : '') + t, typeActive ? (C.cyan + C.bold) : C.cyan)
+        : col(t, C.gray)).join('  ');
       const typeLabel = col(`${uiText(f.typeLabel)}:`.padEnd(f.labelW + 1), typeActive ? C.cyan : C.gray);
       const typeHint = f.type ? '' : col(uiText('  ← choose'), C.yellow);
       body.push(typeLabel + typeStr + typeHint);
@@ -6285,6 +6268,20 @@ export function makeState({ cfg, session, opts }) {
     // renderer needs from configuration does the same (see `state.experiments`).
     reducedMotion: !!cfg.reducedMotion,
     shimmerEdge: cfg.shimmerEdge || 'cosine',
+    // THE ASYNC NARRATOR PROBE. resolveConfig answered `false` synchronously to keep the launch
+    // fast; if the scan later finds Narrator, this hook flips the live state and the frame repaints
+    // static. Registered HERE, where the state exists — a config module cannot reach it. The check
+    // on `cfg.reducedMotion` keeps an explicit setting authoritative: a reader who wrote
+    // `reduced_motion = false` must not be flipped by a stray Narrator process.
+    reducedMotionLive: (() => {
+      setNarratorDetectedHook(() => {
+        if (!cfg.reducedMotion && state && state.reducedMotion !== true) {
+          state.reducedMotion = true;
+          viewCur && viewCur.renderSoon && viewCur.renderSoon();
+        }
+      });
+      return true;
+    })(),
     // How much of the display-only transcript is written to disk. These rows — a notice, a
     // warning, a compaction result, a reasoning block — have no home in `session.messages`,
     // because that array is what gets SENT to the model; a `/save-history off` session
@@ -12851,12 +12848,11 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
       sysText += '\n\n' + String(cfg.appendSystemPrompt).trim();
     }
 
-    // AFFINITY (/affinity): how much the agent volunteers beyond the task. Injected with every request because
-    // the level describes the person, not one message. Every level carries an instruction — `blunt` is not the
-    // absence of one but its own rule — so there is no level that injects nothing here.
-    if (cfg.affinity && AFFINITY_INSTRUCTIONS[cfg.affinity]) {
-      sysText += '\n\n' + AFFINITY_INSTRUCTIONS[cfg.affinity];
-    }
+    // THE AFFINITY IS NOT INJECTED HERE ANY MORE. It rides in the `<env>` block on the turn's last
+    // message, next to the time and the place — the same "true right now, not part of the
+    // conversation" category, and one place both front ends already agree on. See `envBlock` in
+    // src/agent.js. It stays unconditional there: every level is a rule, so there is nothing to
+    // toggle off.
     // MAGIC KEYWORDS: a standalone word in THIS message asks for a different way of working on this turn only.
     // See src/magic-keywords.js for the matching rules — a word inside a code span, a fence or an identifier does
     // not count, because those appear in real prompts all the time and firing on them would change a turn by
@@ -13035,8 +13031,13 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
             ...messages[i],
             // BOTH FACTS IN ONE BLOCK. The time and the place are the same kind of thing — what is true right
             // now and not part of the conversation — and `envBlock` is where the two front ends agree on how to
-            // say it.
-            content: `${messages[i].content}${envBlock({ time: cfg.injectTime !== false, place: cfg.injectPlace !== false })}`,
+            // say it. The affinity is the third: it belongs with them because it describes the reader, and it
+            // is always present — a level is a rule, never an absence.
+            content: `${messages[i].content}${envBlock({
+              time: cfg.injectTime !== false,
+              place: cfg.injectPlace !== false,
+              affinity: AFFINITY_INSTRUCTIONS[cfg.affinity] || AFFINITY_INSTRUCTIONS.friendly,
+            })}`,
           };
           break;
         }
@@ -18211,6 +18212,10 @@ export async function startTUI(opts) {
     }
     // Handle approval prompt - must be before all other input
     if (state.approvalPending) {
+      // THE PENDING PROMPT, READ ONCE. Ctrl+A used to declare it inside its own branch, and Ctrl+V
+      // then referenced `ap` from a scope that had never run — a ReferenceError that killed the
+      // process on a keystroke. One binding at the top of the block is what every branch shares.
+      const ap = state.approvalPending;
       if (t.key === 'enter' || t.key === ' ') {
         const resolve = state.approvalPending.resolve;
         state.approvalPending = null;
@@ -18223,7 +18228,6 @@ export async function startTUI(opts) {
       // for "always", chosen because Enter is already "approve once" and a modifier
       // is needed for the stronger action.
       if (t.key === 'c-a') {
-        const ap = state.approvalPending;
         const resolve = ap.resolve;
         state.approvalPending = null;
         approveForSession(state, ap.toolName, ap.args);
@@ -19351,7 +19355,21 @@ export async function startTUI(opts) {
           return; 
         }
         if (foot.focused) {
-          if (t.key === 'enter') { foot.focused = false; renderFrame(); return; }
+          if (t.key === 'enter') {
+            // THE FOOTER IS A SECOND DECISION, NOT JUST A PREVIEW. In /model the list picks the
+            // model and this row picks the thinking grade; pressing Enter here used to only clear
+            // the focus, so a keyboard reader could change the grade with Left/Right but never
+            // COMMIT it — the model was saved at the old level while a mouse click saved the new
+            // one. Submit through the same hook the mouse uses.
+            const done = state.picker.onFooterPick
+              ? state.picker.onFooterPick(foot.value)
+              : true;
+            foot.focused = false;
+            // `onFooterPick` may persist and close the picker; only render the one still open.
+            if (state.picker) renderFrame();
+            else if (done !== false) renderFrame();
+            return;
+          }
           if (t.key === 'escape') { foot.focused = false; renderFrame(); return; }
           return;
         }
@@ -19370,6 +19388,23 @@ export async function startTUI(opts) {
       }
       if (t.key === 'up' || t.key === 'down') {
         const n = list.length;
+        if (foot && foot.options && foot.options.length) {
+          // THE FOOTER IS PART OF THE SAME VERTICAL LIST. In /model the thinking grade is the
+          // second decision on the same screen, and Tab is taken by the category tabs — so the
+          // only way a keyboard reader could reach it was nothing. Down from the last row enters
+          // the footer; Up from the footer returns to the list.
+          if (t.key === 'down' && !foot.focused && n > 0 && state.picker.sel >= n - 1) {
+            foot.focused = true;
+            renderFrame();
+            return;
+          }
+          if (t.key === 'up' && foot.focused) {
+            foot.focused = false;
+            renderFrame();
+            return;
+          }
+          if (foot.focused) return;   // Left/Right already changed the grade above.
+        }
         if (!n) return;
         const cur = Math.min(state.picker.sel, n - 1);
         state.picker.sel = (cur + (t.key === 'down' ? 1 : n - 1)) % n;
@@ -19383,9 +19418,15 @@ export async function startTUI(opts) {
       if (t.key === 'enter') {
         const item = list[state.picker.sel];
         if (!item) return;
-        const before = state.picker;
+        const pickerBefore = state.picker;
+        // APPLY THE FOOTER VALUE TOO. Left/Right changes the Thinking grade in /model,
+        // but Enter used to call only onPick — saving the model and silently dropping
+        // the grade the reader had just chosen with the keyboard.
+        if (state.picker.onFooterPick && foot && foot.options && foot.options.length) {
+          state.picker.onFooterPick(foot.value);
+        }
         const done = state.picker.onPick(item);
-        if (done && state.picker === before) { state.picker = null; state.pickerQuery = ''; state.pickerCategory = null; }
+        if (done && state.picker === pickerBefore) { state.picker = null; state.pickerQuery = ''; state.pickerCategory = null; }
         renderFrame();
         return;
       }
