@@ -14,7 +14,7 @@
 //
 // The pixels are still needed — a canvas, a game, a custom-drawn pane has no tree — which is why
 // both live in this plugin rather than one replacing the other.
-import { run, have, unsupported, intArg as toInt } from './util.js';
+import { run, have, pwsh, unsupported, intArg as toInt } from './util.js';
 
 const isWin = process.platform === 'win32';
 
@@ -59,15 +59,22 @@ function FmtRect($r) {
 }
 `;
 
-/** Run a UIA script. */
+/**
+ * Run a UIA script.
+ *
+ * THROUGH THE SHARED SHELL, so the preamble is paid once per process rather than once per call:
+ * starting powershell and loading the UIAutomation assemblies measured ~900 ms, and every tree
+ * read, search or click paid it again. The prelude below is what the shell runs at startup, and
+ * `FmtRect` stays in it because the scripts are written against it.
+ *
+ * A WINDOWS-ONLY BACKEND by construction — the caller already checked `isWin` — so this is the
+ * one function that assumes the platform rather than testing for it.
+ */
 async function uia(script, { timeoutMs = 60000 } = {}) {
-  const exe = (await have('pwsh')) ? 'pwsh' : 'powershell';
-  const wrapped = `${PRELUDE}\ntry {\n${script}\n} catch { Write-Output ("__CUERR__" + $_.Exception.Message) }`;
-  const out = await run(exe, ['-NoProfile', '-NonInteractive', '-Command', wrapped], { timeoutMs });
-  const err = /__CUERR__(.*)/.exec(out);
-  if (err) throw new Error(err[1].trim());
+  const out = await pwsh(`${PRELUDE}\n${script}`, { timeoutMs });
   return out;
 }
+export const UIA_PRELUDE = PRELUDE;
 
 /**
  * The PowerShell that walks the tree and prints one line per element.

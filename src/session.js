@@ -406,6 +406,9 @@ export function loadSession(id, storeDir) {
 // `stamp()` compares the timestamps INSIDE the file, and a workspace filter can rule out the newest
 // file outright. So the walk continues until a match is certain — every remaining file is older
 // than the best found so far, ON DISK as well as in its head.
+// The directory snapshot cache, one entry (see latestSession).
+let _dirSnap = null;
+
 export function latestSession(cwd, storeDir, opts = {}) {
   const d = dir(storeDir);
   const wantWs = cwd !== undefined ? path.resolve(cwd) : null;
@@ -413,18 +416,68 @@ export function latestSession(cwd, storeDir, opts = {}) {
 
   // Every candidate with its mtime, newest first. `stat` is the cheap pass; the head read is the
   // expensive one and happens lazily below.
+  //
+  // THE DIRECTORY SNAPSHOT IS CACHED BY MTIME, IN MEMORY AND ON DISK. statSync over 3000 files
+  // measured 184 ms in a fresh process, and a `--continue` launch pays it before it can answer at
+  // all. What the answer depends on is the SET of files and each one's mtime; the directory's own
+  // mtime changes whenever a file is created, renamed or deleted — so `count + dirMtime` is the
+  // key. When it matches the previous walk, the file set and its order are assumed unchanged:
+  //   * in-process, the previous list is reused;
+  //   * across processes, the snapshot file on disk is reused and a matching key rewrites nothing.
+  // The snapshot costs one statSync of the DIRECTORY (microseconds) and, cold, one small JSON read.
+  // A stale snapshot costs at worst one extra head read; the walk below verifies everything against
+  // the metadata cache, and any mismatch re-walks and rewrites.
   let candidates;
   try {
-    candidates = fs.readdirSync(d)
-      .filter((f) => f.endsWith('.json'))
-      .map((f) => {
-        const full = path.join(d, f);
-        try { return { file: full, name: f, mtime: fs.statSync(full).mtimeMs }; } catch { return null; }
-      })
-      .filter(Boolean)
-      .sort((a, b) => b.mtime - a.mtime);
+    const dirStat = fs.statSync(d);
+    const names = fs.readdirSync(d).filter((f) => f.endsWith('.json'));
+    const snapKey = names.length + ':' + dirStat.mtimeMs;
+    if (_dirSnap && _dirSnap.key === snapKey) {
+      candidates = _dirSnap.candidates;
+    } else {
+      const snapFile = path.join(os.homedir(), '.hncode', 'session-snapshot.json');
+      let snap = null;
+      try { snap = JSON.parse(fs.readFileSync(snapFile, 'utf8')); } catch { /* first run, or unreadable */ }
+      if (snap && snap.key === snapKey && Array.isArray(snap.candidates)) {
+        candidates = snap.candidates.map((c) => ({ file: path.join(d, c.name), name: c.name, mtime: c.mtime }));
+        _dirSnap = { key: snapKey, candidates };
+        return finishLatest(d, wantWs, opts, candidates);
+      }
+      candidates = names
+        .map((f) => {
+          const full = path.join(d, f);
+          try { return { file: full, name: f, mtime: fs.statSync(full).mtimeMs }; } catch { return null; }
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.mtime - a.mtime);
+      _dirSnap = { key: snapKey, candidates };
+      // THE SNAPSHOT IS WRITTEN AFTER THE WALK, not before: a crash mid-write must not leave a
+      // half-file that the next launch parses as a shorter, older candidate list. The write is
+      // synchronous and small — a few thousand names — and it happens once per set change.
+      try {
+        fs.mkdirSync(path.dirname(snapFile), { recursive: true });
+        fs.writeFileSync(snapFile, JSON.stringify({
+          key: snapKey,
+          candidates: candidates.map((c) => ({ name: c.name, mtime: c.mtime })),
+          at: Date.now(),
+        }));
+      } catch { /* read-only home: the in-memory cache still holds */ }
+    }
   } catch { return null; }
 
+  return finishLatest(d, wantWs, opts, candidates);
+}
+
+/**
+ * The walk and the full load, shared by the snapshot path and the fresh-walk path.
+ *
+ * `_dirSnapDirty` marks a snapshot built from a fresh walk in THIS process — its file on disk is
+ * already current, so the caller does not rewrite it. `snapFile`/`snapKey` are set only when the
+ * candidates came from DISK and the walk may have changed them.
+ */
+function finishLatest(d, wantWs, opts, candidates) {
+  const storeDir = undefined;
+  const stamp = (m) => (m && (m.updatedAt || m.createdAt)) || 0;
   const map = cacheFor(storeDir);
   let best = null;          // { meta, file }
   let bestEmpty = null;

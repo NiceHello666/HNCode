@@ -170,7 +170,7 @@ import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, add
 import { LLM } from './llm.js';
 import * as sess from './session.js';
 import { convRowFor } from './session.js';
-import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, effortOptions, effortWire, effortsFromReasoning, rememberModel, hncodeConfigFile, resolveConfig, setConfigString, setConfigBool, readPersonalPrompt, readPersonalPromptRaw, writePersonalPrompt, personalPromptFile, readAgentsMd, agentsFilesFor, readMemory, readMemoryRaw, writeMemoryRaw, memoryFile, ensureWebToken, effectiveSnapshot, costFromCatalog, modelCost, usageCost, AFFINITY_LEVELS, AFFINITY_ALIASES, resolveAffinity } from './config.js';
+import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, effortOptions, effortWire, effortsFromReasoning, rememberModel, hncodeConfigFile, resolveConfig, setConfigString, setConfigBool, readPersonalPrompt, readPersonalPromptRaw, writePersonalPrompt, personalPromptFile, readAgentsMd, agentsFilesFor, readMemory, readMemoryRaw, writeMemoryRaw, memoryFile, ensureWebToken, effectiveSnapshot, costFromCatalog, modelCost, usageCost, AFFINITY_LEVELS, AFFINITY_ALIASES, resolveAffinity, setNarratorDetectedHook } from './config.js';
 import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui, unloadPlugins, loadPlugins, takePluginNotices, setPluginHost, setPluginSurface } from './plugin.js';
 import { OTHER_LABEL, SUPPLEMENT_LABEL } from './tools/ask-user-question.js';
 import { render as renderTodos } from './tools/todo.js';
@@ -4049,15 +4049,15 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       const labelW = visualCol(`${f.typeLabel}:`.padEnd(f.labelW + 1));
       let colCursor = labelW;
       typeOpts = types.map((t) => {
-        const brick = (typeActive ? '> ' : '  ') + t;
+        const brick = (t === f.type && typeActive ? '> ' : '') + t;
         const cw = visualCol(brick);
         const rec = { opt: t, colStart: colCursor, colEnd: colCursor + cw };
         colCursor += cw + 2;
         return rec;
       });
       const typeStr = types.map((t) => t === f.type
-        ? col((typeActive ? '> ' : '  ') + t, typeActive ? (C.cyan + C.bold) : C.cyan)
-        : col('  ' + t, C.gray)).join('  ');
+        ? col((typeActive ? '> ' : '') + t, typeActive ? (C.cyan + C.bold) : C.cyan)
+        : col(t, C.gray)).join('  ');
       const typeLabel = col(`${uiText(f.typeLabel)}:`.padEnd(f.labelW + 1), typeActive ? C.cyan : C.gray);
       const typeHint = f.type ? '' : col(uiText('  ← choose'), C.yellow);
       body.push(typeLabel + typeStr + typeHint);
@@ -6268,6 +6268,20 @@ export function makeState({ cfg, session, opts }) {
     // renderer needs from configuration does the same (see `state.experiments`).
     reducedMotion: !!cfg.reducedMotion,
     shimmerEdge: cfg.shimmerEdge || 'cosine',
+    // THE ASYNC NARRATOR PROBE. resolveConfig answered `false` synchronously to keep the launch
+    // fast; if the scan later finds Narrator, this hook flips the live state and the frame repaints
+    // static. Registered HERE, where the state exists — a config module cannot reach it. The check
+    // on `cfg.reducedMotion` keeps an explicit setting authoritative: a reader who wrote
+    // `reduced_motion = false` must not be flipped by a stray Narrator process.
+    reducedMotionLive: (() => {
+      setNarratorDetectedHook(() => {
+        if (!cfg.reducedMotion && state && state.reducedMotion !== true) {
+          state.reducedMotion = true;
+          viewCur && viewCur.renderSoon && viewCur.renderSoon();
+        }
+      });
+      return true;
+    })(),
     // How much of the display-only transcript is written to disk. These rows — a notice, a
     // warning, a compaction result, a reasoning block — have no home in `session.messages`,
     // because that array is what gets SENT to the model; a `/save-history off` session

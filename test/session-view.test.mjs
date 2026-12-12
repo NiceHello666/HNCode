@@ -23,10 +23,10 @@ const lines = src.split(/\r?\n/);
 // The body is everything until the next top-level function, found by scanning — a hardcoded
 // end marker is a line number in disguise, and this file has already outlived several.
 // The body moved to module level as `runTurn`; runAgent is a forwarder now.
-const start = lines.findIndex((l) => l.startsWith('async function runTurn('));
+const start = lines.findIndex((l) => /^(export )?async function runTurn\(/.test(l));
 assert.ok(start > 0, 'runAgent was located');
 let end = start + 1;
-while (end < lines.length && !/^(async )?function \w+|^\/\/ ---- TUI entry point/.test(lines[end])) end++;
+while (end < lines.length && !/^(export )?(async )?function \w+|^\/\/ ---- TUI entry point/.test(lines[end])) end++;
 assert.ok(end > start, 'the end of runAgent was located');
 const body = lines.slice(start, end).join('\n');
 

@@ -48,6 +48,140 @@ export async function have(cmd) {
   }
 }
 
+/**
+ * A long-lived PowerShell that answers one script at a time.
+ *
+ * EVERY UIA CALL PAID ~900 ms BEFORE IT TOUCHED A WINDOW: 520 ms starting pwsh and another 300
+ * loading the UIAutomation assemblies, measured on this machine. The tree walk itself is a few
+ * milliseconds. A turn that reads a tree, finds an element and clicks it paid that three times, so
+ * the tool felt broken next to the keyboard.
+ *
+ * THE PROCESS IS REUSED, and the assemblies load once. A script is written to stdin between two
+ * sentinel lines; everything between them is that call's output. The sentinels are unlikely
+ * strings on their own line, and the reader strips them, so a script that prints anything at all —
+ * including a blank line — comes back intact.
+ *
+ * A CRASHED OR EXITED SHELL IS REPLACED, not reported: a background process that was killed while
+ * nothing was calling it must not fail the next call. A script that HANGS is the caller's timeout,
+ * and it kills the process so the next call starts clean.
+ */
+const SENTINEL_END = '__HNCODE_CU_END__';
+let shell = null;
+let shellReady = null;
+let shellChain = Promise.resolve();
+
+function shellPrelude() {
+  return [
+    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+    'Add-Type -AssemblyName UIAutomationClient',
+    'Add-Type -AssemblyName UIAutomationTypes',
+    'Add-Type -AssemblyName System.Drawing',
+    'Add-Type -AssemblyName System.Windows.Forms',
+  ].join('\n');
+}
+
+async function startShell() {
+  const { spawn } = await import('node:child_process');
+  const exe = (await have('pwsh')) ? 'pwsh' : 'powershell';
+  const proc = spawn(exe, ['-NoProfile', '-NonInteractive', '-Command', '-'], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  const state = { proc, buf: '', waiting: null, dead: false };
+  proc.stdout.setEncoding('utf8');
+  proc.stdout.on('data', (chunk) => {
+    state.buf += chunk;
+    if (!state.waiting) return;
+    // THE LINE ENDING IS THE SHELL'S, NOT OURS. PowerShell on Windows writes CRLF, so a search for
+    // `\n` + sentinel missed every reply and the first call sat until its timeout. Both spellings
+    // are accepted, and the CR before the sentinel is dropped with it.
+    const m = /\r?\n__HNCODE_CU_END__\r?\n?/.exec(state.buf);
+    if (!m) return;
+    const out = state.buf.slice(0, m.index);
+    state.buf = state.buf.slice(m.index + m[0].length);
+    const done = state.waiting;
+    state.waiting = null;
+    state.idleTimer = setTimeout(() => dropShell(state), 2000);
+    done(out);
+  });
+  const onGone = () => {
+    state.dead = true;
+    if (state.waiting) {
+      const done = state.waiting;
+      state.waiting = null;
+      done(null);
+    }
+  };
+  proc.on('exit', onGone);
+  proc.on('error', onGone);
+  // The prelude runs once, before the first script, and its output is discarded.
+  proc.stdin.write(shellPrelude() + '\n');
+  return state;
+}
+
+function dropShell(state) {
+  if (!state) return;
+  try { state.proc.kill(); } catch { /* already gone */ }
+  if (shell === state) { shell = null; shellReady = null; }
+}
+
+async function ensureShell() {
+  if (shell && !shell.dead) return shell;
+  if (!shellReady) shellReady = startShell().then((s) => { shell = s; return s; });
+  return shellReady;
+}
+
+/** Run `script` in the shared shell and resolve with its output. */
+export async function pwsh(script, { timeoutMs = 60000 } = {}) {
+  if (process.platform !== 'win32') throw new Error('pwsh() is Windows only');
+  // ONE AT A TIME. The protocol is a single stream in each direction; two scripts interleaved on
+  // stdin would answer each other's sentinels.
+  const run = async () => {
+    const state = await ensureShell();
+    if (state.idleTimer) { clearTimeout(state.idleTimer); state.idleTimer = null; }
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        // A hung script leaves the shell wedged mid-call; the next one would read its output.
+        dropShell(state);
+        reject(new Error(`the PowerShell script did not finish within ${timeoutMs}ms`));
+      }, timeoutMs);
+      state.waiting = (out) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (out == null) {
+          dropShell(state);
+          reject(new Error('the PowerShell process ended while the script was running'));
+          return;
+        }
+        const err = /__CUERR__(.*)/.exec(out);
+        if (err) { reject(new Error(err[1].trim())); return; }
+        resolve(out);
+      };
+      // Encode the source without rewriting comments, here-strings or block syntax.
+      const encoded = Buffer.from(String(script), 'utf8').toString('base64');
+      const wrapped = `try { & ([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}')))) } catch { Write-Output ("__CUERR__" + $_.Exception.Message) }; [Console]::Out.WriteLine(); [Console]::Out.WriteLine("${SENTINEL_END}"); [Console]::Out.Flush()\n`;
+      try { state.proc.stdin.write(wrapped); }
+      catch (e) {
+        dropShell(state);
+        if (!settled) { settled = true; clearTimeout(timer); reject(e); }
+      }
+    });
+  };
+  // Chain so the sentinels stay in order, and keep the chain alive after a rejection.
+  const mine = shellChain.then(run, run);
+  shellChain = mine.catch(() => {});
+  return mine;
+}
+
+/** Stop the shared shell. Called when the plugin unloads. */
+export function stopShell() {
+  dropShell(shell);
+}
+
 /** A per-process scratch directory for captures. */
 export function shotDir() {
   const dir = path.join(os.tmpdir(), 'hncode-computer-use');

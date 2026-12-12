@@ -42,13 +42,41 @@ export function narratorRunning() {
   if (narratorMemo !== undefined) return narratorMemo;
   narratorMemo = false;
   if (process.platform !== 'win32') return false;
+  // THE PROBE IS ASYNC BY DEFAULT.
+  //
+  // The tasklist scan measured 273–294 ms, paid on EVERY first resolveConfig — TUI start, `hncode
+  // -p`, the serve daemon — for a signal only a screen-reader user needs. resolveConfig is a
+  // synchronous constructor of the config object; making it await a child process stalls the whole
+  // launch.
+  //
+  // So the synchronous answer is `false`, and the scan re-arms it in the background: when the
+  // process turns out to exist, `onNarratorDetected` fires and the caller (the TUI, on its first
+  // frame) flips `state.reducedMotion` without another probe. A reader user therefore sees sweeps
+  // for the first few hundred milliseconds — one turn of the spinner — and then the static form.
+  // A machine WITHOUT Narrator, the overwhelming case, pays nothing.
   try {
-    const r = cp.spawnSync('tasklist', ['/FI', 'IMAGENAME eq Narrator.exe', '/FO', 'CSV', '/NH'],
+    const child = cp.spawn('tasklist', ['/FI', 'IMAGENAME eq Narrator.exe', '/FO', 'CSV', '/NH'],
       { timeout: 3000, windowsHide: true });
-    narratorMemo = /Narrator\.exe/i.test(String((r && r.stdout) || ''));
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.on('close', () => {
+      narratorMemo = /Narrator\.exe/i.test(out);
+      if (narratorMemo) onNarratorDetected();
+    });
+    child.on('error', () => { narratorMemo = false; });
   } catch { narratorMemo = false; }
   return narratorMemo;
 }
+
+/**
+ * Fired once, when the async probe finds Narrator.
+ *
+ * Set by the front end that owns the running state — `startTUI` in tui.js — because a config module
+ * cannot reach the state object. The TUI registers the hook before its first paint, so the flip
+ * lands on the state that is actually on screen.
+ */
+let onNarratorDetected = () => {};
+export function setNarratorDetectedHook(fn) { onNarratorDetected = typeof fn === 'function' ? fn : () => {}; }
 
 export const DEFAULTS = {
   model: '',

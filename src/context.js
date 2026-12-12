@@ -7,7 +7,7 @@
 // numbers.
 
 import { messageTokens } from './term.js';
-import { toolNames } from './tools/index.js';
+import { toolNames } from './tool-names.js';
 
 export function contextBreakdown(session, cfg) {
   // `cfg` is optional: callers building a state directly (tests, headless paths) may have none,
