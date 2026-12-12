@@ -512,21 +512,24 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 
 .rail-list { flex: 1; overflow-y: auto; min-height: 0; }
 
-/* A WORKSPACE HEADING, the codex agents-overview group row: the path in the dim secondary colour,
-   its session count after it. NOT uppercase, NOT clickable — it is a label the eye files folders
-   by, exactly `format!("{group}  {count}").dim()` in rows.rs. */
+/* A WORKSPACE GROUP CARD — a row like a session row, and a DISCLOSURE: the path, the count, the
+   chevron. Default folded; clicking opens that folder's sessions under it. The mark rotates with
+   the same vocabulary as every other disclosure in the window. */
 .rail-group {
-  display: flex; align-items: baseline; gap: 8px;
-  padding: 8px 10px 2px;
-  font-size: 11px;
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 6px 10px;
+  border: none; border-radius: 0;
+  background: none; cursor: pointer;
+  font: inherit; font-size: 11px;
   color: var(--fg-faint);
+  text-align: left;
   white-space: nowrap; overflow: hidden;
 }
+.rail-group:hover { background: var(--panel-2); color: var(--fg); }
+.rail-group-mark { flex: 0 0 auto; transition: transform var(--dur-base) var(--ease-standard); }
+.rail-group.open .rail-group-mark { transform: rotate(90deg); }
 .rail-group-path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rail-group-count { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
-
-/* THE GAP between group blocks — codex pushes TaskListRow::Gap, one blank row. */
-.rail-gap { height: 6px; }
 
 /* THE MORE LINE: the list continues past what is drawn. Dim, one row, at the end where a reader
    scrolling hard arrives. */

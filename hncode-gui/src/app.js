@@ -144,11 +144,12 @@ const state = {
   liveTasks: [],
   // Whether the rail is showing the ARCHIVED sessions instead of the live ones.
   railArchived: false,
-  // THE FOLDER FILTER (codex SessionFilterMode): 'cwd' shows only sessions of the workspace this
-  // window has open, 'all' shows every session on the machine. This is how the codex picker
   // WHICH TIME the rail sorts and shows: 'updated' (default) or 'created'. The meta line shows the
   // sort key's own stamp, so the order and the label can never disagree.
   railSortKey: localStorage.getItem('hncode.railSortKey') === 'created' ? 'created' : 'updated',
+  // WHICH WORKSPACE GROUPS THE READER OPENED in the rail. The groups are disclosure cards, so the
+  // set persists across rebuilds; the active session's group is always open regardless.
+  workspaceOpen: new Set(),
 };
 
 /** How each permission level is described. The chip shows the name; the popover shows both. */
@@ -1264,19 +1265,17 @@ function renderSessions(reset = true) {
     return;
   }
 
-  // WORKSPACE GROUPS, the codex agents-overview shape (agent_center rows.rs + navigation.rs):
-  // ONE HEADING PER WORKSPACE — `~/code/project  4` in the dim secondary colour — followed by
-  // that folder's sessions, each indented under it. The heading is NOT a disclosure (codex has
-  // no collapse state; the list is the navigation), it is a LABEL the eye files folders by, and
-  // a Gap line separates the blocks. "Which project" is now answered by the STRUCTURE, and the
-  // flat Filter icon is gone with it.
+  // WORKSPACE GROUPS, as disclosure CARDS: one card per workspace — path, count, a chevron —
+  // DEFAULT COLLAPSED, and clicking it reveals that folder's sessions. The card is a row like a
+  // session row: same height, same hover, same click. "Which project" is answered by browsing:
+  // you see the folders, you open the one you want.
   //
-  // The sort key still decides the order INSIDE a group; groups order by their newest session.
+  // ALWAYS OPEN: the workspace whose session is currently on screen, so the reader never lands
+  // in a rail where the conversation they are in is hidden behind a fold. The open set persists
+  // across rebuilds, keyed by the workspace path.
   const keyField = state.railSortKey === 'created' ? 'createdAt' : 'updatedAt';
   const arranged = shown.slice().sort((a, b) =>
     (Number(b[keyField]) || 0) - (Number(a[keyField]) || 0));
-  // GROUP BY WORKSPACE KEY, newest group first. A session with no workspace (a fresh pane, a
-  // remote row) lands in one unlabeled block so nothing vanishes.
   const groups = [];
   const byKey = new Map();
   for (const s of arranged) {
@@ -1287,35 +1286,37 @@ function renderSessions(reset = true) {
   }
   groups.sort((a, b) =>
     (Number(b.sessions[0]?.[keyField]) || 0) - (Number(a.sessions[0]?.[keyField]) || 0));
-  // PAGINATION WALKS THE WHOLE ARRANGEMENT (headings count as rows), so the more line still
-  // marks where the page stopped.
-  const rows = [];
-  groups.forEach((g, gi) => {
-    if (gi > 0) rows.push({ gap: true });
-    rows.push({ heading: g.heading, count: g.sessions.length });
-    for (const s of g.sessions) rows.push({ session: s });
-  });
-  const from = state.sessionShown || 0;
-  const to = Math.min(rows.length, from + SESSIONS_PER_PAGE);
-  for (let i = from; i < to; i++) {
-    const r = rows[i];
-    if (r.gap) list.appendChild(el('div', 'rail-gap'));
-    else if (r.heading !== undefined) list.appendChild(groupHeading(r.heading, r.count));
-    else list.appendChild(sessionRow(r.session));
+  for (const g of groups) {
+    // THE OPEN ONE STAYS OPEN without entering the remembered set: it follows the active
+    // session, so switching conversations moves the open group with it.
+    g.open = state.workspaceOpen.has(g.key) || g.sessions.some((s) => s.id === state.currentId);
   }
-  // THE MORE LINE, the edge marker: the list continues past what is drawn, and a reader scrolling
-  // to the bottom sees WHY it stops rather than hitting a dead end.
-  if (to < rows.length) {
-    list.appendChild(el('div', 'rail-more', (rows.length - to) + ' ' + t('sessions.moreBelow')));
+  for (const g of groups) {
+    list.appendChild(groupHeading(g));
+    if (g.open) for (const s of g.sessions) list.appendChild(sessionRow(s));
   }
-  state.sessionShown = to;
 }
 
-/** A group heading: the workspace path, dim, with its session count. NOT clickable. */
-function groupHeading(path, count) {
-  const head = el('div', 'rail-group');
-  head.appendChild(el('span', 'rail-group-path', path || t('sessions.noFolder')));
-  head.appendChild(el('span', 'rail-group-count', String(count)));
+/**
+ * One workspace group card: the path, the count, the chevron. Clicking toggles the block of
+ * sessions under it; the open set is remembered so a rebuild does not close what the reader
+ * opened.
+ */
+function groupHeading(g) {
+  const open = g.open;
+  const head = el('button', 'rail-group' + (open ? ' open' : ''));
+  head.type = 'button';
+  head.setAttribute('aria-expanded', open ? 'true' : 'false');
+  head.appendChild(el('span', 'rail-group-mark', open ? '\u2304' : '\u203A'));
+  head.appendChild(el('span', 'rail-group-path', g.heading || t('sessions.noFolder')));
+  head.appendChild(el('span', 'rail-group-count', String(g.sessions.length)));
+  // THE SESSIONS REBUILD ON DEMAND. The rows are not held in the DOM while folded, so a rail of
+  // twenty workspaces costs twenty headings until the reader opens one.
+  head.addEventListener('click', () => {
+    const nowOpen = !state.workspaceOpen.has(g.key);
+    if (nowOpen) state.workspaceOpen.add(g.key); else state.workspaceOpen.delete(g.key);
+    renderSessions(true);
+  });
   return head;
 }
 
@@ -2111,10 +2112,12 @@ function renderMessageInto(frag, m, isNew = false) {
  * wall the reader scrolls past; codex folds exactly these (TurnRow::Tools, label() in
  * turn_details.rs) and reveals them on demand.
  *
- * THE SHAPE OF THE FOLD. A message folds when it is assistant, NOT streaming, carries tools, and
- * has no prose — a reasoning row or a text bubble still renders (they are the turn's voice, not
- * its plumbing). The live tail of the RUNNING turn never folds: the reader watches the work
- * happen. Folding happens in place on the rebuilt transcript, not on the streaming append path.
+ * THE SHAPE OF THE FOLD. A segment is everything between two prompts. EVERYTHING the model did
+ * in it — the reasoning, the tool calls — folds into ONE summary line; only the final prose
+ * answer stays visible. The codex fold holds the reasoning rows INSIDE the group
+ * (ActivityDetails pushes them between the calls), so opening it shows the whole work trail in
+ * order, and the answer never hides behind it. A still-streaming segment renders as an OPEN
+ * group: the reader watches the work happen, and it folds the moment the answer arrives.
  */
 function toolGroupLabel(tools) {
   const n = tools.length;
@@ -2130,18 +2133,28 @@ function toolGroupLabel(tools) {
   return t('sessions.toolGroupExplored');
 }
 
-function toolGroupRow(tools, foldId) {
+/**
+ * The whole segment's contents in one fold. EVERYTHING goes in: the reasoning rows and the tool
+ * cards, in the order they happened (the codex ActivityDetails positions details between calls).
+ * `live` keeps the group open while the turn is running.
+ */
+function toolGroupRow(group, foldId) {
   const row = el('div', 'tool-fold');
   row.dataset.foldId = foldId;
   const head = el('button', 'tool-fold-head');
   head.type = 'button';
   head.appendChild(el('span', 'tool-fold-mark', '\u203A'));
-  head.appendChild(el('span', 'tool-fold-label', toolGroupLabel(tools)));
-  head.appendChild(el('span', 'tool-fold-count', String(tools.length)));
+  head.appendChild(el('span', 'tool-fold-label', toolGroupLabel(group.tools)));
+  if (group.live) head.appendChild(el('span', 'tool-fold-live', t('chat.working')));
+  head.appendChild(el('span', 'tool-fold-count', String(group.tools.length)));
   row.appendChild(head);
   const body = el('div', 'tool-fold-body');
   body.hidden = true;
-  for (const t of tools) body.appendChild(renderTool(t));
+  // THE CONTENT IN ORDER: each segment message renders whole (reasoning row + its cards) into the
+  // body, so opening shows the trail as it happened.
+  for (const m of group.raw) {
+    body.appendChild(renderMessageNode(m));
+  }
   row.appendChild(body);
   const setOpen = (open) => {
     body.hidden = !open;
@@ -2151,8 +2164,8 @@ function toolGroupRow(tools, foldId) {
     if (open) toolFolds.add(foldId); else toolFolds.delete(foldId);
   };
   head.addEventListener('click', () => setOpen(body.hidden));
-  // RESTORE THE READER'S OPEN GROUPS after a rebuild — the DOM is new, the set is not.
-  if (toolFolds.has(foldId)) setOpen(true);
+  if (group.live) setOpen(true);
+  else if (toolFolds.has(foldId)) setOpen(true);
   else head.setAttribute('aria-expanded', 'false');
   return row;
 }
@@ -2272,30 +2285,35 @@ function renderMessages() {
   // compaction — none of which means "these messages just arrived". Every row would otherwise
   // fade in at once, which reads as the whole conversation being replayed.
   const frag = document.createDocumentFragment();
-  // THE FOLD WALK: a finished turn's tool-only rows collapse into one summary line (the codex
-  // turn_details fold). Consecutive non-streaming, prose-free, tool-carrying assistant messages
-  // form one group; anything else (the reasoning, the prose, the live tail) renders as itself and
-  // ends the group. The reader can still open the group to see every card.
-  let pendingTools = null;
+  // THE FOLD WALK, the codex turn segment: between two prompts, EVERYTHING the model did —
+  // reasoning rows, tool calls — goes into ONE group; only the final prose answer stays
+  // outside. A group STARTS at the first assistant row after a prompt and ENDS at prose (the
+  // answer). A segment whose answer has not arrived yet (still streaming) renders OPEN so the
+  // reader watches the work; when the answer lands, the rebuild folds it.
+  let pending = null;
   const flushTools = () => {
-    if (pendingTools && pendingTools.tools.length) {
-      frag.appendChild(toolGroupRow(pendingTools.tools, pendingTools.foldId));
+    if (pending && pending.tools.length) {
+      frag.appendChild(toolGroupRow(pending, pending.foldId));
     }
-    pendingTools = null;
+    pending = null;
   };
   for (const m of state.messages) {
-    const foldable = m.role === 'assistant' && !m.streaming
-      && Array.isArray(m.tools) && m.tools.length > 0
-      && !String(m.text || '').trim() && !String(m.thinking || '').trim();
-    if (foldable) {
-      if (!pendingTools) {
-        pendingTools = { tools: [], foldId: 'fold-' + String(m.toolCallId || m.sessionId || '') + '-' + pendingFoldSeq++ };
-      }
-      pendingTools.tools.push(...m.tools);
+    if (m.role !== 'assistant') { flushTools(); renderMessageInto(frag, m); continue; }
+    const hasProse = !!String(m.text || '').trim();
+    const hasWork = (Array.isArray(m.tools) && m.tools.length > 0) || !!String(m.thinking || '').trim();
+    if (hasProse) {
+      // THE ANSWER ends the segment. The prose renders in place; the group closes before it.
+      flushTools();
+      renderMessageInto(frag, m);
       continue;
     }
-    flushTools();
-    renderMessageInto(frag, m);
+    if (!hasWork) { flushTools(); renderMessageInto(frag, m); continue; }
+    if (!pending) {
+      pending = { tools: [], raw: [], live: !!m.streaming, foldId: 'fold-' + String(m.sessionId || state.currentId || '') + '-' + pendingFoldSeq++ };
+    }
+    if (m.streaming) pending.live = true;
+    pending.raw.push(m);
+    for (const t of (Array.isArray(m.tools) ? m.tools : [])) pending.tools.push(t);
   }
   flushTools();
   body.appendChild(frag);
