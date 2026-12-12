@@ -16,15 +16,30 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 
 /**
- * All registered tools except PTC itself. Resolve fresh so tools loaded by plugins are available too.
+ * Tools that code may call, all registered ones except PTC itself — and except a SHELL.
+ *
+ * `Bash` IS DELIBERATELY ABSENT. PTC exists so the model can orchestrate tools inside one turn
+ * instead of paying a round trip per call; a shell inside the same handler removes the reason the
+ * allowlist exists at all, because everything else on it can be reached through `Bash`. The
+ * sandbox is a `vm` context, not a process boundary, so its guarantees hold only for the tools
+ * that are handed to it.
+ *
+ * Resolved fresh so tools loaded by plugins are available too.
  */
+const DENIED = new Set(['PTC', 'Bash', 'Shell']);
 export function callableTools() {
-  return [...new Set(combinedTools().map((tool) => tool.name))].filter((name) => name !== 'PTC');
+  return [...new Set(combinedTools().map((tool) => tool.name))].filter((name) => !DENIED.has(name));
 }
 
-/** Kept for callers that inspect the built-in set. */
+/**
+ * The names PTC may call, for a caller that wants the list without loading the registry.
+ *
+ * KEPT IN STEP WITH `callableTools()` BY TEST: this literal is what a document or a picker reads,
+ * and a second list that drifts from the enforced one is how a tool gets advertised and then
+ * refused. `Bash` is not here for the reason stated above.
+ */
 export const CALLABLE_TOOLS = [
-  'Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'TodoList', 'FetchURL', 'WebSearch',
+  'Read', 'Write', 'Edit', 'Glob', 'Grep', 'TodoList', 'FetchURL', 'WebSearch',
   'ReadMediaFile', 'GenerateImage', 'FileLines', 'Git', 'AskUserQuestion', 'Agent', 'AgentSwarm',
   'TaskList', 'TaskOutput', 'TaskStop', 'TaskWait', 'TaskInput', 'AgentList', 'AgentMessage',
   'AgentInterrupt', 'AgentClose', 'NotebookEdit', 'Diagnostics', 'Memory', 'Goal',

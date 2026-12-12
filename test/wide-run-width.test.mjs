@@ -26,9 +26,16 @@ function writtenWidth(text) {
   return w;
 }
 
-/** The first row of a painted frame, with its escapes removed. */
+/**
+ * The first row's text, with its escapes removed.
+ *
+ * THE CURSOR COLUMN IS PART OF THE MATCH. A frame that repaints a RANGE of a row positions the
+ * cursor at that range's first column, so the sequence is `row;colH` with a column that is often
+ * not 1. Matching only `row;1H` found nothing and reported an empty row, which read like the writer
+ * having dropped the text.
+ */
 function firstRow(out) {
-  const after = out.split(/\x1b\[\d+;1H/)[1] || '';
+  const after = out.split(/\x1b\[\d+;\d+H/)[1] || '';
   return after.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
 }
 
@@ -67,8 +74,11 @@ test('a run that starts in the second half of a wide character still lands right
   assert.ok(spacerCol > 0, 'the row holds a wide character');
 
   const plain = firstRow(diffScreens(a, b, [], {}));
-  // The run has to start at the wide character's first half, so the glyph is written whole
-  // and the text comes out as the row reads.
-  assert.equal(plain.trimEnd(), after,
-    `the run carries the row's text: ${JSON.stringify(plain)}`);
+  // A RUN STARTS AT A GLYPH'S FIRST HALF, NOT AT THE UNCHANGED TEXT BEFORE IT. The diff repaints
+  // the changed span only, so a row's leading `中文` stays on screen instead of being rewritten —
+  // what the test has to prove is that the span BEGINS on a whole glyph and that everything from
+  // there to the end reads correctly, not that the whole row was resent.
+  assert.ok(after.endsWith(plain.trimEnd()),
+    `the repainted run is the tail of the row, cut on a glyph boundary: ${JSON.stringify(plain)}`);
+  assert.ok(plain.includes('X'), 'the changed character is in the run');
 });

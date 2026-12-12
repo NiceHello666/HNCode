@@ -113,6 +113,12 @@ export function launchArgs({ port, headless, url }) {
     '--disable-extensions',
     // A stable window size, so a headed run and a headless run lay the page out the same way.
     '--window-size=1280,900',
+    // THE PROFILE SURVIVES A CRASH, and Chrome then opens with "Restore pages?" over an empty window: the
+    // page target CDP attaches to is behind a modal, so a headed run looked like a window with no browser
+    // in it. A controlled browser has no session to restore — the transcript is in this program, not in
+    // the tab — so the prompt is turned off rather than answered.
+    '--hide-crash-restore-bubble',
+    '--disable-session-crashed-bubble',
   ];
   if (headless) args.push('--headless=new');
   if (url && url !== 'about:blank') args.push(url);
@@ -127,7 +133,15 @@ export function spawnBrowser(opts) {
     fs.mkdirSync(profileDir(), { recursive: true });
   } catch { /* exists, or unwritable — the spawn below reports it */ }
   try {
-    const proc = cp.spawn(exe, launchArgs(opts), { stdio: 'ignore', windowsHide: true, detached: false });
+    // `windowsHide` IS FOR THE WINDOWLESS CASE ONLY. It was unconditional, so a headed run started a
+    // real browser with every window hidden: the CDP endpoint answered, `BrowserRead` returned the
+    // page, and the reader saw nothing on their desktop. The flag exists to keep a console window
+    // from flashing when a headless process is launched.
+    const proc = cp.spawn(exe, launchArgs(opts), {
+      stdio: 'ignore',
+      windowsHide: !!opts.headless,
+      detached: false,
+    });
     return { proc, exe };
   } catch (e) {
     return { error: `could not start ${exe}: ${e.message}` };
