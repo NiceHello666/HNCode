@@ -41,12 +41,21 @@ export function normalizeInput(p) {
   return s;
 }
 
+/**
+ * Resolve a path a tool was given, refusing one outside the workspace unless external paths are on.
+ *
+ * `ctx.allowExternalAnywhere` opts THIS CALL out of the workspace check, and only one tool sets it:
+ * ReadMediaFile. Looking at a file is the one thing a reader expects to work on any path they can
+ * name — a screenshot in a temp folder, a photo on another drive — and the check exists to stop a
+ * model WRITING somewhere it was not invited. The capability that made the escape dangerous is the
+ * write, and this flag is only ever passed to a call that cannot write.
+ */
 export function resolvePath(input, ctx) {
   const raw = normalizeInput(input);
   let p = path.resolve(ctx.cwd || ctx.workspace, raw);
   try { p = fs.realpathSync(p); } catch {} // resolve symlinks if present
   const ws = path.resolve(ctx.cwd || ctx.workspace);
-  if (!ctx.allowExternal) {
+  if (!ctx.allowExternal && !ctx.allowExternalAnywhere) {
     let rel = path.relative(ws, p);
     if (rel === '') return p;
     // ESCAPE check, not a prefix check: the first path segment must not be `..`.

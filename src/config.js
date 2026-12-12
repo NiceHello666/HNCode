@@ -86,11 +86,24 @@ let catalogInFlight = null;
 //
 // The first naming (off/low/normal/high) stays as aliases, so a config.toml written against it still loads.
 //
-// ORDERED FROM LEAST TO MOST RESERVED, which is how every surface presents them: a segment control reads left
+// ORDERED FROM MOST TO LEAST TALKATIVE, which is how every surface presents them: a segment control reads left
 // to right, so the leftmost has to be the one that says the most. Listing them the other way round would run
 // "quiet → talkative" against the direction of the bar the reader is clicking.
+//
+// THE ORDER IS ALSO THE SIZE ORDER. Each level says how much the agent volunteers, so "larger" means more
+// volunteered words — and a list meant to be read as a scale must run from the biggest to the smallest, or the
+// reader has to work out which way the axis points before they can pick. That is the same reason the labels sit
+// under a segment in this order rather than alphabetically.
 export const AFFINITY_LEVELS = ['eager', 'friendly', 'focused', 'calm', 'blunt'];
 export const AFFINITY_ALIASES = { off: 'calm', low: 'focused', normal: 'friendly', high: 'eager' };
+
+/**
+ * Sizes of the five levels, biggest first — the same order as AFFINITY_LEVELS.
+ *
+ * Every surface that ranks levels (the picker, `/affinity` with no argument, the settings segment) reads this,
+ * so "next level down" means the same thing everywhere and cannot drift from the displayed order.
+ */
+export const AFFINITY_RANK = { eager: 5, friendly: 4, focused: 3, calm: 2, blunt: 1 };
 
 /**
  * Validate a stored affinity value: a level, an old alias, or the default.

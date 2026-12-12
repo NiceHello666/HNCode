@@ -683,12 +683,21 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   // as well as a convenience.
   // ONE SWITCH EACH: the clock and the place are separate facts, and a reader may want the date without sending
   // the machine's whereabouts on every request.
-  if (cfg.injectTime !== false || cfg.injectPlace !== false) {
+  // THE BLOCK IS ALWAYS SENT. The clock and the place have their own switches, but the affinity
+  // does not: every level is an instruction, so there is no state in which it contributes nothing.
+  // Gating the whole block on the two switches would have dropped the affinity whenever a reader
+  // turned off the clock — a setting about privacy silently changing how the agent writes.
+  {
     const { envBlock } = await import('./agent.js');
+    const { AFFINITY_INSTRUCTIONS } = await import('./tui.js');
     // APPENDED TO THE USER'S OWN MESSAGE, in the tagged form harnesses use for environment
     // facts. A system message between the user's line and the request reads as a fresh
     // instruction, and the model answers it instead of the question.
-    const env = envBlock({ time: cfg.injectTime !== false, place: cfg.injectPlace !== false });
+    const env = envBlock({
+      time: cfg.injectTime !== false,
+      place: cfg.injectPlace !== false,
+      affinity: AFFINITY_INSTRUCTIONS[cfg.affinity] || AFFINITY_INSTRUCTIONS.friendly,
+    });
     const last = messages.length - 1;
     if (env && last >= 0 && messages[last] && messages[last].role === 'user') {
       const m = messages[last];

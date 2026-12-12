@@ -214,25 +214,27 @@ export function toolResultRows(msg, width, expanded) {
         return;
       }
       const wrapped = ln === '' ? [''] : wrapWords(ln, bodyW);
-      // BASH OUTPUT SITS ON THE TERMINAL SURFACE, like text inside a real terminal emulator: the darkest recess on
-      // screen. Other tools keep the plain page background, so a command's output reads as "a terminal ran this" rather
-      // than as an ordinary result.
-      const termSurface = msg.toolName === 'Bash' || msg.toolName === 'Shell';
+      // TWO SURFACES, ONE RULE: a row of SOURCE CODE gets the code surface, everything else gets
+      // the terminal surface. Read/Edit/Write results are file content and share `codeBg` with the
+      // diff block above them; a shell's output, a search's hits, a tool's message and every other
+      // verdict sit on `termBg`, the recess that means "a program printed this".
+      //
+      // The split used to be "Bash and Shell" versus the page background, so the SAME kind of text
+      // changed surface depending on which tool happened to produce it — a Grep result and a Bash
+      // capture of the same grep looked like two different objects.
+      const codeSurface = !!readLang && !isErr;
+      const surface = codeSurface ? C.codeBg : C.termBg;
       wrapped.forEach((t, i) => {
-        if (termSurface) {
-          const surfaced = t.replace(/\x1b\[0m/g, `\x1b[0m${C.termBg}${color}`);
-          // A FOREGROUND IS NOT OPTIONAL HERE.
-          //
-          // This set only the background, so the text fell back to the terminal's own default colour. Against the very
-          // dark `termBg` that is readable on a light default and invisible on a dark one — which is exactly what a
-          // dark-background terminal showed: a solid dark block with no words in it.
-          //
-          // The `\x1b[0m` inside the row closes EVERYTHING, background included, so both have to be re-asserted after
-          // each one: the wash and the colour.
-          diffRows.push({ text: C.termBg + color + fitAnsi(surfaced, bodyW) + C.bgReset, ind: idx === 0 && i === 0 ? pre : cont, raw: true });
-        } else {
-          diffRows.push({ text: t, ind: idx === 0 && i === 0 ? pre : cont, color });
-        }
+        const surfaced = t.replace(/\x1b\[0m/g, `\x1b[0m${surface}${color}`);
+        // A FOREGROUND IS NOT OPTIONAL HERE.
+        //
+        // This set only the background, so the text fell back to the terminal's own default colour. Against the very
+        // dark `termBg` that is readable on a light default and invisible on a dark one — which is exactly what a
+        // dark-background terminal showed: a solid dark block with no words in it.
+        //
+        // The `\x1b[0m` inside the row closes EVERYTHING, background included, so both have to be re-asserted after
+        // each one: the background and the colour.
+        diffRows.push({ text: surface + color + fitAnsi(surfaced, bodyW) + C.bgReset, ind: idx === 0 && i === 0 ? pre : cont, raw: true });
       });
     });
     if (visible.length > MAX_RESULT_LINES) {

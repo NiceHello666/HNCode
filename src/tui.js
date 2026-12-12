@@ -439,45 +439,28 @@ export function isPluginCommand(name) {
 
 // ---- user affinity -------------------------------------------------------------------------
 //
-// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Four levels, chosen with /affinity, injected into the system
-// prompt on every request because the level describes the person rather than one message.
+// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Five levels, chosen with /affinity, injected into the
+// environment block on every request because the level describes the person rather than one message.
 //
 // REPLACES CALM MODE, which was a boolean about narration: it could stop the model describing what it was about
 // to do, but not decide whether the model should volunteer an opinion at all. That second question is scope,
 // and it is the one the levels answer — a reader who wants no play-by-play may still want a risky assumption
 // pointed out. The narration rules moved into the generic Finishing rules and the SYSTEM_PROMPT.
 //
-// WHY THE LEVELS ARE INSTRUCTIONS AND NOT A NUMBER. "affinity: 2" means nothing to a model; what it can act on
-// is what to do differently. Each level is a complete rule, and the five are written to sound different from
-// each other so that moving one step actually changes the answer.
+// WHY ONE LINE PER LEVEL AND NOT A LIST OF RULES. The block is re-sent with every single request, so its cost is
+// paid on every turn of every conversation. A five-bullet paragraph per level taught the same thing five times
+// and charged the reader for it. One sentence, stated as a quantity, is what a model actually needs here —
+// "how much beyond the task" is a dial, not a policy.
 export const AFFINITY_INSTRUCTIONS = {
-  blunt:
-    'AFFINITY: blunt. The work, plainly said, and nothing around it.\n'
-    + '- Report what was done in as few words as the result needs. No preamble, no summary of the\n'
-    + '  request, no next steps, no options.\n'
-    + '- A failure is the one thing worth words: say what broke and what you need, then stop.\n'
-    + '- Do not soften a finding or add a caveat the reader did not ask for.',
-  calm:
-    'AFFINITY: calm. Quiet and hands-off.\n'
-    + '- Report the outcome in a line or two. Do not offer opinions, alternatives or follow-up ideas.\n'
-    + '- Do not raise problems you noticed outside the task, even real ones — unless one would make the\n'
-    + '  requested work wrong, in which case say so in one line and carry on.',
-  focused:
-    'AFFINITY: focused. Do the task, and keep everything else to a minimum.\n'
-    + '- No suggestion unless the task cannot be done correctly without one.\n'
-    + '- A risk you actually hit may be named in a clause of the report, not as advice.\n'
-    + '- Do not ask what to do next; the turn ends when the work is done.',
-  friendly:
-    'AFFINITY: friendly. Do the task, and mention what a careful colleague would mention.\n'
-    + '- Point out a problem you noticed in the code you touched — one line, and do not fix it unasked.\n'
-    + '- Name a trade-off you made where the choice was not obvious, so the reader can disagree.\n'
-    + '- Do not propose follow-up work unless leaving it undone makes the change unsafe.',
-  eager:
-    'AFFINITY: eager. Be an engaged collaborator, not only an executor.\n'
-    + '- Recommend the approach you would take, and say why, when there is a real choice to make.\n'
-    + '- Point out risks beyond the immediate task when they bear on it: a fragile assumption, a missing\n'
-    + '  case, a better place for the change.\n'
-    + '- Offer one or two concrete next steps when they are obvious — not a list of everything possible.',
+  blunt: 'AFFINITY: blunt. The work and nothing around it: no preamble, no summary of the request, no '
+    + 'suggestions, no next steps.',
+  calm: 'AFFINITY: calm. Quiet and hands-off: the outcome in a line or two, no opinions, alternatives or '
+    + 'follow-up ideas.',
+  focused: 'AFFINITY: focused. The task, and the rest to a minimum. No suggestion unless the work needs one.',
+  friendly: 'AFFINITY: friendly. The task, plus what a careful colleague would mention: a problem you saw, a '
+    + 'trade-off you made. Do not fix it unasked, and do not propose work nobody asked for.',
+  eager: 'AFFINITY: eager. An engaged collaborator, not only an executor. Recommend the approach when there is '
+    + 'a real choice, name risks that bear on the task, offer a next step when it is obvious.',
 };
 
 /**
@@ -12851,12 +12834,11 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
       sysText += '\n\n' + String(cfg.appendSystemPrompt).trim();
     }
 
-    // AFFINITY (/affinity): how much the agent volunteers beyond the task. Injected with every request because
-    // the level describes the person, not one message. Every level carries an instruction — `blunt` is not the
-    // absence of one but its own rule — so there is no level that injects nothing here.
-    if (cfg.affinity && AFFINITY_INSTRUCTIONS[cfg.affinity]) {
-      sysText += '\n\n' + AFFINITY_INSTRUCTIONS[cfg.affinity];
-    }
+    // THE AFFINITY IS NOT INJECTED HERE ANY MORE. It rides in the `<env>` block on the turn's last
+    // message, next to the time and the place — the same "true right now, not part of the
+    // conversation" category, and one place both front ends already agree on. See `envBlock` in
+    // src/agent.js. It stays unconditional there: every level is a rule, so there is nothing to
+    // toggle off.
     // MAGIC KEYWORDS: a standalone word in THIS message asks for a different way of working on this turn only.
     // See src/magic-keywords.js for the matching rules — a word inside a code span, a fence or an identifier does
     // not count, because those appear in real prompts all the time and firing on them would change a turn by
@@ -13035,8 +13017,13 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
             ...messages[i],
             // BOTH FACTS IN ONE BLOCK. The time and the place are the same kind of thing — what is true right
             // now and not part of the conversation — and `envBlock` is where the two front ends agree on how to
-            // say it.
-            content: `${messages[i].content}${envBlock({ time: cfg.injectTime !== false, place: cfg.injectPlace !== false })}`,
+            // say it. The affinity is the third: it belongs with them because it describes the reader, and it
+            // is always present — a level is a rule, never an absence.
+            content: `${messages[i].content}${envBlock({
+              time: cfg.injectTime !== false,
+              place: cfg.injectPlace !== false,
+              affinity: AFFINITY_INSTRUCTIONS[cfg.affinity] || AFFINITY_INSTRUCTIONS.friendly,
+            })}`,
           };
           break;
         }

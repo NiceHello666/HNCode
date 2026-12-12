@@ -394,22 +394,62 @@ export function loadSession(id, storeDir) {
 // session shell on every launch, so without this `--continue` would "resume"
 // a brand-new empty session instead of the user's last real conversation.
 //
-// Only metadata is read (see readSessionMeta): the full parse was 370 ms on 40
-// realistic sessions, pure waste since the caller needs a title and a timestamp.
+// IT READS HEADS FROM THE NEWEST FILE DOWNWARD AND STOPS AT THE FIRST MATCH.
+//
+// The old shape scanned EVERY file's metadata before it could decide, and that is the whole launch
+// stall: 3014 session files cost 1361 ms of 64KB head reads, while `stat` over the same directory is
+// 164 ms and the head of the files that actually matter is single-digit milliseconds. mtime orders
+// the candidates well enough to start from the right end — a file is touched by every save — so the
+// scan usually ends after one or two reads.
+//
+// THE TAIL IS STILL SCANNED. mtime says which files are worth reading, not which one wins:
+// `stamp()` compares the timestamps INSIDE the file, and a workspace filter can rule out the newest
+// file outright. So the walk continues until a match is certain — every remaining file is older
+// than the best found so far, ON DISK as well as in its head.
 export function latestSession(cwd, storeDir, opts = {}) {
-  const entries = scanCached(storeDir);
+  const d = dir(storeDir);
   const wantWs = cwd !== undefined ? path.resolve(cwd) : null;
+  const stamp = (m) => (m && (m.updatedAt || m.createdAt)) || 0;
+
+  // Every candidate with its mtime, newest first. `stat` is the cheap pass; the head read is the
+  // expensive one and happens lazily below.
+  let candidates;
+  try {
+    candidates = fs.readdirSync(d)
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => {
+        const full = path.join(d, f);
+        try { return { file: full, name: f, mtime: fs.statSync(full).mtimeMs }; } catch { return null; }
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.mtime - a.mtime);
+  } catch { return null; }
+
+  const map = cacheFor(storeDir);
   let best = null;          // { meta, file }
   let bestEmpty = null;
-  const stamp = (m) => (m && (m.updatedAt || m.createdAt)) || 0;
-  for (const { meta, hasMessages, file } of entries) {
-    if (wantWs !== null && meta.workspace !== wantWs) continue;
+  const consider = (got, file) => {
+    const meta = got.meta;
+    if (wantWs !== null && meta.workspace !== wantWs) return;
     const up = stamp(meta);
     if (!best || up > stamp(best.meta)) best = { meta, file };
-    // hasMessages comes from the same cache entry (single head-read per file),
-    // so we do not reopen anything to test emptiness.
-    if (hasMessages && (!bestEmpty || up > stamp(bestEmpty.meta))) bestEmpty = { meta, file };
+    if (got.hasMessages && (!bestEmpty || up > stamp(bestEmpty.meta))) bestEmpty = { meta, file };
+  };
+
+  for (const c of candidates) {
+    // THE STOPPING RULE. The wanted entry is settled once nothing left on disk can beat it: every
+    // remaining file is older on disk than the best stamp found so far. Without this the walk would
+    // still read every file whenever the newest ones belong to another workspace.
+    const settled = opts.skipEmpty ? bestEmpty : best;
+    if (settled && c.mtime <= stamp(settled.meta)) break;
+    let got = map.get(c.file);
+    if (!got) {
+      got = _readMetaOnce(c.file);
+      if (got) map.set(c.file, got);
+    }
+    if (got) consider(got, c.file);
   }
+
   const pick = opts.skipEmpty ? (bestEmpty || best) : best;
   if (!pick) return null;
   // The caller wants a usable session, so load the chosen one in full — one file,
