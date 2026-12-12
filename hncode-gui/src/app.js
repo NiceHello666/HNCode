@@ -2162,7 +2162,10 @@ function toolGroupLabel(tools) {
   // label() splits the same way and composes the three summary forms.
   let explored = 0;
   for (const t of tools) {
-    if (/^(Read|Grep|Glob|FileLines|ReadMediaFile)$/.test(t.name || '')) explored++;
+    // BOTH SHAPES: a live entry is the tool object itself; a saved entry (loaded from disk)
+    // wraps it as { saved }. The NAME lives one level down on the saved form.
+    const name = t.saved ? t.saved.name : t.name;
+    if (/^(Read|Grep|Glob|FileLines|ReadMediaFile)$/.test(name || '')) explored++;
   }
   const ran = n - explored;
   if (explored && ran) return t('sessions.toolGroupBoth', { n: ran });
@@ -2331,10 +2334,16 @@ function renderMessages() {
   // fade in at once, which reads as the whole conversation being replayed.
   const frag = document.createDocumentFragment();
   // THE FOLD WALK, the codex turn segment: between two prompts, EVERYTHING the model did —
+  // THE FOLD WALK, the codex turn segment: between two prompts, EVERYTHING the model did —
   // reasoning rows, tool calls — goes into ONE group; only the final prose answer stays
   // outside. A group STARTS at the first assistant row after a prompt and ENDS at prose (the
   // answer). A segment whose answer has not arrived yet (still streaming) renders OPEN so the
   // reader watches the work; when the answer lands, the rebuild folds it.
+  //
+  // BOTH SHAPES OF THE SAME FACT. Live, the tools hang off assistant messages (`m.tools`);
+  // loaded from disk, each call is its OWN `role:"tool"` row and the assistant rows that carried
+  // them were dropped as prose-free. The walk folds whichever shape it meets, so a reloaded
+  // transcript folds exactly the way its live pass did.
   let pending = null;
   const flushTools = () => {
     if (pending && pending.tools.length) {
@@ -2343,24 +2352,30 @@ function renderMessages() {
     pending = null;
   };
   for (const m of state.messages) {
-    if (m.role !== 'assistant') { flushTools(); renderMessageInto(frag, m); continue; }
-    const hasProse = !!String(m.text || '').trim();
-    const hasWork = (Array.isArray(m.tools) && m.tools.length > 0) || !!String(m.thinking || '').trim();
-    if (hasProse) {
-      // THE ANSWER ends the segment. The prose renders in place; the group closes before it.
+    const isToolRow = m.role === 'tool' && m.tool;
+    const liveTools = m.role === 'assistant' && Array.isArray(m.tools) && m.tools.length > 0;
+    const liveThinking = m.role === 'assistant' && !!String(m.thinking || '').trim();
+    if (m.role === 'user' || (m.role === 'assistant' && !!String(m.text || '').trim())) {
+      // A PROMPT OR THE ANSWER ends the segment; it renders in place.
       flushTools();
       renderMessageInto(frag, m);
       continue;
     }
-    if (!hasWork) { flushTools(); renderMessageInto(frag, m); continue; }
-    if (!pending) {
-      pending = { tools: [], raw: [], live: !!m.streaming, foldId: 'fold-' + String(m.sessionId || state.currentId || '') + '-' + pendingFoldSeq++ };
+    if (isToolRow || liveTools || liveThinking) {
+      if (!pending) {
+        pending = { tools: [], raw: [], live: !!m.streaming, foldId: 'fold-' + String(m.sessionId || state.currentId || '') + '-' + pendingFoldSeq++ };
+      }
+      if (m.streaming) pending.live = true;
+      pending.raw.push(m);
+      if (liveTools) for (const t of m.tools) pending.tools.push(t);
+      else if (isToolRow) pending.tools.push({ saved: m.tool });
+      continue;
     }
-    if (m.streaming) pending.live = true;
-    pending.raw.push(m);
-    for (const t of (Array.isArray(m.tools) ? m.tools : [])) pending.tools.push(t);
+    flushTools();
+    renderMessageInto(frag, m);
   }
   flushTools();
+  body.appendChild(frag);
   body.appendChild(frag);
   // THE ROOM'S LINES GO BELOW THE MESSAGES, and they are drawn from the same builder the transcript uses, so a
   // line between two people and a reply from the model are the same kind of object on screen.
