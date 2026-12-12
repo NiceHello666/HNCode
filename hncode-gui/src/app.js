@@ -1281,11 +1281,25 @@ function renderSessions(reset = true) {
   for (const s of arranged) {
     const key = String(s.workspace || '') || '\u0000none';
     let g = byKey.get(key);
-    if (!g) { g = { key, heading: key === '\u0000none' ? '' : displayPath(key), sessions: [] }; byKey.set(key, g); groups.push(g); }
+    if (!g) { g = { key, sessions: [] }; byKey.set(key, g); groups.push(g); }
     g.sessions.push(s);
   }
   groups.sort((a, b) =>
     (Number(b.sessions[0]?.[keyField]) || 0) - (Number(a.sessions[0]?.[keyField]) || 0));
+  // THE HEADING IS THE SHORTEST NAME THAT IS UNAMBIGUOUS. The folder's own name alone is what a
+  // reader recognises; the longer form is only needed when two groups would otherwise share it,
+  // and then the tail is extended until the colliding names differ. Computed after grouping, when
+  // every name in the rail is known at once.
+  const nameCount = new Map();
+  for (const g of groups) {
+    const leaf = (displayPath(g.key) || t('sessions.noFolder')).replace(/\/+$/, '').split('/').pop() || t('sessions.noFolder');
+    g.heading = leaf;
+    nameCount.set(leaf, (nameCount.get(leaf) || 0) + 1);
+  }
+  for (const g of groups) {
+    const leaf = (displayPath(g.key) || t('sessions.noFolder')).replace(/\/+$/, '').split('/').pop() || t('sessions.noFolder');
+    if (nameCount.get(leaf) > 1) g.heading = displayPath(g.key);
+  }
   for (const g of groups) {
     // THE OPEN ONE STAYS OPEN without entering the remembered set: it follows the active
     // session, so switching conversations moves the open group with it.
