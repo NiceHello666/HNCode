@@ -1307,15 +1307,38 @@ function groupHeading(g) {
   const head = el('button', 'rail-group' + (open ? ' open' : ''));
   head.type = 'button';
   head.setAttribute('aria-expanded', open ? 'true' : 'false');
-  head.appendChild(el('span', 'rail-group-mark', open ? '\u2304' : '\u203A'));
+  // THE MARK IS ALWAYS ›, rotated by CSS when open. Swapping the character AND rotating was a
+  // double transform — ⌄ rotated 90° points left, which read as a 180° turn.
+  head.appendChild(el('span', 'rail-group-mark', '\u203A'));
   head.appendChild(el('span', 'rail-group-path', g.heading || t('sessions.noFolder')));
   head.appendChild(el('span', 'rail-group-count', String(g.sessions.length)));
-  // THE SESSIONS REBUILD ON DEMAND. The rows are not held in the DOM while folded, so a rail of
-  // twenty workspaces costs twenty headings until the reader opens one.
+  // THE SESSIONS INSERT IN PLACE, the same frame the reader clicks. A full renderSessions(true)
+  // rebuilt the whole rail per click — with hundreds of rows that is one wasted rebuild and a
+  // visible lag between the press and the list appearing. The rows are built right here and
+  // inserted after the heading; folding removes them again in the same way.
+  //
+  // PRE-BUILT AND CACHED ON THE GROUP. The rows exist before the first click, so opening is
+  // insertion, not construction — and every later click reuses them until a refresh rebuilds
+  // the group (the cached node list is then dropped with the rest of the rail).
+  const rowsFor = () => {
+    if (!g._rows) g._rows = g.sessions.map(sessionRow);
+    return g._rows;
+  };
   head.addEventListener('click', () => {
     const nowOpen = !state.workspaceOpen.has(g.key);
-    if (nowOpen) state.workspaceOpen.add(g.key); else state.workspaceOpen.delete(g.key);
-    renderSessions(true);
+    if (nowOpen) {
+      state.workspaceOpen.add(g.key);
+      head.classList.add('open');
+      head.setAttribute('aria-expanded', 'true');
+      const frag = document.createDocumentFragment();
+      for (const row of rowsFor()) frag.appendChild(row);
+      head.after(frag);
+    } else {
+      state.workspaceOpen.delete(g.key);
+      head.classList.remove('open');
+      head.setAttribute('aria-expanded', 'false');
+      for (const row of rowsFor()) row.remove();
+    }
   });
   return head;
 }

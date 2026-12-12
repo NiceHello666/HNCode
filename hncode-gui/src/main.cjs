@@ -1860,16 +1860,18 @@ ipcMain.handle('git:branch', (_e, cwd) => {
 });
 
 /**
- * The +N/-N of the current branch against its default branch — the codex
+ * The +N/-N of the current branch against ITS UPSTREAM — the codex
  * branch_summary.rs GitBranchDiffStats, adapted to sync exec.
  *
- * THE RANGE IS THE MERGE BASE, not the remote head: `git merge-base HEAD <default>` finds the
- * point the branch actually forked at, so `diff --numstat <base>..HEAD` counts what THIS branch
- * changed and nothing else. The default ref prefers a remote-tracking ref
- * (`refs/remotes/origin/HEAD`) because a stale local `main` would compare against nothing.
- * Committed changes only: the dirty worktree is the thing being worked on right now, not a
- * fact about the branch. Any failure — no git, no repo, no default branch — answers null and
- * the row simply shows less.
+ * THE COMPARISON BASE IS THE BRANCH'S OWN UPSTREAM (@{u} → origin/dev), not a "default
+ * branch". For a repo checked out on `dev` while origin/HEAD still points at `main`, comparing
+ * against main counted the WHOLE dev history — +222k lines where the meaningful answer was
+ * "how far ahead of where I push to am I", which is what @{u} is. The remote-tracking defaults
+ * stay as the fallback for a branch with no upstream set.
+ *
+ * THE RANGE IS THE MERGE BASE: `diff --numstat <base>..HEAD` counts what THIS branch changed.
+ * Committed changes only — the dirty worktree is being worked on right now, not a fact about
+ * the branch. No upstream, no git, no repo → null, and the row simply shows less.
  */
 ipcMain.handle('git:branchStats', (_e, cwd) => {
   const ws = String(cwd || '');
@@ -1881,10 +1883,9 @@ ipcMain.handle('git:branchStats', (_e, cwd) => {
       ) || '').trim();
     } catch { return ''; }
   };
-  // THE DEFAULT REF, in codex's priority order: the remote HEAD symbolic ref first, then a
-  // remote-tracking branch of origin/main|master, then a local main|master. First hit wins.
+  // THE UPSTREAM FIRST. Fallbacks cover a branch with none set.
   const candidates = [
-    run(['symbolic-ref', 'refs/remotes/origin/HEAD']).replace(/^refs\/remotes\//, ''),
+    run(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']),
     'origin/main', 'origin/master', 'main', 'master',
   ].filter(Boolean);
   let base = '';
