@@ -19418,9 +19418,15 @@ export async function startTUI(opts) {
       if (t.key === 'enter') {
         const item = list[state.picker.sel];
         if (!item) return;
-        const before = state.picker;
+        const pickerBefore = state.picker;
+        // APPLY THE FOOTER VALUE TOO. Left/Right changes the Thinking grade in /model,
+        // but Enter used to call only onPick — saving the model and silently dropping
+        // the grade the reader had just chosen with the keyboard.
+        if (state.picker.onFooterPick && foot && foot.options && foot.options.length) {
+          state.picker.onFooterPick(foot.value);
+        }
         const done = state.picker.onPick(item);
-        if (done && state.picker === before) { state.picker = null; state.pickerQuery = ''; state.pickerCategory = null; }
+        if (done && state.picker === pickerBefore) { state.picker = null; state.pickerQuery = ''; state.pickerCategory = null; }
         renderFrame();
         return;
       }
