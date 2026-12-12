@@ -569,22 +569,38 @@ async function loadTranscriptPreview(s, box) {
     detail.appendChild(detailLine(t('sessions.detailDirectory'), String(s.workspace || '') || '-'));
     detail.appendChild(detailLine(t('sessions.detailBranch'), sessionBranch(s) || '-'));
     box.appendChild(detail);
+    // THE CONVERSATION PREVIEW, the codex render_conversation_preview_lines shape: the newest
+    // few lines of the DIALOGUE, whoever said them — user and assistant alternate, because the
+    // question AND the answer are both what the reader skims to recognise the conversation.
+    // The old preview kept only user prompts, which answered "what did I ask" but not "what
+    // did it do about it" — two conversations can share the questions.
     const msgs = (full && Array.isArray(full.messages)) ? full.messages : [];
-    const picks = [];
-    for (let i = msgs.length - 1; i >= 0 && picks.length < 5; i--) {
+    const lines = [];
+    for (let i = msgs.length - 1; i >= 0 && lines.length < 6; i--) {
       const m = msgs[i];
-      const text = String((m && (m.content ?? m.text)) || '').replace(/\s+/g, ' ').trim();
-      if (!text || m.role !== 'user') continue;
-      if (/<system-reminder>/.test(text.slice(0, 80)) || text.startsWith('[hncode]')) continue;
-      picks.push(text);
+      if (!m) continue;
+      const raw = String((m.content ?? m.text) || '').replace(/\s+/g, ' ').trim();
+      if (!raw) continue;
+      if (m.role === 'user') {
+        if (/<system-reminder>/.test(raw.slice(0, 80)) || raw.startsWith('[hncode]')) continue;
+        lines.push({ who: 'user', text: raw });
+      } else if (m.role === 'assistant' && raw) {
+        lines.push({ who: 'assistant', text: raw });
+      }
     }
-    if (!picks.length) {
+    if (!lines.length) {
       box.appendChild(el('div', 'session-transcript-empty', t('sessions.previewEmpty')));
       return;
     }
-    for (const text of picks.reverse()) {
-      box.appendChild(el('div', 'session-transcript-line',
-        text.length > 120 ? text.slice(0, 117) + '…' : text));
+    lines.reverse();
+    for (const l of lines) {
+      const line = el('div', 'session-transcript-line');
+      // THE SPEAKER IS A QUIET WORD before the text, the codex conversation_content_line form:
+      // the reader separates "me" from "it" by a label, not by guessing the voice.
+      line.appendChild(el('span', 'st-' + l.who, l.who === 'user' ? t('chat.you') : t('chat.ai')));
+      line.appendChild(document.createTextNode(
+        l.text.length > 110 ? l.text.slice(0, 107) + '…' : l.text));
+      box.appendChild(line);
     }
   } catch {
     box.textContent = '';
@@ -628,31 +644,26 @@ function sessionRow(s) {
     const folder = String(s.workspace).split(/[\\/]/).filter(Boolean).slice(-2).join('/');
     row.appendChild(el('div', 'session-why', folder));
   }
-  // META, THE CODEX FOOTER SHAPE: the sort key's own time, then the folder, then the branch —
-  // separated by spaces on ONE line (render_footer_lines: Date, Cwd, Branch). Nothing else goes
-  // here: a round count is a statistic about the conversation, not a fact a reader picks it by.
-  //
-  // THE LINE IS SKIPPED WHEN IT WOULD SAY NOTHING. Under Filter: [folder] every row shares the
-  // folder, and a session with no branch has nothing left but its age — a column of identical
-  // "5 days ago" is not metadata, it is noise that pushes every row taller. The date is still
-  // there when there IS something beside it (a folder under [all], or a branch).
+  // META, THE CODEX FOOTER SHAPE (render_footer_lines): the sort key's own time, then the folder,
+  // then the branch — always drawn, even when the extras are absent. A row with no branch says
+  // "no branch" (the codex FooterPart::Branch(None) placeholder), because a MISSING line and an
+  // EMPTY value look identical after a rebuild and the reader cannot tell a failed probe from a
+  // bare repo. One line, the codex footer always draws one.
   const cwd = folderOf(s);
   const showCwd = !!cwd && state.railFilter !== 'cwd';
   const branch = sessionBranch(s);
   if (!branch && s.workspace) row.dataset.branchPending = s.workspace;
   const knownStats = (() => { const w = String(s.workspace || ''); const h = statsCache.get(w); return (h && h.value) ? h.value : null; })();
-  if (showCwd || branch || knownStats) {
-    const meta = el('div', 'session-meta');
-    meta.appendChild(el('span', 'session-meta-time',
-      state.railSortKey === 'created'
-        ? relativeTime(s.createdAt)
-        : relativeTime(s.updatedAt)));
-    if (showCwd) meta.appendChild(el('span', 'session-meta-cwd', cwd));
-    if (branch) meta.appendChild(el('span', 'session-meta-branch', branch));
-    if (knownStats) paintStats(row, knownStats);
-    else if (s.workspace) row.dataset.statsPending = s.workspace;
-    row.appendChild(meta);
-  }
+  const meta = el('div', 'session-meta');
+  meta.appendChild(el('span', 'session-meta-time',
+    state.railSortKey === 'created'
+      ? relativeTime(s.createdAt)
+      : relativeTime(s.updatedAt)));
+  if (showCwd) meta.appendChild(el('span', 'session-meta-cwd', cwd));
+  meta.appendChild(el('span', 'session-meta-branch', branch || t('sessions.noBranch')));
+  if (knownStats) paintStats(row, knownStats);
+  else if (s.workspace) row.dataset.statsPending = s.workspace;
+  row.appendChild(meta);
   // EXPANDED: the recent transcript inline, where the codex picker puts it. Loaded lazily on the
   // first expansion and cached on the row's data, so re-expanding costs nothing and a collapsed
   // session costs no read at all.
@@ -660,24 +671,39 @@ function sessionRow(s) {
   preview.hidden = true;
   row.appendChild(preview);
   // A CHEVRON TO EXPAND BY, outside the click-to-open. The row body opens the conversation; the
-  // chevron is the disclosure, and stopping the click there is what keeps the two apart. PLAIN
-  // ASCII, not decorative glyphs: a ">" and a "v" render in every font the window can load.
-  const chevron = el('button', 'session-expand', '>');
+  // chevron is the disclosure, and stopping the click there is what keeps the two apart.
+  //
+  // ONE ROW AT A TIME, the codex `expanded_thread_id` rule: opening a row closes whatever else
+  // was open. The rail is a column — a reader comparing two transcripts wants them adjacent, not
+  // forty rows apart with the first one's details scrolled off the top.
+  //
+  // THE MARKS ARE THE CODEX selection_marker pair: › while folded, ⌄ while open; the button shows
+  // that pair inline, so the disclosure state is legible on the row itself.
+  const chevron = el('button', 'session-expand', '\u203A');
   chevron.type = 'button';
   chevron.title = t('sessions.expand');
   chevron.setAttribute('aria-expanded', 'false');
-  chevron.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const open = preview.hidden;
+  const setOpen = (open) => {
     preview.hidden = !open;
     row.classList.toggle('expanded', open);
-    chevron.textContent = open ? 'v' : '>';
+    chevron.textContent = open ? '\u2304' : '\u203A';
     chevron.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open && !preview.dataset.loaded) {
       preview.dataset.loaded = '1';
       loadTranscriptPreview(s, preview);
     }
+  };
+  chevron.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = preview.hidden;
+    if (open) {
+      for (const other of document.querySelectorAll('#sessionList .session.expanded')) {
+        if (other !== row) other.dispatchEvent(new CustomEvent('session:collapse'));
+      }
+    }
+    setOpen(open);
   });
+  row.addEventListener('session:collapse', () => setOpen(false));
   row.appendChild(chevron);
   row.addEventListener('click', () => { openSession(s.id).catch((e) => showContextNotice(t('error.openFailed', { msg: (e && e.message) || e }))); });
   // EACH ROW IS A STOP IN THE TAB ORDER, so the rail can be walked from the keyboard. Without it

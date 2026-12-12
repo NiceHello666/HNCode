@@ -187,13 +187,18 @@ export function toolResultRows(msg, width, expanded) {
       if (numbered) {
         // A READ CAN START INSIDE A BLOCK COMMENT. The `/**` may sit above the first visible row, so no cross-row state
         // can tell the highlighter the first row is a comment — it coloured `of`, `switch`, `from` in a JSDoc paragraph
-        // as keywords. A row that is plainly part of a block comment (` * …`, an opening `/**`, or the closing `*/`) is
-        // painted as a comment on its own merits; the opener also seeds the rows that follow.
+        // as keywords. A RECOGNISABLE row (` * …`, an opening `/**`) is hinted as a comment, but the STATE afterwards
+        // comes from the highlighter itself, not from a regex anymore.
+        //
+        // THE OLD REGEX WAS THE RESIDUE. `/\*\//` counts ANY occurrence, and a `/*` inside a string literal — a
+        // glob pattern, a URL, a CSS selector, half of a Go doc example — set `inComment` true, and every row below
+        // was then force-painted grey. The highlighter matches strings BEFORE comments precisely so this cannot
+        // happen; overriding its answer with a cruder pattern reintroduced the bug. Go hurt worst because its code
+        // is full of format strings and globs that carry `/*`.
         const content = expandTabs(numbered[2]);
-        const isBlockCommentRow = /^\s*(?:\/\*|\*|\*\/|\*\*)/.test(content);
+        const isBlockCommentRow = /^\s*(?:\/\*\*|\/\*$|\*$|\*\/\s*$|\*\s)/.test(content);
         const painted = paintCode(content, readLang, '', inComment || isBlockCommentRow);
-        if (/\/\*/.test(content) && !/\*\//.test(content)) inComment = true;
-        else if (/\*\//.test(content)) inComment = false;
+        inComment = painted.inComment;
         // The separator is a SPACE: the number is padded to the block's widest, so every row's code starts in the same
         // column.
         const text = `${col(numbered[1].padStart(numW), C.white)} ${painted.text}`;
