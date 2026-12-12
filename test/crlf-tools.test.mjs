@@ -181,7 +181,11 @@ test('line-range edit replaces exactly the range and keeps CRLF', async () => {
   fs.writeFileSync(file, Array.from({ length: 10 }, (_, i) => `line${i + 1}`).join('\r\n') + '\r\n', 'utf8');
 
   const res = await edit.execute({ path: 'x.js', start_line: 3, end_line: 4, new_string: 'REPLACED' }, ctx(dir, 'crlf-range'));
-  assert.match(String(res), /replaced lines 3-4/, `unexpected result: ${res}`);
+  // The result IS the post-edit excerpt (read-after-edit, the no-second-Read path), not a sentence
+  // about it — so the assertion reads the file's own lines off the returned text.
+  const out = String(res);
+  assert.match(out, /\b3\tREPLACED\b/, `the replaced line appears at its number: ${JSON.stringify(out.slice(0, 120))}`);
+  assert.ok(!out.includes('line3') && !out.includes('line4'), 'the old lines are gone from the excerpt');
 
   const after = fs.readFileSync(file, 'utf8');
   assert.equal((after.match(/line5/g) || []).length, 1, 'line 5 was not duplicated');

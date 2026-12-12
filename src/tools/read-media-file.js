@@ -49,8 +49,13 @@ export const spec = {
     required: ['path'],
   },
   async execute(args, ctx) {
+    // ANY PATH, READ-ONLY. Looking at a screenshot on the desktop, a photo on another drive or a
+    // diagnostic image the user just saved is exactly what this tool is for, and refusing it unless
+    // the whole session was launched with external paths on made the tool look broken. The workspace
+    // boundary guards WRITES; this call only opens a file for reading.
     let p;
-    try { p = resolvePath(args.path, ctx); } catch (e) { return e.message; }
+    try { p = resolvePath(args.path, { ...ctx, allowExternalAnywhere: true }); }
+    catch (e) { return e.message; }
 
     // Async fs throughout. These calls used to be sync, and an image may be tens
     // of MB — reading it (plus the base64 encode) blocked the event loop long

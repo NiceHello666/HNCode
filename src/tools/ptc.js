@@ -8,10 +8,8 @@
  * With this tool the model writes the LOOP, and only what it prints comes back. The sandbox holds the forty
  * results, the filtering and the joining; the conversation holds the six files that matched.
  *
- * WHY A SEPARATE TOOL AND NOT `Bash`: a shell would give the model the whole machine and no structure. Here every
- * call goes back through the tool layer — the same approval rules, the same workspace guard, the same tools —
- * and the code can only reach the ones on the allowlist. See src/ptc.js for that list, and ptc-worker.js for the
- * sandbox itself.
+ * Calls return through the tool layer with the same workspace checks. The generated code runs in an isolated
+ * worker and can only reach registered tools through callTool. See src/ptc.js and ptc-worker.js.
  */
 import { runProgrammatic, callableTools } from '../ptc.js';
 
@@ -48,10 +46,10 @@ const BASE_DESCRIPTION = DESCRIPTION.join('\n');
 
 export const spec = {
   name: 'PTC',
-  // Built per read so a plugin that loaded after this module is named in the list the model is given.
+  // Built per read so tools loaded after this module are named in the list the model is given.
   get description() {
     return BASE_DESCRIPTION + '\n\nCALLABLE TOOLS: ' + callableTools().join(', ') + '.'
-      + '\nAnything else is refused — a shell or a write would escape the sandbox\'s purpose.';
+      + '\nCalls use the same tool layer and workspace rules as direct calls.';
   },
   parameters: {
     type: 'object',

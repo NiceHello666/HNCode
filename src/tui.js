@@ -20,7 +20,7 @@ import cp from 'node:child_process';
 import {
   C, TRUECOLOR, blockCursor, showCursor, hideCursor, alternateScreen, clearScreen, clearAndSetBg, setTheme, setLightBackground, currentTheme, THEME_NAMES, THEME_LABELS, isLightTheme, hasTheme, lerpColor, bgRgb,
 } from './colors.js';
-import { copyText, readText, warmClipboard, readClipboardContentAsync, readClipboardTextOnly, imageUrlFromClipboardText, cleanupPastedImages, stopClipboardHelper } from './clipboard.js';
+import { copyText, readText, warmClipboard, readClipboardContentAsync, readClipboardTextOnly, imageUrlFromClipboardText, cleanupPastedImages, stopClipboardHelper, copyViaOsc52 } from './clipboard.js';
 import { Dictation } from './voice.js';
 import { visualWidth, estimateTokens, estimateTokensFloat, estimateMessagesTokens, estimateMessageTokens, messageTokens, expandTabs } from './term.js';
 import { contextBreakdown } from './context.js';
@@ -170,7 +170,7 @@ import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, needsThinkingTags, add
 import { LLM } from './llm.js';
 import * as sess from './session.js';
 import { convRowFor } from './session.js';
-import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, effortOptions, effortWire, effortsFromReasoning, rememberModel, hncodeConfigFile, resolveConfig, setConfigString, setConfigBool, readPersonalPrompt, readPersonalPromptRaw, writePersonalPrompt, personalPromptFile, readAgentsMd, agentsFilesFor, readMemory, readMemoryRaw, writeMemoryRaw, memoryFile, ensureWebToken, effectiveSnapshot, costFromCatalog, modelCost, usageCost, AFFINITY_LEVELS, AFFINITY_ALIASES, resolveAffinity } from './config.js';
+import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, effortOptions, effortWire, effortsFromReasoning, rememberModel, hncodeConfigFile, resolveConfig, setConfigString, setConfigBool, readPersonalPrompt, readPersonalPromptRaw, writePersonalPrompt, personalPromptFile, readAgentsMd, agentsFilesFor, readMemory, readMemoryRaw, writeMemoryRaw, memoryFile, ensureWebToken, effectiveSnapshot, costFromCatalog, modelCost, usageCost, AFFINITY_LEVELS, AFFINITY_ALIASES, resolveAffinity, setNarratorDetectedHook } from './config.js';
 import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui, unloadPlugins, loadPlugins, takePluginNotices, setPluginHost, setPluginSurface } from './plugin.js';
 import { OTHER_LABEL, SUPPLEMENT_LABEL } from './tools/ask-user-question.js';
 import { render as renderTodos } from './tools/todo.js';
@@ -209,6 +209,7 @@ import { statusTallyText, setStatusLang } from './status-line.js';
 import { listStyles, findStyle, styleReminder, writeStyleTemplate, styleDirs, nameFromFile } from './output-styles.js';
 import { EXPERIMENTS, experimentState, enabledExperiments, mergeExperiments, pruneUnknown, describeExperiments, isExperiment } from './experiments.js';
 import { forkMessages, SideThread, recapMessages, digestStats, SIDE_RO_TOOLS, SIDE_TOOL_REFUSAL, sideToolAllowed } from './side-thread.js';
+import { matchKeywords, keywordInstructions } from './magic-keywords.js';
 import { listSchedules, dueSchedules, markRun, describeSchedules, validateEntry, dueWithHistory, readHistory as readScheduleHistory, writeHistory as writeScheduleHistory } from './schedule.js';
 import { packSession, serializeTeleport, parseTeleport, unpackInto, teleportFileName, describeTeleport } from './teleport.js';
 import { buildSteps, renderStep, replaySummary, stateAtStep } from './rollout.js';
@@ -438,46 +439,54 @@ export function isPluginCommand(name) {
 
 // ---- user affinity -------------------------------------------------------------------------
 //
-// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Four levels, chosen with /affinity, injected into the system
-// prompt on every request because the level describes the person rather than one message.
+// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Five levels, chosen with /affinity, injected into the
+// environment block on every request because the level describes the person rather than one message.
 //
 // REPLACES CALM MODE, which was a boolean about narration: it could stop the model describing what it was about
 // to do, but not decide whether the model should volunteer an opinion at all. That second question is scope,
 // and it is the one the levels answer — a reader who wants no play-by-play may still want a risky assumption
 // pointed out. The narration rules moved into the generic Finishing rules and the SYSTEM_PROMPT.
 //
-// WHY THE LEVELS ARE INSTRUCTIONS AND NOT A NUMBER. "affinity: 2" means nothing to a model; what it can act on
-// is what to do differently. Each level is a complete rule, and the five are written to sound different from
-// each other so that moving one step actually changes the answer.
+// WHY ONE LINE PER LEVEL AND NOT A LIST OF RULES. The block is re-sent with every single request, so its cost is
+// paid on every turn of every conversation. A five-bullet paragraph per level taught the same thing five times
+// and charged the reader for it. One sentence, stated as a quantity, is what a model actually needs here —
+// "how much beyond the task" is a dial, not a policy.
 export const AFFINITY_INSTRUCTIONS = {
-  blunt:
-    'AFFINITY: blunt. The work, plainly said, and nothing around it.\n'
-    + '- Report what was done in as few words as the result needs. No preamble, no summary of the\n'
-    + '  request, no next steps, no options.\n'
-    + '- A failure is the one thing worth words: say what broke and what you need, then stop.\n'
-    + '- Do not soften a finding or add a caveat the reader did not ask for.',
-  calm:
-    'AFFINITY: calm. Quiet and hands-off.\n'
-    + '- Report the outcome in a line or two. Do not offer opinions, alternatives or follow-up ideas.\n'
-    + '- Do not raise problems you noticed outside the task, even real ones — unless one would make the\n'
-    + '  requested work wrong, in which case say so in one line and carry on.',
-  focused:
-    'AFFINITY: focused. Do the task, and keep everything else to a minimum.\n'
-    + '- No suggestion unless the task cannot be done correctly without one.\n'
-    + '- A risk you actually hit may be named in a clause of the report, not as advice.\n'
-    + '- Do not ask what to do next; the turn ends when the work is done.',
-  friendly:
-    'AFFINITY: friendly. Do the task, and mention what a careful colleague would mention.\n'
-    + '- Point out a problem you noticed in the code you touched — one line, and do not fix it unasked.\n'
-    + '- Name a trade-off you made where the choice was not obvious, so the reader can disagree.\n'
-    + '- Do not propose follow-up work unless leaving it undone makes the change unsafe.',
-  eager:
-    'AFFINITY: eager. Be an engaged collaborator, not only an executor.\n'
-    + '- Recommend the approach you would take, and say why, when there is a real choice to make.\n'
-    + '- Point out risks beyond the immediate task when they bear on it: a fragile assumption, a missing\n'
-    + '  case, a better place for the change.\n'
-    + '- Offer one or two concrete next steps when they are obvious — not a list of everything possible.',
+  blunt: 'AFFINITY: blunt. The work and nothing around it: no preamble, no summary of the request, no '
+    + 'suggestions, no next steps.',
+  calm: 'AFFINITY: calm. Quiet and hands-off: the outcome in a line or two, no opinions, alternatives or '
+    + 'follow-up ideas.',
+  focused: 'AFFINITY: focused. The task, and the rest to a minimum. No suggestion unless the work needs one.',
+  friendly: 'AFFINITY: friendly. The task, plus what a careful colleague would mention: a problem you saw, a '
+    + 'trade-off you made. Do not fix it unasked, and do not propose work nobody asked for.',
+  eager: 'AFFINITY: eager. An engaged collaborator, not only an executor. Recommend the approach when there is '
+    + 'a real choice, name risks that bear on the task, offer a next step when it is obvious.',
 };
+
+/**
+ * The tools this turn can actually reach, for a keyword that names one.
+ *
+ * A keyword whose tool is filtered out — `orchestrate` under Plan mode, which drops AgentSwarm — would tell the
+ * model to use something it does not have. The filter is on `cfg.toolFilter`, set for the turn by `runTurn`.
+ */
+function keywordTools(cfg) {
+  const filter = cfg && Array.isArray(cfg.toolFilter) ? cfg.toolFilter : null;
+  if (filter) return new Set(filter);
+  try { return new Set(toolNames()); } catch { return new Set(); }
+}
+
+/**
+ * The prompt-cache key for this turn: the session id, plus an epoch once /fresh has bumped one.
+ *
+ * THE PLAIN ID WHEN THERE IS NO EPOCH. A key that carried a suffix from the start would throw away every warm
+ * prefix the moment this shipped, so an ordinary session has to keep exactly the key it had before. Only a session
+ * whose reader ran /fresh changes, which is the whole point of that command.
+ */
+function cacheSessionKey(session, cfg) {
+  const id = (session && session.id) || (cfg && cfg.sessionId) || '';
+  const epoch = Number(session && session.freshEpoch) || 0;
+  return epoch > 0 ? `${id}:f${epoch}` : id;
+}
 
 // Appended to the system prompt while PLAN MODE is on (/plan). Without this the
 // mode only removed the write tools, leaving the model with no idea what it was
@@ -4040,15 +4049,15 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       const labelW = visualCol(`${f.typeLabel}:`.padEnd(f.labelW + 1));
       let colCursor = labelW;
       typeOpts = types.map((t) => {
-        const brick = (typeActive ? '> ' : '  ') + t;
+        const brick = (t === f.type && typeActive ? '> ' : '') + t;
         const cw = visualCol(brick);
         const rec = { opt: t, colStart: colCursor, colEnd: colCursor + cw };
         colCursor += cw + 2;
         return rec;
       });
       const typeStr = types.map((t) => t === f.type
-        ? col((typeActive ? '> ' : '  ') + t, typeActive ? (C.cyan + C.bold) : C.cyan)
-        : col('  ' + t, C.gray)).join('  ');
+        ? col((typeActive ? '> ' : '') + t, typeActive ? (C.cyan + C.bold) : C.cyan)
+        : col(t, C.gray)).join('  ');
       const typeLabel = col(`${uiText(f.typeLabel)}:`.padEnd(f.labelW + 1), typeActive ? C.cyan : C.gray);
       const typeHint = f.type ? '' : col(uiText('  ← choose'), C.yellow);
       body.push(typeLabel + typeStr + typeHint);
@@ -5767,13 +5776,20 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   const bodyOrigin = state && state._bodyScreenTop != null
     ? { screenTop: state._bodyScreenTop, bodyTop: state._bodyTop != null ? state._bodyTop : 0 }
     : null;
-  // ONLY THE WINDOW CAN HOLD A PICTURE.
+  // ONLY THE WINDOW — AND THE WINDOW'S TOP EDGE — CAN HOLD A PICTURE.
   //
   // `body` is `total` rows long so callers can address it by absolute row, but only the viewport has content: a
   // 1000-row transcript in a 40-row window is 956 empty strings. Walking all of them ran the marker search a thousand
   // times a frame to look for images that could only be in the forty on screen.
+  //
+  // THE SCAN MUST START `rows-1` BEFORE the window, not AT it. A picture is 2–3 body rows tall, and one that
+  // begins a row above the window still shows its lower rows inside it — that straddler is exactly the case the
+  // top-edge crop exists for, and starting the scan at `viewportTop` silently dropped every one of them: the
+  // picture vanished entirely the moment its first row scrolled off, instead of being cropped to what is visible.
+  // A formula is at most TEX_MAX_ROWS body rows tall, so backing up that far bounds the scan to a window-sized walk.
+  const scanStart = Math.max(0, viewportTop - (12 - 1));   // TEX_MAX_ROWS from src/tex/index.js
   const bodyScanEnd = Math.min(body.length, viewportTop + bodyH);
-  for (let i = viewportTop; i < bodyScanEnd; i++) {
+  for (let i = scanStart; i < bodyScanEnd; i++) {
     const bodyRow = body[i];
     if (!bodyRow) continue;
     if (!isImageRow(bodyRow)) continue;
@@ -6252,6 +6268,20 @@ export function makeState({ cfg, session, opts }) {
     // renderer needs from configuration does the same (see `state.experiments`).
     reducedMotion: !!cfg.reducedMotion,
     shimmerEdge: cfg.shimmerEdge || 'cosine',
+    // THE ASYNC NARRATOR PROBE. resolveConfig answered `false` synchronously to keep the launch
+    // fast; if the scan later finds Narrator, this hook flips the live state and the frame repaints
+    // static. Registered HERE, where the state exists — a config module cannot reach it. The check
+    // on `cfg.reducedMotion` keeps an explicit setting authoritative: a reader who wrote
+    // `reduced_motion = false` must not be flipped by a stray Narrator process.
+    reducedMotionLive: (() => {
+      setNarratorDetectedHook(() => {
+        if (!cfg.reducedMotion && state && state.reducedMotion !== true) {
+          state.reducedMotion = true;
+          viewCur && viewCur.renderSoon && viewCur.renderSoon();
+        }
+      });
+      return true;
+    })(),
     // How much of the display-only transcript is written to disk. These rows — a notice, a
     // warning, a compaction result, a reasoning block — have no home in `session.messages`,
     // because that array is what gets SENT to the model; a `/save-history off` session
@@ -6347,7 +6377,10 @@ export function makeState({ cfg, session, opts }) {
     composerSel: null,
     pastes: new Map(),
     pasteCounter: 0,
-    queued: [],
+    // A QUEUED LINE SURVIVES A RESTART. The composer collects these while a turn runs, and they used to live only
+    // in memory — closing the terminal threw away whatever the reader had typed next. They are written with the
+    // session now, so a resume brings back both the conversation and the line that was waiting for it.
+    queued: Array.isArray(session && session.queued) ? session.queued.slice() : [],
     running: false,
     spin: 0,
     workMsg: WORKING_MESSAGES[0],   // chosen once per turn
@@ -7019,6 +7052,11 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
       if (key === 'max_context_tokens') cfg.maxContextTokens = Number(raw) || cfg.maxContextTokens;
       if (key === 'provider') cfg.provider = raw;
+      // THE FALLBACK CHAIN is a comma-separated string in the settings UI and an array on cfg. Split once here,
+      // so every reader (the LLM client, /model) sees the same list.
+      if (key === 'fallback_models') {
+        cfg.fallbackModels = raw.split(',').map((s) => s.trim()).filter(Boolean);
+      }
       if (key === 'model') { cfg.model = raw; state.modelLabel = raw; }
       if (key === 'effort') { cfg.effort = raw; state.effort = raw; }
       if (key === 'secondary_model') cfg.secondaryModel = raw;
@@ -8057,6 +8095,124 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
           return true;
         },
       });
+      return;
+    }
+    case 'archive': {
+      // ARCHIVE THE SESSION ON SCREEN, OR BRING ONE BACK.
+      //
+      // An archived session is KEPT — the file stays where it is and gains `archivedAt` — so this is the answer for
+      // a conversation that has served its purpose but is not worth deleting. `/sessions archived` is the view that
+      // shows them, and picking one there un-archives it.
+      const parts = raw.trim().split(/\s+/).filter(Boolean);
+      const sub = (parts[0] || '').toLowerCase();
+      if (sub === 'list' || sub === 'archived') {
+        const rows = sess.listSessions(undefined, { archived: true });
+        if (!rows.length) { app(uiText('No archived sessions.')); return; }
+        openPicker({
+          title: uiText('Archived sessions'),
+          hint: '↑↓ move · Enter restore · Del delete · Esc close',
+          items: rows.slice(0, 100).map((s) => ({
+            label: (s.title || uiText('untitled')).slice(0, 30),
+            sub: `${new Date(s.updatedAt || s.createdAt || 0).toLocaleString().slice(0, 19)} · ${s.workspace || ''}`,
+            id: s.id,
+          })),
+          onPick: (it) => {
+            if (!it || !it.id) return true;
+            const ok = sess.setArchived(it.id, false);
+            app(ok ? `Restored ${it.id.slice(0, 8)}.` : `Could not restore ${it.id.slice(0, 8)}.`);
+            return true;
+          },
+          onDelete: (it) => {
+            if (!it || !it.id) return false;
+            const ok = sess.deleteSession(it.id);
+            deleteHistory(it.id);
+            app(ok ? `Deleted session ${it.id.slice(0, 8)}.` : `Could not delete ${it.id.slice(0, 8)}.`);
+            return true;
+          },
+        });
+        return;
+      }
+      if (!session || !session.id) { appErr(uiText('There is no session to archive yet.')); return; }
+      const want = sub === 'off' || sub === 'unarchive' || sub === 'restore' ? false : true;
+      const ok = sess.setArchived(session.id, want);
+      if (!ok) { appErr(`Could not ${want ? 'archive' : 'restore'} ${session.id.slice(0, 8)}.`); return; }
+      app(want
+        ? uiText('Archived this session. /sessions archived lists them; /archive off brings it back.')
+        : uiText('This session is no longer archived.'));
+      return;
+    }
+    case 'fresh': {
+      // RESET THE PROVIDER'S STREAM STATE, AND NOTHING ELSE.
+      //
+      // A wedged stream — an endpoint that keeps sending an empty response, a cached prefix that has gone stale behind
+      // the provider's own cache, a connection that answers nothing — is not fixed by compacting the conversation and
+      // is not fixed by restarting the program. It is fixed by making the NEXT request look like a different
+      // conversation to the provider, which is what a fresh cache key does.
+      //
+      // THE LOCAL TRANSCRIPT IS NOT TOUCHED. The reader's conversation is the one thing that has to survive: /fresh is
+      // for a turn that stopped working, not for a conversation that went wrong. /compact and /undo are the other
+      // halves of the same repair kit.
+      //
+      // THE KEY IS THE SESSION ID PLUS A COUNTER, and the counter lives on the record so it survives a restart. A
+      // stream that wedged before the restart is still wedged after it, and a counter that reset would hand the
+      // provider the same broken prefix back.
+      const sid = (session && session.id) || '';
+      if (!sid) { appErr(uiText('There is no session yet.')); return; }
+      if (state.running) { appErr(uiText('A turn is running — stop it first.')); return; }
+      const next = (Number(session.freshEpoch) || 0) + 1;
+      session.freshEpoch = next;
+      state.freshEpoch = next;
+      try { saveSession(session); } catch { /* best effort: the key still changed for this run */ }
+      app(uiText('Provider stream state reset. The conversation is unchanged; the next request opens a fresh cache key.'));
+      renderFrame();
+      return;
+    }
+    case 'advisor': {
+      // THE SECOND MODEL THAT WATCHES. Bare /advisor reports; a name sets it; `off` clears it. Persisted
+      // like every other model setting, and OFF IS THE DEFAULT — each pass costs one side request on the
+      // reader's account, so this is opt-in, not ambient.
+      const arg = raw.trim();
+      if (!arg) {
+        app(cfg.advisorModel
+          ? `Advisor: ${cfg.advisorModel} — reviews each step. /advisor off to stop.`
+          : uiText('Advisor: off. /advisor <model> to have a second model review each step.'));
+        return;
+      }
+      if (arg.toLowerCase() === 'off' || arg.toLowerCase() === 'none') {
+        cfg.advisorModel = '';
+        try { setConfigString('advisor_model', ''); } catch (e) { appErr(`Could not save this setting: ${e.message}`); }
+        app(uiText('Advisor: off.'));
+        return;
+      }
+      if (!(cfg.raw && cfg.raw.models && cfg.raw.models[arg])) {
+        appErr(uiText(`No model named "${arg}". /model lists the pool.`));
+        return;
+      }
+      cfg.advisorModel = arg;
+      try { setConfigString('advisor_model', arg); } catch (e) { appErr(`Could not save this setting: ${e.message}`); }
+      app(`Advisor: ${arg} — reviews each step and may leave one note.`);
+      return;
+    }
+    case 'pause': {
+      // HOLD THE AGENT AT THE NEXT SAFE BOUNDARY.
+      //
+      // Esc KILLS: the request is aborted, the running tool is stopped, whatever was in flight is lost. A pause
+      // is the other half of that: in-flight work finishes, the agent stops at the step boundary, and /pause
+      // resume lets it carry on with nothing lost. The reader pauses to read what was done so far, not to end it.
+      const arg = raw.trim().toLowerCase();
+      const agent = state.agent;
+      if (arg === 'resume' || arg === 'on' || arg === 'go') {
+        if (!agent || !agent.paused) { app(uiText('The agent is not paused.')); return; }
+        agent.resume();
+        app(uiText('Resumed.'));
+        renderFrame();
+        return;
+      }
+      if (!state.running || !agent) { appErr(uiText('No turn is running.')); return; }
+      if (agent.paused) { app(uiText('Already paused — /pause resume to let it continue.')); return; }
+      agent.pause();
+      app(uiText('Pausing at the next safe boundary — in-flight calls finish first. /pause resume to continue.'));
+      renderFrame();
       return;
     }
     case 'tasks': {
@@ -10033,7 +10189,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       //
       // Plus the tool schemas, like every other writer: `/trim` counts messages, and the request also
       // carries the tools, so leaving them out dropped the gauge by that much more than was freed.
-      sessHost.noteCtxAfterShrink(after + (cfg.toolDefTokens || 0));
+      h.noteCtxAfterShrink(after + (cfg.toolDefTokens || 0));
       state.ctxPercent = usagePercent(state.ctxTokens, state.ctxMax || cfg.maxContextTokens || 1);
       if (session) {
         try {
@@ -10865,6 +11021,59 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         else cp.execSync('pbcopy', { input: last.text });
         app(`Copied to clipboard (${last.text.length} characters).`);
       } catch { appErr(uiText('Clipboard unavailable.')); }
+      return;
+    }
+    case 'annotate': {
+      // PIN NOTES TO A SOURCE, AND PUT THE ANNOTATED TEXT IN THE COMPOSER.
+      //
+      // Feedback a reader can point at — "this line, not that one" — is worth far more than a paragraph the
+      // model must interpret. The source becomes numbered lines, the reader edits notes onto them in the
+      // editor they already have, and what comes back is dropped into the composer with the anchors intact:
+      // the reader sends it when it reads right, alongside anything else they wanted to say.
+      //
+      // TWO SOURCES. `last` annotates the most recent assistant reply, which is where "your answer was
+      // wrong about X" lives; anything else is read as a file path, where "this function is wrong" lives.
+      // Both go through the SAME editor and the SAME paste shape, so there is one thing to learn.
+      const arg = raw.trim();
+      const isReply = !arg || arg === 'last';
+      let title = '';
+      let bodyText = '';
+      if (isReply) {
+        const last = [...state.chat].reverse().find((m) => m.role === 'assistant' && (m.text || '').trim());
+        if (!last) { appErr(uiText('No assistant reply to annotate.')); return; }
+        title = uiText('Annotate the last reply');
+        bodyText = String(last.text).replace(/\r\n/g, '\n');
+      } else {
+        const file = arg.replace(/^~/, os.homedir());
+        let p;
+        try { p = resolvePath(file, { cwd: state.cwd, workspace: state.workspace }); } catch (e) { appErr(e.message); return; }
+        try { bodyText = fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n'); }
+        catch (e) { appErr(`Could not read ${arg}: ${e.message}`); return; }
+        title = `Annotate ${p.replace(/\\/g, '/')}`;
+      }
+      // NUMBERED, so a note can name its line: `3: this check is backwards`.
+      const numbered = bodyText.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
+      openEditor({
+        title,
+        hint: 'Add notes as `LINE: note` lines. Ctrl+S puts the result in the composer · Esc cancels.',
+        text: numbered,
+        onSave: (value) => {
+          // NOTES ONLY, back in `source:line — note` form. Lines left untouched carry no note and are
+          // dropped: the paste is the feedback, not a copy of the source.
+          const src = isReply ? 'reply' : arg.replace(/\\/g, '/');
+          const notes = [];
+          for (const line of String(value || '').split('\n')) {
+            const m = /^\s*(\d+)\s*:\s*(.+)$/.exec(line);
+            if (m && m[2].trim()) notes.push(`${src}:${m[1]} — ${m[2].trim()}`);
+          }
+          if (!notes.length) { app(uiText('No notes — nothing added to the composer.')); return; }
+          state.input = notes.map((n) => `- ${n}`).join('\n') + '\n\n';
+          state.caret = state.input.length;
+          refreshMenu(state);
+          renderFrame();
+          app(uiText('Notes are in the composer — add your own words and send.'));
+        },
+      });
       return;
     }
     case 'add-dir': {
@@ -12382,6 +12591,11 @@ export function tokenize(str) {
         const modStr = (rawParams.match(/;(\d+)/) || [])[1];
         const mod = modStr ? parseInt(modStr, 10) - 1 : 0;
         const shift = (mod & 1) !== 0, ctrl = (mod & 4) !== 0;
+        // ALT: xterm's modifier bit 2 (value 2). Alt+Arrow is a real chord — the fast
+        // agent switch — and a terminal that sends it through CSI with the modifier
+        // set would otherwise deliver a plain `left`/`right`, indistinguishable from
+        // an unmofified press.
+        const alt = (mod & 2) !== 0;
         const base = csiName(params, fin);
         // THREE STATES, NOT A BOOLEAN. `undefined` means the terminal did not report an event type at all — a
         // legacy terminal — so the caller keeps its time-gap guess. `3` is a release and produces no key. Anything
@@ -12396,6 +12610,14 @@ export function tokenize(str) {
           if (eventType === undefined) return { key };
           return eventType === 2 ? { key, held: true } : { key };
         };
+        // ALT+ARROW gets its own token before the shift/ctrl cases: a plain arrow would collide
+        // with the composer's vertical move, and Alt is neither Shift nor Ctrl.
+        if (alt && !shift && !ctrl && ['up', 'down', 'left', 'right'].includes(base)) {
+          const tok = modTag('m-' + base);
+          if (tok) out.push(tok);
+          i = j + 1;
+          continue;
+        }
         if (shift && !ctrl && ['up', 'down', 'left', 'right', 'home', 'end'].includes(base)) {
           const tok = modTag('shift-' + base);
           if (tok) out.push(tok);
@@ -12626,11 +12848,24 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
       sysText += '\n\n' + String(cfg.appendSystemPrompt).trim();
     }
 
-    // AFFINITY (/affinity): how much the agent volunteers beyond the task. Injected with every request because
-    // the level describes the person, not one message. Every level carries an instruction — `blunt` is not the
-    // absence of one but its own rule — so there is no level that injects nothing here.
-    if (cfg.affinity && AFFINITY_INSTRUCTIONS[cfg.affinity]) {
-      sysText += '\n\n' + AFFINITY_INSTRUCTIONS[cfg.affinity];
+    // THE AFFINITY IS NOT INJECTED HERE ANY MORE. It rides in the `<env>` block on the turn's last
+    // message, next to the time and the place — the same "true right now, not part of the
+    // conversation" category, and one place both front ends already agree on. See `envBlock` in
+    // src/agent.js. It stays unconditional there: every level is a rule, so there is nothing to
+    // toggle off.
+    // MAGIC KEYWORDS: a standalone word in THIS message asks for a different way of working on this turn only.
+    // See src/magic-keywords.js for the matching rules — a word inside a code span, a fence or an identifier does
+    // not count, because those appear in real prompts all the time and firing on them would change a turn by
+    // accident. The word stays in the user's message; what it adds is an instruction here.
+    if (!asSystem && cfg.magicKeywords !== false) {
+      const active = keywordTools(cfg);
+      const hit = matchKeywords(String(text || ''), active);
+      if (hit.length) {
+        sysText += '\n\n' + keywordInstructions(hit);
+        // SAID OUT LOUD, because a hidden instruction the reader cannot see is indistinguishable from the model
+        // behaving oddly. A notice names what fired and can be turned off with `magic_keywords = false`.
+        try { viewCur.note(`magic keyword: ${hit.join(', ')}`); } catch { /* a notice must not break a turn */ }
+      }
     }
     // PLAN MODE (/plan): tell the model what to PRODUCE. The tool filter alone
     // only removed its write tools — this is what makes it emit a plan block. A user's own
@@ -12796,8 +13031,13 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
             ...messages[i],
             // BOTH FACTS IN ONE BLOCK. The time and the place are the same kind of thing — what is true right
             // now and not part of the conversation — and `envBlock` is where the two front ends agree on how to
-            // say it.
-            content: `${messages[i].content}${envBlock({ time: cfg.injectTime !== false, place: cfg.injectPlace !== false })}`,
+            // say it. The affinity is the third: it belongs with them because it describes the reader, and it
+            // is always present — a level is a rule, never an absence.
+            content: `${messages[i].content}${envBlock({
+              time: cfg.injectTime !== false,
+              place: cfg.injectPlace !== false,
+              affinity: AFFINITY_INSTRUCTIONS[cfg.affinity] || AFFINITY_INSTRUCTIONS.friendly,
+            })}`,
           };
           break;
         }
@@ -13049,13 +13289,16 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       cfg: {
         ...cfg,
         swarm: !!state.swarm,
-        sessionId: (session && session.id) || cfg.sessionId,
         tasks: (state.tasks = state.tasks || {}),
         // The team tools reach the rest of the world through `ctx` (see tools/team.js), and
         // `ctx` IS this object. Spawning is injected here because only the TUI owns the task
         // registry, the model config and the frame callbacks a teammate needs.
         // The one definition, so the tool and `/team add` cannot start different things.
         spawnTeammates: spawn,
+        // A FRESH EPOCH GIVES THE PROVIDER A DIFFERENT CACHE KEY, which is the whole of what /fresh does. Suffixed
+        // only when it is set, so an ordinary session keeps the plain id it has always had — a key that changed
+        // for everyone would throw away every warm prefix on upgrade.
+        sessionId: cacheSessionKey(session, cfg),
       },
       messages, onApproval,
       // Shell hooks are re-read per turn so an edit to hooks.json (or a /hooks
@@ -13654,6 +13897,23 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // assistant bubble with no sign of why, which reads as a glitch.
           viewCur.addChat({ role: 'system', text: `Output limit reached — the answer continues (attempt ${e.attempt}/3).` });
         }
+        else if (e.type === 'model_fallback') {
+          // THE CHAIN SWITCHED MODELS. Said in the transcript, because the rest of the turn is answered by a
+          // different provider at different rates and the reader must be able to see that happened.
+          viewCur.addChat({
+            role: 'system',
+            text: `${e.from || 'the model'} hit a quota wall (HTTP ${e.status}) — continuing on ${e.to}.`,
+          });
+        }
+        else if (e.type === 'advisor_note') {
+          // THE ADVISOR LEFT A NOTE. A blocker draws the warning colour — the same one an unfinished turn
+          // uses — and a note or concern stays plain: the reviewer's voice is not a failure, and colouring
+          // every note red would make the one real blocker invisible.
+          viewCur.addChat({
+            role: e.severity === 'blocker' ? 'warn' : 'system',
+            text: `advisor ${e.severity}: ${String(e.text || '').replace(/^(note|concern|blocker):\s*/i, '')}`,
+          });
+        }
         else if (e.type === 'results_trimmed') {
           // Old tool result bodies were replaced by a pointer to disk to shrink the
           // request (agent.js's trim pass). Say so, including that nothing was lost:
@@ -14146,8 +14406,41 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
  *
  * Never throws: a window title is cosmetic and must not be able to fail a turn.
  */
+/**
+ * Strip what an OSC title must never carry.
+ *
+ * THE TITLE IS ASSEMBLED FROM UNTRUSTED TEXT — the model names the session, the model writes the
+ * prompt the name came from. Three things have to go before the text sits inside an escape
+ * sequence:
+ *
+ *   CONTROL CHARACTERS — an ESC or a BEL in the middle of the title would terminate or reshape the
+ *   sequence, turning a title into an attack on the terminal's parser.
+ *
+ *   BIDI AND INVISIBLE FORMATTING CODEPOINTS — the family the Trojan Source writeups cover. A
+ *   title that LOOKS like `sessions/evıl` can carry overrides that reorder it into something else
+ *   on a terminal that honours them; stripping the marks makes what is shown what is there.
+ *
+ *   REDUNDANT WHITESPACE — cosmetic, but a title of ten spaces is a title nobody can read.
+ *
+ * Everything else passes through, including any script: a Chinese or Arabic title is fine, and
+ * stripping non-ASCII wholesale would break it.
+ */
+const BIDI_AND_INVISIBLE = /[\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u00AD]/g;
+
+export function sanitizeTitle(text) {
+  let s = String(text == null ? '' : text);
+  // Controls first: anything below 0x20 except nothing — a tab reads as noise in a title too —
+  // plus DEL and the C1 range a terminal may act on.
+  s = s.replace(/[\u0000-\u001F\u007F-\u009F]/g, '');
+  s = s.replace(BIDI_AND_INVISIBLE, '');
+  s = s.replace(/\s+/g, ' ').trim();
+  // A TITLE THAT STRIPPED TO NOTHING IS NOT A TITLE. Returning a stable placeholder keeps the
+  // window bar honest instead of leaving whatever the terminal had before us.
+  return s || '';
+}
+
 export function writeWindowTitle(session, stdout) {
-  const title = String((session && session.title) || '').trim();
+  const title = sanitizeTitle((session && session.title) || '');
   try { stdout.write(`\x1b]0;${title || 'Untitled'}\x07`); } catch { /* cosmetic */ }
 }
 
@@ -15012,6 +15305,17 @@ export async function startTUI(opts) {
     // which left a selection beyond MAX_MENU rows invisible — the renderer only
     // walks [offset, offset+MAX_MENU), so nothing at all appeared highlighted.
     state.mentionOffset = windowOffset(state.mentionSel, state.mentionOffset, state.mentionList.length);
+    // TASKS JOIN THE LIST. `@task:…` references a background task, and a reader who has one running
+    // wants it reachable the same way a file is. The label carries the id; a match on the id or the
+    // summary ranks like everything else.
+    try {
+      const tasks = sortedTasks(state.agent && state.agent.ctx ? state.agent.ctx : { tasks: state.tasks || {} });
+      for (const tk of tasks.slice(0, 12)) {
+        const label = `task:${tk.taskId}`;
+        if (q && !label.toLowerCase().includes(q)) continue;
+        state.mentionList.push({ rel: label, isDir: false, isTask: true });
+      }
+    } catch { /* no task store: files only, as before */ }
     state.mentionOpen = state.mentionList.length > 0;
   }
 
@@ -15489,6 +15793,15 @@ export async function startTUI(opts) {
     // `/move` rebinds the closure's session, so every later save writes the new one — and the title bar follows.
     replaceSession: (next) => { session = next; state.session = next; sessHost.session = next; writeWindowTitle(next, stdout); try { sessHost.persistState(); } catch { /* the move already succeeded */ } },
     persistState: () => sessHost.persistState(),
+    noteCtxAfterShrink: (tokens) => noteCtxAfterShrink(tokens),
+    // THE QUEUE'S LIVE VIEW. `/team msg` and the steer path push the new queue list to a watching
+    // web UI through pubStatusField; the guard in dispatch tolerates a host without it, but the
+    // terminal's own host should answer — sessHost does, and cmdHost inherits from it anyway.
+    // Declared explicitly so the host-surface test can see the name.
+    pubStatusField: (field, value) => { try { sessHost.pubStatusField(field, value); } catch { /* best effort */ } },
+    // /model's footer recompute, reached from module-level dispatch through the host (see the note
+    // on the call site — sessHost here is a ReferenceError).
+    refreshPickerFooter: () => refreshPickerFooter(),
   });
   // The session-naming implementation, reached by `runTurn` THROUGH the host.
   //
@@ -17449,7 +17762,12 @@ export async function startTUI(opts) {
     // work" with no way to tell why.
     if (!text) { notice(uiText('Nothing to copy'), 'error'); return; }
     try {
-      const ok = copyText(text); // src/clipboard.js: clip.exe on Windows
+      let ok = copyText(text); // src/clipboard.js: clip.exe on Windows
+      if (ok === false) {
+        // THE REMOTE FALLBACK. Native copying fails exactly when this process sits on a box the
+        // reader is not at; the terminal is the one channel that still reaches their side.
+        ok = copyViaOsc52(text, stdout);
+      }
       if (ok === false) { notice(uiText('Clipboard unavailable'), 'error'); return; }
       const n = text.split('\n').length;
       notice(`Copied ${text.length} chars (${n} line${n === 1 ? '' : 's'})`, 'info');
@@ -17894,6 +18212,10 @@ export async function startTUI(opts) {
     }
     // Handle approval prompt - must be before all other input
     if (state.approvalPending) {
+      // THE PENDING PROMPT, READ ONCE. Ctrl+A used to declare it inside its own branch, and Ctrl+V
+      // then referenced `ap` from a scope that had never run — a ReferenceError that killed the
+      // process on a keystroke. One binding at the top of the block is what every branch shares.
+      const ap = state.approvalPending;
       if (t.key === 'enter' || t.key === ' ') {
         const resolve = state.approvalPending.resolve;
         state.approvalPending = null;
@@ -17906,7 +18228,6 @@ export async function startTUI(opts) {
       // for "always", chosen because Enter is already "approve once" and a modifier
       // is needed for the stronger action.
       if (t.key === 'c-a') {
-        const ap = state.approvalPending;
         const resolve = ap.resolve;
         state.approvalPending = null;
         approveForSession(state, ap.toolName, ap.args);
@@ -18344,6 +18665,47 @@ export async function startTUI(opts) {
         return;
       }
     }
+    // Ctrl+R — REVERSE SEARCH through the prompt history. ↑↓ walks the list one entry at a time; this
+    // answers "I typed something like this last week", which walking cannot reach in 500 entries. The
+    // search is over the session's own history file, so nothing from another conversation can land in the
+    // composer. The draft is kept: closing the search returns what was being typed, the same bargain ↑↓
+    // makes.
+    if (t.key === 'c-r' && !state.picker && !state.form && !state.panel && !state.editor && !state.question && !state.menuOpen) {
+      const hist = Array.isArray(state.history) ? state.history.filter((x) => x && x.trim()) : [];
+      if (!hist.length) {
+        app(uiText('No prompt history yet — send a message first.'));
+        renderFrame();
+        return;
+      }
+      // NEWEST FIRST, so the entry the reader just sent is the first thing they see.
+      const items = hist.slice().reverse().map((h, i) => ({
+        label: h.length > 80 ? h.slice(0, 79) + '…' : h,
+        sub: h.split('\n').length > 1 ? `(${h.split('\n').length} lines)` : '',
+        _text: h,
+      }));
+      openPicker({
+        title: 'Search prompts',
+        searchable: true,
+        hint: 'type to filter · Enter paste into composer · Esc cancel',
+        keepInput: true,
+        items,
+        onPick: (it) => {
+          if (!it || !it._text) return true;
+          // REPLACES the composer. The reader picked a whole entry from a search; the half-typed draft
+          // was already stashed by openPicker's keepInput and is recoverable with ↑, so overwriting is
+          // the honest reading of "I chose this one".
+          state.input = it._text;
+          state.caret = state.input.length;
+          state.draftInput = '';
+          state.historyIdx = -1;
+          refreshMenu(state);
+          renderFrame();
+          return true;
+        },
+      });
+      renderFrame();
+      return;
+    }
     // Ctrl+A — SELECT ALL of the composer. An ordinary editor key, and its absence was conspicuous:
 
     // Ctrl+A — SELECT ALL of the composer. An ordinary editor key, and its absence was conspicuous:
@@ -18614,6 +18976,33 @@ export async function startTUI(opts) {
     // something else. Any overlay that is up now means the key belongs to it, and the branch below is the only place
     // that decides.
     const overlayForKey = state.picker || state.form || state.panel || state.menuOpen || state.editor;
+    // ALT+LEFT / ALT+RIGHT — the codex fast agent switch. Cycles through the RUNNING subagents,
+    // opening a panel on each: a lead with three workers could otherwise only reach them by typing
+    // `/agents` and then copying an id into `/agents message <id> …`. The loop is order-stable
+    // (listRuns order), so repeated presses walk the same ring, and Right arrives back where Left
+    // started.
+    if ((t.key === 'm-left' || t.key === 'm-right') && !state.editor && !overlayForKey) {
+      const runs = listRuns();
+      if (!runs.length) {
+        notice(uiText('No subagent is running.'), 'info');
+        renderFrame();
+        return;
+      }
+      const dir = t.key === 'm-right' ? 1 : -1;
+      const last = state._agentCycle;
+      let at = last ? (runs.findIndex((r) => r.runId === last.runId) + dir + runs.length) % runs.length : (dir > 0 ? 0 : runs.length - 1);
+      const run = runs[at];
+      state._agentCycle = run;
+      const rows = [`Subagent ${at + 1} of ${runs.length}`, '', `${run.runId}  ${run.type}  ${run.agentId}`];
+      if (run.description) rows.push('', run.description);
+      const lastMsg = (run.messages && run.messages.length) ? run.messages[run.messages.length - 1] : null;
+      rows.push('', lastMsg ? `last message (${new Date(lastMsg.at).toLocaleTimeString().slice(0, 8)}):` : 'no messages yet');
+      if (lastMsg) for (const ln of String(lastMsg.text).replace(/\r\n/g, '\n').split('\n').slice(0, 12)) rows.push('  ' + ln);
+      rows.push('', 'Alt+←/→ next · /agents message <id> <text> to reply');
+      openPanel('Subagent', rows);
+      renderFrame();
+      return;
+    }
     if (t.key === 'c-y' && !state.editor && !overlayForKey) {
       const target = [...state.chat].reverse().find((m) => m
         && (m.role === 'tool_result' || m.role === 'assistant')
@@ -18966,7 +19355,21 @@ export async function startTUI(opts) {
           return; 
         }
         if (foot.focused) {
-          if (t.key === 'enter') { foot.focused = false; renderFrame(); return; }
+          if (t.key === 'enter') {
+            // THE FOOTER IS A SECOND DECISION, NOT JUST A PREVIEW. In /model the list picks the
+            // model and this row picks the thinking grade; pressing Enter here used to only clear
+            // the focus, so a keyboard reader could change the grade with Left/Right but never
+            // COMMIT it — the model was saved at the old level while a mouse click saved the new
+            // one. Submit through the same hook the mouse uses.
+            const done = state.picker.onFooterPick
+              ? state.picker.onFooterPick(foot.value)
+              : true;
+            foot.focused = false;
+            // `onFooterPick` may persist and close the picker; only render the one still open.
+            if (state.picker) renderFrame();
+            else if (done !== false) renderFrame();
+            return;
+          }
           if (t.key === 'escape') { foot.focused = false; renderFrame(); return; }
           return;
         }
@@ -18985,6 +19388,23 @@ export async function startTUI(opts) {
       }
       if (t.key === 'up' || t.key === 'down') {
         const n = list.length;
+        if (foot && foot.options && foot.options.length) {
+          // THE FOOTER IS PART OF THE SAME VERTICAL LIST. In /model the thinking grade is the
+          // second decision on the same screen, and Tab is taken by the category tabs — so the
+          // only way a keyboard reader could reach it was nothing. Down from the last row enters
+          // the footer; Up from the footer returns to the list.
+          if (t.key === 'down' && !foot.focused && n > 0 && state.picker.sel >= n - 1) {
+            foot.focused = true;
+            renderFrame();
+            return;
+          }
+          if (t.key === 'up' && foot.focused) {
+            foot.focused = false;
+            renderFrame();
+            return;
+          }
+          if (foot.focused) return;   // Left/Right already changed the grade above.
+        }
         if (!n) return;
         const cur = Math.min(state.picker.sel, n - 1);
         state.picker.sel = (cur + (t.key === 'down' ? 1 : n - 1)) % n;
@@ -18998,9 +19418,15 @@ export async function startTUI(opts) {
       if (t.key === 'enter') {
         const item = list[state.picker.sel];
         if (!item) return;
-        const before = state.picker;
+        const pickerBefore = state.picker;
+        // APPLY THE FOOTER VALUE TOO. Left/Right changes the Thinking grade in /model,
+        // but Enter used to call only onPick — saving the model and silently dropping
+        // the grade the reader had just chosen with the keyboard.
+        if (state.picker.onFooterPick && foot && foot.options && foot.options.length) {
+          state.picker.onFooterPick(foot.value);
+        }
         const done = state.picker.onPick(item);
-        if (done && state.picker === before) { state.picker = null; state.pickerQuery = ''; state.pickerCategory = null; }
+        if (done && state.picker === pickerBefore) { state.picker = null; state.pickerQuery = ''; state.pickerCategory = null; }
         renderFrame();
         return;
       }
@@ -19653,6 +20079,65 @@ function wheelStep(state, family) {
     dropScrollPin(state);
   }
 
+  /**
+   * `@task:<id>` -> a quoted block carrying that task's output.
+   *
+   * THE MENTION IS A READER'S SHORTCUT FOR "put the result in the prompt". The model could call
+   * TaskOutput itself, but the reader who types `@task:bash1 看看哪里错了` means "its output IS part
+   * of my question" — and a tool call between the question and the answer loses that shape.
+   *
+   * THE CAP IS DELIBERATE. A task's full output can be megabytes; a mention is a citation, not a
+   * dump. The tail wins because a build log's error is at the END, and the note says how much was
+   * cut so the model knows the citation is partial.
+   */
+  const TASK_MENTION_CAP = 4000;
+
+  function expandTaskMentions(text) {
+    const s = String(text || '');
+    if (!/@task:[\w-]+/.test(s)) return s;
+    const tasks = (state.agent && state.agent.ctx && state.agent.ctx.tasks) || state.tasks || {};
+    return s.replace(/@task:([\w-]+)/g, (whole, id) => {
+      const t = tasks[id];
+      if (!t) return whole;   // unknown id: leave it, the model will ask
+      const output = String(t.output || '');
+      const status = STATUS_LABEL[t.status] || t.status || 'unknown';
+      const body = output.length > TASK_MENTION_CAP
+        ? `…[truncated, showing the last ${TASK_MENTION_CAP} of ${output.length} characters]\n` + output.slice(-TASK_MENTION_CAP)
+        : (output || '(no output yet)');
+      return `<task-output id="${id}" status="${status}">\n${body}\n</task-output>`;
+    });
+  }
+
+  /**
+   * `$server__tool` -> the tool's schema, quoted for the model.
+   *
+   * THE CODEX `$` SIGIL, adapted to this codebase's names. A registered MCP tool is `mcp__server__
+   * tool`, and the expansion carries its JSON schema: the model reads the arguments it takes from
+   * the prompt, no tools/ listing or schema Read needed. THE CAP mirrors the task mention: a schema
+   * can be large, and a citation is not a dump.
+   *
+   * Unknown names pass through UNEXPANDED — the model sees the literal text, knows the citation did
+   * not resolve, and can say so. Silently dropping it would read as the reader never having typed it.
+   */
+  const TOOL_MENTION_CAP = 4000;
+
+  function expandToolMentions(text) {
+    const s = String(text || '');
+    if (!/\$[A-Za-z][\w]*(?:__[\w]+)+/.test(s)) return s;
+    return s.replace(/\$([A-Za-z][\w]*(?:__[\w]+)+)/g, (whole, name) => {
+      const t = getTool(name);
+      if (!t) return whole;
+      let schema = '{}';
+      try { schema = JSON.stringify(t.parameters || {}); } catch { /* leave the default */ }
+      const desc = String(t.description || '').slice(0, 300);
+      let body = `name: ${t.name}\ndescription: ${desc}\nschema: ${schema}`;
+      if (body.length > TOOL_MENTION_CAP) {
+        body = body.slice(0, TOOL_MENTION_CAP) + '\n…[schema truncated]';
+      }
+      return `<tool-reference name="${t.name}">\n${body}\n</tool-reference>`;
+    });
+  }
+
   async function submit(forceText) {
     // `forceText` means the text came from somewhere other than the composer
     // (the queue drain). Clearing the composer in that case would throw away
@@ -19662,6 +20147,15 @@ function wheelStep(state, family) {
     const fromComposer = forceText === undefined;
     const raw = fromComposer ? state.input : forceText;
     let text = expandPastes(raw, state.pastes).trim();
+    // TASK MENTIONS EXPAND INTO THE MODEL'S COPY ONLY. `@task:<id>` becomes a quoted block carrying
+    // the task's output, so the model reads the result without a tool call. The mention text stays
+    // in what the transcript shows — the same split the paste markers already make.
+    text = expandTaskMentions(text);
+    // TOOL MENTIONS, the codex `$` sigil. `$server__tool` cites a REGISTERED MCP tool by name: the
+    // expansion is the tool's schema, which tells the model the arguments it takes without a tools/
+    // listing round trip. Unknown names pass through — the model will say so, which is the honest
+    // answer to a typo. Files keep the `@` sigil; tasks got `@task:`; this is the third family.
+    text = expandToolMentions(text);
     if (fromComposer) {
       state.input = ''; state.caret = 0;
       state.pastes.clear(); state.pasteCounter = 0;
@@ -19921,7 +20415,27 @@ function wheelStep(state, family) {
   // starting, an abort, an error, the turn finishing) must call this: leaving text in
   // the buffer would let the answer keep trickling out after the turn it belonged to
   // had already ended, which reads as the UI lagging behind reality.
-  function flushStream() { return sessHost.flushStream(); }
+  /**
+   * The turn's flush. Besides draining the paced buffer, it RELEASES the table holdback: whatever
+   * a streaming bubble held back is appended back into its text, so the finished table renders in
+   * full exactly once. Releasing here rather than at the next append means a reply that ENDS in a
+   * table does not wait for a chunk that never comes.
+   */
+  function flushStream() {
+    const out = sessHost.flushStream();
+    releaseHoldback();
+    return out;
+  }
+
+  /** Put every held-back table tail back into its bubble. Called only from flushStream. */
+  function releaseHoldback() {
+    for (const row of state.chat) {
+      if (row && row.role === 'assistant' && row._held) {
+        row.text = (row.text || '') + (row.text ? '\n' : '') + row._held;
+        row._held = '';
+      }
+    }
+  }
 
   // Live split of the streamed reply into prose vs. plan block.
   // While Plan mode is on and the model is inside the plan tags, the text is routed into
@@ -20000,16 +20514,62 @@ function wheelStep(state, family) {
     }
   }
 
+  /**
+   * TABLE HOLDBACK, the codex streaming rule.
+   *
+   * A table re-flows when any row arrives: a new row can change every column's width, so a header
+   * line already painted renders one shape and the finished table another — the reader watches the
+   * same rows redraw, which reads as flicker. The fix is to keep everything from the table's header
+   * onward OUT of the painted bubble until either the table ends (a blank line, non-table prose) or
+   * the turn's flush arrives.
+   *
+   * ONLY THE TAIL IS HELD. Rows before the table are stable and paint as they arrive, so a long
+   * reply pays the holdback only on the table it actually contains. The held text is APPENDED back
+   * by flushStream at turn end, so nothing is ever dropped — the buffer here is a delay, not a loss.
+   */
   function appendAssistantRaw(text) {
     const last = state.chat[state.chat.length - 1];
+    const t = String(text || '');
     if (last && last.role === 'assistant') {
-      last.text += text;
+      last.text += t;
     } else {
-      state.chat.push({ role: 'assistant', text: text || '', _conv: true });
+      state.chat.push({ role: 'assistant', text: t, _conv: true });
     }
-
+    holdbackTail(last);
 
     anchorScroll();
+  }
+
+  /**
+   * Pull the trailing unterminated table out of a streaming bubble's text, holding it on the row.
+   *
+   * The scan is a TAIL SCAN, deliberately: a table that closed several paragraphs ago is stable and
+   * never re-enters the holdback. Only from the LAST pipe-row run to the end of the text can be in
+   * flux.
+   */
+  function holdbackTail(row) {
+    if (!row || typeof row.text !== 'string') return;
+    const lines = row.text.split('\n');
+    const isTableSep = (l) => /^\s*\|?\s*:?-{2,}.*\|/.test(l) || /^\s*\|[-: ]+\|/.test(l);
+    // Walk BACKWARD for the start of the trailing pipe-table run: a line with a pipe, walking up
+    // while every line above it also has one and there is no blank line between. A header is only
+    // CONFIRMED when a delimiter follows it; prose ending in a pipe character is left alone.
+    let start = lines.length;
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const l = lines[i];
+      if (!l.trim()) break;                    // a blank line ends any run
+      if (!l.includes('|')) break;             // non-table prose ends the run
+      start = i;
+    }
+    if (start >= lines.length) { row._held = ''; return; }
+    const tail = lines.slice(start);
+    // A CONFIRMED table needs the delimiter pair. Without one, the run might be a single stray
+    // pipe line — hold it anyway while streaming (one line), because its delimiter may be the very
+    // next chunk; the turn-end flush releases it if it never comes.
+    const confirmed = tail.some(isTableSep);
+    if (!confirmed && tail.length > 1) { row._held = ''; return; }
+    row._held = tail.join('\n');
+    row.text = lines.slice(0, start).join('\n');
   }
 
 
@@ -20148,6 +20708,12 @@ function titleFromPrompt(text) {
     stdout.write('\x1b[<u\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l');
     stdout.write(alternateScreen(false));
     stdout.write(showCursor());
+    // THE WINDOW TITLE COMES BACK DOWN. We wrote `HNCode — <session>` over whatever the shell had,
+    // and leaving it up after exit means every later tab of that shell still says the session's name
+    // — a title that describes a conversation that is over. codex clears rather than restores: the
+    // previous title is not portable to read back, but an empty set lets the terminal show its own
+    // default again.
+    try { stdout.write('\x1b]0;\x07'); } catch { /* cosmetic */ }
     // The TUI no longer owns stdout, so plugin logging goes back to the console. Without this a later
     // load — a second /reload, or a command run after the screen is released — would be swallowed.
     try { setPluginLoggerTui(false); } catch { /* the logger is best-effort */ }

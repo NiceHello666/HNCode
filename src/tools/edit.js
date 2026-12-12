@@ -39,20 +39,25 @@ the wrong place.
 
 BOTH BOUNDS ARE INCLUSIVE, so new_string must have exactly end_line - start_line + 1 lines: a line outside
 the range is not deleted, and restating one here leaves a duplicate. In SUBSTRING mode new_string holds
-ONLY the replacement — including the line above or below old_string writes it twice. To delete a line, make
-old_string that line and new_string "".
+ONLY the replacement — including a neighbouring line writes it twice. To delete a line, make old_string
+that line and new_string "".
 
 ONE EDIT AT A TIME. Every edit shifts the lines below it, so read again before the next one rather than
-trusting numbers from a moment ago. A file with CRLF endings needs those in a multi-line match.`,
+trusting numbers from a moment ago. CRLF endings need those in a multi-line match.`,
   parameters: {
     type: 'object',
     properties: {
       path: { type: 'string', description: 'Path to the file to edit.' },
       old_string: { type: 'string', description: 'Exact text to replace, whitespace and newlines included. Omit for pure line-range mode. With start_line/end_line, only the occurrence inside that range is replaced.' },
-      new_string: { type: 'string', description: 'Replacement text, written VERBATIM: no indentation is added or removed, so write the leading spaces on every line yourself, the first one included. Read prints `12\\t    return x`; you send `    return x`.' },
+      new_string: { type: 'string', description: 'Replacement text, VERBATIM: no indentation is added or removed, so write the leading spaces on every line yourself. Read prints `12\\t    return x`; you send `    return x`.' },
       replace_all: { type: 'boolean', default: false, description: 'Replace every occurrence. Without it, a match that is not unique is rejected.' },
       start_line: { type: 'integer', minimum: 1, description: 'First line to replace, 1-based. Requires end_line and new_string. With old_string, the first line to SEARCH in.' },
       end_line: { type: 'integer', minimum: 1, description: 'Last line to replace, 1-based. Requires start_line. With old_string, the last line to search in.' },
+      hashes: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Line anchors from Read anchors:true, "12:ab3d". EVERY one is verified before editing: a mismatch rejects the call — that line has moved.',
+      },
     },
     // Three accepted shapes:
     //   line-range        start_line + end_line + new_string
@@ -93,6 +98,35 @@ trusting numbers from a moment ago. A file with CRLF endings needs those in a mu
       return `Error reading ${args.path}: ${e.message}`;
     }
     const { start_line, end_line } = args;
+
+    // ---- HASHLINE ANCHORS ---------------------------------------------------
+    //
+    // Verified BEFORE any edit runs, so a failed anchor rejects the whole call: a partial application
+    // would leave the caller unable to tell which half landed.
+    //
+    // WHY CONTENT, NOT NUMBERS. Every edit shifts the lines below it, so a second edit that trusts the
+    // numbers from the first Read lands on the wrong lines — the duplicate-neighbour bug, again and
+    // again. An anchor pins each change to the TEXT the model saw at that line: if the line still
+    // carries that content, the edit goes where it was meant to; if it does not, the file moved under
+    // the caller and refusing is the only honest answer.
+    if (Array.isArray(args.hashes) && args.hashes.length) {
+      const all = content.split(/\r\n|\r|\n/);
+      const bad = [];
+      for (const one of args.hashes) {
+        const m = /^\s*(\d+)\s*:\s*([A-Za-z0-9]+)\s*$/.exec(String(one || ''));
+        if (!m) { bad.push(`"${one}" (not line:hash)`); continue; }
+        const n = Number(m[1]);
+        const want = m[2];
+        // THE HASH IS FULL FNV-1a, NOT A PREFIX MATCH. `hashStr` returns the full base36 digest and
+        // Read prints all of it; comparing with startsWith would let a caller truncate to one character
+        // and collide across a 4096-line file in practice. Exact string, same function both sides.
+        const got = n >= 1 && n <= all.length ? hashStr(all[n - 1]) : null;
+        if (got !== want) bad.push(`${n}:${want}${got ? ` (now ${got})` : ' (line is gone)'}`);
+      }
+      if (bad.length) {
+        return `Edit rejected: ${bad.length} of ${args.hashes.length} anchor${args.hashes.length === 1 ? '' : 's'} do not match ${args.path} — ${bad.join('; ')}. The file moved since you Read it: Read it again (anchors: true) and re-send the edit against the current lines.`;
+      }
+    }
     // THREE shapes, not two.
     //
     //   line-range  start_line + end_line + new_string

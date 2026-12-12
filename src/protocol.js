@@ -53,8 +53,10 @@ export const EVENTS = {
   tool_use: { fields: ['id', 'name', 'args'] },
   // A piece of the tool's output.
   tool_output: { fields: ['id', 'chunk'] },
-  // The tool finished. `failed` is true when it did not succeed.
-  tool_result: { fields: ['id', 'name', 'output', 'failed', 'diff', 'editDiff', 'content', 'text'] },
+  // The tool finished. `failed` is true when it did not succeed. `tasks` is a snapshot of the
+  // background-task store at this moment — the window has no other channel for it, and the
+  // `@task:` mention list needs one to offer anything.
+  tool_result: { fields: ['id', 'name', 'output', 'failed', 'diff', 'editDiff', 'content', 'text', 'tasks'] },
   // The tool wants the person to type something.
   tool_stdin_waiting: { fields: ['id', 'waiting'] },
   // A round of the agent's loop began.
@@ -102,6 +104,20 @@ export const EVENTS = {
   // SOMETHING A COMMAND SAID. A slash command that runs on the server prints through this, the way a terminal
   // prints it into the transcript — so a command whose only output is a line of text is not silent in a window.
   notice: { fields: ['text', 'role', 'phase', 'before', 'after', 'summary'] },
+  // A BLOCK OF TEXT A COMMAND WANTS READ. `/git`, `/log`, `/diff` and the rest draw into a panel in the terminal;
+  // in a window the same lines arrive here, because a notice is a toast that disappears before a diff can be read.
+  panel: { fields: ['title', 'lines'] },
+  // A LIST A COMMAND WANTS CHOSEN FROM. The items are the same ones the terminal draws, labels and subtitles only:
+  // a picker carries callbacks and half of them are closures over a terminal, so what crosses the wire is what a
+  // reader can see. `id` is what the answer names.
+  'picker-request': { fields: ['id', 'title', 'items', 'searchable', 'hint'] },
+  // A MULTILINE BUFFER A COMMAND WANTS EDITED — an output style, a keybinding file. The window owns the editing
+  // surface; the command owns what the text means.
+  'editor-request': { fields: ['id', 'title', 'text', 'hint'] },
+  // AN MCP ELICITATION, AS A FORM. The server asked the READER a question with a JSON schema; the
+  // window draws text / boolean / enum fields from `schema` and answers with the values through the
+  // `form_save` request. `message` is the server's own wording.
+  'form-request': { fields: ['id', 'title', 'message', 'schema'] },
 };
 
 // The requests a front end may make.
@@ -162,10 +178,17 @@ export const REQUESTS = {
   // A line of conversation between the people sharing this session. Separate from `submit` on purpose: a
   // message to the model runs a turn, and a message to the room must not.
   chat: { fields: ['text', 'from'], result: 'object' },
-  // REWIND THE CONVERSATION AND ITS FILES. The transcript is cut back to just before the `count`th-from-last real
-  // prompt, and every file those turns touched is restored to what it held before — created files removed. There
-  // is no redo.
   undo: { fields: ['count'], result: 'object' },
+  // THE ANSWER TO A PICKER THE SERVER PUT UP. `target` names the request — the envelope's own `id` belongs to this
+  // message, so reusing it answered the wrong one. `index` is which item was chosen, the position rather than the
+  // label because two items can carry the same one, and `cancelled` says the reader dismissed it. A picker nobody
+  // answers would otherwise leave the command waiting for a reader who has closed the window.
+  pick: { fields: ['target', 'index', 'cancelled'], result: 'boolean' },
+  // THE TEXT OUT OF AN EDITOR REQUEST. `text` is the whole buffer; `cancelled` means it was dismissed unsaved.
+  editor_save: { fields: ['target', 'text', 'cancelled'], result: 'boolean' },
+  // THE VALUES OUT OF AN MCP ELICITATION FORM. `values` is a plain object keyed by property name;
+  // `cancelled` is the reader's own answer and reaches the server as `cancel`, not as empty fields.
+  form_save: { fields: ['target', 'values', 'cancelled'], result: 'boolean' },
 };
 
 /**
@@ -219,6 +242,12 @@ export function validateRequest(msg) {
   }
   if (msg.op === 'set_mode' && !['ask', 'yolo', 'auto'].includes(msg.mode)) {
     return `unknown mode: ${msg.mode}`;
+  }
+  // AN ANSWER NAMES THE REQUEST IT ANSWERS, in `target` — the envelope's own `id` belongs to this message, and
+  // reading it as the picker's id would answer the wrong one.
+  if ((msg.op === 'pick' || msg.op === 'editor_save')
+    && !(typeof msg.target === 'string' && msg.target)) {
+    return `${msg.op} needs a target`;
   }
   return '';
 }

@@ -101,6 +101,12 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hncode-check-home-'));
 const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'hncode-check-ws-'));
 fs.mkdirSync(path.join(home, '.hncode'), { recursive: true });
 fs.writeFileSync(path.join(home, '.hncode', 'config.toml'), '');
+// THE FILE THE TOOL READS. The Read call in the streamed reply names src/config.js, and it
+// runs for real — without the file on disk the tool returns an ENOENT error, the agent sees
+// a failed result, and it spends the rest of the turn re-reading the file instead of ever
+// reaching the plan.
+fs.mkdirSync(path.join(workspace, 'src'), { recursive: true });
+fs.writeFileSync(path.join(workspace, 'src', 'config.js'), 'const x = 1;\nconst y = 2;\n');
 process.env.HNCODE_HOME = home;
 process.env.HNCODE_NO_MOUSE_HOVER = '1';
 process.env.HNCODE_NO_KITTY_KEYS = '1';
@@ -132,6 +138,36 @@ const handler = async (url, init) => {
       { status: 200, headers: { 'content-type': 'application/json' } });
   }
   const enc = new TextEncoder();
+  // THE TOOL CALL ONLY ONCE. The reply after it is the same prose+plan the plain branch returns,
+  // so the turn ENDS there instead of reading the file forever — an agent whose every answer is
+  // another tool call never finishes, and the harness waits on a turn that never will.
+  const sawTool = (body.messages || []).some((m) => m.role === 'tool' || (Array.isArray(m.toolCalls) && m.toolCalls.length));
+  if (!sawTool) {
+    const toolBody = JSON.stringify({ path: 'src/config.js' });
+    const stream = new ReadableStream({
+      start(c) {
+        // STEP ONE: a tool call. Three shapes of event, streamed apart so the FIRST
+        // render a row asks for comes while it has no arguments yet — the phase that
+        // used to be invisible.
+        c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call-1', type: 'function', function: { name: 'Read', arguments: '' } }] } }] })}\n\n`));
+        setTimeout(() => {
+          c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: toolBody } }] } }] })}\n\n`));
+          setTimeout(() => {
+            c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] })}\n\n`));
+            setTimeout(() => {
+              c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: PROSE + '\n\n<|plan|>\n' + PLAN_BODY + '\n</|plan|>' } }] })}\n\n`));
+              setTimeout(() => {
+                c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`));
+                c.enqueue(enc.encode('data: [DONE]\n\n'));
+                c.close();
+              }, 120);
+            }, 120);
+          }, 120);
+        }, 120);
+      },
+    });
+    return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+  }
   const stream = new ReadableStream({
     start(c) {
       c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: REPLY } }] })}\n\n`));
@@ -183,9 +219,27 @@ process.stdin.emit('data', 'make a plan\r');
 // ends, so a settled `[turn took …]` row means there is nothing left to wait for.
 let shown = '';
 let settled = false;
+let sawBareName = false;   // a "Using Read" with NO argument yet — the first phase
+let sawUsed = false;
+function probeBare() {
+  if (sawBareName && sawUsed) return;
+  for (const line of screen.cells) {
+    const s = line.join('').replace(/[^\x20-\x7e]/g, '.');
+    if (!sawUsed && (s.includes('Used Read') || s.includes('const x = 1'))) sawUsed = true;
+    if (sawBareName) continue;
+    const at = s.indexOf('Using Read');
+    if (at < 0) continue;
+    const rest = s.slice(at + 10);
+    // A BARE ROW is one whose content ends right after the name: nothing but dots
+    // (the non-ASCII mask) and spaces between there and the row's right edge. The
+    // arguments that arrive 120ms later put a parenthesis in that gap.
+    if (/^[\.\s]*$/.test(rest)) sawBareName = true;
+  }
+}
 const deadline = Date.now() + 15000;
 while (Date.now() < deadline) {
-  await sleep(50);
+  await sleep(15);
+  probeBare();
   shown = screen.text();
   if (shown.includes('Review this plan')) break;
   if (shown.includes('[turn took')) {
@@ -195,8 +249,9 @@ while (Date.now() < deadline) {
 }
 
 say(process.env.HNCODE_CHECK_DUMP ? shown : '');
-ok('the plan review prompt appears', shown.includes('Review this plan'),
-  shown.includes('Review this plan') ? '' : '(the plan was never read — set HNCODE_CHECK_DUMP=1 for the screen)');
+ok('the bare tool name appears before its arguments arrive', sawBareName,
+  sawBareName ? '' : '(the first phase was never painted — set HNCODE_CHECK_DUMP=1)');
+ok('the tool call ran (its result is on screen)', sawUsed, '(no "Used Read" or its output on screen)');
 // The head of the reply: it is the first thing a dropped push return value takes out,
 // and losing it takes the `<|plan|>` tag with it (so the whole plan splits into prose).
 ok('the prose before the plan block is on screen', shown.includes(PROSE));

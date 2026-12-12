@@ -621,6 +621,22 @@ export class LLM {
       let t = '';
       try { if (res) t = await res.text(); } catch {}
       const tries = lastStatus ? `${res.status}` : 'network';
+      // A QUOTA WALL IS NOT THE END OF THE TURN IF ANOTHER MODEL CAN ANSWER.
+      //
+      // Retrying the same model is what the loop above already did; the reader's next move would be to switch models
+      // by hand. This does that switch for them, once, and says so — silently answering on a different model would be
+      // a worse surprise than the error.
+      const fallback = LLM.fallbackFrom(this.cfg, lastStatus);
+      if (fallback) {
+        onEvent({
+          type: 'fallback',
+          from: String(this.cfg.model || ''),
+          to: fallback,
+          status: lastStatus,
+          reason: truncate(t, 200),
+        });
+        return;
+      }
       onEvent({ type: 'error', error: new Error(`LLM request failed after ${attempts} attempt(s) (${tries}): ${truncate(t)}`) });
       return;
     }
@@ -686,7 +702,39 @@ export class LLM {
     }
     finish(state, onEvent);
   }
+
+  /**
+   * The next model to try when this one is out of quota, or null.
+   *
+   * A CHAIN, NOT A LIST. `cfg.fallbackModels` is ordered: the first entry is tried first, and the walk stops at the
+   * first one that is not the one that failed. An entry is a model key from `[models."…"]`, which is what
+   * `resolveModelArg` already understands — the same names `/model` shows.
+   *
+   * A FALLBACK IS FOR QUOTA AND RATE LIMITS, not for every failure. A 400 means the request is malformed and would be
+   * malformed at the next model too; a 401 means the key is wrong everywhere; retrying those under a different model
+   * burns the second provider's quota to produce the same error. 429, 402 and 529 are the three a second model can
+   * actually answer.
+   */
+  static fallbackFrom(cfg, failedStatus) {
+    if (!FALLBACK_STATUSES.has(Number(failedStatus))) return null;
+    const chain = Array.isArray(cfg && cfg.fallbackModels) ? cfg.fallbackModels : [];
+    if (!chain.length) return null;
+    const current = String((cfg && cfg.model) || '');
+    // THE FIRST ENTRY THAT IS NOT THE ONE THAT FAILED. A chain written as a list of tolerances rather than a
+    // sequence — the reader wants "any of these" — is the common shape, and starting after the failed model would
+    // skip every entry ahead of it.
+    const next = chain.find((m) => m && m !== current);
+    return next || null;
+  }
 }
+
+/**
+ * The statuses a second model can actually answer.
+ *
+ * 429 is rate limiting, 402 is a payment wall, 529 is "the provider is overloaded" (Anthropic's own code). Everything
+ * else is about the REQUEST or the KEY, and a different model gets the same answer.
+ */
+const FALLBACK_STATUSES = new Set([402, 429, 529]);
 
 // A model that follows OUR prompt emits `<|thinking|>…<|/thinking|>` (agent.js and
 // prompt-presets.js both instruct it). Three more spellings have to be accepted,

@@ -193,11 +193,11 @@ let rendererLog = (s) => { try { process.stderr.write('[hncode-gui] ' + s + '\n'
 /**
  * Where the CLI lives, in priority order.
  *
- * The BUNDLED copy comes first, and that is the whole point of shipping it as a dependency: a
- * user who double-clicks the installer gets a working app without ever installing hncode, and
- * the version they get is the one this GUI was built against rather than whatever happens to be
- * global on their machine. A developer running from source falls through to the checkout, and
- * HNCODE_BIN still overrides both.
+ * SELF-CONTAINED, TWO WAYS. The checkout comes first — `hncode-gui/` sits inside the CLI's own
+ * repository, so a developer's change takes effect with no npm publish and no stale node_modules
+ * snapshot in between. Then the VENDORED copy: a full CLI shipped inside this package, so an
+ * installer carries the exact version the GUI was built against and never resolves one from npm.
+ * HNCODE_BIN overrides everything.
  */
 function hncodePath() {
   if (process.env.HNCODE_BIN && fs.existsSync(process.env.HNCODE_BIN)) return process.env.HNCODE_BIN;
@@ -211,21 +211,38 @@ function hncodePath() {
 
   const candidates = [];
 
-  // 1. Inside this package. Unpacked from the asar, because it is executed as a file.
-  candidates.push(path.join(
-    process.resourcesPath || '',
-    'app.asar.unpacked', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode' + ext,
-  ));
-
-  // 2. The same place when running unpackaged (npm start), which is how a dev run finds it.
-  candidates.push(path.join(__dirname, '..', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode' + ext));
-
-  // 3. The checkout this GUI was built from, for working on both at once.
+  // 1. THE CHECKOUT THIS GUI LIVES IN, FIRST. `hncode-gui/` sits inside the CLI's repository, so
+  //    `../../bin/hncode` is the SOURCE the developer is editing — and using it means a change to
+  //    src/ takes effect on the next launch, with no npm publish and no stale node_modules
+  //    snapshot in between. The old order put the installed package first, which is how the
+  //    window loaded a WEEK-OLD copy of the CLI while the source had today's fix: the renderer
+  //    imported a module the snapshot lacked and the whole app died at load.
   candidates.push(path.join(__dirname, '..', '..', 'bin', 'hncode' + ext));
 
-  // 4. A global install, for a user who already had hncode.
+  // 2. THE VENDORED COPY, the self-contained answer for a machine without the checkout. A full
+  //    copy of the CLI ships INSIDE this package (vendor/hncode/), so the installer carries the
+  //    exact version the GUI was built against and never resolves one from npm at install time.
+  candidates.push(path.join(__dirname, '..', 'vendor', 'hncode', 'bin', 'hncode' + ext));
+
+  // 3. The packaged copy, when running from an installed app. The vendor directory is packed into
+  //    the asar; files inside it are readable from the renderer AND from here without unpacking,
+  //    because nothing in it is executed as a file by Node itself — the CLI runs under the system
+  //    Node via its .cmd/.sh shim, whose path works inside the asar for the existsSync check.
+  candidates.push(path.join(
+    process.resourcesPath || '',
+    'app.asar', 'vendor', 'hncode', 'bin', 'hncode' + ext,
+  ));
+  candidates.push(path.join(
+    process.resourcesPath || '',
+    'app.asar.unpacked', 'vendor', 'hncode', 'bin', 'hncode' + ext,
+  ));
+
+  // 4. A global install, for a user who already had hncode and wants THIS app to use it.
+  candidates.push(path.join(os.homedir(), 'AppData', 'Roaming', 'npm', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode' + ext));
   candidates.push(path.join(os.homedir(), 'AppData', 'Roaming', 'npm', 'node_modules', 'hncode', 'bin', 'hncode' + ext));
+  candidates.push(path.join('/usr', 'local', 'lib', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode' + ext));
   candidates.push(path.join('/usr', 'local', 'lib', 'node_modules', 'hncode', 'bin', 'hncode' + ext));
+  candidates.push(path.join('/usr', 'lib', 'node_modules', '@hncode', 'hncode', 'bin', 'hncode' + ext));
   candidates.push(path.join('/usr', 'lib', 'node_modules', 'hncode', 'bin', 'hncode' + ext));
 
   for (const c of candidates) if (c && fs.existsSync(c)) return c;
@@ -1001,8 +1018,8 @@ function setLang(lang) {
 
 // The small set of strings the MAIN process itself needs. Everything else is in the renderer.
 const MAIN_TEXT = {
-  zh: { 'dialog.workspace': '选择工作区', 'dialog.saveImage': '保存会话为图片', 'error.noHncode': '未找到 hncode，请先安装或设置 HNCODE_BIN' },
-  en: { 'dialog.workspace': 'Choose a workspace', 'dialog.saveImage': 'Save conversation as image', 'error.noHncode': 'hncode was not found. Install it or set HNCODE_BIN' },
+  zh: { 'dialog.workspace': '选择工作区', 'dialog.saveImage': '保存会话为图片', 'dialog.skill': '选择 SKILL.md', 'error.noHncode': '未找到 hncode，请先安装或设置 HNCODE_BIN' },
+  en: { 'dialog.workspace': 'Choose a workspace', 'dialog.saveImage': 'Save conversation as image', 'dialog.skill': 'Choose a SKILL.md', 'error.noHncode': 'hncode was not found. Install it or set HNCODE_BIN' },
 };
 function i18nValue(key) { return (MAIN_TEXT[uiLang] || {})[key] || ''; }
 
@@ -1338,6 +1355,47 @@ ipcMain.handle('registry:remove', async (_e, kind, name) => {
     return { ok: !!ok };
   } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
 });
+
+/**
+ * A skill file from this machine: pick one, or take the paths a drop handed over.
+ *
+ * THE SAME `importSkill` THE TERMINAL'S `/import-skill` USES. It already resolves the name from the
+ * front matter, refuses a path-shaped name, and reports whether it replaced something — so a skill
+ * installed here and one installed from the TUI land in the same place with the same rules.
+ *
+ * SEVERAL AT ONCE, because a drop can carry a folder's worth. Each result is reported separately:
+ * one unreadable file must not hide the four that worked.
+ */
+ipcMain.handle('registry:pick-skill', async () => {
+  if (!mainWindow) return { ok: false, error: 'no window' };
+  const res = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile', 'multiSelections'],
+    title: i18nValue('dialog.skill') || 'Choose a SKILL.md',
+    filters: [{ name: 'Skill', extensions: ['md'] }],
+  });
+  if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
+  return installSkillFiles(res.filePaths);
+});
+
+ipcMain.handle('registry:import-skill', async (_e, paths) => {
+  const list = Array.isArray(paths) ? paths : (paths ? [paths] : []);
+  if (!list.length) return { ok: false, error: 'no file' };
+  return installSkillFiles(list);
+});
+
+function installSkillFiles(paths) {
+  return (async () => {
+    const skills = await srcModule('skills.js');
+    const done = [];
+    const failed = [];
+    for (const p of paths) {
+      const res = skills.importSkill(String(p));
+      if (res && res.ok) done.push({ name: res.name, path: res.path, replaced: !!res.replaced });
+      else failed.push({ file: String(p), error: (res && res.error) || 'import failed' });
+    }
+    return { ok: done.length > 0, installed: done, failed };
+  })().catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
+}
 
 // RELOADING PLUGINS MEANS RELOADING THIS PROCESS'S COPY, so it goes through the same bootstrap
 // the window used at startup. A window that only reloads the list would report success over code
@@ -1756,9 +1814,15 @@ ipcMain.handle('sessions:list', async () => {
     // `createdAt === updatedAt` holds for any record written in one go — this directory has a real
     // four-message transcript with both timestamps equal. A record that never held a message has
     // nothing to open.
-    const usable = items.filter((s) => s && s.id && (s.hasMessages !== false));
+// NOTHING TO OPEN. The metadata head carries `archivedAt` once a session is archived, and the rail's
+    // default view is the UN-archived ones — the same view `listSessions` returns by default. An archived
+    // conversation stays openable by id and comes back through its own menu action.
+    const usable = items.filter((s) => s && s.id && (s.hasMessages !== false) && !s.archived);
     return usable.map((s) => ({
       // The CLI metadata has no preview; the title is the closest thing to one.
+      // `archived` rides so the renderer's context menu can offer the right verb for a row it
+      // reaches through the archive view.
+      archived: false,
       preview: s.title || '',
       id: s.id,
       title: s.title || '',
@@ -1787,9 +1851,118 @@ ipcMain.handle('sessions:list', async () => {
     }));
   } catch { return listSessions(); }
 });
+/**
+ * The ARCHIVED sessions, for the rail's archive view.
+ *
+ * SAME SHAPE AS `sessions:list`. The renderer's rows and menu are identical in both views — the
+ * only difference is which side of the flag the list came from — so this returns the same fields
+ * with `archived: true`, and `setArchived(id, false)` is all restore needs.
+ */
+ipcMain.handle('sessions:listArchived', async () => {
+  try {
+    const sess = await loadHncodeSession();
+    const items = sess.listSessions({ archived: true });
+    return (Array.isArray(items) ? items : [])
+      .filter((s) => s && s.id && (s.hasMessages !== false))
+      .map((s) => ({
+        archived: true,
+        preview: s.title || '',
+        id: s.id,
+        title: s.title || '',
+        workspace: s.workspace || '',
+        model: s.model || '',
+        updatedAt: s.updatedAt || s.createdAt || 0,
+        createdAt: s.createdAt || 0,
+        turns: s.rounds || 0,
+        hasMessages: s.hasMessages !== false,
+      }));
+  } catch { return []; }
+});
 ipcMain.handle('sessions:messages', (_e, id, limit, before) => sessionMessages(id, limit, before));
 ipcMain.handle('sessions:delete', (_e, id) => deleteSession(id));
+
+/**
+ * The git branch of ONE folder, for the rail's meta line.
+ *
+ * THE MAIN PROCESS OWNS THE SPAWN: the renderer has no child_process, and the rail caches per
+ * workspace, so this runs at most once a minute per folder. A folder without git, or without a
+ * repo, answers '' — which the row simply does not show.
+ */
+ipcMain.handle('git:branch', (_e, cwd) => {
+  const ws = String(cwd || '');
+  if (!ws) return '';
+  try {
+    const r = require('node:child_process').execFileSync(
+      'git', ['rev-parse', '--abbrev-ref', 'HEAD'],
+      { cwd: ws, timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+    return String(r || '').trim();
+  } catch { return ''; }
+});
+
+/**
+ * The +N/-N of the current branch against ITS UPSTREAM — the codex
+ * branch_summary.rs GitBranchDiffStats, adapted to sync exec.
+ *
+ * THE COMPARISON BASE IS THE BRANCH'S OWN UPSTREAM (@{u} → origin/dev), not a "default
+ * branch". For a repo checked out on `dev` while origin/HEAD still points at `main`, comparing
+ * against main counted the WHOLE dev history — +222k lines where the meaningful answer was
+ * "how far ahead of where I push to am I", which is what @{u} is. The remote-tracking defaults
+ * stay as the fallback for a branch with no upstream set.
+ *
+ * THE RANGE IS THE MERGE BASE: `diff --numstat <base>..HEAD` counts what THIS branch changed.
+ * Committed changes only — the dirty worktree is being worked on right now, not a fact about
+ * the branch. No upstream, no git, no repo → null, and the row simply shows less.
+ */
+ipcMain.handle('git:branchStats', (_e, cwd) => {
+  const ws = String(cwd || '');
+  if (!ws) return null;
+  const run = (args) => {
+    try {
+      return String(require('node:child_process').execFileSync(
+        'git', args, { cwd: ws, timeout: 2500, stdio: ['ignore', 'pipe', 'ignore'] },
+      ) || '').trim();
+    } catch { return ''; }
+  };
+  // THE UPSTREAM FIRST. Fallbacks cover a branch with none set.
+  const candidates = [
+    run(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']),
+    'origin/main', 'origin/master', 'main', 'master',
+  ].filter(Boolean);
+  let base = '';
+  for (const ref of candidates) {
+    if (!ref) continue;
+    const mb = run(['merge-base', 'HEAD', ref]);
+    if (mb) { base = mb; break; }
+  }
+  if (!base) return null;
+  const numstat = run(['diff', '--numstat', `${base}..HEAD`]);
+  if (!numstat) return null;
+  let add = 0;
+  let del = 0;
+  for (const line of numstat.split('\n')) {
+    const cols = line.split('\t');
+    if (cols.length < 3) continue;
+    add += Number(cols[0]) || 0;
+    del += Number(cols[1]) || 0;
+  }
+  if (!add && !del) return null;
+  return { add, del };
+});
 ipcMain.handle('sessions:rename', async (_e, id, title) => renameSession(id, title));
+/**
+ * Archive or restore a session.
+ *
+ * THE CLI'S OWN OPERATION, run in this process because the main process is the one that owns the store
+ * path: `setArchived` edits the file in place and leaves everything else alone, so a conversation the
+ * reader archived is exactly the conversation they get back on restore.
+ */
+ipcMain.handle('sessions:setArchived', async (_e, id, archived) => {
+  if (!id) return false;
+  const sess = await loadHncodeSession();
+  try { return sess.setArchived(String(id), !!archived); }
+  catch { return false; }
+});
 /**
  * A session's small metadata, for state the window cannot see any other way.
  *
@@ -1897,6 +2070,68 @@ ipcMain.handle('turn:dispatch', async (_e, sessionId, cmd, arg) => {
     return true;
   } catch (e) {
     rendererLog('[dispatch] ' + ((e && e.message) || e));
+    return false;
+  }
+});
+
+/**
+ * `/search` — a project-wide grep whose hits the window lists.
+ *
+ * THE TERMINAL'S OWN GREP TOOL, imported rather than re-implemented: it already honours the ignore files, the
+ * workspace boundary and the output cap, and a second search would answer a different question than the agent's
+ * own tool does.
+ */
+ipcMain.handle('search:grep', async (_e, root, query) => {
+  const pattern = String(query || '').trim();
+  if (!root || !pattern) return [];
+  try {
+    const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'tools', 'index.js')).href;
+    const { getTool } = await import(url);
+    const tool = getTool('Grep');
+    if (!tool) return [];
+    const out = await tool.execute(
+      { pattern, path: '.', output_mode: 'content', '-n': true, head_limit: 200 },
+      { cwd: root, workspace: root, allowExternal: false, signal: { aborted: false } },
+    );
+    const text = typeof out === 'string' ? out : '';
+    return text.split('\n')
+      .filter((l) => l && !/^\[?error/i.test(l) && !/^\(no matches\)/i.test(l))
+      .slice(0, 200)
+      .map((line) => {
+        // A DRIVE COLON IS PART OF THE PATH on Windows (`D:\a\b.js:12:x`), so the split anchors on `:<digits>:`.
+        const m = /^(.*?):(\d+):(.*)$/.exec(line);
+        if (!m) return { path: '', line: 0, text: line.slice(0, 200) };
+        return { path: m[1], line: Number(m[2]), text: m[3].trim().slice(0, 200) };
+      });
+  } catch (e) {
+    rendererLog('[search] ' + ((e && e.message) || e));
+    return [];
+  }
+});
+
+/**
+ * `/files` — the workspace as a flat list of paths, for the window's own tree.
+ *
+ * The walker is the CLI's: the same one Grep and Glob use, so the browser cannot show a file the tools would refuse
+ * to search. How deep a node is open is a view fact, so the tree itself is built in the renderer.
+ */
+ipcMain.handle('files:tree', async (_e, root, query) => {
+  if (!root) return [];
+  return cachedMention(root, query);
+});
+
+ipcMain.handle('turn:askAnswer', async (_e, sessionId, op, target, payload) => {
+  const name = op === 'editor_save' ? 'editor_save' : op === 'form_save' ? 'form_save' : 'pick';
+  const body = payload && typeof payload === 'object' ? payload : {};
+  if (peerConn) {
+    const r = await collabForward(name, { target: String(target || ''), ...body }).catch(() => null);
+    return !!(r && r.ok && r.result);
+  }
+  try {
+    if (sessionId) await openResident(sessionId);
+    return await residentRequest(name, { target: String(target || ''), ...body }, 10_000);
+  } catch (e) {
+    rendererLog('[ask] ' + ((e && e.message) || e));
     return false;
   }
 });
@@ -2160,6 +2395,69 @@ ipcMain.handle('turn:stdin', (_e, sessionId, text) => writeToChild(sessionId, { 
 // turn runs inside the resident server, which is every turn this window starts.
 // The composer's `!` escape runs through the same shell a terminal would use.
 ipcMain.handle('shell:run', (_e, command, cwd) => runShell(command, cwd));
+
+/**
+ * Reveal ONE folder in the OS file manager.
+ *
+ * THE MAIN PROCESS OWNS THE SPAWN: the renderer has no shell, and the command differs per platform
+ * (`explorer /select,` on Windows wants BACKSLASHES and no quotes around the argument).
+ */
+ipcMain.handle('shell:reveal', (_e, dir) => {
+  const d = String(dir || '');
+  if (!d || !path.isAbsolute(d)) return false;
+  try {
+    if (process.platform === 'win32') {
+      spawn('explorer', [d], { detached: true, stdio: 'ignore' }).unref();
+    } else if (process.platform === 'darwin') {
+      spawn('open', [d], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      spawn('xdg-open', [d], { detached: true, stdio: 'ignore' }).unref();
+    }
+    return true;
+  } catch { return false; }
+});
+
+/**
+ * Ctrl+G: hand the composer draft to the system editor, and take back what it saved.
+ *
+ * THE MAIN PROCESS OWNS THE SPAWN, because only it can run a console program and wait: an editor like
+ * vim or notepad needs a real process lifecycle, and the renderer has no terminal to give one. A temp
+ * file is the contract — the editor creates or fills it on save, which is the save signal itself.
+ *
+ * `editor` may be named by HNCODE_EDITOR / VISUAL / EDITOR; without any, a short list of common ones
+ * is probed with `where`. A GUI editor (notepad) answers when its window closes, which IS the save;
+ * a terminal editor runs to exit the same way.
+ */
+ipcMain.handle('editor:compose', async (_e, initial) => {
+  const cp = require('node:child_process');
+  const editor = String(process.env.HNCODE_EDITOR || process.env.VISUAL || process.env.EDITOR || '').trim();
+  let chosen = editor;
+  if (!chosen) {
+    for (const name of ['notepad.exe', 'vim', 'nvim', 'vi']) {
+      try {
+        cp.execFileSync(process.platform === 'win32' ? 'where' : 'which', [name], { stdio: 'ignore' });
+        chosen = name;
+        break;
+      } catch { /* not on PATH; try the next */ }
+    }
+  }
+  if (!chosen) return { ok: false, error: 'No editor found. Set HNCODE_EDITOR, VISUAL or EDITOR.' };
+  const tmp = path.join(os.tmpdir(), `hncode-compose-${process.pid}-${Date.now().toString(36)}.md`);
+  try { if (initial) fs.writeFileSync(tmp, String(initial), 'utf8'); } catch { /* start empty */ }
+  try {
+    await new Promise((resolve) => {
+      const child = cp.spawn(chosen, [tmp], { stdio: 'ignore', shell: /\s/.test(chosen) });
+      child.on('exit', resolve);
+      child.on('error', () => resolve());
+    });
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || String(e) };
+  }
+  let text = '';
+  try { text = fs.readFileSync(tmp, 'utf8'); } catch { /* never saved: the buffer stays as it was */ }
+  try { fs.unlinkSync(tmp); } catch { /* best effort */ }
+  return { ok: true, text };
+});
 
 // A terminal cannot do this, which is what makes it a legitimate desktop-only action.
 
@@ -2489,6 +2787,9 @@ ipcMain.handle('files:mention', async (_e, root, query) => {
 
 ipcMain.handle('lang:get', () => uiLang);
 ipcMain.handle('lang:set', (_e, lang) => { setLang(lang); return uiLang; });
+// THE USER HOME, for HOME-RELATIVE path display in the renderer (~/code/project). The rail's
+// folderOf needs it; the renderer has no Node of its own.
+ipcMain.handle('app:home', () => os.homedir());
 // THE CLI'S OWN VERSION TOO. The window ships separately from the package it drives, so
 // "which hncode is this actually running" is a question the About panel could not answer — the
 // two numbers disagree after an upgrade on one side only, and that is the first thing to check.
@@ -2541,6 +2842,25 @@ ipcMain.handle('clipboard:write', (_e, text) => {
 });
 ipcMain.handle('clipboard:read', () => {
   try { return clipboard.readText(); } catch { return ''; }
+});
+
+/**
+ * Copy a reply as RICH TEXT: markdown in, HTML on the clipboard beside the plain text.
+ *
+ * WHY BOTHER. A reply pasted into Word, an email or a chat window reads as a wall of `**` and
+ * backticks when it goes as plain text; the same reply pasted as HTML keeps its headings, its
+ * bold, its code blocks and its links. Electron's `clipboard.write` takes both flavours at once,
+ * and the receiving application picks the one it understands — the plain text stays the fallback.
+ *
+ * THE CONVERTER IS THE RENDERER'S OWN MARKDOWN PIPE, not a second parser here: the window already
+ * renders these replies, so the HTML it shows and the HTML it copies cannot disagree about what a
+ * table or a fence means. Images are dropped — a paste that fetches remote pictures is not a gift.
+ */
+ipcMain.handle('clipboard:writeHtml', (_e, text, html) => {
+  try {
+    clipboard.write({ text: String(text == null ? '' : text), html: String(html == null ? '' : html) });
+    return true;
+  } catch { return false; }
 });
 
 // Model and provider configuration. The renderer sees only these three calls — it never

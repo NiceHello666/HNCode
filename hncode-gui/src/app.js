@@ -7,32 +7,32 @@
 // disagree about what was saved.
 
 import { t, setLang, getLang } from './i18n.js';
-// THE CLI's OWN MODULES, ADDRESSED THROUGH ITS PACKAGE DIRECTORY.
+// THE CLI's OWN MODULES, through a RESOLVER, not a hard-coded path.
 //
-// These used to be `../../src/…`, a path that only resolves in a checkout: the window's `app.js` sits at
-// `<repo>/hncode-gui/src/`, so two levels up is the repository root. An installed copy has no such
-// directory — the CLI lives under the GUI's own `node_modules` — and a module import that fails takes the
-// WHOLE renderer with it. The window still drew (its HTML and CSS are separate files) but nothing was
-// bound: hover worked because CSS still applied, and every click did nothing because no script had run.
+// Two hard-coded paths have both failed in the field: `../../src/…` only resolves in a checkout,
+// and `../node_modules/@hncode/hncode/src/…` only resolves when the installed package has the
+// module — which is how the window loaded a WEEK-OLD snapshot that lacked a new file and died at
+// import, taking every binding with it (the HTML and CSS still drew; nothing worked).
 //
-// `../node_modules/@hncode/hncode/src/…` resolves in both places: the dependency is a path into the
-// checkout while developing, and the installed package after a build.
+// `cli-module.js` answers the same question for all of them: the checkout's `src/` FIRST (what the
+// developer is editing), then the VENDORED copy inside this package (what an installer ships).
 // NUMBER AND TIME FORMATTING COMES FROM THE CLI's own module, so a token count cannot read
 // two ways in the terminal and the window. The local copies this replaces disagreed with it:
 // 999999 printed as "1000.0k", which is a unit that does not exist.
-import { fmtTokens } from '../node_modules/@hncode/hncode/src/format.js';
+import { fmtTokens } from './cli-module.js?format';
 // THE FINISHED-LIST RULE COMES FROM THE TERMINAL: a saved session whose todos are all done
 // shows no panel, there or here — the same predicate, not two opinions about what "over" means.
-import { todosAllComplete } from '../node_modules/@hncode/hncode/src/panels.js';
+import { todosAllComplete } from './cli-module.js?panels';
 // THE STATUS SENTENCE IS THE TERMINAL'S, not a second spelling of it: the same function builds
 // it for both front ends, so the figures, their order and the words around them cannot drift.
-import { statusTallyText, setStatusLang } from '../node_modules/@hncode/hncode/src/status-line.js';
-import { createCommandRunner, NATIVE_COMMANDS } from './command-runner.js';
+import { statusTallyText, setStatusLang } from './cli-module.js?status-line';
+import { createCommandRunner, NATIVE_COMMANDS, KNOWN_COMMANDS } from './command-runner.js';
 import { createSessionActions } from './session-actions.js';
 import { createCapture } from './capture.js';
 import { createMention } from './mention.js';
 import { createQuestionDialog } from './questions.js';
 import { wakeAsyncBlocks, renderMarkdown, setMarkdownLang } from './markdown.js';
+import { findDirectives } from './cli-module.js?assistant-directives';
 import { createProviderPane } from './providers.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -60,6 +60,7 @@ window.addEventListener('error', (e) => {
   try { showContextNotice(t('error.unexpected', { msg })); } catch { /* before the DOM exists */ }
 });
 
+let lastPasteAt = 0;   // Date.now() of the last composer paste (the Enter-suppress window).
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -138,6 +139,17 @@ const state = {
   runtime: {},
   // Pasted images waiting for the next message. Bytes, not paths: see attachImage.
   attachments: [],
+  // The background-task snapshot, published with every tool_result. Empty until a turn runs one;
+  // the `@task:` mention list reads it.
+  liveTasks: [],
+  // Whether the rail is showing the ARCHIVED sessions instead of the live ones.
+  railArchived: false,
+  // WHICH TIME the rail sorts and shows: 'updated' (default) or 'created'. The meta line shows the
+  // sort key's own stamp, so the order and the label can never disagree.
+  railSortKey: localStorage.getItem('hncode.railSortKey') === 'created' ? 'created' : 'updated',
+  // WHICH WORKSPACE GROUPS THE READER OPENED in the rail. The groups are disclosure cards, so the
+  // set persists across rebuilds; the active session's group is always open regardless.
+  workspaceOpen: new Set(),
 };
 
 /** How each permission level is described. The chip shows the name; the popover shows both. */
@@ -196,6 +208,10 @@ function applyLang(lang) {
   // language switch left one line of the interface in the previous language — the most prominent
   // one, in the middle of an otherwise translated window.
   if ($('#newPane') && !$('#newPane').hidden) typeGreeting();
+  // THE TOOLBAR TOOLTIPS ARE SENTENCES TOO, and their text depends on which control is on — so they are
+  // rewritten here rather than left in whichever language they were first painted in.
+  paintSortToggle();
+  paintArchiveToggle();
   updateAbout();
 }
 
@@ -261,10 +277,38 @@ function applyUiFont(family) {
 function relativeTime(ts) {
   if (!ts) return '';
   const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (s < 60) return t('time.justNow');
+  if (s === 0) return t('time.now');
+  if (s < 60) return t('time.secondsAgo', { n: s });
   if (s < 3600) return t('time.minutesAgo', { n: Math.floor(s / 60) });
   if (s < 86400) return t('time.hoursAgo', { n: Math.floor(s / 3600) });
   return t('time.daysAgo', { n: Math.floor(s / 86400) });
+}
+
+/**
+ * The LONG form, for the expanded detail block. The compact form above is built to fit one meta
+ * line ("3m"); the codex detail spells it out ("3 minutes ago"), because the block has room and
+ * the reader who expanded a row is reading, not scanning.
+ */
+function relativeTimeLong(ts) {
+  if (!ts) return '-';
+  const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (s === 0) return t('time.now');
+  const unit = (n, key) => t(key, { n }).split('{n}').join(n);
+  if (s < 60) return unit(s, 'time.second');
+  const m = Math.floor(s / 60);
+  if (m < 60) return unit(m, 'time.minute');
+  const h = Math.floor(m / 60);
+  if (h < 24) return unit(h, 'time.hour');
+  return unit(Math.floor(h / 24), 'time.day');
+}
+
+/** The absolute stamp, for the expanded detail. Local time, full precision. */
+function formatTimestamp(ts) {
+  const d = new Date(Number(ts) || 0);
+  if (!d.getTime()) return '-';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} `
+    + `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 /** The verb a tool is shown under. A name not in here is displayed as itself. */
@@ -402,6 +446,166 @@ function parseDiff(text) {
  */
 const SESSIONS_PER_PAGE = 50;
 
+/**
+ * The git branch a session ran on, as a display label.
+ *
+ * CACHED PER WORKSPACE with a short TTL: a probe is a subprocess, and forty sessions in one repo
+ * must not spawn forty `git rev-parse` runs. The cache lives across rebuilds because the rail
+ * rebuilds often and the branch rarely changes mid-window. Empty is cached too — a folder without
+ * git must not retry on every rebuild.
+ */
+const branchCache = new Map();   // workspace -> { branch, stats, at }
+const BRANCH_TTL_MS = 60_000;
+
+/**
+ * The git summary for one workspace: branch name plus +N/-N against the default branch.
+ *
+ * THE DIFF STAT IS THE CODEX branch_summary.rs GitBranchDiffStats: merge-base HEAD against a
+ * verified default-branch ref, then `diff --numstat` over that range. Committed changes only —
+ * the dirty worktree is the thing being worked on right now, not a fact about the branch, and
+ * codex ignores it for the same reason. All probes best-effort: no git, no default branch, or
+ * a failed command answers an empty summary and the row simply shows less.
+ */
+const statsCache = new Map();    // workspace -> { add, del } | null (probe failed / not git)
+const STATS_TTL_MS = 120_000;    // stats change rarely; double the branch TTL
+
+function gitStats(ws) {
+  if (!ws) return;
+  const hit = statsCache.get(ws);
+  if (hit && Date.now() - hit.at < STATS_TTL_MS) return;
+  statsCache.set(ws, { at: Date.now(), value: null });
+  window.hncode.git.branchStats(ws).then((s) => {
+    const value = (s && Number.isFinite(s.add)) ? { add: s.add, del: s.del } : null;
+    statsCache.set(ws, { at: Date.now(), value });
+    if (!value) return;
+    // REPAINT THE ROWS that carry this workspace, like the branch patch does.
+    for (const row of document.querySelectorAll(`.session[data-branch-pending="${CSS.escape(ws)}"], .session[data-stats-pending="${CSS.escape(ws)}"]`)) {
+      paintStats(row, value);
+      row.removeAttribute('data-stats-pending');
+    }
+  }).catch(() => { /* best-effort stays absent */ });
+}
+
+/** Put (or update) the +N/-N span on one row's meta line. Two coloured children — one per count. */
+function paintStats(row, value) {
+  const meta = row.querySelector('.session-meta');
+  if (!meta) return;
+  let span = meta.querySelector('.session-meta-stats');
+  if (!span) {
+    span = document.createElement('span');
+    span.className = 'session-meta-stats';
+    // AFTER the branch, the codex footer order: date, folder, branch, changes.
+    const branch = meta.querySelector('.session-meta-branch');
+    meta.insertBefore(span, branch ? branch.nextSibling : null);
+  }
+  span.replaceChildren(
+    el('span', 'st-add', `+${value.add}`),
+    document.createTextNode(' '),
+    el('span', 'st-del', `-${value.del}`),
+  );
+}
+
+function sessionBranch(s) {
+  const ws = String((s && s.workspace) || '');
+  if (!ws) return '';
+  gitStats(ws);
+  const hit = branchCache.get(ws);
+  if (hit && Date.now() - hit.at < BRANCH_TTL_MS) return hit.branch;
+  // ASYNC MARKER: the branch is requested here and painted when it lands. The row carries its
+  // workspace so the patch finds the right one after a rebuild.
+  branchCache.set(ws, { branch: '', at: Date.now() });
+  window.hncode.git.branch(ws).then((b) => {
+    const cached = branchCache.get(ws) || {};
+    branchCache.set(ws, { branch: String(b || ''), at: Date.now() });
+    if (String(b || '') && cached.branch !== b) {
+      for (const row of document.querySelectorAll(`.session[data-branch-pending="${CSS.escape(ws)}"]`)) {
+        const meta = row.querySelector('.session-meta');
+        if (meta && !meta.querySelector('.session-meta-branch')) {
+          const elb = document.createElement('span');
+          elb.className = 'session-meta-branch';
+          elb.textContent = String(b);
+          meta.appendChild(elb);
+        }
+        row.removeAttribute('data-branch-pending');
+      }
+      // The stats patch only repaints rows marked pending; this branch patch may be the one
+      // that first finds rows, so carry the stats in with it if they are already known.
+      const st = statsCache.get(ws);
+      if (st && st.value) for (const row of document.querySelectorAll(`.session[data-branch-pending="${CSS.escape(ws)}"]`)) paintStats(row, st.value);
+    }
+  }).catch(() => { /* no git: nothing shown, cached as empty */ });
+  return '';
+}
+
+/**
+ * The recent transcript, drawn inline under an expanded row.
+ *
+ * LOADED FROM THE SERVER, not from this window's memory: the rail lists sessions that are not
+ * open, and their transcript lives on disk. The read is the same one opening a session does, but
+ * only the reader's own prompts are kept — a preview of system rows or harness text is noise.
+ */
+/** The codex expanded_detail_line: a dim "Label:" and the value on one row. */
+function detailLine(label, value) {
+  const row = el('div', 'session-detail-line');
+  row.appendChild(el('span', 'session-detail-label', label));
+  row.appendChild(el('span', 'session-detail-value', value));
+  return row;
+}
+
+async function loadTranscriptPreview(s, box) {
+  box.appendChild(el('div', 'session-transcript-loading', t('sessions.previewLoading')));
+  try {
+    const full = await window.hncode.sessions.read(s.id);
+    box.textContent = '';
+    // THE EXPANDED DETAIL BLOCK comes first, the codex expanded_session_details: full-precision
+    // times, the workspace, the branch. The compact meta row above truncates for one line; the
+    // reader who expanded a row wants the real values.
+    const detail = el('div', 'session-detail');
+    detail.appendChild(detailLine(t('sessions.detailCreated'), formatTimestamp(s.createdAt)));
+    detail.appendChild(detailLine(t('sessions.detailUpdated'),
+      `${formatTimestamp(s.updatedAt)} · ${relativeTimeLong(s.updatedAt)}`));
+    detail.appendChild(detailLine(t('sessions.detailDirectory'), String(s.workspace || '') || '-'));
+    detail.appendChild(detailLine(t('sessions.detailBranch'), sessionBranch(s) || '-'));
+    box.appendChild(detail);
+    // THE CONVERSATION PREVIEW, the codex render_conversation_preview_lines shape: the newest
+    // few lines of the DIALOGUE, whoever said them — user and assistant alternate, because the
+    // question AND the answer are both what the reader skims to recognise the conversation.
+    // The old preview kept only user prompts, which answered "what did I ask" but not "what
+    // did it do about it" — two conversations can share the questions.
+    const msgs = (full && Array.isArray(full.messages)) ? full.messages : [];
+    const lines = [];
+    for (let i = msgs.length - 1; i >= 0 && lines.length < 6; i--) {
+      const m = msgs[i];
+      if (!m) continue;
+      const raw = String((m.content ?? m.text) || '').replace(/\s+/g, ' ').trim();
+      if (!raw) continue;
+      if (m.role === 'user') {
+        if (/<system-reminder>/.test(raw.slice(0, 80)) || raw.startsWith('[hncode]')) continue;
+        lines.push({ who: 'user', text: raw });
+      } else if (m.role === 'assistant' && raw) {
+        lines.push({ who: 'assistant', text: raw });
+      }
+    }
+    if (!lines.length) {
+      box.appendChild(el('div', 'session-transcript-empty', t('sessions.previewEmpty')));
+      return;
+    }
+    lines.reverse();
+    for (const l of lines) {
+      const line = el('div', 'session-transcript-line');
+      // THE SPEAKER IS A QUIET WORD before the text, the codex conversation_content_line form:
+      // the reader separates "me" from "it" by a label, not by guessing the voice.
+      line.appendChild(el('span', 'st-' + l.who, l.who === 'user' ? t('chat.you') : t('chat.ai')));
+      line.appendChild(document.createTextNode(
+        l.text.length > 110 ? l.text.slice(0, 107) + '…' : l.text));
+      box.appendChild(line);
+    }
+  } catch {
+    box.textContent = '';
+    box.appendChild(el('div', 'session-transcript-empty', t('sessions.previewFailed')));
+  }
+}
+
 function sessionRow(s) {
   // A RUNNING SESSION SAYS SO ON ITS ROW, from the pushed snapshot rather than from anything
   // this row asks for. That is what makes two turns running at once legible: each row reports
@@ -438,7 +642,64 @@ function sessionRow(s) {
     const folder = String(s.workspace).split(/[\\/]/).filter(Boolean).slice(-2).join('/');
     row.appendChild(el('div', 'session-why', folder));
   }
-  row.appendChild(el('div', 'session-meta', relativeTime(s.updatedAt) + (s.turns ? ' \u00b7 ' + t('sessions.turns', { n: s.turns }) : '')));
+  // META, THE CODEX FOOTER SHAPE (render_footer_lines): the sort key's own time, then the branch.
+  // The FOLDER IS GONE FROM THE ROW — the group heading above the block already names it, and
+  // repeating the path on every row was a column of the same word. Always drawn, even when the
+  // branch is absent: a row with no branch says "无分支"/"no branch", because a MISSING line and
+  // an EMPTY value look identical after a rebuild. One line, the codex footer always draws one.
+  const branch = sessionBranch(s);
+  if (!branch && s.workspace) row.dataset.branchPending = s.workspace;
+  const knownStats = (() => { const w = String(s.workspace || ''); const h = statsCache.get(w); return (h && h.value) ? h.value : null; })();
+  const meta = el('div', 'session-meta');
+  meta.appendChild(el('span', 'session-meta-time',
+    state.railSortKey === 'created'
+      ? relativeTime(s.createdAt)
+      : relativeTime(s.updatedAt)));
+  meta.appendChild(el('span', 'session-meta-branch', branch || t('sessions.noBranch')));
+  if (knownStats) paintStats(row, knownStats);
+  else if (s.workspace) row.dataset.statsPending = s.workspace;
+  row.appendChild(meta);
+  // EXPANDED: the recent transcript inline, where the codex picker puts it. Loaded lazily on the
+  // first expansion and cached on the row's data, so re-expanding costs nothing and a collapsed
+  // session costs no read at all.
+  const preview = el('div', 'session-transcript');
+  preview.hidden = true;
+  row.appendChild(preview);
+  // A CHEVRON TO EXPAND BY, outside the click-to-open. The row body opens the conversation; the
+  // chevron is the disclosure, and stopping the click there is what keeps the two apart.
+  //
+  // ONE ROW AT A TIME, the codex `expanded_thread_id` rule: opening a row closes whatever else
+  // was open. The rail is a column — a reader comparing two transcripts wants them adjacent, not
+  // forty rows apart with the first one's details scrolled off the top.
+  //
+  // THE MARK IS ALWAYS ›, rotated by CSS when open. Swapping the character AND rotating was a
+  // double transform — the open glyph rotated 90° pointed sideways, which read as a 180° turn.
+  const chevron = el('button', 'session-expand', '\u203A');
+  chevron.type = 'button';
+  chevron.title = t('sessions.expand');
+  chevron.setAttribute('aria-expanded', 'false');
+  const setOpen = (open) => {
+    preview.hidden = !open;
+    row.classList.toggle('expanded', open);
+    chevron.textContent = '\u203A';
+    chevron.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open && !preview.dataset.loaded) {
+      preview.dataset.loaded = '1';
+      loadTranscriptPreview(s, preview);
+    }
+  };
+  chevron.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = preview.hidden;
+    if (open) {
+      for (const other of document.querySelectorAll('#sessionList .session.expanded')) {
+        if (other !== row) other.dispatchEvent(new CustomEvent('session:collapse'));
+      }
+    }
+    setOpen(open);
+  });
+  row.addEventListener('session:collapse', () => setOpen(false));
+  row.appendChild(chevron);
   row.addEventListener('click', () => { openSession(s.id).catch((e) => showContextNotice(t('error.openFailed', { msg: (e && e.message) || e }))); });
   // EACH ROW IS A STOP IN THE TAB ORDER, so the rail can be walked from the keyboard. Without it
   // the only way through forty conversations was the pointer, and the rail is the window's one
@@ -448,21 +709,24 @@ function sessionRow(s) {
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
     if (step) {
       e.preventDefault();
-      const rows = [...document.querySelectorAll('#sessionList .session')];
-      const at = rows.indexOf(row);
-      const next = rows[at + step];
-      // FOCUS ALONE DOES NOT BRING THE ROW INTO VIEW when the rail is scrolled: the caret would
-      // move to a row nobody can see.
-      const moveTo = (n) => { if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } };
-      if (next) moveTo(next);
-      else if (step > 0) {
-        // The last drawn row is not the last session: scrolling in appends the next page, and the
-        // focus has to be carried to it rather than stopping at the edge of the DOM.
-        const before = rows.length;
-        loadMoreSessions();
-        const grown = [...document.querySelectorAll('#sessionList .session')];
-        if (grown.length > before) moveTo(grown[before]);
-      }
+      rowNavKey(e, row);
+      return;
+    }
+    // CTRL+A ARCHIVES THE FOCUSED ROW, the codex picker's inline archive. In the archived view the
+    // same chord RESTORES — one key, whichever half of the store the rail is reading.
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      e.stopPropagation();
+      archiveSessionInline(s, row);
+      return;
+    }
+    // CTRL+T OPENS THE WHOLE TRANSCRIPT in the panel sheet — the codex open_selected_transcript.
+    // The inline preview caps at five prompts; this is the reader's "show me everything this
+    // conversation said, without opening it as the active session".
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't') {
+      e.preventDefault();
+      e.stopPropagation();
+      openSessionTranscript(s);
       return;
     }
     if (e.key === 'Enter' || e.key === ' ') {
@@ -478,6 +742,103 @@ function sessionRow(s) {
     openSessionMenu(e, s);
   });
   return row;
+}
+
+/** Arrow-key navigation shared by both row shapes (dense and comfortable). */
+function rowNavKey(e, row) {
+  const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+  if (!step) return false;
+  const rows = [...document.querySelectorAll('#sessionList .session')];
+  const at = rows.indexOf(row);
+  const next = rows[at + step];
+  // FOCUS ALONE DOES NOT BRING THE ROW INTO VIEW when the rail is scrolled: the caret would
+  // move to a row nobody can see.
+  const moveTo = (n) => { if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } };
+  if (next) moveTo(next);
+  else if (step > 0) {
+    // The last drawn row is not the last session: scrolling in appends the next page, and the
+    // focus has to be carried to it rather than stopping at the edge of the DOM.
+    const before = rows.length;
+    loadMoreSessions();
+    const grown = [...document.querySelectorAll('#sessionList .session')];
+    if (grown.length > before) moveTo(grown[before]);
+  }
+  return true;
+}
+
+/**
+ * Archive (or restore) WITHOUT leaving the rail — the codex picker's inline archive.
+ *
+ * THE ROW LEAVES IMMEDIATELY, like the codex handle_archive_result: the list shrinks at once and
+ * the selection moves to where the row was, instead of waiting for the store read that follows.
+ * The refresh that comes after is a CORRECTION, not the feedback — the reader saw the effect in
+ * the same frame they pressed the key.
+ */
+async function archiveSessionInline(s, row) {
+  const want = !s.archived;
+  const rows = [...document.querySelectorAll('#sessionList .session')];
+  const at = rows.indexOf(row);
+  try {
+    await window.hncode.sessions.setArchived(s.id, want);
+  } catch (e) {
+    showContextNotice(t('sessions.archiveFailed', { msg: (e && e.message) || e }));
+    return;
+  }
+  showContextNotice(want ? t('sessions.archived') : t('sessions.restored'));
+  // TOMBSTONE: block the row from re-appearing until the store settles, the codex seen-key rule.
+  archiveTombstones.set(s.id, Date.now());
+  row.remove();
+  state.sessions = (state.sessions || []).filter((x) => x.id !== s.id);
+  renderSessions(true);
+  // PUT THE FOCUS BACK where the reader was, so a second Ctrl+A walks down the list the way the
+  // terminal's does rather than dropping focus to the body.
+  const grown = [...document.querySelectorAll('#sessionList .session')];
+  const target = grown[Math.min(at, grown.length - 1)];
+  if (target) target.focus();
+  refreshSessions();
+  // THE TOMBSTONE EXPIRES. Once the refresh above has run, the store is authoritative again.
+  setTimeout(() => archiveTombstones.delete(s.id), 3000);
+}
+
+// Session ids just archived/restored inline, with the time they were pressed. Blocks an in-flight
+// store read from putting the row straight back before the store has caught up.
+const archiveTombstones = new Map();
+
+/**
+ * The WHOLE transcript in the panel sheet — the codex Ctrl+T open_selected_transcript.
+ *
+ * NOT the active session. Opening one rewired the window to it; this is a read-only look at a
+ * conversation the reader is deciding about. The rows are the same ones openSession builds, drawn
+ * as plain lines in the panel, so the panel answers "what is in here" without costing a switch.
+ */
+async function openSessionTranscript(s) {
+  showPanel(s.title || t('sessions.untitled'), [t('sessions.previewLoading')]);
+  try {
+    const full = await window.hncode.sessions.read(s.id);
+    const msgs = (full && Array.isArray(full.messages)) ? full.messages : [];
+    const lines = [];
+    for (const m of msgs) {
+      const text = String((m && (m.content ?? m.text)) || '').trim();
+      if (!text) continue;
+      // HARNESS ROWS ARE NOISE in a skim: system reminders and hncode's own markers say nothing a
+      // reader is choosing between sessions to learn.
+      if (/<system-reminder>/.test(text.slice(0, 80)) || text.startsWith('[hncode]')) continue;
+      // PLAIN PREFIXES, no decorative glyphs: the speaker is a WORD, not a symbol a reader has to
+      // learn. "you:" and "ai:" are self-explaining; a triangle and a bullet are not.
+      const who = m.role === 'user' ? 'you:'
+        : m.role === 'assistant' ? 'ai: '
+        : 'sys: ';
+      for (const ln of text.replace(/\r\n/g, '\n').split('\n')) {
+        lines.push(who === 'sys: ' ? `   ${who}${ln}` : `${who} ${ln}`);
+      }
+      lines.push('');
+    }
+    showPanel(s.title || t('sessions.untitled'),
+      lines.length ? lines : [t('sessions.previewEmpty')]);
+  } catch (e) {
+    showPanel(s.title || t('sessions.untitled'),
+      [t('sessions.previewFailed') + ((e && e.message) ? ` — ${e.message}` : '')]);
+  }
 }
 
 /**
@@ -500,6 +861,34 @@ async function copyToClipboard(text) {
     }
   } catch { /* fall through to the DOM API */ }
   try { await navigator.clipboard.writeText(value); return true; } catch { return false; }
+}
+
+/**
+ * Copy a reply as RICH TEXT: the markdown AND its HTML rendering, together.
+ *
+ * THE HTML COMES FROM THE RENDERED BUBBLE, not from a second parser. The message's DOM is already
+ * the truth about what this reply looks like — tables, code blocks, links — so serialising it is
+ * both cheaper and guaranteed to agree with what the reader sees. Images and icons are stripped:
+ * a paste that fetches remote pictures is not a gift, and a local diagram belongs to the session
+ * it was drawn in.
+ */
+async function copyReplyRich(text, node) {
+  const value = String(text == null ? '' : text);
+  if (!value) return false;
+  let html = '';
+  try {
+    if (node) {
+      const clone = node.cloneNode(true);
+      clone.querySelectorAll('img, svg, .caret').forEach((n) => n.remove());
+      html = clone.innerHTML || '';
+    }
+  } catch { /* a plain-text copy is the fallback below */ }
+  try {
+    if (html && window.hncode.clipboard && window.hncode.clipboard.writeHtml) {
+      return !!(await window.hncode.clipboard.writeHtml(value, html));
+    }
+  } catch { /* fall through to plain text */ }
+  return copyToClipboard(value);
 }
 
 /** Read the clipboard, the same way. */
@@ -614,6 +1003,18 @@ function openSessionMenu(e, s) {
   document.querySelectorAll('.ctx-menu').forEach((n) => n.remove());
   const menu = el('div', 'ctx-menu');
   const items = [
+    // ARCHIVE OR RESTORE, BY CURRENT STATE. The rail shows un-archived sessions by default, so a
+    // row in it offers Archive; an archived row (reached by reopening one by id) offers Restore.
+    [s.archived ? t('sessions.unarchive') : t('sessions.archive'), async () => {
+      // AN ARCHIVED SESSION IS KEPT, not deleted. It stays in the store with a flag and leaves the
+      // rail; restoring puts it back. A conversation that has served its purpose is not worth
+      // deleting — the cost block above answers "what did I spend on it", and the file is the record.
+      const want = !s.archived;
+      await window.hncode.sessions.setArchived(s.id, want);
+      showContextNotice(want ? t('sessions.archived') : t('sessions.restored'));
+      if (want && state.currentId === s.id) showNewPane(true);
+      refreshSessions();
+    }],
     [t('sessions.fork'), async () => {
       // A RUNNING TURN IS NOT ON DISK YET. The fork copies the FILE, so the turn in flight would
       // be missing from the copy — a fork that looks like the conversation but silently lacks
@@ -660,6 +1061,17 @@ function openSessionMenu(e, s) {
         showContextNotice(t('sessions.copyFailed'));
       }
     }],
+    // THE TRANSCRIPT, WITHOUT OPENING. The same read-only look the row's Ctrl+T gives; a menu entry
+    // is the discoverable half of that key, which is how a reader learns it exists.
+    [t('sessions.viewTranscript'), async () => {
+      openSessionTranscript(s);
+    }],
+    // REVEAL IN FILE EXPLORER, for a reader who wants the workspace's own tools — the terminal's
+    // session picker cannot offer it, and an app that knows the folder can.
+    ...(s.workspace ? [[t('sessions.reveal'), async () => {
+      try { await window.hncode.shell.reveal(String(s.workspace)); }
+      catch (e) { showContextNotice(t('sessions.copyFailed')); }
+    }]] : []),
     [t('confirm.delete'), async () => {
       // A RUNNING SESSION OWNS ITS FILE. Deleting one while its turn runs leaves the child
       // writing to a path that no longer exists, so the session reappears as a fragment —
@@ -724,9 +1136,18 @@ function openSessionMenu(e, s) {
   // hold it, and opening the conversation to find out means losing the one you were reading. Read
   // from the record rather than the list projection: the list is metadata only by design.
   menu.insertBefore(sessionContextBlock(s), menu.firstChild);
-  menu.style.left = Math.min(e.clientX, window.innerWidth - 180) + 'px';
-  menu.style.top = Math.min(e.clientY, window.innerHeight - 120) + 'px';
+  // ON SCREEN, MEASURED RATHER THAN GUESSED. The menu carries a cost block plus six actions, and the
+  // fixed insets it used (120px tall, 180px wide) were smaller than the thing being placed — so a menu
+  // opened near the bottom or the right edge of the window came out cut off, its last actions outside
+  // the viewport. The node is measured AFTER it is in the DOM but before the reader sees a wrong place,
+  // and each axis clamps against the real height.
+  menu.style.visibility = 'hidden';
   document.body.appendChild(menu);
+  const mw = menu.offsetWidth || 180;
+  const mh = menu.offsetHeight || 240;
+  menu.style.left = Math.max(4, Math.min(e.clientX, window.innerWidth - mw - 4)) + 'px';
+  menu.style.top = Math.max(4, Math.min(e.clientY, window.innerHeight - mh - 4)) + 'px';
+  menu.style.visibility = '';
   const close = () => { menu.remove(); document.removeEventListener('mousedown', onDoc, true); document.removeEventListener('keydown', onKey); };
   const onDoc = (ev) => { if (!menu.contains(ev.target)) close(); };
   const onKey = (ev) => { if (ev.key === 'Escape') close(); };
@@ -796,11 +1217,23 @@ function sessionContextBlock(s) {
   return box;
 }
 function filteredSessions() {
+  // THE LIST IS EVERYTHING; the workspace GROUPS are the structure. A search still narrows,
+  // but there is no folder filter above it anymore — the group headings are the navigation.
+  const base = state.sessions;
   const q = ($('#searchInput').value || '').trim().toLowerCase();
-  if (!q) return state.sessions;
-  return state.sessions.filter((s) => String(s.title).toLowerCase().includes(q)
-    || String(s.preview).toLowerCase().includes(q)
-    || String(s.workspace).toLowerCase().includes(q));
+  if (!q) return base;
+  // THE CODEX FIELD SET: title, preview, workspace — and the id and git branch, which are what a
+  // reader actually has when they have lost a session ("it was on main", or a fragment of the id
+  // from a share link). The branch is the CACHED one, never a fresh probe: search must stay free.
+  return base.filter((s) => {
+    if (String(s.title).toLowerCase().includes(q)) return true;
+    if (String(s.preview).toLowerCase().includes(q)) return true;
+    if (String(s.workspace).toLowerCase().includes(q)) return true;
+    if (String(s.id || '').toLowerCase().includes(q)) return true;
+    const hit = branchCache.get(String(s.workspace || ''));
+    if (hit && hit.branch && hit.branch.toLowerCase().includes(q)) return true;
+    return false;
+  });
 }
 
 function renderSessions(reset = true) {
@@ -832,39 +1265,114 @@ function renderSessions(reset = true) {
     return;
   }
 
-  const from = state.sessionShown || 0;
-  const to = Math.min(shown.length, from + SESSIONS_PER_PAGE);
-  // A HUNDRED ROWS IN ONE ORDER IS A LIST NOBODY FINDS ANYTHING IN. The rows arrive newest first,
-  // and a separator at each boundary is the smallest thing that makes the order readable — it
-  // marks the group the reader is in without restructuring what the paging appends to.
-  let lastGroup = from > 0 ? dayGroup(shown[from - 1].updatedAt) : null;
-  for (let i = from; i < to; i++) {
-    const group = dayGroup(shown[i].updatedAt);
-    if (group !== lastGroup) {
-      list.appendChild(el('div', 'rail-group', group));
-      lastGroup = group;
-    }
-    list.appendChild(sessionRow(shown[i]));
+  // WORKSPACE GROUPS, as disclosure CARDS: one card per workspace — path, count, a chevron —
+  // DEFAULT COLLAPSED, and clicking it reveals that folder's sessions. The card is a row like a
+  // session row: same height, same hover, same click. "Which project" is answered by browsing:
+  // you see the folders, you open the one you want.
+  //
+  // ALWAYS OPEN: the workspace whose session is currently on screen, so the reader never lands
+  // in a rail where the conversation they are in is hidden behind a fold. The open set persists
+  // across rebuilds, keyed by the workspace path.
+  const keyField = state.railSortKey === 'created' ? 'createdAt' : 'updatedAt';
+  const arranged = shown.slice().sort((a, b) =>
+    (Number(b[keyField]) || 0) - (Number(a[keyField]) || 0));
+  const groups = [];
+  const byKey = new Map();
+  for (const s of arranged) {
+    const key = String(s.workspace || '') || '\u0000none';
+    let g = byKey.get(key);
+    if (!g) { g = { key, sessions: [] }; byKey.set(key, g); groups.push(g); }
+    g.sessions.push(s);
   }
-  state.sessionShown = to;
+  groups.sort((a, b) =>
+    (Number(b.sessions[0]?.[keyField]) || 0) - (Number(a.sessions[0]?.[keyField]) || 0));
+  // THE HEADING IS THE SHORTEST NAME THAT IS UNAMBIGUOUS. The folder's own name alone is what a
+  // reader recognises; the longer form is only needed when two groups would otherwise share it,
+  // and then the tail is extended until the colliding names differ. Computed after grouping, when
+  // every name in the rail is known at once.
+  const nameCount = new Map();
+  for (const g of groups) {
+    const leaf = (displayPath(g.key) || t('sessions.noFolder')).replace(/\/+$/, '').split('/').pop() || t('sessions.noFolder');
+    g.heading = leaf;
+    nameCount.set(leaf, (nameCount.get(leaf) || 0) + 1);
+  }
+  for (const g of groups) {
+    const leaf = (displayPath(g.key) || t('sessions.noFolder')).replace(/\/+$/, '').split('/').pop() || t('sessions.noFolder');
+    if (nameCount.get(leaf) > 1) g.heading = displayPath(g.key);
+  }
+  for (const g of groups) {
+    // THE OPEN ONE STAYS OPEN without entering the remembered set: it follows the active
+    // session, so switching conversations moves the open group with it.
+    g.open = state.workspaceOpen.has(g.key) || g.sessions.some((s) => s.id === state.currentId);
+  }
+  for (const g of groups) {
+    list.appendChild(groupHeading(g));
+    if (g.open) for (const s of g.sessions) list.appendChild(sessionRow(s));
+  }
 }
 
 /**
- * Which bucket a timestamp belongs to, as the label to print.
- *
- * Compared by calendar day, not by elapsed hours: something from 23:30 last night is "yesterday"
- * at 00:30, even though it is only an hour old.
+ * One workspace group card: the path, the count, the chevron. Clicking toggles the block of
+ * sessions under it; the open set is remembered so a rebuild does not close what the reader
+ * opened.
  */
-function dayGroup(ts) {
-  const at = Number(ts) || 0;
-  if (!at) return t('sessions.groupEarlier');
-  const now = new Date();
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const day = 86400_000;
-  if (at >= midnight) return t('sessions.groupToday');
-  if (at >= midnight - day) return t('sessions.groupYesterday');
-  if (at >= midnight - 7 * day) return t('sessions.groupWeek');
-  return t('sessions.groupEarlier');
+function groupHeading(g) {
+  const open = g.open;
+  const head = el('button', 'rail-group' + (open ? ' open' : ''));
+  head.type = 'button';
+  head.setAttribute('aria-expanded', open ? 'true' : 'false');
+  // THE MARK IS ALWAYS ›, rotated by CSS when open. Swapping the character AND rotating was a
+  // double transform — ⌄ rotated 90° points left, which read as a 180° turn.
+  head.appendChild(el('span', 'rail-group-mark', '\u203A'));
+  head.appendChild(el('span', 'rail-group-path', g.heading || t('sessions.noFolder')));
+  head.appendChild(el('span', 'rail-group-count', String(g.sessions.length)));
+  // THE SESSIONS INSERT IN PLACE, the same frame the reader clicks. A full renderSessions(true)
+  // rebuilt the whole rail per click — with hundreds of rows that is one wasted rebuild and a
+  // visible lag between the press and the list appearing. The rows are built right here and
+  // inserted after the heading; folding removes them again in the same way.
+  //
+  // PRE-BUILT AND CACHED ON THE GROUP. The rows exist before the first click, so opening is
+  // insertion, not construction — and every later click reuses them until a refresh rebuilds
+  // the group (the cached node list is then dropped with the rest of the rail).
+  const rowsFor = () => {
+    if (!g._rows) g._rows = g.sessions.map(sessionRow);
+    return g._rows;
+  };
+  head.addEventListener('click', () => {
+    const nowOpen = !state.workspaceOpen.has(g.key);
+    if (nowOpen) {
+      state.workspaceOpen.add(g.key);
+      head.classList.add('open');
+      head.setAttribute('aria-expanded', 'true');
+      const frag = document.createDocumentFragment();
+      for (const row of rowsFor()) frag.appendChild(row);
+      head.after(frag);
+    } else {
+      state.workspaceOpen.delete(g.key);
+      head.classList.remove('open');
+      head.setAttribute('aria-expanded', 'false');
+      for (const row of rowsFor()) row.remove();
+    }
+  });
+  return head;
+}
+
+/**
+ * THE HOME COMES FROM THE MAIN PROCESS (window.hncode.home(), fetched once at startup) because
+ * the renderer has no Node and os does not exist here — an earlier attempt called os.homedir()
+ * directly and took the whole rail down with a ReferenceError on the first render.
+ */
+let _userHome = '';
+/** Full workspace path, home-relative when it is inside home. Used by group headings. */
+function displayPath(p) {
+  const norm = String(p || '').replace(/[\\/]+/g, '/');
+  const home = _userHome.replace(/[\\/]+/g, '/');
+  if (home && (norm.toLowerCase() === home.toLowerCase()
+      || norm.toLowerCase().startsWith(home.toLowerCase() + '/'))) {
+    const rel = norm.slice(home.length);
+    return rel ? '~' + rel : '~';
+  }
+  return norm;
 }
 
 /** Append the next page when the rail is scrolled near its end. */
@@ -875,7 +1383,12 @@ function loadMoreSessions() {
 }
 
 async function refreshSessions() {
-  const next = await window.hncode.sessions.list();
+  // THE ARCHIVE VIEW READS THE OTHER SIDE OF THE STORE. Everything downstream — merge, render, the
+  // context menu — is identical; only the source differs. Pending entries are a live-view idea and
+  // are skipped below for the archived side.
+  const next = state.railArchived
+    ? await window.hncode.sessions.listArchived()
+    : await window.hncode.sessions.list();
   // A TURN ENDS FREQUENTLY AND THE RAIL RARELY GAINS OR LOSES A ROW. Comparing the ids and titles skips the
   // rebuild that `updatedAt` alone would always trigger — that field changes on every turn, so a full
   // comparison meant a hundred rows were rebuilt every time one finished.
@@ -884,12 +1397,16 @@ async function refreshSessions() {
   // turn ends, so a read in between returned a list without it — and assigning that list over the top
   // deleted the row the window had just added. The optimistic entries are the ones with a pending mark.
   const live = Array.isArray(next) ? next : [];
-  const onDisk = new Set(live.map((s) => s.id));
+  // TOMBSTONES HOLD. A row just archived/restored inline stays out of the merged list until its
+  // tombstone expires — the codex seen-key rule: an older page already in flight cannot put the
+  // session back into the picker in between.
+  const onDisk = new Set(live.filter((s) => !archiveTombstones.has(s.id)).map((s) => s.id));
+  const liveNoTombstone = live.filter((s) => !archiveTombstones.has(s.id));
   // A PENDING ROW SURVIVES ONLY WHILE THE DISK LACKS IT. As soon as the record is written the real entry
   // wins — including its title, which the server derives from the first line. Keeping the optimistic one on
-  // top is what left a named conversation showing "untitled".
-  const pending = (state.sessions || []).filter((s) => s._pending && !onDisk.has(s.id));
-  const merged = [...pending, ...live];
+  // top is what left a named conversation showing "untitled". No optimistic row exists on the archived side.
+  const pending = state.railArchived ? [] : (state.sessions || []).filter((s) => s._pending && !onDisk.has(s.id));
+  const merged = [...pending, ...liveNoTombstone];
   const prev = state.sessions || [];
   const sameShape = prev.length === merged.length
     && prev.every((s, i) => s.id === merged[i].id && s.title === merged[i].title);
@@ -1081,13 +1598,16 @@ async function openSession(id, opts = {}) {
     // AND THE DRAFT IN THE BOX. It is the same kind of work as a queued line — already written,
     // not yet sent — and switching away threw it out. Parked by session and brought back, so
     // moving between two conversations never costs what was typed.
+    //
+    // THE PARK IS ON DISK, not only in memory. A draft that survives a session switch but not a
+    // window restart is half a park: the user who quit mid-sentence loses the sentence anyway.
+    // localStorage under the session id, the same store the prompt history uses.
     const box = $('#prompt');
     if (box) {
       const leaving = String(box.value || '');
-      if (leaving.trim()) state.draftsBySession.set(state.currentId, leaving);
-      else state.draftsBySession.delete(state.currentId);
+      parkDraft(state.currentId, leaving);
       // The `input` handler is what keeps the send button and the queue in step.
-      box.value = state.draftsBySession.get(id) || '';
+      box.value = loadDraft(id);
       box.dispatchEvent(new Event('input', { bubbles: true }));
     }
   }
@@ -1349,6 +1869,51 @@ function cachedMarkdown(text) {
   return copy;
 }
 
+/**
+ * The action buttons an assistant message's directives offer.
+ *
+ * THE RECOGNISED SET is the git verbs codex's own renderer acts on. Each button runs the command
+ * through the same shell escape `!` uses, so the output lands in a tool card like every other
+ * command, and the CWD comes from the directive's own attribute — a model that annotated the reply
+ * with a cwd means THAT folder, not whatever the window has open.
+ *
+ * CLICKING IS DELIBERATE. A directive is a suggestion the model made, not a command that ran: the
+ * button runs it, and the reader decides.
+ */
+function directiveActions(text) {
+  const out = [];
+  const DIRECTIVE_RUNS = {
+    'git-commit': (a) => ({ cmd: `git commit -m ${JSON.stringify(a.message || 'commit')}` }),
+    'git-push': (a) => ({ cmd: `git push ${a.remote || ''} ${a.branch || ''}`.trim() }),
+    'git-stage': (a) => ({ cmd: `git add ${a.path || '.'}`.trim() }),
+    'git-create-branch': (a) => ({ cmd: `git switch -c ${JSON.stringify(a.branch || '')}`.trim() }),
+    'git-create-pr': (a) => ({
+      // GH FIRST, the codex shape: `gh pr create` is the whole job when it is installed. Without
+      // it the reader is pointed at the compare URL git gives us, which GitHub turns into the
+      // same pull request after two clicks.
+      cmd: `gh pr create${a.is_draft ? ' --draft' : ''}${a.title ? ` --title ${JSON.stringify(a.title)}` : ''}`,
+      fallback: 'git remote get-url origin',
+    }),
+  };
+  const dirs = findDirectives(String(text || ''));
+  for (const d of dirs) {
+    const run = DIRECTIVE_RUNS[d.name];
+    if (!run) continue;
+    const spec = run(d.attributes || {});
+    if (!spec.cmd) continue;
+    const btn = el('button', 'msg-directive', d.name.replace(/^git-/, 'git ').replace(/-([a-z])/g, (_, c) => ' ' + c.toUpperCase()));
+    btn.type = 'button';
+    btn.title = spec.cmd;
+    btn.addEventListener('click', () => {
+      btn.disabled = true;
+      const inDir = (d.attributes && d.attributes.cwd) || '';
+      void runShellEscape(inDir ? `cd ${JSON.stringify(inDir)}; ${spec.cmd}` : spec.cmd);
+    });
+    out.push(btn);
+  }
+  return out;
+}
+
 /** Build the DOM for one message, appended into `frag`. `isNew` marks it for the entrance animation. */
 /**
  * A message's text, with any environment block removed.
@@ -1414,9 +1979,19 @@ function msgIcon(kind) {
   svg.setAttribute('stroke-width', '1.4');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
-  const d = kind === 'check'
-    ? 'M3.5 8.5l3 3 6-6.5'
-    : 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7';
+  // ONE STROKE LANGUAGE: 1.4 stroke, round caps and joins, everything inside the same 16 grid. A
+  // path per kind; none of them is a font glyph, so none of them can render as a box.
+  const paths = {
+    // A tick, the success mark.
+    check: 'M3.5 8.5l3 3 6-6.5',
+    // Two overlapping pages, copy.
+    copy: 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7',
+    // A framed picture with mountains and a sun, save-image.
+    image: 'M2.5 3.5h11v9h-11zM2.5 10l3.5-3.5 3 3 2-2 2.5 2.5M10.2 6.2a.7.7 0 1 0 1.4 0 .7.7 0 0 0-1.4 0',
+    // A page with folded corner and text lines, export-markdown.
+    doc: 'M4 2h5.5L12.5 5v9h-8.5zM9.5 2v3.5H12.5M6 8.5h4M6 11h4',
+  };
+  const d = paths[kind] || paths.copy;
   const path = document.createElementNS(NS, 'path');
   path.setAttribute('d', d);
   svg.appendChild(path);
@@ -1506,6 +2081,18 @@ function renderMessageInto(frag, m, isNew = false) {
   const row = el('div', 'msg-row');
   row.appendChild(txt);
   body.appendChild(row);
+  // ASSISTANT DIRECTIVES become action buttons under the reply. `::name{attrs}` in the model's
+  // markdown is a claim the harness can act on — ::git-commit, ::git-push — and a button the reader
+  // clicks is how the claim becomes a command without retyping it into the composer. Recognised
+  // names only: an unknown directive renders as it is, still readable, not a dead button.
+  if (m.role === 'assistant' && !m.streaming) {
+    const actions = directiveActions(m.text);
+    if (actions.length) {
+      const bar = el('div', 'msg-directives');
+      for (const a of actions) bar.appendChild(a);
+      body.appendChild(bar);
+    }
+  }
   if (m.role === 'assistant') {
     // AN ICON BESIDE THE WORD. The label says what it does and the icon lets it be found without reading, which
     // is what a reader scanning a long reply does. The icon swaps to a tick on success — a word changing to
@@ -1518,9 +2105,12 @@ function renderMessageInto(frag, m, isNew = false) {
     copy.addEventListener('click', async () => {
       // THROUGH THE MAIN PROCESS: the DOM clipboard refuses to work unless the document has
       // focus, and it said so by throwing into a catch that showed an exclamation mark.
+      // RICH, not plain: the bubble's own DOM is the HTML flavour, so a paste into Word or an
+      // email keeps the tables and code blocks this reply drew.
       const label = copy.querySelector('.msg-copy-label');
       const icon = copy.querySelector('svg');
-      if (await copyToClipboard(m.text)) {
+      const bubble = copy.closest('.msg-row')?.querySelector('.msg-text');
+      if (await copyReplyRich(m.text, bubble)) {
         if (label) label.textContent = t('chat.copied');
         if (icon) icon.replaceWith(msgIcon('check'));
         copy.classList.add('done');
@@ -1550,6 +2140,111 @@ function renderMessageInto(frag, m, isNew = false) {
   }
   frag.appendChild(node);
 
+}
+
+/**
+ * The codex turn_details fold: TOOL-ONLY rows that a turn has finished with collapse into ONE
+ * summary line — `▸ Ran 3 commands` / `▸ Explored files · ran 2 commands` — and clicking it
+ * reveals the cards underneath. A turn that read four files and grepped twice is six cards in a
+ * wall the reader scrolls past; codex folds exactly these (TurnRow::Tools, label() in
+ * turn_details.rs) and reveals them on demand.
+ *
+ * THE SHAPE OF THE FOLD. A segment is everything between two prompts. EVERYTHING the model did
+ * in it — the reasoning, the tool calls — folds into ONE summary line; only the final prose
+ * answer stays visible. The codex fold holds the reasoning rows INSIDE the group
+ * (ActivityDetails pushes them between the calls), so opening it shows the whole work trail in
+ * order, and the answer never hides behind it. A still-streaming segment renders as an OPEN
+ * group: the reader watches the work happen, and it folds the moment the answer arrives.
+ */
+function toolGroupLabel(tools) {
+  // THREE BUCKETS, not two. A call that CHANGED a file (Edit / Write / MultiEdit) is neither
+  // "read" nor "ran a command", and folding it into the run count told the reader a group of six
+  // edits ran six commands. Each bucket carries its own number, because a bare "explored files"
+  // left the reader unable to tell a glance at one file from a sweep through twenty.
+  let read = 0;
+  let wrote = 0;
+  let ran = 0;
+  for (const t of tools) {
+    // BOTH SHAPES: a live entry is the tool object itself; a saved entry (loaded from disk)
+    // wraps it as { saved }. The NAME lives one level down on the saved form.
+    const name = (t.saved ? t.saved.name : t.name) || '';
+    if (/^(Read|Grep|Glob|FileLines|ReadMediaFile)$/.test(name)) read++;
+    else if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(name)) wrote++;
+    else ran++;
+  }
+  const parts = [];
+  if (wrote) parts.push(t('sessions.toolGroupWrote', { n: wrote }));
+  if (read) parts.push(t('sessions.toolGroupExplored', { n: read }));
+  if (ran) parts.push(t('sessions.toolGroupRan', { n: ran }));
+  return parts.join(t('sessions.toolGroupSep'));
+}
+
+/**
+ * A stable id for one message object, in a WeakMap.
+ *
+ * The fold's open/closed state has to survive a repaint, and the key it survives on must not move.
+ * An array index does move: paging older history PREPENDS rows, every index below shifts, and a
+ * group the reader opened closes by itself. The object is the only stable identity — a rebuild
+ * makes fresh DOM but keeps the same message objects, and paging keeps them too.
+ */
+const msgIds = new WeakMap();
+let msgIdSeq = 0;
+function stableMsgId(m) {
+  if (!m || typeof m !== 'object') return 'msg-x';
+  let id = msgIds.get(m);
+  if (!id) { id = 'msg-' + (++msgIdSeq); msgIds.set(m, id); }
+  return id;
+}
+
+/**
+ * The whole segment's contents in one fold. EVERYTHING goes in: the reasoning rows and the tool
+ * cards, in the order they happened (the codex ActivityDetails positions details between calls).
+ * `live` keeps the group open while the turn is running.
+ */
+function toolGroupRow(group, foldId) {
+  const row = el('div', 'tool-fold');
+  row.dataset.foldId = foldId;
+  const head = el('button', 'tool-fold-head');
+  head.type = 'button';
+  head.appendChild(el('span', 'tool-fold-mark', '\u203A'));
+  head.appendChild(el('span', 'tool-fold-label', toolGroupLabel(group.tools)));
+  if (group.live) head.appendChild(el('span', 'tool-fold-live', t('chat.working')));
+  row.appendChild(head);
+  // THE BODY ANIMATES, so it is never `hidden`: `display: none` cannot interpolate. The grid row in
+  // style.css goes 0fr -> 1fr, and the inner element carries the surface so nothing is drawn while
+  // the group is closed. `aria-hidden` still tells a screen reader the content is not shown.
+  const body = el('div', 'tool-fold-body');
+  const inner = el('div', 'tool-fold-inner');
+  // THE CONTENT IN ORDER: each segment message renders whole (reasoning row + its cards) into the
+  // body, so opening shows the trail as it happened.
+  for (const m of group.raw) {
+    inner.appendChild(renderMessageNode(m));
+  }
+  body.appendChild(inner);
+  row.appendChild(body);
+  const setOpen = (open) => {
+    row.classList.toggle('open', open);
+    row.querySelector('.tool-fold-mark').textContent = '\u203A';
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    body.setAttribute('aria-hidden', open ? 'false' : 'true');
+    // A CLOSED GROUP IS NOT REACHABLE BY TAB. Without this its buttons stay in the tab order even
+    // though the row is zero high, so a keyboard reader lands on something they cannot see.
+    if ('inert' in body) body.inert = !open;
+    if (open) toolFolds.add(foldId); else toolFolds.delete(foldId);
+  };
+  head.addEventListener('click', () => setOpen(!row.classList.contains('open')));
+  // A LIVE GROUP OPENS WITHOUT ENTERING THE SET. Its open-ness is the turn still running, not a
+  // reader's choice — putting the id in toolFolds here pinned every live segment open for good:
+  // when the answer landed and the rebuild folded the group, the restore branch found the id the
+  // live pass had planted and re-opened it. A finished segment folds unless the reader personally
+  // opened it.
+  if (group.live) {
+    row.classList.add('open');
+    head.setAttribute('aria-expanded', 'true');
+    body.setAttribute('aria-hidden', 'false');
+  } else if (toolFolds.has(foldId)) setOpen(true);
+  else setOpen(false);
+  return row;
 }
 
 /**
@@ -1667,7 +2362,51 @@ function renderMessages() {
   // compaction — none of which means "these messages just arrived". Every row would otherwise
   // fade in at once, which reads as the whole conversation being replayed.
   const frag = document.createDocumentFragment();
-  for (const m of state.messages) renderMessageInto(frag, m);
+  // THE FOLD WALK, the codex turn segment: between two prompts, EVERYTHING the model did —
+  // reasoning rows, tool calls — goes into ONE group; only the final prose answer stays
+  // outside. A group STARTS at the first assistant row after a prompt and ENDS at prose (the
+  // answer). A segment whose answer has not arrived yet (still streaming) renders OPEN so the
+  // reader watches the work; when the answer lands, the rebuild folds it.
+  //
+  // BOTH SHAPES OF THE SAME FACT. Live, the tools hang off assistant messages (`m.tools`);
+  // loaded from disk, each call is its OWN `role:"tool"` row and the assistant rows that carried
+  // them were dropped as prose-free. The walk folds whichever shape it meets, so a reloaded
+  // transcript folds exactly the way its live pass did.
+  let pending = null;
+  const flushTools = () => {
+    if (pending && pending.tools.length) {
+      frag.appendChild(toolGroupRow(pending, pending.foldId));
+    }
+    pending = null;
+  };
+  for (const m of state.messages) {
+    const isToolRow = m.role === 'tool' && m.tool;
+    const liveTools = m.role === 'assistant' && Array.isArray(m.tools) && m.tools.length > 0;
+    const liveThinking = m.role === 'assistant' && !!String(m.thinking || '').trim();
+    if (m.role === 'user' || (m.role === 'assistant' && !!String(m.text || '').trim())) {
+      // A PROMPT OR THE ANSWER ends the segment; it renders in place.
+      flushTools();
+      renderMessageInto(frag, m);
+      continue;
+    }
+    if (isToolRow || liveTools || liveThinking) {
+      if (!pending) {
+        // THE ID IS THE SEGMENT'S FIRST MESSAGE OBJECT, not a counter and not an index. A counter
+        // changes on every rebuild, so the reader's choice could never be found again and an opened
+        // fold snapped shut at the next repaint; an index moves when paging prepends older rows. The
+        // object survives both.
+        pending = { tools: [], raw: [], live: !!m.streaming, foldId: 'fold-' + stableMsgId(m) };
+      }
+      if (m.streaming) pending.live = true;
+      pending.raw.push(m);
+      if (liveTools) for (const t of m.tools) pending.tools.push(t);
+      else if (isToolRow) pending.tools.push({ saved: m.tool });
+      continue;
+    }
+    flushTools();
+    renderMessageInto(frag, m);
+  }
+  flushTools();
   body.appendChild(frag);
   // THE ROOM'S LINES GO BELOW THE MESSAGES, and they are drawn from the same builder the transcript uses, so a
   // line between two people and a reply from the model are the same kind of object on screen.
@@ -2092,29 +2831,37 @@ function renderTool(tool, isNew = false) {
   // COPYING A CARD'S OUTPUT IS THE ONE THING A TERMINAL DOES BETTER — select and copy is a drag
   // there, and the card had no way at all. The button sits on the summary row and stops the click
   // from reaching the toggle behind it.
+// THE CARD'S COPY BUTTON, an SVG icon like every other button in the window. Words ("copy"/"ok")
+// were the interim answer to a glyph that fonts may lack; the drawn icon is the real answer — the
+// same stroke language, round caps, and it cannot render as a box.
   const copyText = tool.diff ? (tool.diff.raw || tool.output || '') : (tool.output || '');
   if (String(copyText).trim()) {
-    const copy = el('button', 'tool-copy', '\u29c9');
+    const copy = el('button', 'tool-copy');
     copy.type = 'button';
     copy.title = t('tool.copy');
+    copy.appendChild(msgIcon('copy'));
     copy.addEventListener('click', async (e) => {
       e.stopPropagation();
       // THROUGH THE MAIN PROCESS. `navigator.clipboard` throws "Document is not focused" when the
       // window is not the focused one, and this catch turned that into a quiet "!" — a button that
       // had failed looked exactly like one that had done nothing.
       if (await copyToClipboard(String(copyText))) {
-        copy.textContent = '\u2713';
+        copy.replaceChildren(msgIcon('check'));
+        copy.classList.add('done');
       } else {
-        copy.textContent = '!';
+        copy.classList.add('failed');
       }
-      setTimeout(() => { copy.textContent = '\u29c9'; }, 1400);
+      setTimeout(() => {
+        copy.replaceChildren(msgIcon('copy'));
+        copy.classList.remove('done', 'failed');
+      }, 1400);
     });
     sum.appendChild(copy);
   }
 
-  // A CHEVRON, NOT A TRIANGLE. `▶` renders as a filled arrowhead that reads as a media control;
-  // `›` is the angle every disclosure in this window uses, and it turns on open like the rest.
-  sum.appendChild(el('span', 'tool-chevron', '›'));
+  // THE DISCLOSURE ANGLE, drawn by CSS (.tool-chevron::after) — an empty span that carries the
+  // rotation state, never a typed character.
+  sum.appendChild(el('span', 'tool-chevron'));
   // The toggle starts from what is ON SCREEN, not from the stored flag: a failed card renders open
   // while `tool.open` is still undefined, so `!tool.open` would keep it open on the first click.
   sum.addEventListener('click', () => {
@@ -2260,6 +3007,11 @@ function renderDiff(diff) {
   const paint = (rows) => {
     box.textContent = '';
     for (const row of rows || []) {
+      // A GAP IS NOT A ROW. The unchanged lines it stands for were elided, and the rows around it
+      // already say what happened — a blank row between them reads as a missing result, and a mark
+      // in the margin reads as a scrollbar handle that belongs to no scrollbar. The terminal does
+      // the same (see src/rows-tool-result.js).
+      if (row.type === 'gap') continue;
       const kind = row.type === 'add' ? 'add' : row.type === 'del' ? 'del' : 'ctx';
       const line = el('div', 'diff-row ' + kind);
       line.appendChild(el('span', 'diff-num', row.no == null ? '' : String(row.no)));
@@ -2291,8 +3043,9 @@ function renderDiff(diff) {
   return box;
 }
 
-/** Lines that name a failure, in the shapes CLI tools actually print them. */
-const ERROR_LINE = /\b(error|failed|failure|fatal|exception|traceback|cannot|refused|denied|panic)\b|\bexit code [1-9]|✗|✖|ERR!/i;
+/** Lines that name a failure, in the shapes CLI tools actually print them. ASCII only: a failure glyph in the
+ *  pattern matches tool output that PRINTS the glyph rather than a failure, and reads as noise. */
+const ERROR_LINE = /\b(error|failed|failure|fatal|exception|traceback|cannot|refused|denied|panic)\b|\bexit code [1-9]|ERR!/i;
 
 /** The fallback: the raw output, still coloured when it happens to look like a diff. */
 function renderPlain(output, args, isDiff = false) {
@@ -2540,16 +3293,37 @@ function paintUndoList() {
   }
 }
 
-/** The confirmation line, and the button that becomes real once a row is picked. */
+/** The confirmation line, and the buttons that become real once a row is picked. */
 function paintUndoConfirm() {
   const box = $('#undoConfirm');
   const go = $('#undoGo');
+  const edit = $('#undoEdit');
   if (!box || !go) return;
-  if (undoChosen == null) { box.hidden = true; go.disabled = true; return; }
+  if (undoChosen == null) { box.hidden = true; go.disabled = true; if (edit) edit.disabled = true; return; }
   const drops = undoPicks.length - undoChosen;
   box.hidden = false;
   go.disabled = false;
+  if (edit) edit.disabled = false;
   box.textContent = t('undo.confirm', { n: drops });
+}
+
+/**
+ * The prompt the picked row holds, WHOLE. `undoLabel` truncates for display; edit wants the
+ * real text, which is what the reader wrote and what they expect to get back.
+ */
+function undoPromptText(m) {
+  return String((m && (m.content ?? m.text)) || '');
+}
+
+/** Put a prompt back into the composer, whichever of the two is on screen. */
+function restorePromptToComposer(text) {
+  const box = $('#newPane').hidden ? $('#prompt') : $('#newPrompt');
+  if (!box) return;
+  box.value = text;
+  box.style.height = '';
+  box.focus();
+  box.setSelectionRange(text.length, text.length);
+  box.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 function openUndoSheet() {
@@ -2593,6 +3367,78 @@ $('#undoGo')?.addEventListener('click', () => {
     showContextNotice(t('undo.failed', { msg: '' }));
   });
 });
+
+/**
+ * EDIT, not just rewind. The picked prompt comes back into the composer AND the turns after it are
+ * dropped — the codex backtrack shape: "I misspoke, let me say it again" is one decision, and making
+ * the reader rewind first and retype second loses what they wrote.
+ */
+$('#undoEdit')?.addEventListener('click', () => {
+  if (undoChosen == null || !state.currentId) return;
+  const drops = undoPicks.length - undoChosen;
+  const prompt = undoPromptText(undoPicks[undoChosen]);
+  const go = $('#undoGo');
+  const edit = $('#undoEdit');
+  go.disabled = true;
+  if (edit) edit.disabled = true;
+  window.hncode.turn.undo(state.currentId, drops).then((r) => {
+    $('#undoSheet').hidden = true;
+    if (r && r.error) { showContextNotice(t('undo.failed', { msg: r.error })); return; }
+    if (r && Array.isArray(r.messages)) {
+      openSession(state.currentId, { keepQueue: true })
+        .then(() => restorePromptToComposer(prompt))
+        .catch(() => { /* the rewind still happened; the prompt is in the notice below */ });
+    }
+    showContextNotice(t('undo.editDone', { n: r && r.count ? r.count : drops }));
+  }).catch(() => {
+    go.disabled = false;
+    if (edit) edit.disabled = false;
+    showContextNotice(t('undo.failed', { msg: '' }));
+  });
+});
+
+/**
+ * ESC BACKTRACK, the codex shape: the first Esc primes it (and the footer hint says so), the second
+ * opens this sheet. A reader who missespoke reaches it in two keystrokes instead of remembering that
+ * a rewind button exists somewhere.
+ */
+let backtrackPrimed = null;   // the timer that un-primes, or null
+
+function primeBacktrack() {
+  if (backtrackPrimed) return false;
+  if (!$('#newPane').hidden) return false;     // nothing to backtrack on an empty session
+  if (!state.currentId) return false;
+  backtrackPrimed = setTimeout(() => { backtrackPrimed = null; paintBacktrackHint(false); }, 2500);
+  paintBacktrackHint(true);
+  return true;
+}
+
+/** The composer's hint line, primed or not. Reuses the mic-note slot to avoid a new row. */
+function paintBacktrackHint(on) {
+  const note = $('#micNote');
+  if (!note) return;
+  note.textContent = on ? t('undo.primed') : '';
+  note.hidden = !on;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.repeat) return;
+  // A sheet owns Escape first — every one of them answers it — so backtrack only primes from the plain
+  // view, where nothing else is waiting for the key.
+  const anySheet = ['#undoSheet', '#confirmSheet', '#panelSheet', '#pickSheet', '#editorSheet',
+    '#keysSheet', '#captureSheet', '#collabChatSheet', '#collabInfoSheet']
+    .some((sel) => { const n = $(sel); return n && !n.hidden; });
+  if (anySheet || state.activeTurn) return;
+  if (backtrackPrimed) {
+    clearTimeout(backtrackPrimed);
+    backtrackPrimed = null;
+    paintBacktrackHint(false);
+    e.preventDefault();
+    openUndoSheet();
+  } else if (primeBacktrack()) {
+    e.preventDefault();
+  }
+}, true);
 
 // THE ROOM, IN A SHEET. The lines themselves are drawn in the transcript; this is where a reader goes to read
 // them and to say one.
@@ -3319,6 +4165,41 @@ function updateContextRing(tokens, max, breakdown) {
 }
 
 
+/**
+ * Pull the trailing unterminated table out of a streaming bubble's text, holding it on the
+ * message. THE CLI's holdbackTail (tui.js), ported: the scan is a TAIL SCAN, deliberately —
+ * a table that closed several paragraphs ago is stable and never re-enters the holdback.
+ *
+ * THE HELD TEXT IS NOT LOST. `m.text` keeps everything (the hold lives on `m._held`), so the
+ * turn-end rebuild — which reads `m.text` — paints the whole reply including the completed
+ * table. The hold is a delay, not a loss.
+ */
+function holdbackTail(m) {
+  if (!m || typeof m.text !== 'string') return;
+  const lines = m.text.split('\n');
+  const isTableSep = (l) => /^\s*\|?\s*:?-{2,}.*\|/.test(l) || /^\s*\|[-: ]+\|/.test(l);
+  // Walk BACKWARD for the start of the trailing pipe-table run: a line with a pipe, walking up
+  // while every line above it also has one and there is no blank line between. A header is only
+  // CONFIRMED when a delimiter follows it; prose ending in a pipe character is left alone.
+  let start = lines.length;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i];
+    if (!l.trim()) break;                    // a blank line ends any run
+    if (!l.includes('|')) break;             // non-table prose ends the run
+    start = i;
+  }
+  if (start >= lines.length) { m._held = ''; return; }
+  const tail = lines.slice(start);
+  // A CONFIRMED table needs the delimiter pair. Without one, the run might be a single stray
+  // pipe line — hold it anyway while streaming (one line), because its delimiter may be the very
+  // next chunk; the turn-end flush releases it if it never comes.
+  const confirmed = tail.some(isTableSep);
+  if (!confirmed && tail.length > 1) { m._held = ''; return; }
+  m._held = tail.join('\n');
+  m.text = lines.slice(0, start).join('\n');
+}
+
+
 /** Replace the text of the last message in place, keeping its node (and its place) stable. */
 // STREAMING UPDATES ARE COALESCED TO ONE PAINT PER FRAME. Chunks can arrive faster than the
 // display refreshes; a querySelector + full textContent rewrite for each of them was the last
@@ -3330,6 +4211,9 @@ function updateContextRing(tokens, max, breakdown) {
 const STREAM_MD_MS = 90;
 let tailPending = null;
 let tailFrameQueued = false;
+// WHICH FOLD GROUPS THE READER HAS OPEN, keyed by the segment's first message index. A rebuild
+// makes fresh DOM, so the choice lives here and each group restores itself when built.
+const toolFolds = new Set();
 
 function updateStreamingTail(m) {
   tailPending = m;
@@ -3526,6 +4410,287 @@ function showContextNotice(text) {
 }
 
 /**
+ * A BLOCK OF LINES A COMMAND WROTE, in its own sheet.
+ *
+ * The terminal opens a full-screen panel for these, because a diff in the scrollback is unreadable once the next
+ * tool result lands under it. The window gets the same shape: a titled frame, monospace, scrollable, and a Copy
+ * button because the first thing anyone does with `git log` output is take it somewhere.
+ */
+function showPanel(title, lines) {
+  const body = $('#panelBody');
+  const head = $('#panelTitle');
+  if (!body || !head) return;
+  head.textContent = String(title || '');
+  body.textContent = (Array.isArray(lines) ? lines : []).map((l) => String(l == null ? '' : l)).join('\n');
+  body.scrollTop = 0;
+  $('#panelSheet').hidden = false;
+}
+
+$('#panelClose')?.addEventListener('click', () => { $('#panelSheet').hidden = true; });
+$('#panelSheet')?.addEventListener('click', (e) => {
+  if (e.target === $('#panelSheet')) $('#panelSheet').hidden = true;
+});
+$('#panelCopy')?.addEventListener('click', async () => {
+  const got = await copyToClipboard(($('#panelBody') || {}).textContent || '');
+  showContextNotice(t(got ? 'panel.copied' : 'panel.copyFailed'));
+});
+
+/**
+ * A LIST TO CHOOSE FROM.
+ *
+ * TWO SOURCES. A request from the server (`/log`, `/output-style`) carries labels only — a picker item holds
+ * callbacks on the terminal side, and a callback cannot travel — so the answer is the POSITION of the row and the
+ * server runs what it kept. A picker the window opened itself (`/search`, `/files`) keeps its own `onPick`, because
+ * the callback is already on this side.
+ *
+ * A picker that is not searchable hides the field rather than showing one that filters nothing: a control that does
+ * nothing is worse than no control.
+ */
+let pickRequest = null;
+
+function paintPicks() {
+  const list = $('#pickList');
+  if (!list || !pickRequest) return;
+  const q = String(($('#pickSearch') || {}).value || '').trim().toLowerCase();
+  list.textContent = '';
+  const rows = pickRequest.items
+    .map((it, i) => ({ it, i }))
+    .filter(({ it }) => !q || String(it.label || '').toLowerCase().includes(q)
+      || String(it.sub || '').toLowerCase().includes(q));
+  if (!rows.length) {
+    list.appendChild(el('div', 'pick-empty', t('pick.none')));
+    return;
+  }
+  for (const { it, i } of rows) {
+    const row = el('button', 'pick-row');
+    row.type = 'button';
+    row.setAttribute('role', 'option');
+    row.appendChild(el('span', 'pick-label', it.label));
+    if (it.sub) row.appendChild(el('span', 'pick-sub', it.sub));
+    row.addEventListener('click', () => answerPick(i, false));
+    list.appendChild(row);
+  }
+}
+
+/** Take the sheet down and run whichever half owns this picker. */
+function answerPick(index, cancelled) {
+  if (!pickRequest) return;
+  const { sessionId, id, items, onPick, onCancel } = pickRequest;
+  pickRequest = null;
+  $('#pickSheet').hidden = true;
+  if (onPick || onCancel) {
+    // THE WINDOW'S OWN PICKER. Its callback is here, so it runs here — no round trip, and no timeout to wait out.
+    try {
+      if (cancelled) { if (onCancel) onCancel(); return; }
+      const chosen = items[index];
+      if (chosen && onPick) onPick(chosen, index);
+    } catch (e) {
+      showContextNotice(t('cmd.dispatchFailed', { name: 'pick', why: (e && e.message) || '' }));
+    }
+    return;
+  }
+  window.hncode.turn.pick(sessionId, id, index, !!cancelled).catch(() => { /* the command has its own timeout */ });
+}
+
+function openPickSheet(request) {
+  const sheet = $('#pickSheet');
+  if (!sheet) return;
+  pickRequest = {
+    sessionId: request.sessionId || state.currentId,
+    id: String(request.id || ''),
+    items: Array.isArray(request.items) ? request.items : [],
+    onPick: typeof request.onPick === 'function' ? request.onPick : null,
+    onCancel: typeof request.onCancel === 'function' ? request.onCancel : null,
+  };
+  $('#pickTitle').textContent = String(request.title || '');
+  const hint = $('#pickHint');
+  hint.textContent = String(request.hint || '');
+  hint.hidden = !request.hint;
+  const search = $('#pickSearch');
+  search.value = '';
+  search.hidden = request.searchable === false;
+  paintPicks();
+  sheet.hidden = false;
+  if (request.searchable === false) search.blur();
+  else search.focus();
+}
+
+/** Open the sheet for a picker this window owns. Named separately so a caller reads as what it does. */
+function openPick(spec) { openPickSheet(spec); }
+
+$('#pickSearch')?.addEventListener('input', paintPicks);
+$('#pickSearch')?.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const first = $('#pickList')?.querySelector('.pick-row');
+  if (first) first.click();
+});
+$('#pickCancel')?.addEventListener('click', () => answerPick(-1, true));
+$('#pickSheet')?.addEventListener('click', (e) => {
+  if (e.target === $('#pickSheet')) answerPick(-1, true);
+});
+
+/**
+ * A BUFFER A COMMAND WANTS EDITED.
+ *
+ * The window owns the editing surface, the command owns what the text means: `/keybindings edit` and
+ * `/output-style edit` both hand over a file's text and take back whatever the reader leaves.
+ */
+let editorRequest = null;
+
+function openEditorSheet(request) {
+  const sheet = $('#editorSheet');
+  if (!sheet) return;
+  editorRequest = {
+    sessionId: request.sessionId || state.currentId,
+    id: String(request.id || ''),
+  };
+  $('#editorTitle').textContent = String(request.title || '');
+  const hint = $('#editorHint');
+  hint.textContent = String(request.hint || '');
+  hint.hidden = !request.hint;
+  const body = $('#editorBody');
+  body.value = String(request.text || '');
+  sheet.hidden = false;
+  body.focus();
+  body.setSelectionRange(0, 0);
+  body.scrollTop = 0;
+}
+
+function answerEditor(text, cancelled) {
+  if (!editorRequest) return;
+  const { sessionId, id } = editorRequest;
+  editorRequest = null;
+  $('#editorSheet').hidden = true;
+  window.hncode.turn.editorSave(sessionId, id, text, !!cancelled)
+    .catch(() => { /* the command has its own timeout */ });
+}
+
+$('#editorSave')?.addEventListener('click', () => answerEditor(($('#editorBody') || {}).value || '', false));
+$('#editorCancel')?.addEventListener('click', () => answerEditor('', true));
+$('#editorSheet')?.addEventListener('click', (e) => {
+  if (e.target === $('#editorSheet')) answerEditor('', true);
+});
+$('#editorBody')?.addEventListener('keydown', (e) => {
+  // Ctrl+S SAVES. The terminal's editor uses the same chord, and a textarea would otherwise only ever lose the
+  // buffer — there is no other way out that keeps what was typed.
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    answerEditor($('#editorBody').value, false);
+  }
+});
+
+/**
+ * AN MCP ELICITATION, AS A FORM.
+ *
+ * The server sent a JSON schema (`requestedSchema`) describing the answer it wants; this draws each
+ * property as the control its `type` names — a string becomes a text field, a boolean a checkbox,
+ * and an enum (either `enum` directly or inside an `anyOf`) a select. Everything else degrades to a
+ * text field, because a question the reader cannot answer is worse than one they answer by hand.
+ *
+ * THE VALUES GO BACK WHOLE, keyed by property name. Cancelling is a real answer — the server is
+ * told `cancel` — not an empty submission.
+ */
+let formRequest = null;
+
+function openFormSheet(request) {
+  const sheet = $('#formSheet');
+  if (!sheet) return;
+  formRequest = {
+    sessionId: request.sessionId || state.currentId,
+    id: String(request.id || ''),
+  };
+  $('#formTitle').textContent = String(request.title || '');
+  const msg = $('#formMessage');
+  msg.textContent = String(request.message || '');
+  msg.hidden = !request.message;
+  const box = $('#formFields');
+  box.textContent = '';
+  const schema = (request.schema && typeof request.schema === 'object') ? request.schema : {};
+  const props = (schema.properties && typeof schema.properties === 'object') ? schema.properties : {};
+  for (const [name, p] of Object.entries(props)) {
+    const type = (p && p.type) || (p && Array.isArray(p.anyOf) && (p.anyOf.find((x) => x && x.type) || {}).type) || 'string';
+    const enumValues = p && (Array.isArray(p.enum) ? p.enum : (Array.isArray(p.anyOf) ? ((p.anyOf.find((x) => x && Array.isArray(x.enum)) || {}).enum) : null));
+    const label = p && typeof p.title === 'string' && p.title ? p.title : name;
+    const desc = p && typeof p.description === 'string' ? p.description : '';
+    const row = el('div', 'form-field');
+    const lab = el('label', 'form-label', label);
+    lab.htmlFor = `form-f-${name}`;
+    row.appendChild(lab);
+    let input;
+    if (enumValues) {
+      input = el('select', 'form-input');
+      for (const v of enumValues) {
+        const opt = el('option', '', String(v));
+        opt.value = String(v);
+        input.appendChild(opt);
+      }
+      input.id = `form-f-${name}`;
+    } else if (type === 'boolean') {
+      const wrap = el('label', 'form-check');
+      input = document.createElement('input');
+      input.type = 'checkbox';
+      input.id = `form-f-${name}`;
+      wrap.appendChild(input);
+      if (desc) wrap.appendChild(el('span', 'form-check-desc', desc));
+      row.appendChild(wrap);
+      box.appendChild(row);
+      continue;
+    } else if (type === 'number' || type === 'integer') {
+      input = document.createElement('input');
+      input.type = 'number';
+      input.id = `form-f-${name}`;
+    } else {
+      input = document.createElement('input');
+      input.type = 'text';
+      input.id = `form-f-${name}`;
+    }
+    input.className = 'form-input';
+    input.dataset.field = name;
+    input.dataset.type = type;
+    if (desc) input.title = desc;
+    // THE DEFAULT THE SERVER ASKED FOR. A form that opens blank makes the reader retype what the
+    // schema already knows; `default` is the server's own suggestion.
+    const dv = p && p.default;
+    if (dv !== undefined) input.value = String(dv);
+    row.appendChild(input);
+    box.appendChild(row);
+  }
+  sheet.hidden = false;
+  const first = box.querySelector('input, select');
+  if (first) first.focus();
+}
+
+function answerForm(values, cancelled) {
+  if (!formRequest) return;
+  const { sessionId, id } = formRequest;
+  formRequest = null;
+  $('#formSheet').hidden = true;
+  window.hncode.turn.formSave(sessionId, id, values || {}, !!cancelled)
+    .catch(() => { /* the server has its own timeout */ });
+}
+
+$('#formSubmit')?.addEventListener('click', () => {
+  const box = $('#formFields');
+  if (!box) return;
+  const values = {};
+  for (const input of box.querySelectorAll('[data-field]')) {
+    const name = input.dataset.field;
+    if (input.dataset.type === 'boolean') values[name] = input.checked;
+    else if (input.dataset.type === 'number' || input.dataset.type === 'integer') values[name] = Number(input.value);
+    else values[name] = input.value;
+  }
+  answerForm(values, false);
+});
+$('#formCancel')?.addEventListener('click', () => answerForm(null, true));
+$('#formSheet')?.addEventListener('click', (e) => {
+  if (e.target === $('#formSheet')) answerForm(null, true);
+});
+$('#formFields')?.addEventListener('keydown', (e) => {
+  // Enter SUBMITS the form — the same bargain the composer makes.
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ($('#formSubmit') || {}).click(); }
+});
+
+/**
  * Append streamed output to an open tool card.
  *
  * Two costs were paid on EVERY chunk: a scan of every `.tool` element in the transcript to find
@@ -3658,10 +4823,35 @@ function onTurnEvent({ sessionId, event }) {
   // `currentAssistant()` is deliberately NOT called here: gauge and lifecycle events must
   // not create a message row.
   switch (event.type) {
+    case 'panel':
+      // A BLOCK OF LINES A COMMAND WROTE. `/git`, `/log`, `/diff`, `/checkpoints` and the rest draw into a panel in
+      // the terminal; a toast would have been gone before a diff could be read, so this gets a sheet.
+      showPanel(event.title, event.lines);
+      return;
+    case 'picker-request':
+      // A LIST A COMMAND WANTS CHOSEN FROM. Answering it is what lets the command finish: `onPick` runs on the
+      // server, so the dialog is only the reader's half.
+      openPickSheet(event);
+      return;
+    case 'editor-request':
+      openEditorSheet(event);
+      return;
+    case 'form-request':
+      // AN MCP ELICITATION. The server asked a question; the fields are drawn from the schema and
+      // the values go back whole (see answerForm).
+      openFormSheet(event);
+      return;
     case 'data': {
       const m = currentAssistant();
       const chunk = String(event.text || '');
       m.text += chunk;
+      // THE TABLE HOLDBACK, the CLI's two-region rule ported here (tui.js holdbackTail): a
+      // streaming markdown table re-flows on every row, and the reader watched rows redraw.
+      // The trailing unterminated pipe-table run is held OUT of the painted text until either
+      // the table closes or the turn's flush releases it. Prose before the table paints as it
+      // arrives, so a long reply pays the holdback only on the table it actually contains.
+      // Nothing is dropped: turn-end rebuild reads m.text, which still carries everything.
+      holdbackTail(m);
       // Update only the node for this reply. Rebuilding the whole list on every token made
       // earlier bubbles replay their entrance animation and re-parsed every message, so a
       // fast stream looked like one sudden block at the end.
@@ -3804,6 +4994,10 @@ function onTurnEvent({ sessionId, event }) {
       if (tool.startedAt) tool.elapsedMs = Math.max(0, Date.now() - tool.startedAt);
       if (tool.failed) tool.status = 'err';
       else if (!tool.status || tool.status === 'running') tool.status = 'ok';
+      // THE TASK SNAPSHOT RIDES ALONG. The server publishes the background-task store with every
+      // result; this is what keeps the `@task:` mention list alive in a window, which has no other
+      // channel to the task store.
+      if (Array.isArray(event.tasks)) state.liveTasks = event.tasks;
       break;
     }
     case 'result':
@@ -4077,6 +5271,15 @@ async function onTurnDone({ sessionId, finalId, code }) {
     pendingApprovals.length = 0;
     state.activeTurn = false;
     state.turnSessionId = null;
+    // RELEASE EVERY HELD TABLE TAIL before the final repaint (the CLI's releaseHoldback). The
+    // hold lives on `_held`, and the text on `m.text` — putting the tail back is what makes the
+    // finished reply show the completed table instead of ending at the prose before it.
+    for (const m of state.messages) {
+      if (m && m._held) {
+        m.text = (m.text || '') + (m.text ? '\n' : '') + m._held;
+        m._held = '';
+      }
+    }
     updateComposer();
     $('#approvalDock').hidden = true;
     paintWaitingTitle(false);
@@ -4851,10 +6054,12 @@ async function send() {
     }
     const [command, ...rest] = text.slice(1).split(/\s+/);
     const arg = rest.join(' ');
-    // Try a native control FIRST. A command like /model must not create a session id —
+    // Try a known command FIRST. A command like /model must not create a session id —
     // that would leave the next ordinary message looking for a saved session that does not
-    // exist, and it would lose the workspace.
-    if (NATIVE_COMMANDS.has(command) && runCommand(command, arg)) {
+    // exist, and it would lose the workspace. "Known" covers both the ones this window answers
+    // itself and the ones the server runs; `run` decides which, and returns false for anything
+    // it will not consume.
+    if (KNOWN_COMMANDS.has(command) && runCommand(command, arg)) {
       input.value = '';
       input.style.height = '';
       return;
@@ -5312,9 +6517,10 @@ function paintAttachments() {
     box.hidden = !state.attachments.length;
     state.attachments.forEach((a, i) => {
       const chip = el('span', 'attach-chip');
-      // WHICH KIND IT IS, in one glyph: an image travels as bytes and a file as a path, and a
+      // WHICH KIND IT IS, in a WORD: an image travels as bytes and a file as a path, and a
       // reader who cannot tell them apart has no way to predict what the model will receive.
-      chip.appendChild(el('span', 'attach-kind', a.data ? '\u25a3' : '\u25a4'));
+      // Glyphs like / render as boxes in fonts that lack them; "img"/"file" never do.
+      chip.appendChild(el('span', 'attach-kind', a.data ? 'img' : 'file'));
       chip.appendChild(el('span', 'attach-name', a.name || t('chat.imageN', { n: i + 1 })));
       const x = el('button', 'attach-x', '\u00d7');
       x.type = 'button';
@@ -5363,6 +6569,9 @@ function withAttachmentPaths(text, paths) {
 async function onComposerPaste(e) {
   const dt = e.clipboardData;
   if (!dt) return;
+  // THE SUPPRESS WINDOW STARTS HERE. See the keydown handlers — an Enter inside 120ms of this
+  // paste is part of the paste, not a submit (the codex paste_burst window).
+  lastPasteAt = Date.now();
   const pasted = String(dt.getData('text/plain') || '');
   // A CLIPBOARD THAT CARRIES AN IMAGE IS AN IMAGE, whatever else it also carries.
   //
@@ -5435,6 +6644,9 @@ const sessionActions = createSessionActions({
   exportMd: exportSessionMd,
   // The clipboard goes through the main process — see `copyToClipboard`.
   copyText: (text) => copyToClipboard(text),
+  // The drawn icon set the message rows use, so one stroke language everywhere. Without it the
+  // action bar had no icon to draw and threw on the first copy.
+  msgIcon,
 });
 
 // THE PLAN DOCK OPENS AND CLOSES.
@@ -6292,7 +7504,7 @@ function renderModelList(filter) {
     for (const m of models) {
       const row = el('div', 'model-item' + (m.id === state.selectedModel ? ' on' : ''));
       row.appendChild(el('span', 'mi-name', m.label));
-      if (m.id === state.selectedModel) row.appendChild(el('span', 'mi-check', '✓'));
+      if (m.id === state.selectedModel) row.appendChild(el('span', 'mi-check', '[now]'));
       row.addEventListener('click', () => {
         // Only the DEFAULT slot is what the composer sends. A subagent or secondary choice is
         // a different setting, and moving the composer's chip for it would misreport the turn.
@@ -6409,7 +7621,7 @@ function renderEffortList() {
   for (const level of levels) {
     const row = el('div', 'model-item' + (level === chosen ? ' on' : ''));
     row.appendChild(el('span', 'mi-name', t(EFFORT_LABEL[level] || level)));
-    if (level === chosen) row.appendChild(el('span', 'mi-check', '✓'));
+    if (level === chosen) row.appendChild(el('span', 'mi-check', '[now]'));
     row.addEventListener('click', () => {
       state.selectedEffort = level;
       window.hncode.models.save({ model: state.selectedModel, effort: level });
@@ -6577,12 +7789,28 @@ $('#composer').addEventListener('submit', (e) => {
  */
 function createDictation({ getInput }) {
   const mic = $('#micBtn');
+  const micNew = $('#newMicBtn');
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  // NO RECOGNISER MEANS NO BUTTON. Showing one that cannot work is worse than not having it.
-  if (!Rec || !mic) {
+  // NO RECOGNISER MEANS NO BUTTON, on EITHER composer. The empty state carries its own mic (the new
+  // session is where a conversation begins), and hiding only one of them left a visible button that did
+  // nothing at all — which is exactly the "点不动" a reader reported.
+  if (!Rec || (!mic && !micNew)) {
     if (mic) mic.hidden = true;
+    if (micNew) micNew.hidden = true;
     return { available: false, toggle() {}, holdStart() {}, holdEnd() {} };
   }
+  const note = $('#micNote');
+  const noteNew = $('#newMicNote');
+  // THE NOTE BESIDE WHICHEVER MIC WAS TOUCHED. The two composers are siblings and only one is on screen;
+  // painting the failure beside the other one put the message on a hidden row.
+  const notes = () => [note, noteNew].filter(Boolean);
+  const paintNote = (msg, bad) => {
+    for (const n of notes()) {
+      n.textContent = msg || '';
+      n.hidden = !msg;
+      n.classList.toggle('failed', !!bad);
+    }
+  };
   let rec = null;
   let on = false;
   let held = false;
@@ -6590,33 +7818,29 @@ function createDictation({ getInput }) {
   // WHY THE LAST ATTEMPT DID NOT WORK, said next to the button. The failure used to arrive as a
   // transcript row far from the thing that was clicked, so a button that lit up for 300ms and went
   // dark again looked like it had done nothing at all.
-  const note = $('#micNote');
+  const mics = () => [mic, micNew].filter(Boolean);
   let sayTimer = null;
-  const paintNote = (msg, bad) => {
-    if (!note) return;
-    note.textContent = msg || '';
-    note.hidden = !msg;
-    note.classList.toggle('failed', !!bad);
-  };
   const say = (msg) => {
-    mic.title = msg || t('voice.hint');
+    for (const m of mics()) m.title = msg || t('voice.hint');
     if (!msg) return;
     paintNote(msg, true);
-    mic.classList.add('failed');
+    for (const m of mics()) m.classList.add('failed');
     clearTimeout(sayTimer);
     sayTimer = setTimeout(() => {
-      mic.classList.remove('failed');
-      mic.title = t('voice.hint');
+      for (const m of mics()) m.classList.remove('failed');
+      for (const m of mics()) m.title = t('voice.hint');
       paintNote('', false);
     }, 8000);
   };
   const setOn = (v) => {
     on = v;
-    mic.classList.toggle('on', v);
-    mic.setAttribute('aria-pressed', v ? 'true' : 'false');
-    mic.title = v ? t('voice.listening') : t('voice.hint');
+    for (const m of mics()) {
+      m.classList.toggle('on', v);
+      m.setAttribute('aria-pressed', v ? 'true' : 'false');
+      m.title = v ? t('voice.listening') : t('voice.hint');
+    }
     if (v) { clearTimeout(sayTimer); paintNote(t('voice.listening'), false); }
-    else if (note && !note.classList.contains('failed')) paintNote('', false);
+    else if (!notes().some((n) => n.classList.contains('failed'))) paintNote('', false);
   };
   const stop = () => { try { rec && rec.stop(); } catch { /* already stopped */ } };
   const start = () => {
@@ -6667,7 +7891,9 @@ function createDictation({ getInput }) {
   // which the keyboard handler below decides by timing.
   const holdStart = () => { held = true; if (!on) start(); };
   const holdEnd = () => { held = false; if (on) stop(); };
-  mic.addEventListener('click', () => toggle());
+  // BOTH BUTTONS TOGGLE. Only the conversation's mic was wired, so the new-session pane's mic drew
+  // itself, accepted the click, and did nothing — the report was "点不动".
+  for (const m of mics()) m.addEventListener('click', () => toggle());
   return { available: true, toggle, holdStart, holdEnd, isOn: () => on };
 }
 
@@ -6792,7 +8018,45 @@ document.addEventListener('keydown', (e) => {
     const input = $('#findInput');
     if (input) { input.focus(); input.select(); }
   }
+  // CTRL+G, the terminal's external-editor chord. The composer's whole draft goes to the system
+  // editor and comes back as whatever was saved: a long prompt is easier to write in an editor
+  // that has real navigation than in a growing textarea. The main process owns the spawn.
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'g') {
+    const editing = document.activeElement;
+    if (!editing || !(editing.tagName === 'TEXTAREA' || editing.tagName === 'INPUT') || editing.id === 'findInput' || editing.id === 'pickSearch') return;
+    e.preventDefault();
+    const box = editing;
+    (async () => {
+      const r = await window.hncode.shell.compose(box.value || '');
+      if (!r || !r.ok) { showContextNotice(r && r.error ? r.error : t('editor.failed')); return; }
+      applyExternalEdit(box, String(r.text || '').replace(/\r\n/g, '\n'));
+      showContextNotice(t('editor.done'));
+    })().catch(() => showContextNotice(t('editor.failed')));
+  }
 }, true);
+
+/**
+ * Apply an externally edited draft — the codex apply_external_edit contract.
+ *
+ * THE ATTACHMENTS FOLLOW THE TEXT. A paste chip the reader deleted while in the editor must not
+ * come back, and one they re-typed a marker for must not silently vanish: each attachment SURVIVES
+ * only while its name still appears in the returned text. The composer value, the attachment strip
+ * and the caret all land in the state the reader expects — cursor at the end, where an editor hand-off
+ * naturally resumes.
+ */
+function applyExternalEdit(box, text) {
+  box.value = text;
+  if (Array.isArray(state.attachments) && state.attachments.length) {
+    state.attachments = state.attachments.filter((a) => {
+      const name = String(a.name || '');
+      return !name || text.includes(name);
+    });
+    paintAttachments();
+  }
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  box.focus();
+  box.setSelectionRange(box.value.length, box.value.length);
+}
 document.addEventListener('keydown', (e) => {
   if ($('#findBar')?.hidden !== false) return;
   if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); }
@@ -6870,9 +8134,18 @@ $('#prompt').addEventListener('keydown', (e) => {
     return;
   }
   if (open && e.key === 'Escape') { e.preventDefault(); hidePopover($('#commandPanel')); return; }
+  // PASTE ENTER SUPPRESSION, the codex paste_burst window (PASTE_ENTER_SUPPRESS_WINDOW, 120ms).
+  // An Enter arriving just after a paste is part of the paste — clipboard managers and IMEs
+  // replay programmatic key events, and a multi-line paste followed by a keydown Enter in the
+  // same burst SUBMITTED the message and threw away the rest of the clipboard. Inside the
+  // window, Enter is a newline; a real second press (a human re-presses) still submits.
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && Date.now() - lastPasteAt < 120) {
+    e.preventDefault();
+    return;
+  }
   // Prompt history, the terminal's ↑. One implementation for both composers.
   if (walkHistory(e, e.target)) return;
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); rememberPrompt(e.target.value); send(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); rememberPrompt(e.target.value, state.attachments); send(); }
 });
 
 /**
@@ -6895,22 +8168,41 @@ function walkHistory(e, input) {
   // A field that is somehow not an integer is treated as "not browsing" rather than being
   // incremented into NaN, which took neither branch and did nothing.
   if (!Number.isInteger(state.historyIdx) || (state.historyIdx === -1 && up)) {
+    // THE DRAFT'S OWN ATTACHMENTS ARE STASHED WITH ITS TEXT. Moving through history must be able
+    // to put both back, or stepping down to the draft restores the words and drops the picture.
     state.historyDraft = input.value;
+    state.historyDraftAtt = state.attachments.slice();
     state.historyIdx = hist.length;
   }
   state.historyIdx += up ? -1 : 1;
   if (state.historyIdx >= hist.length) {
     state.historyIdx = -1;
     input.value = state.historyDraft || '';
+    state.attachments = (state.historyDraftAtt || []).slice();
+    paintAttachments();
   } else if (state.historyIdx < 0) {
     state.historyIdx = 0;
-    input.value = hist[0];
+    applyHistoryEntry(hist[0], input);
   } else {
-    input.value = hist[state.historyIdx];
+    applyHistoryEntry(hist[state.historyIdx], input);
   }
   input.setSelectionRange(input.value.length, input.value.length);
   input.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
+}
+
+/**
+ * One history entry onto the composer: its text and, when it carried attachments, those too.
+ *
+ * THE ATTACHMENT BAR IS THE PROOF. Text restored alone would leave the reader believing the picture
+ * is still there when the bar is empty; restoring both is the only state that tells the truth. An
+ * entry older than this feature carries no `att`, which reads exactly as "no attachments" — the same
+ * reading a bare string always had.
+ */
+function applyHistoryEntry(entry, input) {
+  input.value = histText(entry);
+  state.attachments = histAtt(entry).slice();
+  paintAttachments();
 }
 
 const PROMPT_HISTORY_MAX = 200;
@@ -6918,18 +8210,39 @@ function promptHistory() {
   try { return JSON.parse(localStorage.getItem('hncode.history.' + (state.currentId || 'new')) || '[]'); }
   catch { return []; }
 }
-function rememberPrompt(text) {
+/**
+ * Send-time snapshot of the composer: the text AND what was attached to it.
+ *
+ * ONE ENTRY SHAPE, TWO FIELDS. Older history stored a bare string; every reader below accepts both,
+ * so nothing breaks on the first run after this change. An attachment whose data was a pasted IMAGE
+ * rides as its data URL (it already does — `state.attachments` holds `{data, name, mimeType}`), so
+ * a restored draft re-attaches the picture exactly as it went out.
+ */
+function rememberPrompt(text, attachments) {
   const t2 = String(text || '').trim();
   if (!t2) return;
   const key = 'hncode.history.' + (state.currentId || 'new');
   let hist = [];
   try { hist = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* start over */ }
-  if (hist[hist.length - 1] === t2) return;
-  hist.push(t2);
+  const last = hist[hist.length - 1];
+  const lastText = typeof last === 'string' ? last : (last && last.text);
+  if (lastText === t2) return;
+  const att = (Array.isArray(attachments) && attachments.length) ? attachments.slice() : null;
+  hist.push(att ? { text: t2, att } : t2);
   while (hist.length > PROMPT_HISTORY_MAX) hist.shift();
   try { localStorage.setItem(key, JSON.stringify(hist)); } catch { /* quota: history is a nicety */ }
   state.historyIdx = -1;
   state.historyDraft = '';
+}
+
+/** The text of a history entry, whatever shape it was stored in. */
+function histText(entry) {
+  return typeof entry === 'string' ? entry : String((entry && entry.text) || '');
+}
+
+/** The attachments of a history entry, or [] when it predates them. */
+function histAtt(entry) {
+  return (entry && Array.isArray(entry.att)) ? entry.att : [];
 }
 
 /**
@@ -6966,6 +8279,40 @@ function movePromptHistory(from, to) {
 function forgetPromptHistory(id) {
   if (!id) return;
   try { localStorage.removeItem('hncode.history.' + id); } catch { /* nothing to remove */ }
+  // AND ITS PARKED DRAFT. Both live under the session id, and both are work the reader typed —
+  // a session that is gone takes both with it, or they sit on disk forever.
+  try { localStorage.removeItem('hncode.draft.' + id); } catch { /* nothing to remove */ }
+  state.draftsBySession.delete(id);
+}
+
+/**
+ * The composer draft, parked on DISK by session.
+ *
+ * `draftsBySession` (the in-memory map) already survives a session switch; this is the half it
+ * cannot cover — a window restart. localStorage under the session id, written on every park and
+ * read when the session opens. An empty draft REMOVES the entry: a park that keeps stale text
+ * after the user cleared the box would resurrect words they deliberately deleted.
+ */
+function parkDraft(id, text) {
+  if (!id) return;
+  const key = 'hncode.draft.' + id;
+  try {
+    const t = String(text || '');
+    if (t.trim()) localStorage.setItem(key, t);
+    else localStorage.removeItem(key);
+  } catch { /* quota: a draft is a nicety */ }
+  // The in-memory map stays the working copy for the current window.
+  if (String(text || '').trim()) state.draftsBySession.set(id, String(text));
+  else state.draftsBySession.delete(id);
+}
+
+function loadDraft(id) {
+  if (!id) return '';
+  // THE LIVE MAP FIRST — a draft parked this session is fresher than the disk copy, which may
+  // predate edits made since.
+  if (state.draftsBySession.has(id)) return state.draftsBySession.get(id) || '';
+  try { return localStorage.getItem('hncode.draft.' + id) || ''; }
+  catch { return ''; }
 }
 
 /**
@@ -7041,7 +8388,7 @@ $('#newSession').addEventListener('click', () => {
     const box = $('#prompt');
     if (box) {
       const leaving = String(box.value || '');
-      if (leaving.trim()) state.draftsBySession.set(state.currentId, leaving);
+      parkDraft(state.currentId, leaving);
       box.value = '';
       box.dispatchEvent(new Event('input', { bubbles: true }));
     }
@@ -7138,7 +8485,16 @@ chatBody.addEventListener('scroll', (e) => {
   if (gap < 8) state.pinnedToBottom = true;
   else if (gap > 48) state.pinnedToBottom = false;
   refreshJumpLatest();
-  if (n.scrollTop < 80) loadEarlierMessages();
+  // THE PAGE-IN IS THROTTLED, the codex reflow debounce at window scale: a fast scroll to the top
+  // fires dozens of scroll events inside a second, and each one would start a 300-message read and
+  // a full rebuild before the previous one landed. One in-flight page plus a 150ms quiet gap is the
+  // same behaviour the reader sees, without the pile-up.
+  const now = Date.now();
+  if (n.scrollTop < 80 && !state.loadingHistory
+      && now - (state._lastPageIn || 0) > 150) {
+    state._lastPageIn = now;
+    loadEarlierMessages();
+  }
 });
 
 /**
@@ -7184,7 +8540,12 @@ $('#newPrompt').addEventListener('keydown', (e) => {
   if (mention.keydown(e, e.target)) return;
   // Prompt history, the terminal's ↑. One implementation for both composers.
   if (walkHistory(e, e.target)) return;
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); rememberPrompt(e.target.value); send(); }
+  // THE SAME PASTE-ENTER WINDOW as the main composer (the codex paste_burst suppression).
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && Date.now() - lastPasteAt < 120) {
+    e.preventDefault();
+    return;
+  }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); rememberPrompt(e.target.value, state.attachments); send(); }
 });
 $('#newPrompt').addEventListener('input', (e) => {
   autosizeComposer(e.target);
@@ -7201,6 +8562,50 @@ $('#searchInput').addEventListener('input', () => renderSessions(true));
 $('#searchInput').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('#searchInput').value = ''; renderSessions(true); $('#searchInput').blur(); }
 });
+
+// THE VIEW CONTROLS, as ICONS on the search row — the codex set: Filter, Status (archive), Sort.
+// Each is a reading habit kept in localStorage. Icons rather than the codex text toolbar because
+// that toolbar's line exists in a full-screen picker; in a 300px column it was four words of
+// chrome standing between the reader and the list.
+
+// ARCHIVED: whether the list reads the live half of the store or the archived one. Rows are the
+// same shape and the same menu in both halves; the menu already offers the right verb for a row
+// with `archived` set.
+$('#railArchiveToggle')?.addEventListener('click', () => {
+  state.railArchived = !state.railArchived;
+  paintArchiveToggle();
+  renderSessions(true);
+});
+
+function paintArchiveToggle() {
+  const btn = $('#railArchiveToggle');
+  if (!btn) return;
+  const archived = !!state.railArchived;
+  btn.classList.toggle('on', archived);
+  btn.title = t(archived ? 'sessions.showArchivedOff' : 'sessions.showArchived');
+  btn.dataset.i18nTitle = archived ? 'sessions.showArchivedOff' : 'sessions.showArchived';
+  btn.setAttribute('aria-pressed', archived ? 'true' : 'false');
+}
+paintArchiveToggle();
+
+// SORT: updated / created. The meta rows re-read the key, so the list rebuild is the whole repaint.
+$('#railSortToggle')?.addEventListener('click', () => {
+  state.railSortKey = state.railSortKey === 'updated' ? 'created' : 'updated';
+  try { localStorage.setItem('hncode.railSortKey', state.railSortKey); } catch { /* a private window refuses */ }
+  paintSortToggle();
+  renderSessions(true);
+});
+
+function paintSortToggle() {
+  const btn = $('#railSortToggle');
+  if (!btn) return;
+  const created = state.railSortKey === 'created';
+  btn.classList.toggle('on', created);
+  btn.title = t(created ? 'sessions.sortUpdated' : 'sessions.sortCreated');
+  btn.dataset.i18nTitle = created ? 'sessions.sortUpdated' : 'sessions.sortCreated';
+  btn.setAttribute('aria-pressed', created ? 'true' : 'false');
+}
+paintSortToggle();
 
 // All three chips open the SAME picker, anchored to whichever one the pointer is on. The third is
 // the one in Settings, which used to have no control at all.
@@ -7732,6 +9137,56 @@ $('#pluginReload')?.addEventListener('click', async () => {
 // Enter in either box is the same as its button.
 for (const [id, btn] of [['#pluginInstallName', '#pluginInstall'], ['#skillInstallName', '#skillInstall']]) {
   $(id)?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $(btn)?.click(); } });
+}
+
+// A SKILL FROM THIS MACHINE: pick one, or drop one on the box.
+//
+// Both routes end at the same main-process call, so a skill installed by clicking and one installed
+// by dragging are the same file in the same directory with the same name rule. The DROP handler
+// reads `dataTransfer.files` for the path — Electron gives a real path for a dropped file, which is
+// the one thing a browser cannot do and the reason this is wired here rather than in the page.
+$('#skillDrop')?.addEventListener('click', () => importSkillFromDisk());
+$('#skillDrop')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); importSkillFromDisk(); }
+});
+
+async function importSkillFromDisk(paths) {
+  const drop = $('#skillDrop');
+  let res;
+  if (Array.isArray(paths) && paths.length) res = await window.hncode.registry.importSkillFiles(paths);
+  else res = await window.hncode.registry.pickSkillFile();
+  if (!res || res.canceled) return;
+  if (res.ok) {
+    const n = (res.installed || []).length;
+    const names = (res.installed || []).map((s) => s.name).join(', ');
+    showContextNotice(t('skills.installedFromFile', { n, names }));
+  } else {
+    const why = (res.failed && res.failed[0] && res.failed[0].error) || res.error || '';
+    showContextNotice(t('skills.installFailed', { error: why }));
+  }
+  await loadRegistryPage('skills');
+  if (drop) drop.classList.remove('over');
+}
+
+{
+  const drop = $('#skillDrop');
+  if (drop) {
+    const over = (on) => (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.toggle('over', on); };
+    drop.addEventListener('dragenter', over(true));
+    drop.addEventListener('dragover', over(true));
+    drop.addEventListener('dragleave', over(false));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      drop.classList.remove('over');
+      // `File.path` IS ELECTRON'S, not the web standard: a dropped file has a real path here, and
+      // the main process is the only side allowed to open it.
+      const paths = [...((e.dataTransfer && e.dataTransfer.files) || [])]
+        .map((f) => f.path)
+        .filter(Boolean);
+      if (paths.length) importSkillFromDisk(paths);
+    });
+  }
 }
 
 // /hooks, through the CLI's own describer. READ-ONLY: a hook list is an array in config.toml
@@ -8353,8 +9808,9 @@ function updateCommandPanel() {
   if (!value.startsWith('/') || value.includes(' ')) { panel.hidden = true; return; }
   const q = value.slice(1).toLowerCase();
   // Only offer commands with a real control here; the rest would be sent as a prompt the
-  // headless CLI does not dispatch, which looks like a click that does nothing.
-  const native = state.commands.filter((c) => NATIVE_COMMANDS.has(c.name)
+  // headless CLI does not dispatch, which looks like a click that does nothing. "Real control"
+  // includes the ones the server runs — a forwarded command still ends somewhere.
+  const native = state.commands.filter((c) => KNOWN_COMMANDS.has(c.name)
     && (c.name.toLowerCase().includes(q)
       || (c.aliases || []).some((al) => al.toLowerCase().includes(q))));
   // A PLUGIN'S entry has a real control too — its own, in the main process — so it belongs in the
@@ -8501,8 +9957,9 @@ function paintTodos() {
   if (!todos.length) { box.appendChild(el('div', 'mm-empty', t('todo.empty'))); return; }
   for (const item of todos) {
     const row = el('div', 'todo-item');
-    const mark = el('span', 'todo-mark ' + (item.status || 'pending'),
-      item.status === 'done' ? '✓' : item.status === 'in_progress' ? '◐' : '○');
+    // THE MARK IS CSS, not text: a drawn check when done, a filled dot when running, an empty
+    // circle when pending (see .todo-mark). Text brackets read as prose; a glyph needs a font.
+    const mark = el('span', 'todo-mark ' + (item.status || 'pending'), '');
     row.appendChild(mark);
     const title = el('span', 'todo-title', item.title || '');
     if (item.status === 'done') title.classList.add('done');
@@ -8791,6 +10248,7 @@ const runCommand = createCommandRunner({
   $, el, t, state, notice: showContextNotice, paintGoalLine, openSettings, renderPermission, closeModelPopover, openSub, openModelPopover,
   openStatsPanel,
   openUndoSheet,
+  openPick,
   sendText: sendTextThroughComposer,
   refreshSessions,
   applyTheme,
@@ -8952,6 +10410,9 @@ window.addEventListener('focus', () => {
 async function startApp() {
   // The config decides what is drawn before the first frame, not when Settings is opened.
   try { state.cfg = await window.hncode.settings.read(); applyDisplaySettings(); } catch { /* defaults */ }
+  // THE USER HOME, for HOME-RELATIVE paths in the rail (~/code/project). Fetched once; the rail
+  // renders on this same pass, so it has to be in hand before the first sessionRow draws.
+  try { _userHome = String(await window.hncode.home() || ''); } catch { _userHome = ''; }
   // The newest session's folder is the default for a new session. Without this the composer
   // has no workspace until a manual pick, and the send button cannot become enabled.
   if (!state.workspace) {

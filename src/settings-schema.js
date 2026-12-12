@@ -100,6 +100,10 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'appearance', group: 'Display', label: 'Title display', hint: 'Show the session title band at the top of the screen' } },
   { key: 'auto_title', ...bool(true),
     ui: { tab: 'appearance', group: 'Display', label: 'Auto title', hint: 'Let the model name the session from its first message' } },
+  // MAGIC KEYWORDS. On by default: the words are ordinary prose until one of them matches, and a word inside a code
+  // span or an identifier does not count. Off is for a reader who writes "ultrathink" in ordinary sentences.
+  { key: 'magic_keywords', ...bool(true),
+    ui: { tab: 'appearance', group: 'Display', label: 'Magic keywords', hint: 'Let a standalone word in a message change how that turn runs' } },
   { key: 'cost_currency', ...en('usd', ['usd', 'cny']),
     ui: { tab: 'appearance', group: 'Display', label: 'Cost currency', hint: 'Which unit /cost reports in' } },
   { key: 'cny_per_usd', ...int(0, 0, 100000),
@@ -130,6 +134,11 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'model', group: 'Delegation', label: 'Secondary model', hint: 'For side tasks: titles, compaction summaries' } },
   { key: 'subagent_model', ...str(''),
     ui: { tab: 'model', group: 'Delegation', label: 'Subagent model', hint: 'What the Agent tool uses; empty means the main model' } },
+  // FALLBACK CHAIN. A comma-separated list of model names, tried in order when the primary hits a quota
+  // wall (429 / 402 / 529). Empty means no fallback. The chain lives as a TOML array in config.toml; a
+  // string setting is what the schema can coerce, so it is split here.
+  { key: 'fallback_models', ...str(''),
+    ui: { tab: 'model', group: 'Provider', label: 'Fallback models', hint: 'Comma-separated models tried when the primary hits a quota wall' } },
   { key: 'effort', ...en('off', ['off', 'on', 'low', 'medium', 'high', 'max']),
     ui: { tab: 'model', group: 'Thinking', label: 'Thinking effort', hint: 'Only the levels the current model declares are offered' } },
   { key: 'max_context_tokens', ...int(0, 0, 10000000),

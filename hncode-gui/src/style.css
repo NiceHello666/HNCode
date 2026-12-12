@@ -439,15 +439,18 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   padding: 8px 8px 8px 8px;
 }
 
-/* Two text actions, stacked. "New session" is the only filled control in the app. */
-.rail-actions { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+/* THE NAV LIST, the codex picker's density. These were 34px tall with 6px padding and an 8px
+   gap — five rows of air above the list, in the narrowest column of the window. 28px and a 2px
+   gap keeps them one line each and hands the space to the sessions, which is what the column is
+   for. */
+.rail-actions { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
 .rail-action {
-  height: 34px;
-  padding: 6px 8px;
-  border-radius: var(--r);
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--fg);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
   text-align: left;
   display: flex; align-items: center; gap: 8px;
@@ -487,35 +490,73 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 /* The browser's own clear button belongs to no other control here. */
 .rail-search-input::-webkit-search-cancel-button { display: none; }
 
+/* THE SEARCH FIELD AND THE VIEW ICONS SHARE ONE ROW. The field is the one editable control up
+   here; the four icon buttons beside it answer the four ways the list can be read (group, filter,
+   archive, sort). Text controls in brackets were the codex picker's shape, and they belong in a
+   full-screen panel — four words of chrome standing over a 300px column is a band of noise above
+   the only thing the column is for. */
+.rail-find { display: flex; align-items: center; gap: 4px; margin: 4px 0 0; }
+.rail-find .rail-search-input { flex: 1; min-width: 0; margin: 0; }
+.rail-icon-btn {
+  flex: 0 0 auto;
+  display: grid; place-items: center;
+  width: 26px; height: 26px;
+  border: none; border-radius: var(--r-sm);
+  background: none; color: var(--fg-faint);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
+}
+.rail-icon-btn svg { width: 13px; height: 13px; }
+.rail-icon-btn:hover { color: var(--fg); background: var(--panel-2); }
+.rail-icon-btn.on { color: var(--accent); background: var(--accent-soft); }
+
 .rail-list { flex: 1; overflow-y: auto; min-height: 0; }
 
-/* A SEPARATOR, NOT A HEADER BAR: it marks where the day changes and stays quieter than the
-   rows it separates. */
+/* A WORKSPACE GROUP CARD — a row like a session row, and a DISCLOSURE: the path, the count, the
+   chevron. Default folded; clicking opens that folder's sessions under it.
+   BOLD: a heading at half the weight of the rows it governs did not read as a heading at all.
+   THE ROTATION IS 90°: › points right when folded; a quarter turn points it down, the open
+   direction. 180° flipped it back up-left, which is not a disclosure direction. */
 .rail-group {
-  padding: 8px 10px 3px;
-  font-size: 10px;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  color: var(--fg-faint);
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 6px 10px;
+  border: none; border-radius: 0;
+  background: none; cursor: pointer;
+  font: inherit; font-size: 11px; font-weight: 600;
+  color: var(--fg);
+  text-align: left;
+  white-space: nowrap; overflow: hidden;
 }
+.rail-group:hover { background: var(--panel-2); }
+.rail-group-mark { flex: 0 0 auto; display: inline-block; transition: transform var(--dur-base) var(--ease-standard); }
+.rail-group.open .rail-group-mark { transform: rotate(90deg); }
+.rail-group-path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rail-group-count { flex: 0 0 auto; font-variant-numeric: tabular-nums; font-weight: 400; }
+
+/* THE MORE LINE: the list continues past what is drawn. Dim, one row, at the end where a reader
+   scrolling hard arrives. */
+.rail-more { padding: 6px 12px; font-size: 11px; color: var(--fg-faint); }
+
+/* A ROW IS A ROW, NOT A CARD: no border, no radius, no side margin — full-width so hover and the
+   zebra stripe reach both edges, the way a list row does. But a row still needs VERTICAL air: the
+   codex picker puts a blank line between comfortable rows, and a 24px-title with 3px of padding
+   reads as a stack of lines pressed together. 8px above and below is that blank line in CSS. */
 .session {
-  display: flex; flex-direction: column; gap: 3px;
-  padding: 10px 12px;
-  margin-bottom: 4px;
-  border-radius: var(--r);
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 8px 10px;
+  border-radius: 0;
   cursor: pointer;
-  /* The rail is the most-hovered surface in the window; a hard switch here is the difference
-     between an application and a web page. */
   transition: background var(--dur-fast) var(--ease-standard);
 }
 .session:hover { background: var(--panel-2); }
 .session:focus { outline: none; }
-.session:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-  border-radius: var(--r-sm);
-}
+.session:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .session.active { background: var(--panel-3); }
+/* ZEBRA, the codex dense_zebra_style: every other row carries a faint background (half of
+   panel-2's strength), which is how a two-line row stays readable without borders. */
+.session.zebra { background: rgba(115, 115, 115, .04); }
+html[data-theme="light"] .session.zebra { background: rgba(255, 255, 255, .05); }
+.session.zebra:hover { background: var(--panel-2); }
 /* A RUNNING SESSION, on its own row. One small mark rather than a moving bar: several turns
    can run at once, and a rail of spinners is noise. */
 .session.running .session-title::after {
@@ -526,9 +567,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
   animation: breathe 1.4s ease-in-out infinite;
 }
 html.reduced-motion .session.running .session-title::after { animation: none; }
-.session-title { font-size: 14px; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.session-preview { font-size: 12px; color: var(--fg-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.session-meta { font-size: 11px; color: var(--fg-faint); font-variant-numeric: tabular-nums; }
+.session-title { font-size: 13px; line-height: 1.3; color: var(--fg); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 18px; }
+.session-preview { font-size: 12px; line-height: 1.3; color: var(--fg-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 18px; }
 .rail-empty { padding: 24px 12px; text-align: center; color: var(--fg-faint); font-size: 13px; line-height: 1.7; }
 .rail-empty strong { display: block; color: var(--fg-dim); font-weight: 400; }
 
@@ -621,21 +661,34 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 /* A measured column instead of full-bleed text: on a wide window a 140-character line is hard to
    read and looks unfinished. The cap is applied to the ROW, not to its alignment — a user bubble
    stays right-aligned inside it, which `margin-inline: auto` on the row would not disturb but a
-   full-width row would. */
+   full-width row would.
+   EVERY DIRECT CHILD OF THE TRANSCRIPT USES THE SAME CAP, the fold row included: the fold is a row
+   of the transcript like a message or a card, and leaving it out of this rule put its left edge in
+   a different column — one line of a turn starting further left than the answer under it. */
 .convo-body > .msg,
-.convo-body > .tool { max-width: var(--col); margin-inline: auto; }.tool { max-width: var(--col); margin-inline: auto; }
+.convo-body > .tool,
+.convo-body > .tool-fold { max-width: var(--col); margin-inline: auto; }
+.tool { max-width: var(--col); margin-inline: auto; }
 
 /* THE PARTS OF ONE ANSWER SIT CLOSE. It used to be that every part carried the full message gap, so a
    step that reasoned, called a tool and then wrote read as unrelated boxes. The gap is on the message;
    pulling the parts up inside it is what makes them one block.
-   
-   A row that ends with prose keeps its distance, because that is where the reader starts again — this
-   only tightens the rows that are pure reasoning or a pure tool card. */
-.msg.assistant > .think-row + .tool,
-.msg.assistant > .tool + .think-row,
-.think-row + .msg-text,
+
+   A CHANGE OF SPEAKER — reasoning to tool, tool back to reasoning, tool to prose — gets 14px:
+   cards of the SAME kind stack flush (see .tool + .tool), but two different blocks need air
+   between them or the turn reads as one grey slab.
+
+   THE SELECTORS ARE SIBLING-LEVEL, not child-level. The cards live as DIRECT CHILDREN of
+   `.convo-body` once a turn ends (the rebuild flattens the message), so `.msg.assistant > .tool +
+   .think-row` matched nothing and the 6px it promised never happened — a tool card and the
+   reasoning around it sat 8px apart, all of it the think-row's own margin-bottom, and the join
+   read as one continuous slab. */
+.think-row + .tool,
+.tool + .think-row,
+.think-row + .msg-body,
+.tool + .msg-body,
 .tool + .msg-text {
-  margin-top: 6px;
+  margin-top: 14px;
 }
 /* AND A MESSAGE MADE ONLY OF PARTS loses most of its own gap. The class is set by the renderer:
    `:not(:has(.msg-text))` parses but matched nothing in this Chromium. */
@@ -733,13 +786,77 @@ html.reduced-motion {
  * makes the card read as part of that turn. */
 .tool {
   /* The 82% cap is gone: the row's width is decided by the transcript column now, and two caps
-     meant a card narrower than the reply it belongs to on a wide window. */
-  margin: 0 0 12px;
+     meant a card narrower than the reply it belongs to on a wide window.
+     NO GAP BELOW. The card's own border is the boundary — a 12px margin under every tool put a
+     blank band between the call and the reply it belongs to, and a turn with three calls had
+     three blank bands in it. The codex transcript stacks its tool rows flush. */
+  margin: 0;
   border: 1px solid var(--line); border-radius: var(--r);
   background: var(--panel);
   overflow: hidden;
 }
 .tool-summary { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; font-size: 13px; cursor: pointer; user-select: none; }
+/* TWO CALLS IN A ROW keep a small gap, not a hairline. Flush stacking put four cards in one
+   unbroken block — the border between them was a 1px line inside two rounded rectangles, and the
+   reader could not say where one call ended. 4px is the codex rhythm: close enough to read as one
+   step, enough air to see the seams. */
+.tool + .tool { margin-top: 4px; }
+
+/* THE TURN'S TOOL FOLD, the codex turn_details summary row: `▸ Ran 3 commands · 3`. One quiet
+   line where a wall of finished cards used to be; the cards themselves live inside, revealed on
+   click. The mark rotates like every other disclosure in the window. */
+.tool-fold { margin: 8px 0; }
+.tool-fold-head {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 5px 10px;
+  border: 1px solid var(--line); border-radius: var(--r);
+  background: none; cursor: pointer;
+  font: inherit; font-size: 12px; color: var(--fg-dim);
+  text-align: left;
+}
+.tool-fold-head:hover { background: var(--panel-2); color: var(--fg); }
+.tool-fold-mark { color: var(--fg-faint); transition: transform var(--dur-base) var(--ease-standard); }
+.tool-fold.open .tool-fold-mark { transform: rotate(90deg); }
+.tool-fold-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* THE OPENED GROUP IS ONE SURFACE. The cards inside share a recessed panel and a single left rule,
+   so an opened fold reads as one block of work rather than a stack of unrelated cards floating on
+   the page. The head keeps its own edge; the body insets under it.
+
+   THE OPENING IS ANIMATED, and `hidden` could not be: `display: none` has no intermediate state, so
+   the body appeared in one frame. A grid row animated from `0fr` to `1fr` gives the browser a real
+   height to interpolate, and it needs no measured pixel value — the same rule works for a group of
+   two cards and one of forty. The surface lives on the INNER element so the border and padding are
+   clipped away with the content instead of drawing a thin empty band while closed. */
+.tool-fold-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-base) var(--ease-standard);
+}
+.tool-fold.open .tool-fold-body { grid-template-rows: 1fr; }
+.tool-fold-inner {
+  overflow: hidden;
+  min-height: 0;
+  display: flex; flex-direction: column; gap: 6px;
+  margin-top: -1px;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--line); border-top: none;
+  border-radius: 0 0 var(--r) var(--r);
+  background: var(--panel-2);
+  /* A CLOSED GROUP KEEPS NO PADDING OR BORDER: the grid row is zero high, so anything still drawn
+     inside it would poke out above the next row. */
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-standard);
+}
+.tool-fold.open .tool-fold-inner { opacity: 1; }
+.tool-fold.open .tool-fold-head {
+  border-bottom-color: transparent;
+  border-radius: var(--r) var(--r) 0 0;
+}
+/* A card inside the fold drops its own frame: the surface around it is the frame. */
+.tool-fold-inner .tool { border-color: transparent; background: none; }
+/* REDUCED MOTION: the fold still opens, it just arrives at once. */
+html.reduced-motion .tool-fold-body,
+html.reduced-motion .tool-fold-inner { transition: none; }
 /* LEAVING A COMMAND RUNNING WITHOUT THE TURN WAITING FOR IT. Quiet until pointed at: it is an escape
    hatch, not an action anybody takes often. */
 .tool-detach {
@@ -769,13 +886,32 @@ html.reduced-motion {
   opacity: 0;
   transition: opacity var(--dur-fast);
 }
+/* SAME RULE AS .sa-btn: an unsized SVG fills its button, so a 16-unit path drew at full height —
+   twice the weight of the text on the same row. 13px is the shared icon size. */
+.tool-copy svg { width: 13px; height: 13px; }
 .tool-summary:hover .tool-copy, .tool-copy:focus-visible { opacity: 1; }
 .tool-copy:hover { color: var(--fg); }
 /* A FOCUSED CONTROL NEEDS A MARK, not just opacity: the button is 11px of a faint glyph in a row
    of faint glyphs, and "it appeared" is not the same as "the keyboard is on it". */
 .tool-copy:focus { opacity: 1; }
 .tool-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
-.tool-chevron { color: var(--fg-faint); font-size: 10px; transition: transform var(--dur-base) var(--ease-standard); }
+/* THE CHEVRON IS A DRAWN ANGLE, not a typed character: two borders of a rotated square, the same
+   shape in every font because it is not a glyph. OPEN ROTATES IT DOWN, the disclosure direction
+   the rest of the window uses. */
+.tool-chevron {
+  position: relative; flex: 0 0 auto;
+  width: 10px; height: 10px;
+  color: var(--fg-faint);
+  transition: transform var(--dur-base) var(--ease-standard);
+}
+.tool-chevron::after {
+  content: '';
+  position: absolute; left: 2px; top: 3px;
+  width: 5px; height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
 .tool.open .tool-chevron { transform: rotate(90deg); }
 /* WHY IT FAILED, on the summary row. The reason also sits in the card body, but a folded card and
    a column of cards both show only this line — a red dot there says something went wrong without
@@ -1415,7 +1551,18 @@ html.reduced-motion { .send-round.stop { animation: none; } }
 .model-item:hover { background: var(--panel-2); }
 .model-item.on { background: var(--accent-soft); color: var(--accent); }
 .model-item .mi-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-item .mi-check { color: var(--accent); }
+/* THE CHECK MARK IS DRAWN, not typed. A ✓ character depends on the font carrying U+2713, and a
+   glyph that is missing renders as a box — so the mark is two borders of a rotated square, which
+   is the same shape in every font because it is not a glyph at all. */
+.model-item .mi-check { position: relative; width: 11px; height: 11px; flex: 0 0 auto; }
+.model-item .mi-check::after {
+  content: '';
+  position: absolute; left: 2px; top: 1px;
+  width: 7px; height: 3px;
+  border-left: 1.5px solid var(--accent);
+  border-bottom: 1.5px solid var(--accent);
+  transform: rotate(-45deg) scale(.9);
+}
 .effort-row { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-top: 1px solid var(--line-soft); }
 .effort-label { font-size: 11px; color: var(--fg-dim); white-space: nowrap; }
 .effort-row .segment { flex: 1; }
@@ -1963,21 +2110,11 @@ html.reduced-motion {
  * pointer at all, a plan card with no styling of its own, and chevrons that each turned in their own way.
  */
 
-/* A BUBBLE ANSWERS THE POINTER. It is not a control, so the answer is small: the surface lifts a shade and gains
-   a hair of shadow, which is enough to say "there is a copy button under here" before the button itself fades in. */
-.msg.assistant .msg-text, .msg.user .msg-text {
-  transition: background var(--dur-fast) var(--ease-standard),
-    box-shadow var(--dur-fast) var(--ease-standard),
-    border-color var(--dur-fast) var(--ease-standard);
-}
-.msg.assistant:hover .msg-text {
-  background: var(--panel-3);
-  box-shadow: var(--shadow-sm);
-}
-.msg.user:hover .msg-text {
-  background: color-mix(in srgb, var(--bubble) 92%, var(--fg));
-  box-shadow: var(--shadow-sm);
-}
+/* NO HOVER TINT ON A BUBBLE. The bubble is not a control: nothing on it is clickable, so a
+   repaint on hover says "this is a button" and it is not one. The copy button fades in on the
+   row's hover — that is the affordance, and it is enough. The old rule lifted the whole bubble
+   a shade on hover, which on a user bubble mixed the fill toward the foreground and read as a
+   pressed state that nothing had pressed. */
 
 /* THE PLAN CARD. It rendered with no styling at all — a bare line, the class names doing the work that CSS
    never wrote. It gets the disclosure treatment the tool cards have, with the same chevron and the same curve. */
@@ -2247,11 +2384,25 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
 }
 
 /* Task items: the checkbox is drawn, not an input, so it cannot be clicked by accident and
-   reads identically in both languages. */
+   reads identically in both languages. THE BOX IS CSS, not a text bracket: a bordered square,
+   and its check mark is the rotated-corner trick the model picker uses. Text "[ ]"/"[x]" read
+   as prose; a square reads as a checkbox. */
 .md-tasks { list-style: none; padding-left: 4px; }
 .md-task { display: flex; align-items: flex-start; gap: 8px; }
-.md-task-box { flex: 0 0 auto; color: var(--fg-faint); font-size: 12px; line-height: 1.7; }
-.md-task-box.done { color: var(--ok); }
+.md-task-box {
+  flex: 0 0 auto; position: relative;
+  width: 13px; height: 13px; margin-top: 4px;
+  border: 1.5px solid var(--fg-faint); border-radius: 3px;
+}
+.md-task-box.done { border-color: var(--ok); }
+.md-task-box.done::after {
+  content: '';
+  position: absolute; left: 2px; top: 3px;
+  width: 7px; height: 3px;
+  border-left: 1.5px solid var(--ok);
+  border-bottom: 1.5px solid var(--ok);
+  transform: rotate(-45deg) scale(.9);
+}
 
 /* A fenced block is a card: a labelled bar with a copy button, then the source. The bar is what
    makes "which language is this" and "give me the text" reachable without selecting by hand. */
@@ -2507,6 +2658,11 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
 }
 .mention-item:hover, .mention-item.on { background: var(--panel-2); }
 .mention-icon { flex: 0 0 10px; color: var(--fg-faint); font-size: 11px; }
+.mention-sub {
+  flex: 1; min-width: 0;
+  font-size: 11px; color: var(--fg-faint);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .mention-path {
   flex: 1; min-width: 0;
   font-family: var(--mono); font-size: 12px; color: var(--fg);
@@ -2561,13 +2717,17 @@ h4.md-h, h5.md-h, h6.md-h { font-size: 14px; }
   width: 100%;
 }
 .sa-btn {
-  width: 26px; height: 26px;
+  width: 22px; height: 22px;
   display: flex; align-items: center; justify-content: center;
   border-radius: var(--r-sm);
   color: var(--fg-faint); font-size: 14px;
   opacity: .5;
   transition: opacity var(--dur-base) var(--ease-standard), background var(--dur-base) var(--ease-standard), color var(--dur-base) var(--ease-standard);
 }
+/* THE ICON INSIDE IS SMALLER THAN THE BUTTON. An SVG with a viewBox and no size fills its
+   container, so a 16-unit path in a 26px button draws at 26px — twice the weight of every other
+   icon in the window and larger than the text it belongs to. 13px is the shared icon size. */
+.sa-btn svg { width: 13px; height: 13px; }
 .session-actions:hover .sa-btn, .sa-btn:focus-visible { opacity: 1; }
 .sa-btn:hover { background: var(--panel-2); color: var(--fg); }
 
@@ -2675,9 +2835,29 @@ button.convo-meta:hover { color: var(--fg); }
 .stats-link:hover { color: var(--fg); }
 .todo-panel { width: 360px; padding: 4px 10px 10px; }
 .todo-item { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; }
-.todo-mark { flex: 0 0 14px; color: var(--fg-faint); font-size: 11px; }
-.todo-mark.in_progress { color: var(--warn); }
-.todo-mark.done { color: var(--ok); }
+/* THE MARK IS DRAWN, not typed — the same drawn-check language the model picker uses. Pending is
+   an empty ring, running is a filled dot, done is a ring with the rotated-corner check inside.
+   Text brackets read as prose; typed glyphs need a font that carries them. */
+.todo-mark {
+  position: relative; flex: 0 0 13px; height: 13px;
+  margin-top: 3px; align-self: flex-start;
+  border: 1.5px solid var(--fg-faint); border-radius: 50%;
+}
+.todo-mark.in_progress { border-color: var(--warn); }
+.todo-mark.in_progress::after {
+  content: '';
+  position: absolute; inset: 1.5px;
+  border-radius: 50%; background: var(--warn);
+}
+.todo-mark.done { border-color: var(--ok); }
+.todo-mark.done::after {
+  content: '';
+  position: absolute; left: 1.5px; top: 3.5px;
+  width: 6px; height: 2.5px;
+  border-left: 1.5px solid var(--ok);
+  border-bottom: 1.5px solid var(--ok);
+  transform: rotate(-45deg);
+}
 .todo-title { flex: 1; min-width: 0; font-size: 12px; line-height: 1.45; }
 .todo-title.done { color: var(--fg-faint); text-decoration: line-through; }
 
@@ -2850,9 +3030,9 @@ input[type=checkbox]:not(.switch):checked {
   background: var(--solid); border-color: var(--solid);
 }
 input[type=checkbox]:not(.switch):checked::after {
-  content: '✓'; position: absolute; inset: 0;
+  content: 'x'; position: absolute; inset: 0;
   display: flex; align-items: center; justify-content: center;
-  color: var(--solid-fg); font-size: 10px; line-height: 1;
+  color: var(--solid-fg); font-size: 10px; line-height: 1; font-weight: bold;
 }
 
 /* ---- AskUserQuestion, docked above the input --------------------------------------- */
@@ -3149,6 +3329,158 @@ input[type=checkbox]:not(.switch):checked::after {
   border: 1px solid var(--line); border-radius: var(--r);
 }
 .collab-chat-input:focus { outline: none; border-color: var(--accent); }
+
+/* ---- a command's panel, picker and editor --------------------------------------------- */
+/* THREE SHEETS FOR THREE SHAPES OF ANSWER. A panel is a block of text to read, a picker a list to choose from, an
+   editor a buffer to change. All three are what a slash command in the terminal would have drawn in its own frame;
+   here they are the window's frames, so a command that worked in one front end works in the other. */
+.panel-card {
+  width: min(900px, calc(100vw - 48px));
+  max-height: calc(100vh - 96px);
+  display: flex; flex-direction: column;
+}
+.panel-body {
+  flex: 1; min-height: 0; overflow: auto;
+  margin: 10px 0 12px; padding: 12px;
+  background: var(--input); border: 1px solid var(--line); border-radius: var(--r-sm);
+  font-family: var(--mono); font-size: 12px; line-height: 1.55;
+  color: var(--fg-dim);
+  white-space: pre; tab-size: 4;
+  user-select: text;
+}
+.pick-card {
+  width: min(560px, calc(100vw - 48px));
+  max-height: calc(100vh - 96px);
+  display: flex; flex-direction: column;
+}
+.pick-search {
+  margin: 10px 0 8px;
+  padding: 8px 11px; font: inherit; font-size: 13px;
+  background: var(--input); color: var(--fg);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+}
+.pick-search:focus { outline: none; border-color: var(--accent); }
+.pick-list {
+  flex: 1; min-height: 0; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--input);
+}
+.pick-row {
+  display: flex; align-items: baseline; gap: 10px; width: 100%;
+  padding: 8px 11px; text-align: left;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12px; cursor: pointer;
+}
+.pick-row:last-child { border-bottom: 0; }
+.pick-row:hover, .pick-row.on { background: var(--accent-soft); }
+.pick-label { flex: 0 0 auto; color: var(--fg); }
+.pick-sub { flex: 1 1 auto; min-width: 0; color: var(--fg-faint); font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-empty { padding: 12px; color: var(--fg-faint); font-size: 12px; }
+.editor-card {
+  width: min(900px, calc(100vw - 48px));
+  height: calc(100vh - 120px);
+  display: flex; flex-direction: column;
+}
+.editor-body {
+  flex: 1; min-height: 0; resize: none;
+  margin: 10px 0 8px; padding: 12px;
+  background: var(--input); color: var(--fg);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  font-family: var(--mono); font-size: 12px; line-height: 1.55;
+  white-space: pre; tab-size: 4;
+}
+.editor-body:focus { outline: none; border-color: var(--accent); }
+
+/* THE MCP ELICITATION FORM. Reuses the editor card's width; the fields stack in a labelled column.
+   A checkbox row inverts the layout — control first, description after — because a yes/no needs its
+   label beside it, not above it. */
+.form-fields { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; margin: 10px 0 8px; }
+.form-field { display: flex; flex-direction: column; gap: 4px; }
+.form-label { font-size: 12px; color: var(--fg-dim); }
+.form-input {
+  padding: 8px 10px; background: var(--input); color: var(--fg);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  font-family: var(--mono); font-size: 12px;
+}
+.form-input:focus { outline: none; border-color: var(--accent); }
+.form-check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-dim); cursor: pointer; }
+.form-check input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); }
+
+/* THE RAIL'S META LINE, the codex footer shape. It sits under the title, indented by the same one
+   column every transcript line opens with, and reads as three fields separated by two spaces:
+   the time the SORT KEY asks about, the folder, the branch. No wrapping — a meta line that folds
+   onto a second row doubles the height of every session in the list. */
+.session-meta {
+  display: flex; align-items: baseline; gap: 8px;
+  padding-left: 2px;
+  font-size: 11px; line-height: 1.4;
+  color: var(--fg-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden;
+}
+/* FIXED SLOTS, the codex columns. The date takes a fixed slot so a column of sessions lines up —
+   a ragged date column reads as a ragged list. The branch keeps its codex glyph prefix. */
+.session-meta-time { flex: 0 0 12ch; }
+.session-meta-branch { color: var(--fg-dim); flex: 0 0 auto; }
+/* The branch needs no prefix mark: the value names itself, and a glyph from the private-use
+   area renders as an empty box in every font that is not a patched terminal font. A browser
+   window is not one. */
+/* THE BRANCH DIFF, the codex branch-changes stat: committed +N/-N against the default branch.
+   The two counts are DIFFERENT COLOURS, so the span carries two child spans built in paintStats —
+   one colour per number is how a diff reads; a single tint for both says nothing. */
+.session-meta-stats { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.session-meta-stats .st-add { color: var(--ok); }
+.session-meta-stats .st-del { color: var(--err); }
+.session-expand {
+  position: absolute; top: 6px; right: 6px;
+  width: 20px; height: 20px; padding: 0;
+  border: none; background: none; color: var(--fg-faint);
+  font-size: 14px; line-height: 20px; cursor: pointer;
+}
+.session-expand:hover { color: var(--fg); }
+.session { position: relative; }
+.session.expanded { background: var(--panel-2); }
+/* THE COLLAPSED PREVIEW MUST NOT TAKE SPACE. `hidden` is only `display:none` while nothing else
+   sets a display, and this element is a flex container — so a collapsed transcript reserved a row
+   of height on every session in the list. */
+.session-transcript[hidden] { display: none !important; }
+/* THE EXPANDED BLOCK IS A TREE, the codex render_transcript_preview_lines shape. A vertical
+   rule runs down the LEFT EDGE (the │ characters in codex are exactly this), the detail rows
+   hang off it, and the conversation preview follows — one connected block, not a second card. */
+.session-transcript {
+  margin: 4px 0 0 6px; padding: 2px 8px 4px 10px;
+  border-left: 2px solid var(--line-soft);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.session-transcript-line {
+  font-size: 11.5px; line-height: 1.5; color: var(--fg-dim);
+}
+.session-transcript-line:last-child { position: relative; }
+/* THE LAST LINE CARRIES THE └, drawn as a short rule that stops at the text. */
+.session-transcript-line:last-child::before {
+  content: ''; position: absolute; left: -12px; top: 0; bottom: 50%;
+  width: 8px; border-left: 2px solid var(--line-soft); border-bottom: 2px solid var(--line-soft);
+  border-bottom-left-radius: 4px;
+}
+.session-transcript-loading, .session-transcript-empty { font-size: 11px; color: var(--fg-faint); font-style: italic; }
+
+/* THE EXPANDED DETAIL BLOCK (codex expanded_session_details), INSIDE THE SAME TREE RULE. Label
+   dim, value plain, one row each — the full-precision facts the compact meta row truncates. */
+.session-detail { display: flex; flex-direction: column; gap: 2px; padding: 0 0 4px; }
+.session-detail-line { display: flex; gap: 8px; font-size: 11px; line-height: 1.5; min-width: 0; }
+.session-detail-label { color: var(--fg-faint); flex: 0 0 auto; }
+.session-detail-value { color: var(--fg-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* THE DIRECTIVE BAR under an assistant reply. Small buttons, quiet — a suggestion the model made,
+   not a command that ran — and disabled once clicked so a double-click cannot run a push twice. */
+.msg-directives { display: flex; gap: 6px; margin: 6px 0 2px; flex-wrap: wrap; }
+.msg-directive {
+  padding: 3px 10px; border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: none; color: var(--fg-dim); font-size: 12px; cursor: pointer;
+}
+.msg-directive:hover:not(:disabled) { color: var(--fg); border-color: var(--fg-faint); }
+.msg-directive:disabled { opacity: .5; cursor: default; }
+
 /* ---- the plan dock, above the composer ------------------------------------------------ */
 /* OUT OF THE CARD, NOT FLOATING ABOVE IT. Full card width, it read as another block in the
    column; narrowed on both sides and rounded like a panel behind the card, it reads as a drawer
@@ -3329,7 +3661,11 @@ body.resizing-dock { user-select: none; cursor: ns-resize; }
   align-self: stretch;
   width: 100%; max-width: 100%;
   box-sizing: border-box;
-  margin: 0 0 8px;
+  /* NO OWN MARGIN. The gaps between a think-row and its neighbours belong to ONE rule (the
+     .tool + .think-row group up top); this row carrying its own 8px stacked on top of it, so a
+     reasoning -> tool join measured 22px while the reverse measured 14px — an asymmetric join
+     that read as two different designs. */
+  margin: 0;
   border: 1px solid var(--line-soft); border-radius: var(--r-sm);
   background: var(--panel-2);
   overflow: hidden;
@@ -3701,3 +4037,18 @@ html.reduced-motion *::after {
 .cmc-row .cmc-p { color: var(--fg-faint); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
 .cmc-row .cmc-n { color: var(--fg-faint); min-width: 26px; text-align: right; }
 .cmc-empty { font-size: 10.5px; color: var(--fg-faint); padding: 2px 0; }
+
+
+/* A SKILL FILE FROM THIS MACHINE, either picked or dropped. The dashed edge is the whole
+   affordance: it says "something goes here" without a second label, and it lights up while a
+   file is over it so the drop is visibly accepted before the button is released. */
+.skill-drop {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 64px; padding: 14px;
+  border: 1px dashed var(--line); border-radius: var(--r);
+  color: var(--fg-dim); font-size: 12.5px; text-align: center;
+  cursor: pointer;
+  transition: border-color var(--dur-base) var(--ease-standard), background var(--dur-base) var(--ease-standard);
+}
+.skill-drop:hover { border-color: var(--fg-faint); color: var(--fg); }
+.skill-drop.over { border-color: var(--accent); background: var(--panel-2); color: var(--fg); }

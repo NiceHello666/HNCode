@@ -53,7 +53,19 @@
              reported back by id so the plugin's own function runs in the main process. -->
         <div class="rail-plugin" id="pluginRail" hidden></div>
       </nav>
-      <input class="rail-search-input" id="searchInput" type="search" autocomplete="off" data-i18n-ph="sessions.searchPh">
+      <div class="rail-find">
+        <input class="rail-search-input" id="searchInput" type="search" autocomplete="off" data-i18n-ph="sessions.searchPh">
+        <!-- THE VIEW CONTROLS, as ICONS on the search row: Status (active / archived) and Sort
+             (updated / created). THE FOLDER FILTER IS GONE — the rail now GROUPS BY WORKSPACE
+             (one heading per folder, its sessions under it), which answers "which project" by
+             structure instead of by hiding rows. -->
+        <button class="rail-icon-btn" id="railArchiveToggle" type="button" title="Show archived sessions" data-i18n-title="sessions.showArchived">
+          <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h12v3H2zM3.5 7v5.5h9V7M6.5 9.5h3"/></svg>
+        </button>
+        <button class="rail-icon-btn" id="railSortToggle" type="button" title="Sort by last update" data-i18n-title="sessions.sortUpdated">
+          <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 2v11M3.5 13l-1.8-2.2M3.5 13l1.8-2.2M12.5 14V3M12.5 3l-1.8 2.2M12.5 3l1.8 2.2"/></svg>
+        </button>
+      </div>
       <div class="rail-list" id="sessionList" role="listbox"></div>
     </aside>
 
@@ -147,6 +159,13 @@
               <div class="mcp-add">
                 <input class="form-input" id="skillInstallName" type="text" spellcheck="false" placeholder="skill name" data-i18n-ph="skills.namePh">
                 <button class="btn primary" id="skillInstall" type="button" data-i18n="skills.install">Install</button>
+              </div>
+            </div>
+            <div class="field">
+              <label data-i18n="skills.localTitle">Install from this machine</label>
+              <p class="hint" data-i18n="skills.localHint">Pick a SKILL.md, or drop one onto the box. The name comes from its front matter.</p>
+              <div class="skill-drop" id="skillDrop" role="button" tabindex="0">
+                <span data-i18n="skills.dropHere">Drop a SKILL.md here, or click to choose</span>
               </div>
             </div>
             <div class="plugin-tabs" id="skillTabs"></div>
@@ -319,13 +338,18 @@
            transcript truncates, created files are removed, and there is no redo. -->
       <div class="confirm-backdrop" id="undoSheet" hidden>
         <div class="confirm-card undo-card">
-          <h2 data-i18n="undo.title">Rewind to just before…</h2>
+          <h2 id="undoTitle" data-i18n="undo.title">Rewind to just before…</h2>
           <div class="undo-list" id="undoList"></div>
           <div class="undo-confirm" id="undoConfirm" hidden>
             <p class="confirm-text" id="undoConfirmText"></p>
           </div>
           <div class="field-footer">
             <button class="btn" id="undoCancel" type="button" data-i18n="undo.cancel">Cancel</button>
+            <!-- THE TWO WAYS OUT. Edit takes the prompt back into the composer and drops
+                 the turns; Rewind only drops them. One sheet, two verbs, because they are
+                 the same decision — "this turn went wrong" — with two things a reader
+                 wants to do about it. -->
+            <button class="btn" id="undoEdit" type="button" data-i18n="undo.edit" disabled>Edit</button>
             <button class="btn primary" id="undoGo" type="button" data-i18n="undo.go" disabled>Rewind</button>
           </div>
         </div>
@@ -343,6 +367,63 @@
           </div>
           <div class="field-footer">
             <button class="btn" id="collabChatClose" type="button" data-i18n="collab.close">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- A PANEL A COMMAND WROTE. `/git`, `/log`, `/diff`, `/checkpoints` and the rest print a block of lines in the
+           terminal; here they arrive as one and this is where they are read. Monospace and selectable, because a diff
+           is something a reader copies out of. -->
+      <div class="confirm-backdrop" id="panelSheet" hidden>
+        <div class="confirm-card panel-card">
+          <h2 id="panelTitle"></h2>
+          <pre class="panel-body" id="panelBody"></pre>
+          <div class="field-footer">
+            <button class="btn" id="panelCopy" type="button" data-i18n="panel.copy">Copy</button>
+            <button class="btn primary" id="panelClose" type="button" data-i18n="panel.close">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- A LIST A COMMAND WANTS CHOSEN FROM. The items are the ones the terminal would draw, and the answer is the
+           position, because two rows can read the same. -->
+      <div class="confirm-backdrop" id="pickSheet" hidden>
+        <div class="confirm-card pick-card">
+          <h2 id="pickTitle"></h2>
+          <input class="pick-search" id="pickSearch" type="text" spellcheck="false" data-i18n-ph="pick.filter" placeholder="Filter">
+          <div class="pick-list" id="pickList" role="listbox"></div>
+          <p class="hint" id="pickHint"></p>
+          <div class="field-footer">
+            <button class="btn" id="pickCancel" type="button" data-i18n="pick.cancel">Cancel</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- A BUFFER A COMMAND WANTS EDITED. An output style, a keybinding file: the window owns the editing surface and
+           the command owns what the text means. -->
+      <div class="confirm-backdrop" id="editorSheet" hidden>
+        <div class="confirm-card editor-card">
+          <h2 id="editorTitle"></h2>
+          <textarea class="editor-body" id="editorBody" spellcheck="false"></textarea>
+          <p class="hint" id="editorHint"></p>
+          <div class="field-footer">
+            <button class="btn" id="editorCancel" type="button" data-i18n="editor.cancel">Cancel</button>
+            <button class="btn primary" id="editorSave" type="button" data-i18n="editor.save">Save</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- AN MCP ELICITATION. The server asked the reader a question with a schema; the fields are
+           drawn from it — text, boolean, enum — and the values go back whole. A cancelled form is
+           the reader's own answer, which is why Cancel is a real answer and not just an exit. -->
+      <div class="confirm-backdrop" id="formSheet" hidden>
+        <div class="confirm-card editor-card">
+          <h2 id="formTitle"></h2>
+          <p class="hint" id="formMessage"></p>
+          <div class="form-fields" id="formFields"></div>
+          <div class="field-footer">
+            <button class="btn" id="formCancel" type="button" data-i18n="editor.cancel">Cancel</button>
+            <button class="btn primary" id="formSubmit" type="button" data-i18n="editor.save">Submit</button>
           </div>
         </div>
       </div>
@@ -864,6 +945,13 @@
                 <p class="hint" data-i18n="settings.autoTitleHint">Name a session from its first message.</p>
               </div>
               <input type="checkbox" class="switch" data-key="auto_title">
+            </div>
+            <div class="field row">
+              <div>
+                <label data-i18n="settings.magicKeywords">Magic keywords</label>
+                <p class="hint" data-i18n="settings.magicKeywordsHint">A standalone word in a message changes how that turn runs.</p>
+              </div>
+              <input type="checkbox" class="switch" data-key="magic_keywords">
             </div>
             <div class="field row">
               <div>

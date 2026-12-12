@@ -10,43 +10,41 @@
 import { Worker } from 'node:worker_threads';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pluginTools } from './plugin.js';
+import { combinedTools } from './tools/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 
 /**
- * The tools this program ships that are safe to call from generated code.
+ * Tools that code may call, all registered ones except PTC itself — and except a SHELL.
  *
- * A hardcoded list is right for the built-ins — whether `Write` belongs in a sandbox is a decision about THIS
- * program, and it should be made once, here, and not by whoever writes the next tool.
+ * `Bash` IS DELIBERATELY ABSENT. PTC exists so the model can orchestrate tools inside one turn
+ * instead of paying a round trip per call; a shell inside the same handler removes the reason the
+ * allowlist exists at all, because everything else on it can be reached through `Bash`. The
+ * sandbox is a `vm` context, not a process boundary, so its guarantees hold only for the tools
+ * that are handed to it.
  *
- * It is the wrong shape for a PLUGIN, though: a plugin already knows whether its own tool touches anything, and
- * the core cannot keep a list of names it has never heard of. A plugin spec declaring `programmatic: true` joins
- * this set at call time — see `callableTools()`.
+ * Resolved fresh so tools loaded by plugins are available too.
  */
-const BUILTIN_CALLABLE = [
-  'Read', 'FileLines', 'Glob', 'Grep', 'Git', 'FetchURL', 'WebSearch',
-  'TodoList', 'TaskList', 'TaskOutput', 'Memory', 'ListTeammates', 'TeamTaskList',
-  'ActivateSkill', 'Goal', 'Diagnostics',
-];
-
-/**
- * Which tools `callTool` may reach right now.
- *
- * Read fresh on every run rather than captured at import: a plugin loaded after this module still gets in, and a
- * plugin that unloaded takes its tools with it.
- */
+const DENIED = new Set(['PTC', 'Bash', 'Shell']);
 export function callableTools() {
-  const names = new Set(BUILTIN_CALLABLE);
-  for (const t of pluginTools) {
-    if (t && t.programmatic === true && t.name) names.add(t.name);
-  }
-  return [...names];
+  return [...new Set(combinedTools().map((tool) => tool.name))].filter((name) => !DENIED.has(name));
 }
 
-/** Kept for callers that want the built-in set only. */
-export const CALLABLE_TOOLS = [...BUILTIN_CALLABLE];
+/**
+ * The names PTC may call, for a caller that wants the list without loading the registry.
+ *
+ * KEPT IN STEP WITH `callableTools()` BY TEST: this literal is what a document or a picker reads,
+ * and a second list that drifts from the enforced one is how a tool gets advertised and then
+ * refused. `Bash` is not here for the reason stated above.
+ */
+export const CALLABLE_TOOLS = [
+  'Read', 'Write', 'Edit', 'Glob', 'Grep', 'TodoList', 'FetchURL', 'WebSearch',
+  'ReadMediaFile', 'GenerateImage', 'FileLines', 'Git', 'AskUserQuestion', 'Agent', 'AgentSwarm',
+  'TaskList', 'TaskOutput', 'TaskStop', 'TaskWait', 'TaskInput', 'AgentList', 'AgentMessage',
+  'AgentInterrupt', 'AgentClose', 'NotebookEdit', 'Diagnostics', 'Memory', 'Goal',
+  'ActivateSkill',
+];
 
 export const DEFAULT_LIMITS = {
   // A code body that orchestrates twenty calls is already unusual; five hundred is a loop that has gone wrong.

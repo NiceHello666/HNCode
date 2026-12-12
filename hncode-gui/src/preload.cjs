@@ -7,8 +7,13 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('hncode', {
+  // THE USER HOME, for paths the renderer shows in HOME-RELATIVE form (~/code/project). The
+  // renderer has no Node, so it cannot call os.homedir() itself.
+  home: () => ipcRenderer.invoke('app:home'),
   sessions: {
     list: () => ipcRenderer.invoke('sessions:list'),
+    // The archived side of the store, for the rail's archive view. Same row shape as `list`.
+    listArchived: () => ipcRenderer.invoke('sessions:listArchived'),
     // THE STORE CHANGED ON DISK, often because the terminal wrote it. The rail listens to this
     // instead of polling: a conversation running in `hncode` shows up here as it is saved.
     onStoreChanged: (fn) => ipcRenderer.on('sessions:changed', () => fn()),
@@ -22,6 +27,8 @@ contextBridge.exposeInMainWorld('hncode', {
     rename: (id, title) => ipcRenderer.invoke('sessions:rename', id, title),
     setMode: (id, mode) => ipcRenderer.invoke('sessions:setMode', id, mode),
     setWorkspace: (id, dir) => ipcRenderer.invoke('sessions:setWorkspace', id, dir),
+    // ARCHIVE: the session stays in the store with a flag and leaves the rail. `list` brings it back.
+    setArchived: (id, archived) => ipcRenderer.invoke('sessions:setArchived', id, archived),
   },
   turn: {
     start: (id, text, opts) => ipcRenderer.invoke('turn:start', id, text, opts),
@@ -37,6 +44,12 @@ contextBridge.exposeInMainWorld('hncode', {
     dispatch: (id, cmd, arg) => ipcRenderer.invoke('turn:dispatch', id, cmd, arg),
     // Rewind the conversation and the files its turns touched. The server refuses a mid-turn rewind.
     undo: (id, count) => ipcRenderer.invoke('turn:undo', id, count),
+    // THE ANSWER TO A PICKER OR AN EDITOR THE SERVER PUT UP. `target` names the request, so an answer to a dialog
+    // that has already closed cannot land on whatever took its place.
+    pick: (id, target, index, cancelled) => ipcRenderer.invoke('turn:askAnswer', id, 'pick', target, { index, cancelled }),
+    editorSave: (id, target, text, cancelled) => ipcRenderer.invoke('turn:askAnswer', id, 'editor_save', target, { text, cancelled }),
+    // THE VALUES OUT OF AN MCP ELICITATION FORM. Whole object, keyed by property name.
+    formSave: (id, target, values, cancelled) => ipcRenderer.invoke('turn:askAnswer', id, 'form_save', target, { values, cancelled }),
     onStart: (fn) => ipcRenderer.on('turn-start', (_e, p) => fn(p)),
     onEvent: (fn) => ipcRenderer.on('turn-event', (_e, p) => fn(p)),
     // The state of every session this process owns, pushed whenever it changes.
@@ -63,6 +76,11 @@ contextBridge.exposeInMainWorld('hncode', {
     install: (kind, name) => ipcRenderer.invoke('registry:install', kind, name),
     remove: (kind, name) => ipcRenderer.invoke('registry:remove', kind, name),
     reload: () => ipcRenderer.invoke('registry:reload'),
+    // A SKILL FROM THIS MACHINE. Two entry points, because the reader has two habits: pick a file
+    // from a dialog, or drop one onto the page. Both end at the same `skills.importSkill`, and the
+    // dialog opens in the MAIN process — a renderer cannot, and must not, reach the filesystem.
+    pickSkillFile: () => ipcRenderer.invoke('registry:pick-skill'),
+    importSkillFiles: (paths) => ipcRenderer.invoke('registry:import-skill', paths),
   },
   // The CLIPBOARD GOES THROUGH THE MAIN PROCESS. `navigator.clipboard` is the DOM API, and the DOM
   // API refuses to work unless the DOCUMENT has focus: a copy button in a window that lost focus
@@ -72,6 +90,8 @@ contextBridge.exposeInMainWorld('hncode', {
   clipboard: {
     write: (text) => ipcRenderer.invoke('clipboard:write', String(text == null ? '' : text)),
     read: () => ipcRenderer.invoke('clipboard:read'),
+    // Plain text AND html on the clipboard together; the receiving application picks its flavour.
+    writeHtml: (text, html) => ipcRenderer.invoke('clipboard:writeHtml', String(text == null ? '' : text), String(html == null ? '' : html)),
   },
   models: {
     read: () => ipcRenderer.invoke('models:read'),
@@ -129,6 +149,11 @@ contextBridge.exposeInMainWorld('hncode', {
   commands: {
     list: () => ipcRenderer.invoke('commands:list'),
   },
+  search: {
+    // `/search` — a project-wide grep. The Grep tool runs in the main process, so the hits arrive already
+    // filtered by the workspace's ignore files.
+    grep: (root, query) => ipcRenderer.invoke('search:grep', root, query),
+  },
   media: {
     save: (dataUrl, name, workspace) => ipcRenderer.invoke('media:save', dataUrl, name, workspace),
   },
@@ -162,6 +187,16 @@ contextBridge.exposeInMainWorld('hncode', {
   },
   shell: {
     run: (command, cwd) => ipcRenderer.invoke('shell:run', command, cwd),
+    // Ctrl+G: the draft goes to the system editor and comes back with whatever was saved.
+    compose: (initial) => ipcRenderer.invoke('editor:compose', initial),
+    // Reveal a folder in the OS file manager.
+    reveal: (dir) => ipcRenderer.invoke('shell:reveal', dir),
+  },
+  git: {
+    // The branch of ONE folder, for the rail's meta line. Cached by the renderer per workspace.
+    branch: (cwd) => ipcRenderer.invoke('git:branch', cwd),
+    // The +N/-N of that branch against its default (codex GitBranchDiffStats). Same cache shape.
+    branchStats: (cwd) => ipcRenderer.invoke('git:branchStats', cwd),
   },
   app: {
     reload: () => ipcRenderer.invoke('app:reload'),
@@ -193,6 +228,8 @@ contextBridge.exposeInMainWorld('hncode', {
   },
   files: {
     mention: (root, query) => ipcRenderer.invoke('files:mention', root, query),
+    // `/files` — the workspace as a flat list, for the window's own tree.
+    tree: (root, query) => ipcRenderer.invoke('files:tree', root, query),
   },
   theme: {
     get: () => ipcRenderer.invoke('theme:get'),

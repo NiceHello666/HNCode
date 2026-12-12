@@ -212,6 +212,38 @@ export function copyTextAsync(text) {
   });
 }
 
+/**
+ * The OSC 52 clipboard: write the text INTO THE TERMINAL, which forwards it to the machine the
+ * user is actually sitting at.
+ *
+ * WHY THIS EXISTS BESIDE THE NATIVE PATH. Over SSH, or inside tmux, the process's own clipboard is
+ * the remote box's — a "Copied" that lands nowhere the reader can paste from. The terminal itself
+ * is the one program guaranteed to be on the reader's side of the connection, and OSC 52 is the
+ * channel it offers for exactly this.
+ *
+ * SENT AS A LAST RESORT ONLY. A local terminal that honours the escape would double-write the
+ * clipboard (harmless but surprising), and one that does not honour it prints base64 garbage on
+ * screen. So the caller reaches here only after the native copy failed, and only when the session
+ * smells remote: TMUX, or SSH_CONNECTION set, and not both off.
+ *
+ * CAPPED. A terminal that buffers the sequence holds it in memory; a multi-megabyte copy through a
+ * lagging link is worse than a refusal the reader can see.
+ */
+export const OSC52_MAX_BYTES = 74994;   // 100_000 base64 chars, below most terminals' limits
+
+export function copyViaOsc52(text, stdout) {
+  const s = String(text == null ? '' : text);
+  if (!s) return false;
+  const remote = !!process.env.TMUX || !!process.env.SSH_CONNECTION || !!process.env.SSH_TTY;
+  if (!remote) return false;
+  const b64 = Buffer.from(s, 'utf8').toString('base64');
+  if (b64.length > OSC52_MAX_BYTES) return false;
+  try {
+    (stdout || process.stdout).write(`\x1b]52;c;${b64}\x07`);
+    return true;
+  } catch { return false; }
+}
+
 // Which PowerShell the helper runs. `pwsh` (7) starts far faster than the built-in
 // `powershell` (5.1) — measured 1.9s vs 11.5s for the same image probe — and the image
 // path needs the WinForms/Drawing assemblies. This is only the PREFERRED name: it is

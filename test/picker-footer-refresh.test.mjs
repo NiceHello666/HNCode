@@ -64,16 +64,20 @@ test('refreshPickerFooter exists once and recomputes from the filtered list', ()
 test('picking a model recomputes the footer before reading its level', () => {
   const at = src.indexOf('applyModel(state, cfg, resolveModelArg(cfg, it.label));');
   assert.ok(at > 0, 'the model pick exists');
-  const after = src.slice(at, at + 900);
-  const refreshAt = after.indexOf('sessHost.refreshPickerFooter()');
+  // CRLF doubles every newline, so a fixed window cannot be trusted; cut at the NEXT
+  // applyModel instead, which bounds the branch without guessing a byte count.
+  const nextApply = src.indexOf('applyModel(', at + 10);
+  const after = src.slice(at, nextApply > 0 ? nextApply : at + 3000);
+  const refreshAt = after.indexOf('h.refreshPickerFooter()');
   const readAt = after.indexOf('const fo = state.picker && state.picker.footer;');
   assert.ok(refreshAt > 0, 'the footer is recomputed after the model changes');
   assert.ok(readAt > 0, 'the level is read from the footer');
   assert.ok(refreshAt < readAt, 'recomputed BEFORE it is read, or the previous model\'s level is carried over');
   // This branch lives in `dispatch`, which is MODULE level — a bare `refreshPickerFooter()` here is a
-  // ReferenceError that kills the process mid-turn. It has to go through the host, like every other name
-  // `dispatch` reaches from inside `startTUI`.
-  assert.ok(!/^\s*refreshPickerFooter\(\);$/m.test(after.slice(0, readAt)), 'reached through the host, not by bare name');
+  // ReferenceError that kills the process mid-turn. It goes through the host, like every other name
+  // `dispatch` reaches from inside `startTUI`; `sessHost` is exactly the binding it must NOT name.
+  assert.ok(!/sessHost\.refreshPickerFooter\(\)/.test(after.slice(0, readAt)), 'reached through the host h, not sessHost');
+  assert.ok(!/^\s*refreshPickerFooter\(\);$/m.test(after.slice(0, readAt)), 'and not by bare name');
 });
 
 test('a model that declares no thinking levels ends up with no level', () => {

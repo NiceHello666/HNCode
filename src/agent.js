@@ -3,6 +3,8 @@
 // model answers without tool calls (or a step/interrupt condition is hit).
 
 import { LLM, setToolsList } from './llm.js';
+import { resolveModelArg } from './config.js';
+import { advisorNote, advisorMessage } from './advisor.js';
 import { tools, combinedTools, getTool, llmTools } from './tools/index.js';
 import { validateToolArgs } from './tools/validate-args.js';
 import { DELEGATION_TOOLS } from './subagent-types.js';
@@ -208,8 +210,16 @@ export function placeOf(zone) {
  * The language line is deliberately an instruction about the READER, not about the machine: a Chinese reader on an
  * English system still expects Chinese back, so the line says what to answer in and leaves the system locale to
  * describe the system.
+ *
+ * THE AFFINITY RIDES HERE TOO, and it is NOT switchable. It describes the person, not the machine, and every
+ * level is an instruction — there is no "off" that adds nothing, so a level left out would silently reassign the
+ * reader to whatever the prompt defaults to. Living in this block also means it is re-sent with every request,
+ * which is what keeps a level chosen mid-conversation true for the next turn.
+ *
+ * ONE LINE, because this block is paid for on every turn of every conversation. The old form was a paragraph of
+ * bullets per level — five rules to teach a dial that a sentence can set.
  */
-export function envBlock({ time = true, place = true, now = new Date() } = {}) {
+export function envBlock({ time = true, place = true, affinity = '', now = new Date() } = {}) {
   const parts = [];
   if (time) parts.push(`Current time: ${timeStamp(now)}`);
   if (place) {
@@ -219,6 +229,7 @@ export function envBlock({ time = true, place = true, now = new Date() } = {}) {
     const here = placeOf(zone);
     if (here) parts.push(`Location: ${here.country} — answer in ${here.language} unless the user writes in another language`);
   }
+  if (affinity) parts.push(`Affinity — ${affinity}`);
   if (!parts.length) return '';
   return `\n\n<env>${parts.join('\n')}</env>`;
 }
@@ -461,9 +472,30 @@ function toolResultText(value) {
     if (typeof value.content === 'string') return value.content;
     if (typeof value.error === 'string') return value.error;
     if (typeof value.text === 'string') return value.text;
-    try { return JSON.stringify(value); } catch { return String(value); }
+    try { return formatJsonCompact(value); } catch { return String(value); }
   }
   return String(value);
+}
+
+/**
+ * A JSON object as ONE readable line, or the compact stringify when that is already fine.
+ *
+ * COMPACT JSON IS HARD TO SCAN AND HARD TO WRAP. `{"a":1,"b":2}` has no space between fields, so
+ * the terminal's own wrapping breaks a key from its value; pretty-printing spends a row per field,
+ * which for a tool result is rows the reader scrolls past. The middle shape — separators spaced,
+ * braces tight — wraps at the spaces and stays one line.
+ *
+ * The MODEL reads this text too, so the shape is chosen for both readers: a model parses spaced
+ * JSON as easily as compact, and the spaces cost a few tokens at most.
+ */
+function formatJsonCompact(value) {
+  const s = JSON.stringify(value);
+  // Only a top-level OBJECT benefits: a bare array is usually a list of short items that wraps
+  // fine, and a scalar round-trips through stringify unchanged.
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return s;
+  // A RESULT WITH NO FIELDS, or a tiny one, has nothing to space out.
+  if (s.length < 40) return s;
+  return s.replace(/([,{:])/g, '$1 ').replace(/\{"\s+/g, '{"');
 }
 
 
@@ -518,6 +550,9 @@ Finishing:
 - Name what you did NOT verify. An unchecked case stated plainly is worth more than a confident
   silence, and it tells the reader where to look next.
 - Cite file:line for code you refer to.
+- This surface is a TERMINAL. When the answer needs a visual, draw it in text: a table for an exact
+  mapping or comparison, a tree for hierarchy, a timeline or diagram for sequence and state. Tables
+  render as real tables here; keep them markdown. ASCII only.
 - If context is running low, call /compact.`;
 
 // THE INLINE-REASONING INSTRUCTION, AND WHEN IT IS NEEDED AT ALL.
@@ -759,6 +794,36 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
     // auto-compaction in flight cannot be interrupted (Esc did nothing until the
     // summary request finished on its own).
     if (this._summaryLlm) { try { this._summaryLlm.abort(); } catch {} }
+  }
+
+  /**
+   * Hold the agent at the next safe boundary, and let it go again.
+   *
+   * A SAFE BOUNDARY IS A STEP START. In-flight tool calls and the in-flight request finish — killing those is
+   * what interrupt() does, and that is not a pause. The loop checks the flag where it is between units of work,
+   * waits without burning CPU, and carries on when released. Nothing is lost: the history is exactly what the
+   * last step left.
+   *
+   * THE WAIT IS POLLING, deliberately. An event to await would need a promise carried across the loop, and the
+   * same wait is checked in one place only — 200 ms against a turn that runs seconds is nothing.
+   */
+  pause() {
+    if (this.paused) return;
+    this.paused = true;
+    this.onEvent({ type: 'paused' });
+  }
+
+  resume() {
+    if (!this.paused) return;
+    this.paused = false;
+    this.onEvent({ type: 'resumed' });
+  }
+
+  /** Block until the pause is lifted. Returns immediately when the agent is not paused or was aborted. */
+  async _waitWhilePaused() {
+    while (this.paused && !this.stopRequested) {
+      await new Promise((r) => setTimeout(r, 200));
+    }
   }
 
   // What the NEXT request will carry: the messages (which already begin with the
@@ -1021,6 +1086,12 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
           // flattened here, once, where it still exists.
           this.onEvent({ type: 'error', error: errorText(e.error) });
           break;
+        case 'fallback':
+          // THE PROVIDER IS OUT OF QUOTA AND A CHAIN NAMES ANOTHER MODEL. Recorded, not acted on
+          // here: the handler cannot switch mid-request — the stream is already dead — so the flag is
+          // read after `llm.request` returns, and THAT is where the model changes and the step retries.
+          this._fallback = e;
+          break;
       }
     };
 
@@ -1038,6 +1109,14 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
         }
       }
       if (this.stopRequested) { this.onEvent({ type: 'stopped' }); break; }
+      // THE PAUSE GATE. Reached only between units of work — after the previous step's tools have settled
+      // and before this step's request is assembled — so a pause never leaves a tool half-run or a request
+      // half-streamed. An abort while paused ends the turn, as it would unpaused.
+      if (this.paused) {
+        this.onEvent({ type: 'pause_wait' });
+        await this._waitWhilePaused();
+        if (this.stopRequested) { this.onEvent({ type: 'stopped' }); break; }
+      }
       text = ''; toolCalls = []; emittedEnd = false; thought = ''; thoughtBlocks = [];
       this._truncated = false;
       // Report the start of each model round so the TUI can count steps/rounds.
@@ -1302,6 +1381,23 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
       // message array being sent (and may mutate it); `onAfterResponse` fires once
       // the stream has been consumed.
       await runHooks('onBeforeRequest', this.messages, this.cfg);
+      // THE ADVISOR, BEFORE THE WORKER'S REQUEST. A note left here lands in the same request as everything
+      // else this step sends, so the worker reads it before acting — a note arriving after the work is done
+      // is a review of a decision already made. OFF unless `advisor_model` names a model; every pass costs
+      // one side request, and the default is not to spend the reader's tokens.
+      //
+      // NOT ON THE FIRST STEP. There is nothing to review yet — the history is what the reader wrote — and
+      // paying a request to say so is waste. The review starts when the worker has produced something.
+      if (this.cfg.advisorModel && step > 0 && !this.stopRequested) {
+        const note = await advisorNote(this.cfg, this.messages);
+        if (note) {
+          const msg = advisorMessage(note);
+          if (msg) {
+            this.messages.push(msg);
+            this.onEvent({ type: 'advisor_note', severity: note.severity, text: note.text });
+          }
+        }
+      }
       // THE TIME GOES ON THE LAST USER MESSAGE, AT SEND TIME ONLY.
       //
       // The model has no clock: "yesterday", "the file changed this morning" and "run it again
@@ -1317,6 +1413,38 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
       // in the transcript as something the person had said, and the model quoted it back.
       await this.llm.request(this.messages, handle, cacheEnd);
       await runHooks('onAfterRequest', this.messages, this.cfg);
+
+      // A QUOTA WALL, AND A CHAIN NAMED ANOTHER MODEL. The step starts over on the fallback: the request
+      // produced nothing (the stream died before any text), so nothing here needs unwinding — the flag and
+      // the partial text are simply cleared. One switch per turn, or a chain of dead providers would walk the
+      // whole list on every step of a long turn.
+      //
+      // THE SWITCH GOES THROUGH `resolveModelArg`, the same function /model uses, so the fallback entry can be
+      // any name the model picker shows: a `[models."…"]` key carrying its own provider, or a bare id on the
+      // current one.
+      if (this._fallback && !this._fallbackUsed) {
+        this._fallbackUsed = true;
+        const ev = this._fallback;
+        this._fallback = null;
+        try {
+          const switched = resolveModelArg(this.cfg, ev.to);
+          Object.assign(this.cfg, switched);
+          this.llm = new LLM(this.cfg);
+          this.llm.setTools(filtered);
+        } catch (err) {
+          // A name the resolver does not know is a config mistake, not a network one: report it as the
+          // error it is rather than silently staying on the dead model.
+          this.onEvent({ type: 'error', error: new Error(`fallback model "${ev.to}" could not be resolved: ${(err && err.message) || err}`) });
+          break;
+        }
+        this.onEvent({
+          type: 'model_fallback',
+          from: ev.from, to: ev.to, status: ev.status,
+        });
+        step--;               // the step that just failed does not count as work done
+        continue;             // and the retry is the SAME step, on the new model
+      }
+      this._fallback = null;
 
       // An abort ends the turn: keep whatever text arrived, then stop.
       if (this.stopRequested) {

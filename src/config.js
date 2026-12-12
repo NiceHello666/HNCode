@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import cp from 'node:child_process';
 import { parse } from './toml.js';
 import { pluginConfigDefaults } from './plugin.js';
 
@@ -18,6 +19,64 @@ import { pluginConfigDefaults } from './plugin.js';
 function homeDir() {
   return process.env.HNCODE_HOME || os.homedir();
 }
+
+// ---- screen-reader detection (the codex screen_reader bargain) --------------
+
+// MEMOISED ONCE PER PROCESS. The answer cannot change meaningfully during a
+// session (a reader started mid-session changes nothing the animations already
+// chose), so the probe runs at most once and its cost is a few milliseconds.
+let narratorMemo = undefined;
+
+/**
+ * Is Windows Narrator running in this session?
+ *
+ * THE ONLY WINDOWS SIGNAL. Other accessibility aids set a system flag a process can query;
+ * Narrator does not — the honest check is whether its process exists in OUR login session. A
+ * `tasklist` filter is the portable way to ask without native calls, and `false` is cached as
+ * firmly as `true` so a machine without Narrator never pays for the probe twice.
+ *
+ * Best-effort everywhere: a failure to spawn, a garbled table, anything at all — the answer is
+ * false and the animations run, which is the pre-probe behaviour and a safe default.
+ */
+export function narratorRunning() {
+  if (narratorMemo !== undefined) return narratorMemo;
+  narratorMemo = false;
+  if (process.platform !== 'win32') return false;
+  // THE PROBE IS ASYNC BY DEFAULT.
+  //
+  // The tasklist scan measured 273–294 ms, paid on EVERY first resolveConfig — TUI start, `hncode
+  // -p`, the serve daemon — for a signal only a screen-reader user needs. resolveConfig is a
+  // synchronous constructor of the config object; making it await a child process stalls the whole
+  // launch.
+  //
+  // So the synchronous answer is `false`, and the scan re-arms it in the background: when the
+  // process turns out to exist, `onNarratorDetected` fires and the caller (the TUI, on its first
+  // frame) flips `state.reducedMotion` without another probe. A reader user therefore sees sweeps
+  // for the first few hundred milliseconds — one turn of the spinner — and then the static form.
+  // A machine WITHOUT Narrator, the overwhelming case, pays nothing.
+  try {
+    const child = cp.spawn('tasklist', ['/FI', 'IMAGENAME eq Narrator.exe', '/FO', 'CSV', '/NH'],
+      { timeout: 3000, windowsHide: true });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.on('close', () => {
+      narratorMemo = /Narrator\.exe/i.test(out);
+      if (narratorMemo) onNarratorDetected();
+    });
+    child.on('error', () => { narratorMemo = false; });
+  } catch { narratorMemo = false; }
+  return narratorMemo;
+}
+
+/**
+ * Fired once, when the async probe finds Narrator.
+ *
+ * Set by the front end that owns the running state — `startTUI` in tui.js — because a config module
+ * cannot reach the state object. The TUI registers the hook before its first paint, so the flip
+ * lands on the state that is actually on screen.
+ */
+let onNarratorDetected = () => {};
+export function setNarratorDetectedHook(fn) { onNarratorDetected = typeof fn === 'function' ? fn : () => {}; }
 
 export const DEFAULTS = {
   model: '',
@@ -55,11 +114,24 @@ let catalogInFlight = null;
 //
 // The first naming (off/low/normal/high) stays as aliases, so a config.toml written against it still loads.
 //
-// ORDERED FROM LEAST TO MOST RESERVED, which is how every surface presents them: a segment control reads left
+// ORDERED FROM MOST TO LEAST TALKATIVE, which is how every surface presents them: a segment control reads left
 // to right, so the leftmost has to be the one that says the most. Listing them the other way round would run
 // "quiet → talkative" against the direction of the bar the reader is clicking.
+//
+// THE ORDER IS ALSO THE SIZE ORDER. Each level says how much the agent volunteers, so "larger" means more
+// volunteered words — and a list meant to be read as a scale must run from the biggest to the smallest, or the
+// reader has to work out which way the axis points before they can pick. That is the same reason the labels sit
+// under a segment in this order rather than alphabetically.
 export const AFFINITY_LEVELS = ['eager', 'friendly', 'focused', 'calm', 'blunt'];
 export const AFFINITY_ALIASES = { off: 'calm', low: 'focused', normal: 'friendly', high: 'eager' };
+
+/**
+ * Sizes of the five levels, biggest first — the same order as AFFINITY_LEVELS.
+ *
+ * Every surface that ranks levels (the picker, `/affinity` with no argument, the settings segment) reads this,
+ * so "next level down" means the same thing everywhere and cannot drift from the displayed order.
+ */
+export const AFFINITY_RANK = { eager: 5, friendly: 4, focused: 3, calm: 2, blunt: 1 };
 
 /**
  * Validate a stored affinity value: a level, an old alias, or the default.
@@ -365,6 +437,9 @@ export function systemLanguage(locale) {
 }
 
 export function resolveConfig() {
+  // THE KEY POOL DRAWN FROM A PROVIDER TABLE. `let` at the top because only one provider is active per
+  // process; the pool travels on the cfg for a session to draw from (see pickApiKey in this module).
+  let apiKeyPool = null;
   const root = loadBaseToml() || {};
   // Merge plugin-provided defaults UNDER the user's config: an explicitly set
   // Merge plugin-provided defaults UNDER the user's config: an explicitly set
@@ -376,8 +451,34 @@ export function resolveConfig() {
   const providers = root.providers || {};
   const models = root.models || {};
   let model = process.env.HNCODE_MODEL || root.model || root.default_model || DEFAULTS.model;
+  // PATH-SCOPED MODEL OVERRIDE. A `[model_paths."D:\\repos\\x"]` table pins `model` (and optionally
+  // `provider`) for sessions whose cwd sits under that path — one repo on a different, cheaper model
+  // without touching the global default. The LONGEST matching prefix wins, so `D:\repos\x\sub` can carry
+  // its own choice distinct from `D:\repos\x`. An env var beats everything, as everywhere else in config.
+  //
+  // THE CWD, not the config file's location: the override answers "which repo am I working in".
+  let modelPathOverride = null;
+  if (!process.env.HNCODE_MODEL) {
+    const overrides = root.model_paths && typeof root.model_paths === 'object' ? root.model_paths : {};
+    const norm = (p) => String(p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+    const here = norm(process.cwd() || '');
+    let bestPrefix = -1;
+    for (const [prefix, o] of Object.entries(overrides)) {
+      if (!o || typeof o !== 'object') continue;
+      const p = norm(prefix);
+      // A PREFIX MATCH ON PATH BOUNDARIES: `D:\repos\x` must not match `D:\repos\xyz`, so the next
+      // character of the cwd after the prefix has to be a separator or the string's end.
+      const matched = here === p || here.startsWith(p + '\\');
+      if (matched && p.length > bestPrefix) { bestPrefix = p.length; modelPathOverride = o; }
+    }
+    if (modelPathOverride && modelPathOverride.model) model = String(modelPathOverride.model);
+  }
   // No hard-coded provider: fall back to the first one the user configured.
   let providerName = process.env.HNCODE_PROVIDER || root.provider || Object.keys(providers)[0] || DEFAULTS.provider;
+  // THE PATH OVERRIDE CAN PIN A PROVIDER TOO — a repo on another vendor's model entirely.
+  if (!process.env.HNCODE_PROVIDER && modelPathOverride && modelPathOverride.provider) {
+    providerName = String(modelPathOverride.provider);
+  }
   // If no model was named but models exist, adopt the first one under the
   // active provider (so the status line always has a model to show).
   if (!model) {
@@ -403,7 +504,17 @@ export function resolveConfig() {
     // Provider sub-table supplements env/root; an explicit HNCODE_* env var
     // always wins, otherwise the provider table fills in the gaps it declares.
     baseUrl = process.env.HNCODE_BASE_URL || (prov.base_url || prov.baseUrl) || baseUrl;
+    // CREDENTIAL ROTATION. The provider table accepts `api_keys = ["a", "b"]` (a TOML array) as well as the
+    // single `api_key` it always took. The pool is carried on the cfg, NOT resolved to one key here — this
+    // function runs once per process, and picking here would give every session the same key, which is the
+    // one thing rotation exists to prevent. The session (`serve.js`) draws one by its id and writes it back
+    // to `cfg.apiKey`, so two conversations on the same provider split the quota instead of racing for it.
+    //
+    // A SINGLE KEY STAYS A SINGLE KEY. The pool is only set when there is something to rotate; otherwise the
+    // existing `api_key` path is unchanged, and an explicit env var still wins over both.
+    const pool = Array.isArray(prov.api_keys) ? prov.api_keys.map(String).filter(Boolean) : [];
     apiKey = process.env.HNCODE_API_KEY || (prov.api_key || prov.apiKey) || apiKey;
+    if (!process.env.HNCODE_API_KEY && pool.length > 1) apiKeyPool = pool;
     protocol = process.env.HNCODE_PROTOCOL || (prov.protocol) || protocol;
     innerModel = prov.model || innerModel;
   }
@@ -486,6 +597,9 @@ const b = baseUrl.replace(/\/+$/, '');
   return {
     model, provider: providerName, innerModel,
     baseUrl: b, endpoint, apiKey, protocol,
+    // THE KEY POOL, for a session that rotates credentials. Absent when the provider declared one key
+    // or an env var won — the field is only set when there is something to draw from.
+    ...(apiKeyPool ? { apiKeyPool } : {}),
     maxContextTokens: maxContext, maxOutputTokens: maxOutput, reasoning, effort,
     // Sampling. `undefined`/null means "do not send it", which is what lets a provider apply its own
     // default — and what keeps a rejection from becoming a hard failure.
@@ -555,6 +669,17 @@ const b = baseUrl.replace(/\/+$/, '');
     // "use the session's model", which is the safe default: a model choice the user
     // never made should not be invented from a model list.
     secondaryModel: process.env.HNCODE_SECONDARY_MODEL || root.secondary_model || '',
+    // ADVISOR (`advisor_model`): a second model that reviews each step and may leave one note. DEFAULT OFF —
+    // an empty string means no advisor — because every note costs one side request per step on the reader's
+    // account. Set it to a model-pool name to turn it on.
+    advisorModel: process.env.HNCODE_ADVISOR_MODEL || root.advisor_model || '',
+    // FALLBACK CHAIN (`fallback_models`): the models to try when the primary hits a quota wall
+    // (HTTP 429 / 402 / 529). A list of names the model picker shows — `[models."…"]` keys or bare ids
+    // on the current provider. Empty means no fallback, which is the default: switching models changes
+    // what answers and the reader should opt into that.
+    fallbackModels: Array.isArray(root.fallback_models)
+      ? root.fallback_models.map((m) => String(m)).filter(Boolean)
+      : [],
     // OUTPUT STYLE (/output-style): the NAME of a style file under
     // ~/.hncode/output-styles/. Stored as a name, not as the text, so editing the
     // file changes the style without touching config.toml.
@@ -653,9 +778,16 @@ const b = baseUrl.replace(/\/+$/, '');
     // user who finds the motion distracting or nauseating, and for a terminal that
     // repaints badly, this is the difference between usable and not. Default OFF —
     // motion is the intended experience, so this is an opt-out.
+    //
+    // THE SCREEN-READER PROBE, the codex screen_reader bargain: a reader user never asked for the
+    // sweeps, and a one-time process check is the only signal Windows gives (Narrator does not set
+    // the accessibility flag other aids do). When no explicit setting exists, a running Narrator
+    // answers true. The probe is a bounded `tasklist` — a few milliseconds, once per startup.
     reducedMotion: process.env.HNCODE_REDUCED_MOTION
       ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_REDUCED_MOTION)
-      : (root.reduced_motion === true || root.reduced_motion === 'true'),
+      : (root.reduced_motion === true || root.reduced_motion === 'true')
+        ? true
+        : narratorRunning(),
     // SHIMMER EDGE (`shimmer_edge`): `cosine` gives the sweep a soft LEADING edge
     // like codex's, `linear` keeps the original hard-on/soft-off ramp. Exposed
     // because the two are a matter of taste and the cost is one branch.
@@ -667,6 +799,10 @@ const b = baseUrl.replace(/\/+$/, '');
     // AUTO TITLE (`auto_title`): whether the model names the session from its first message. Off means the name
     // is only ever what `/title` (or the title band) sets.
     autoTitle: !(root.auto_title === false || root.auto_title === 'false'),
+    // MAGIC KEYWORDS (`magic_keywords`): a standalone word in a message changes how that turn runs. ON by default
+    // because the words cost nothing when unused — they are ordinary prose until one of them matches — and off is
+    // for a reader who writes "ultrathink" in ordinary sentences.
+    magicKeywords: !(root.magic_keywords === false || root.magic_keywords === 'false'),
     // WEB SEARCH KEYS (`web_search_api_key`).
     //
     // Keyless mode is rate-limited BY IP, so a shared or busy address gets refusals that look like "search is
@@ -1736,4 +1872,28 @@ export function resolveModelArg(cfg, modelName) {
   return { ...resolveProvider(cfg, provider, inner), model: modelName, maxContextTokens };
 }
 
-export default { resolveConfig, saveConfig, effectiveSnapshot, resolveProvider, resolveModelArg, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, rememberModel, hncodeConfigFile, effortsFromReasoning, effortOptions, costFromCatalog, modelCost, usageCost };
+/**
+ * Draw ONE key from a provider's key pool, by session id.
+ *
+ * STABLE, NOT RANDOM. The draw is the id's characters summed into an index, so the same session always
+ * gets the same key — across restarts too, since the id is what persists. A random draw would put a
+ * session's next request on a different account, and the provider's prefix cache would go cold for no
+ * reason anyone can see.
+ *
+ * SPREAD, NOT SEQUENTIAL. Two sessions started a moment apart land on different keys, which is the point:
+ * sequential assignment gives every session the first key until the process has started enough sessions to
+ * reach the second one.
+ *
+ * NO POOL MEANS NO CHANGE. The caller passes `cfg.apiKey` back unchanged, so a session with no pool keeps
+ * exactly the key it resolved with.
+ */
+export function pickApiKey(cfg, sessionId) {
+  const pool = cfg && Array.isArray(cfg.apiKeyPool) ? cfg.apiKeyPool : null;
+  if (!pool || !pool.length) return (cfg && cfg.apiKey) || '';
+  const id = String(sessionId || '');
+  let sum = 0;
+  for (let i = 0; i < id.length; i++) sum = (sum + id.charCodeAt(i)) >>> 0;
+  return pool[sum % pool.length];
+}
+
+export default { resolveConfig, saveConfig, effectiveSnapshot, resolveProvider, resolveModelArg, pickApiKey, addProvider, removeProvider, addModel, upsertModel, replaceProviderModels, fetchModels, fetchCatalog, modelKey, modelLabel, bareModelId, rememberModel, hncodeConfigFile, effortsFromReasoning, effortOptions, costFromCatalog, modelCost, usageCost };

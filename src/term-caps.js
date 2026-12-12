@@ -157,6 +157,29 @@ export function syncOutputUsable() {
   return caps.sync !== false;
   }
 
+/**
+ * Whether OSC 8 hyperlinks may be sent.
+ *
+ * THERE IS NO DECRPM FOR THIS — a terminal either honours the escape or silently ignores it, so the
+ * decision comes from the ENVIRONMENT, the way every other OSC-8 client does it. The three signals
+ * that say "yes": Windows Terminal (WT_SESSION), a TERM that names a capable emulator, and iTerm2's
+ * own opt-in. Everything else answers no, because sending an escape a terminal will draw as garbage
+ * is worse than a plain-text URL.
+ *
+ * `HNCODE_NO_HYPERLINKS=1` forces it off; `HNCODE_HYPERLINKS=1` forces it on, for a terminal this
+ * list does not know.
+ */
+export function supportsHyperlinks(env = process.env) {
+  const forced = env.HNCODE_NO_HYPERLINKS === '1' ? false
+    : env.HNCODE_HYPERLINKS === '1' ? true
+    : null;
+  if (forced !== null) return forced;
+  if (env.WT_SESSION) return true;                       // Windows Terminal
+  if (env.ITERM_SESSION_ID) return true;                 // iTerm2
+  const term = String(env.TERM || '') + String(env.TERM_PROGRAM || '');
+  return /kitty|alacritty|wezterm|foot|contour/i.test(term);
+}
+
 /** Whether `ESC[>1u` may be sent. Unknown keeps the old default (on), so a terminal
  *  that answers nothing is treated exactly as before; only a terminal that ANSWERED
  *  and did not report Kitty support turns it off. */

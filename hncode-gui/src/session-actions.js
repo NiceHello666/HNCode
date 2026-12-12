@@ -29,7 +29,7 @@ export function lastReply(messages) {
   return null;
 }
 
-export function createSessionActions({ t, $, state, openCapture, exportMd, copyText }) {
+export function createSessionActions({ t, $, state, openCapture, exportMd, copyText, msgIcon }) {
   /** Append an action bar under the last message, or do nothing if there is no reply. */
   function paint() {
     const existing = $('#sessionActions');
@@ -41,29 +41,41 @@ export function createSessionActions({ t, $, state, openCapture, exportMd, copyT
     const bar = el('div', 'session-actions');
     bar.id = 'sessionActions';
 
-    const copy = el('button', 'sa-btn', '⧉', t('action.copyLast'));
+    // ICON BUTTONS, the same drawn set (msgIcon) the message rows use — one stroke language, no
+    // font glyphs, nothing that can render as a box. Each keeps its text title for the tooltip.
+    const copy = el('button', 'sa-btn');
     copy.type = 'button';
+    copy.title = t('action.copyLast');
+    copy.appendChild(msgIcon('copy'));
     copy.addEventListener('click', async () => {
       // THE CLIPBOARD IS THE MAIN PROCESS'S. `navigator.clipboard` throws "Document is not
       // focused" when the window is not the focused one, and the catch turned that into a quiet
       // "!" — a button that had failed looked exactly like one that had done nothing.
       if (await copyText(reply.text)) {
-        copy.textContent = '✓';
+        copy.replaceChildren(msgIcon('check'));
+        copy.classList.add('done');
       } else {
-        copy.textContent = '!';
+        copy.classList.add('failed');
       }
-      setTimeout(() => { copy.textContent = '⧉'; }, 1400);
+      setTimeout(() => {
+        copy.replaceChildren(msgIcon('copy'));
+        copy.classList.remove('done', 'failed');
+      }, 1400);
     });
     bar.appendChild(copy);
 
     // The image action needs the main process: only it can rasterise a window.
-    const image = el('button', 'sa-btn', '▣', t('action.saveImage'));
+    const image = el('button', 'sa-btn');
     image.type = 'button';
+    image.title = t('action.saveImage');
+    image.appendChild(msgIcon('image'));
     image.addEventListener('click', () => openCapture && openCapture());
     bar.appendChild(image);
 
-    const md = el('button', 'sa-btn', '⌸', t('action.exportMd'));
+    const md = el('button', 'sa-btn');
     md.type = 'button';
+    md.title = t('action.exportMd');
+    md.appendChild(msgIcon('doc'));
     md.addEventListener('click', async () => {
       const rows = (state.messages || []).map((m) => ({ role: m.role, text: m.text || '', tools: m.tools || [] }));
       if (!rows.some((r) => r.role === 'user' || r.role === 'assistant')) return;

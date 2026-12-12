@@ -29,9 +29,26 @@ function loadTex() {
   }
   return null;
 }
+
+/**
+ * Resolve once the TeX module has landed, or immediately when it is already here.
+ *
+ * THE ASYNC LOADER AND THE SYNCHRONOUS RENDERER. `renderMdText` is called per row inside a paint,
+ * which cannot await — so the first frame a formula appears in draws the Unicode fallback and kicks
+ * the loader off, exactly the bargain mermaid strikes below. A TEST (or any caller that can await)
+ * uses this to hold until the loader settles, so its assertions run against the real placement
+ * rather than against the fallback frame.
+ */
+export async function texReady() {
+  if (texMod) return texMod;
+  if (!texLoading) loadTex();
+  if (texLoading) await texLoading;
+  return texMod;
+}
 import { encodeImageRow } from './image-row.js';
 import { terminalCaps } from './term-caps.js';
 import { col, visualCol, wrapWords, wrapStyled } from './text.js';
+import { hyperlinkText } from './osc8.js';
 
 /**
  * Mermaid is loaded on first use, not at import.
@@ -165,9 +182,56 @@ export function splitBlocks(src) {
   return out.map((b) => b.join('\n'));
 }
 
+/**
+ * Unwrap ```md / ```markdown fences that hold a TABLE.
+ *
+ * WHY THIS EXISTS. Models wrap tables in markdown fences constantly — they treat the table as
+ * "code" and fence it — and a fence makes this renderer print it as monospace source, which is
+ * exactly the thing the table render was written to avoid. codex's markdown.rs does the same
+ * unwrap, with the same conservatism:
+ *
+ *   * only `md` / `markdown` info strings qualify — a ```js fence holding pipe characters is code;
+ *   * the fence BODY must contain a header + delimiter pair before anything is unwrapped — a
+ *     prose sample inside an md fence stays a code block;
+ *   * an UNCLOSED fence is left alone: guessing where it ends would eat real content.
+ *
+ * The transform is whole-document: fences are found, judged, and either replaced by their body or
+ * left intact, so the line numbers of everything else do not move.
+ */
+export function unwrapMarkdownFences(text) {
+  const src = String(text == null ? '' : text).replace(/\r\n/g, '\n');
+  const lines = src.split('\n');
+  const isTableSep = (l) => /^\s*\|?\s*:?-{2,}.*\|/.test(l) || /^\s*\|[-: ]+\|/.test(l);
+  const hasTable = (body) => {
+    for (let i = 0; i + 1 < body.length; i++) {
+      if (body[i].includes('|') && isTableSep(body[i + 1])) return true;
+    }
+    return false;
+  };
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const open = /^\s*(`{3,}|~{3,})\s*(md|markdown)\s*$/i.exec(lines[i]);
+    if (!open) { out.push(lines[i]); i++; continue; }
+    const closeRe = new RegExp(`^\\s*${open[1]}\\s*$`);
+    let j = i + 1;
+    while (j < lines.length && !closeRe.test(lines[j])) j++;
+    if (j >= lines.length) {
+      // UNCLOSED: emit the fence as it is, verbatim, and keep scanning after it.
+      for (let k = i; k < lines.length; k++) out.push(lines[k]);
+      break;
+    }
+    const body = lines.slice(i + 1, j);
+    if (hasTable(body)) out.push(...body);
+    else out.push(...lines.slice(i, j + 1));
+    i = j + 1;
+  }
+  return out.join('\n');
+}
+
 /** Render a whole markdown document to painted rows. */
 export function renderMdText(text, width, fg, codeFg) {
-  const src = String(text).replace(/\r\n/g, '\n');
+  const src = unwrapMarkdownFences(String(text).replace(/\r\n/g, '\n'));
   const para = src.split('\n');
   const out = [];
   let i = 0;
@@ -465,11 +529,12 @@ export function markdownLineToRows(line, width, fg, codeFg, isContinuation) {
   // printed verbatim — a literal `**` in the middle of a sentence. Rendering first turns the
   // markers into colour, and the wrap then measures what the terminal will show.
   if (/[*`\[$]|\\\(/.test(t)) {
-    for (const w of wrapStyled(inlineMarkdown(t, codeFg, fg), width)) out.push(col(w, fg));
+    for (const w of wrapStyled(inlineMarkdown(t, codeFg, fg), width)) out.push(hyperlinkText(col(w, fg)));
     return out;
   }
-  // Plain - apply default foreground color
-  for (const w of wrapWords(t, width)) out.push(col(w, fg));
+  // Plain - apply default foreground color. HYPERLINKED LAST, on the finished row: the OSC 8
+  // wrapper adds zero visible columns, so a measurer never sees it and the frame cannot move.
+  for (const w of wrapWords(t, width)) out.push(hyperlinkText(col(w, fg)));
   return out;
 }
 

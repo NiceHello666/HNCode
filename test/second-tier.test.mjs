@@ -252,8 +252,11 @@ test('a disabled or invalid schedule never becomes due', () => {
 test('the panel names the cron shape in words when it is a known one', () => {
   assert.equal(describeCron('0 9 * * 1-5'), 'weekdays at 09:00');
   assert.equal(describeCron('*/30 * * * *'), 'every 30 minutes');
-  // An unknown expression is shown as-is rather than guessed at.
-  assert.equal(describeCron('7 3 2 4 6'), '7 3 2 4 6');
+  // EVERY SHAPE THE PARSER ACCEPTS GETS WORDS, not only a shortlist of famous ones: a schedule
+  // written by hand reads back as the same syntax the reader just typed otherwise, which is the
+  // whole thing this function is for. The one expression that is genuinely unreadable still echoes.
+  assert.equal(describeCron('7 3 2 4 6'), 'on 2nd April at 03:07');
+  assert.equal(describeCron('not a cron'), 'not a cron');
 });
 
 test('listing normalises the config table and reports validity', () => {
