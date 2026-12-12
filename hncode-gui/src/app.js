@@ -2157,20 +2157,26 @@ function renderMessageInto(frag, m, isNew = false) {
  * group: the reader watches the work happen, and it folds the moment the answer arrives.
  */
 function toolGroupLabel(tools) {
-  const n = tools.length;
-  // EXPLORED = read-only calls (Read/Grep/Glob/FileLines); RAN = everything else. The codex
-  // label() splits the same way and composes the three summary forms.
-  let explored = 0;
+  // THREE BUCKETS, not two. A call that CHANGED a file (Edit / Write / MultiEdit) is neither
+  // "read" nor "ran a command", and folding it into the run count told the reader a group of six
+  // edits ran six commands. Each bucket carries its own number, because a bare "explored files"
+  // left the reader unable to tell a glance at one file from a sweep through twenty.
+  let read = 0;
+  let wrote = 0;
+  let ran = 0;
   for (const t of tools) {
     // BOTH SHAPES: a live entry is the tool object itself; a saved entry (loaded from disk)
     // wraps it as { saved }. The NAME lives one level down on the saved form.
-    const name = t.saved ? t.saved.name : t.name;
-    if (/^(Read|Grep|Glob|FileLines|ReadMediaFile)$/.test(name || '')) explored++;
+    const name = (t.saved ? t.saved.name : t.name) || '';
+    if (/^(Read|Grep|Glob|FileLines|ReadMediaFile)$/.test(name)) read++;
+    else if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(name)) wrote++;
+    else ran++;
   }
-  const ran = n - explored;
-  if (explored && ran) return t('sessions.toolGroupBoth', { n: ran });
-  if (ran) return t('sessions.toolGroupRan', { n: ran });
-  return t('sessions.toolGroupExplored');
+  const parts = [];
+  if (wrote) parts.push(t('sessions.toolGroupWrote', { n: wrote }));
+  if (read) parts.push(t('sessions.toolGroupExplored', { n: read }));
+  if (ran) parts.push(t('sessions.toolGroupRan', { n: ran }));
+  return parts.join(t('sessions.toolGroupSep'));
 }
 
 /**
