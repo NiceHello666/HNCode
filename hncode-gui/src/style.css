@@ -661,9 +661,14 @@ html.reduced-motion .session.running .session-title::after { animation: none; }
 /* A measured column instead of full-bleed text: on a wide window a 140-character line is hard to
    read and looks unfinished. The cap is applied to the ROW, not to its alignment — a user bubble
    stays right-aligned inside it, which `margin-inline: auto` on the row would not disturb but a
-   full-width row would. */
+   full-width row would.
+   EVERY DIRECT CHILD OF THE TRANSCRIPT USES THE SAME CAP, the fold row included: the fold is a row
+   of the transcript like a message or a card, and leaving it out of this rule put its left edge in
+   a different column — one line of a turn starting further left than the answer under it. */
 .convo-body > .msg,
-.convo-body > .tool { max-width: var(--col); margin-inline: auto; }.tool { max-width: var(--col); margin-inline: auto; }
+.convo-body > .tool,
+.convo-body > .tool-fold { max-width: var(--col); margin-inline: auto; }
+.tool { max-width: var(--col); margin-inline: auto; }
 
 /* THE PARTS OF ONE ANSWER SIT CLOSE. It used to be that every part carried the full message gap, so a
    step that reasoned, called a tool and then wrote read as unrelated boxes. The gap is on the message;
