@@ -19388,6 +19388,23 @@ export async function startTUI(opts) {
       }
       if (t.key === 'up' || t.key === 'down') {
         const n = list.length;
+        if (foot && foot.options && foot.options.length) {
+          // THE FOOTER IS PART OF THE SAME VERTICAL LIST. In /model the thinking grade is the
+          // second decision on the same screen, and Tab is taken by the category tabs — so the
+          // only way a keyboard reader could reach it was nothing. Down from the last row enters
+          // the footer; Up from the footer returns to the list.
+          if (t.key === 'down' && !foot.focused && n > 0 && state.picker.sel >= n - 1) {
+            foot.focused = true;
+            renderFrame();
+            return;
+          }
+          if (t.key === 'up' && foot.focused) {
+            foot.focused = false;
+            renderFrame();
+            return;
+          }
+          if (foot.focused) return;   // Left/Right already changed the grade above.
+        }
         if (!n) return;
         const cur = Math.min(state.picker.sel, n - 1);
         state.picker.sel = (cur + (t.key === 'down' ? 1 : n - 1)) % n;
