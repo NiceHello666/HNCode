@@ -820,22 +820,43 @@ html.reduced-motion {
 .tool-fold-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* THE OPENED GROUP IS ONE SURFACE. The cards inside share a recessed panel and a single left rule,
    so an opened fold reads as one block of work rather than a stack of unrelated cards floating on
-   the page. The head keeps its own edge; the body insets under it. */
+   the page. The head keeps its own edge; the body insets under it.
+
+   THE OPENING IS ANIMATED, and `hidden` could not be: `display: none` has no intermediate state, so
+   the body appeared in one frame. A grid row animated from `0fr` to `1fr` gives the browser a real
+   height to interpolate, and it needs no measured pixel value — the same rule works for a group of
+   two cards and one of forty. The surface lives on the INNER element so the border and padding are
+   clipped away with the content instead of drawing a thin empty band while closed. */
 .tool-fold-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-base) var(--ease-standard);
+}
+.tool-fold.open .tool-fold-body { grid-template-rows: 1fr; }
+.tool-fold-inner {
+  overflow: hidden;
+  min-height: 0;
   display: flex; flex-direction: column; gap: 6px;
   margin-top: -1px;
   padding: 10px 10px 10px 14px;
   border: 1px solid var(--line); border-top: none;
   border-radius: 0 0 var(--r) var(--r);
   background: var(--panel-2);
+  /* A CLOSED GROUP KEEPS NO PADDING OR BORDER: the grid row is zero high, so anything still drawn
+     inside it would poke out above the next row. */
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-standard);
 }
+.tool-fold.open .tool-fold-inner { opacity: 1; }
 .tool-fold.open .tool-fold-head {
   border-bottom-color: transparent;
   border-radius: var(--r) var(--r) 0 0;
 }
 /* A card inside the fold drops its own frame: the surface around it is the frame. */
-.tool-fold-body .tool { border-color: transparent; background: none; }
-.tool-fold-body[hidden] { display: none !important; }
+.tool-fold-inner .tool { border-color: transparent; background: none; }
+/* REDUCED MOTION: the fold still opens, it just arrives at once. */
+html.reduced-motion .tool-fold-body,
+html.reduced-motion .tool-fold-inner { transition: none; }
 /* LEAVING A COMMAND RUNNING WITHOUT THE TURN WAITING FOR IT. Quiet until pointed at: it is an escape
    hatch, not an action anybody takes often. */
 .tool-detach {

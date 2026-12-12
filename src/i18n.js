@@ -686,6 +686,14 @@ export const MESSAGES = {
   'cmd.version': { zh: '显示版本信息' },
   'cmd.exit': { zh: '退出应用' },
   'cmd.lang': { zh: '切换界面语言（zh / en）' },
+  // The five that were added after the table was written, so the command list showed English beside
+  // Chinese. A proper noun stays as it is: `advisor` names a role the reader configured, and `PTC`
+  // is an abbreviation — translating either would give the reader a second name for the same thing.
+  'cmd.archive': { zh: '归档本会话，或列出、恢复已归档的会话' },
+  'cmd.fresh': { zh: '重置服务商的流状态，不动对话内容' },
+  'cmd.advisor': { zh: '查看或设置 advisor 模型（第二步审查每一步的模型）' },
+  'cmd.pause': { zh: '在下一个安全边界暂停 agent，正在进行的调用会先跑完' },
+  'cmd.annotate': { zh: '给最后一条回复或某个文件挂笔记，带行锚点放进输入框' },
 "… {n} more lines, ctrl+o to expand": "… {n} 行未显示，ctrl+o 展开",
 "… ({n} more lines not shown; press ctrl+e for the whole thing)": "…（{n} 行未显示，ctrl+e 查看全部）",
 "… {n} more line not shown; ctrl+o collapses, ctrl+e shows all of it": "… {n} 行未显示；ctrl+o 收起，ctrl+y 全部显示",

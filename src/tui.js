@@ -18212,6 +18212,10 @@ export async function startTUI(opts) {
     }
     // Handle approval prompt - must be before all other input
     if (state.approvalPending) {
+      // THE PENDING PROMPT, READ ONCE. Ctrl+A used to declare it inside its own branch, and Ctrl+V
+      // then referenced `ap` from a scope that had never run — a ReferenceError that killed the
+      // process on a keystroke. One binding at the top of the block is what every branch shares.
+      const ap = state.approvalPending;
       if (t.key === 'enter' || t.key === ' ') {
         const resolve = state.approvalPending.resolve;
         state.approvalPending = null;
@@ -18224,7 +18228,6 @@ export async function startTUI(opts) {
       // for "always", chosen because Enter is already "approve once" and a modifier
       // is needed for the stronger action.
       if (t.key === 'c-a') {
-        const ap = state.approvalPending;
         const resolve = ap.resolve;
         state.approvalPending = null;
         approveForSession(state, ap.toolName, ap.args);

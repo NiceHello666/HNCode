@@ -2210,33 +2210,40 @@ function toolGroupRow(group, foldId) {
   head.appendChild(el('span', 'tool-fold-label', toolGroupLabel(group.tools)));
   if (group.live) head.appendChild(el('span', 'tool-fold-live', t('chat.working')));
   row.appendChild(head);
+  // THE BODY ANIMATES, so it is never `hidden`: `display: none` cannot interpolate. The grid row in
+  // style.css goes 0fr -> 1fr, and the inner element carries the surface so nothing is drawn while
+  // the group is closed. `aria-hidden` still tells a screen reader the content is not shown.
   const body = el('div', 'tool-fold-body');
-  body.hidden = true;
+  const inner = el('div', 'tool-fold-inner');
   // THE CONTENT IN ORDER: each segment message renders whole (reasoning row + its cards) into the
   // body, so opening shows the trail as it happened.
   for (const m of group.raw) {
-    body.appendChild(renderMessageNode(m));
+    inner.appendChild(renderMessageNode(m));
   }
+  body.appendChild(inner);
   row.appendChild(body);
   const setOpen = (open) => {
-    body.hidden = !open;
     row.classList.toggle('open', open);
     row.querySelector('.tool-fold-mark').textContent = '\u203A';
     head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    body.setAttribute('aria-hidden', open ? 'false' : 'true');
+    // A CLOSED GROUP IS NOT REACHABLE BY TAB. Without this its buttons stay in the tab order even
+    // though the row is zero high, so a keyboard reader lands on something they cannot see.
+    if ('inert' in body) body.inert = !open;
     if (open) toolFolds.add(foldId); else toolFolds.delete(foldId);
   };
-  head.addEventListener('click', () => setOpen(body.hidden));
+  head.addEventListener('click', () => setOpen(!row.classList.contains('open')));
   // A LIVE GROUP OPENS WITHOUT ENTERING THE SET. Its open-ness is the turn still running, not a
   // reader's choice — putting the id in toolFolds here pinned every live segment open for good:
   // when the answer landed and the rebuild folded the group, the restore branch found the id the
   // live pass had planted and re-opened it. A finished segment folds unless the reader personally
   // opened it.
   if (group.live) {
-    body.hidden = false;
     row.classList.add('open');
     head.setAttribute('aria-expanded', 'true');
+    body.setAttribute('aria-hidden', 'false');
   } else if (toolFolds.has(foldId)) setOpen(true);
-  else head.setAttribute('aria-expanded', 'false');
+  else setOpen(false);
   return row;
 }
 
