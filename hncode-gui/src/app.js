@@ -2241,6 +2241,177 @@ function toolGroupRow(group, foldId) {
 }
 
 /**
+ * The transcript as BLOCKS: one entry per drawn row, no DOM.
+ *
+ * A block is a message, or one folded segment of a turn. The walk is the codex turn segment: between
+ * two prompts, EVERYTHING the model did — reasoning rows, tool calls — goes into ONE group; only the
+ * final prose answer stays outside. A group STARTS at the first assistant row after a prompt and ENDS
+ * at prose. A segment whose answer has not arrived yet renders OPEN so the reader watches the work.
+ *
+ * BOTH SHAPES OF THE SAME FACT. Live, the tools hang off assistant messages (`m.tools`); loaded from
+ * disk, each call is its OWN `role:"tool"` row and the assistant rows that carried them were dropped
+ * as prose-free. The walk folds whichever shape it meets, so a reloaded transcript folds exactly the
+ * way its live pass did.
+ *
+ * THE KEY IS THE SEGMENT'S FIRST MESSAGE OBJECT, not a counter and not an index. A counter changes on
+ * every rebuild, so the reader's open/closed choice could never be found again and an opened fold
+ * snapped shut at the next repaint; an index moves when paging prepends older rows. The object
+ * survives both — and it is what the height cache is keyed on.
+ */
+function buildBlocks(messages) {
+  const blocks = [];
+  let pending = null;
+  const flushTools = () => {
+    if (pending && pending.tools.length) {
+      blocks.push({ key: pending.foldId, kind: 'fold', group: pending });
+    }
+    pending = null;
+  };
+  for (const m of messages) {
+    const isToolRow = m.role === 'tool' && m.tool;
+    const liveTools = m.role === 'assistant' && Array.isArray(m.tools) && m.tools.length > 0;
+    const liveThinking = m.role === 'assistant' && !!String(m.thinking || '').trim();
+    if (m.role === 'user' || (m.role === 'assistant' && !!String(m.text || '').trim())) {
+      // A PROMPT OR THE ANSWER ends the segment; it renders in place.
+      flushTools();
+      blocks.push({ key: 'msg-' + stableMsgId(m), kind: 'msg', m });
+      continue;
+    }
+    if (isToolRow || liveTools || liveThinking) {
+      if (!pending) {
+        pending = { tools: [], raw: [], live: !!m.streaming, foldId: 'fold-' + stableMsgId(m) };
+      }
+      if (m.streaming) pending.live = true;
+      pending.raw.push(m);
+      if (liveTools) for (const t of m.tools) pending.tools.push(t);
+      else if (isToolRow) pending.tools.push({ saved: m.tool });
+      continue;
+    }
+    flushTools();
+    blocks.push({ key: 'msg-' + stableMsgId(m), kind: 'msg', m });
+  }
+  flushTools();
+  return blocks;
+}
+
+// ---- the window ------------------------------------------------------------
+//
+// ONLY THE BLOCKS AROUND THE VIEWPORT EXIST AS DOM, the codex transcript_view rule. A long session is
+// thousands of rows; building every one cost a visible stall on every rebuild — a tool card changing
+// state was enough to trigger one — and the node count made every later scroll and reflow slow.
+//
+// HEIGHTS ARE MEASURED ONCE AND REUSED. The first time a block is drawn its real height is recorded;
+// two spacer elements above and below the window are sized from those numbers, so the scrollbar
+// describes the whole transcript and the reader's position does not move when the window slides. A
+// block that has never been drawn contributes an estimate until it is.
+const BLOCK_EST_MSG = 64;
+const BLOCK_EST_FOLD = 44;
+const WINDOW_OVERSCAN = 700;   // px of rendered content kept above and below the viewport
+
+const blockHeights = new Map();   // block key -> measured px
+
+/** The height a block occupies, measured or estimated. */
+function blockHeight(b) {
+  const got = blockHeights.get(b.key);
+  if (typeof got === 'number' && got > 0) return got;
+  return b.kind === 'fold' ? BLOCK_EST_FOLD : BLOCK_EST_MSG;
+}
+
+/** One block as an element. Exactly one node, which is what makes it measurable. */
+function blockNode(b) {
+  if (b.kind === 'fold') return toolGroupRow(b.group, b.key);
+  const frag = document.createDocumentFragment();
+  renderMessageInto(frag, b.m);
+  return frag.firstElementChild;
+}
+
+/**
+ * Draw the blocks that belong on screen, and size the spacers around them.
+ *
+ * `opts.all` draws every block — used while the find bar is open, because a search over a windowed
+ * transcript would silently miss most of it.
+ */
+function paintBlockWindow(body, blocks, opts = {}) {
+  const heights = blocks.map(blockHeight);
+  const offsets = [];
+  let acc = 0;
+  for (const h of heights) { offsets.push(acc); acc += h; }
+  const total = acc;
+
+  let first = 0;
+  let last = blocks.length;
+  if (!opts.all && blocks.length) {
+    const viewH = body.clientHeight || 800;
+    // A PINNED READER IS AT THE END, and `keepTop` is meaningless there because the body was just
+    // cleared — the window is the tail of the list.
+    const from = opts.keepPinned
+      ? Math.max(0, total - viewH - WINDOW_OVERSCAN)
+      : Math.max(0, (opts.keepTop || 0) - WINDOW_OVERSCAN);
+    const to = opts.keepPinned ? total : Math.max(0, (opts.keepTop || 0)) + viewH + WINDOW_OVERSCAN;
+    first = blocks.findIndex((_b, i) => offsets[i] + heights[i] > from);
+    if (first < 0) first = Math.max(0, blocks.length - 1);
+    last = blocks.length;
+    for (let i = first; i < blocks.length; i++) {
+      if (offsets[i] > to) { last = i; break; }
+    }
+    // A WINDOW TOO SHORT TO FILL THE VIEWPORT IS WIDENED, so the scrollbar never jumps while the
+    // reader drags it: one tall block at the top would otherwise leave nothing below it.
+    while (last < blocks.length && offsets[last] - offsets[first] < viewH) last++;
+  }
+
+  const above = opts.all ? 0 : (offsets[first] || 0);
+  const below = opts.all ? 0 : Math.max(0, total - (offsets[last] || total));
+
+  const frag = document.createDocumentFragment();
+  const padTop = el('div', 'block-pad');
+  padTop.style.height = above + 'px';
+  padTop.setAttribute('aria-hidden', 'true');
+  if (above) frag.appendChild(padTop);
+
+  const drawn = [];
+  for (let i = first; i < last; i++) {
+    const node = blockNode(blocks[i]);
+    if (!node) continue;
+    node.dataset.blockKey = blocks[i].key;
+    drawn.push({ i, node });
+    frag.appendChild(node);
+  }
+
+  const padBottom = el('div', 'block-pad');
+  padBottom.style.height = below + 'px';
+  padBottom.setAttribute('aria-hidden', 'true');
+  if (below) frag.appendChild(padBottom);
+
+  body.appendChild(frag);
+
+  // MEASURE, THEN SIZE THE PADS FROM THE MEASUREMENTS. Reading a height forces a layout, but this is
+  // one pass over the rows that are actually on screen — a couple of dozen — not over the transcript.
+  let drift = 0;
+  for (const { i, node } of drawn) {
+    const h = node.getBoundingClientRect().height;
+    if (h > 0) {
+      const was = blockHeights.get(blocks[i].key);
+      if (was !== h) blockHeights.set(blocks[i].key, h);
+      if (typeof was === 'number') drift += h - was;
+    }
+  }
+  if (!opts.all) {
+    // THE PADS ARE RECOMPUTED FROM WHAT WAS JUST MEASURED, so the first paint of a window does not
+    // leave the scrollbar describing estimates.
+    let newAbove = 0;
+    for (let i = 0; i < first; i++) newAbove += blockHeight(blocks[i]);
+    let newBelow = 0;
+    for (let i = last; i < blocks.length; i++) newBelow += blockHeight(blocks[i]);
+    padTop.style.height = newAbove + 'px';
+    padBottom.style.height = newBelow + 'px';
+  }
+
+  state._windowRange = [first, last];
+  state._windowTotal = total;
+  return { first, last, drift };
+}
+
+/**
  * Draw the whole transcript.
  *
  * `updateStreamingTail` handles the text of a reply as it arrives; this is for the moments the
@@ -2349,58 +2520,12 @@ function renderMessages() {
   const keepTop = body.scrollTop;
   const keepPinned = state.pinnedToBottom !== false;
   body.textContent = '';
-  // One reflow for 300 rows instead of 300: build off-DOM, then append once.
-  //
-  // NOTHING IS MARKED NEW HERE. A full rebuild happens on a session switch, a reload or a
-  // compaction — none of which means "these messages just arrived". Every row would otherwise
-  // fade in at once, which reads as the whole conversation being replayed.
-  const frag = document.createDocumentFragment();
-  // THE FOLD WALK, the codex turn segment: between two prompts, EVERYTHING the model did —
-  // reasoning rows, tool calls — goes into ONE group; only the final prose answer stays
-  // outside. A group STARTS at the first assistant row after a prompt and ENDS at prose (the
-  // answer). A segment whose answer has not arrived yet (still streaming) renders OPEN so the
-  // reader watches the work; when the answer lands, the rebuild folds it.
-  //
-  // BOTH SHAPES OF THE SAME FACT. Live, the tools hang off assistant messages (`m.tools`);
-  // loaded from disk, each call is its OWN `role:"tool"` row and the assistant rows that carried
-  // them were dropped as prose-free. The walk folds whichever shape it meets, so a reloaded
-  // transcript folds exactly the way its live pass did.
-  let pending = null;
-  const flushTools = () => {
-    if (pending && pending.tools.length) {
-      frag.appendChild(toolGroupRow(pending, pending.foldId));
-    }
-    pending = null;
-  };
-  for (const m of state.messages) {
-    const isToolRow = m.role === 'tool' && m.tool;
-    const liveTools = m.role === 'assistant' && Array.isArray(m.tools) && m.tools.length > 0;
-    const liveThinking = m.role === 'assistant' && !!String(m.thinking || '').trim();
-    if (m.role === 'user' || (m.role === 'assistant' && !!String(m.text || '').trim())) {
-      // A PROMPT OR THE ANSWER ends the segment; it renders in place.
-      flushTools();
-      renderMessageInto(frag, m);
-      continue;
-    }
-    if (isToolRow || liveTools || liveThinking) {
-      if (!pending) {
-        // THE ID IS THE SEGMENT'S FIRST MESSAGE OBJECT, not a counter and not an index. A counter
-        // changes on every rebuild, so the reader's choice could never be found again and an opened
-        // fold snapped shut at the next repaint; an index moves when paging prepends older rows. The
-        // object survives both.
-        pending = { tools: [], raw: [], live: !!m.streaming, foldId: 'fold-' + stableMsgId(m) };
-      }
-      if (m.streaming) pending.live = true;
-      pending.raw.push(m);
-      if (liveTools) for (const t of m.tools) pending.tools.push(t);
-      else if (isToolRow) pending.tools.push({ saved: m.tool });
-      continue;
-    }
-    flushTools();
-    renderMessageInto(frag, m);
-  }
-  flushTools();
-  body.appendChild(frag);
+  // ONE WINDOW, NOT THE WHOLE TRANSCRIPT. The blocks are computed for every message — a plain walk
+  // with no DOM — and only the ones around the viewport are built, with spacers standing in for the
+  // rest. See paintBlockWindow.
+  const blocks = buildBlocks(state.messages);
+  const all = !$('#findBar')?.hidden;   // find searches text, so it needs the whole transcript
+  paintBlockWindow(body, blocks, { keepTop, keepPinned, all });
   // THE ROOM'S LINES GO BELOW THE MESSAGES, and they are drawn from the same builder the transcript uses, so a
   // line between two people and a reply from the model are the same kind of object on screen.
   paintChatRows();
@@ -8488,7 +8613,45 @@ chatBody.addEventListener('scroll', (e) => {
     state._lastPageIn = now;
     loadEarlierMessages();
   }
+  // THE WINDOW SLIDES WITH THE READER, throttled to one frame.
+  //
+  // The rendered window is overscanned by WINDOW_OVERSCAN px in each direction, so an ordinary
+  // scroll stays inside it and costs nothing. Only when the reader leaves that band does the window
+  // have to be rebuilt — and it is rebuilt at the scroll position they are at now, which is why the
+  // repaint does not move the text under their eyes.
+  if (state._windowSlideQueued) return;
+  state._windowSlideQueued = true;
+  requestAnimationFrame(() => {
+    state._windowSlideQueued = false;
+    slideBlockWindow();
+  });
 });
+
+/**
+ * Rebuild the window around the current scroll position.
+ *
+ * CHEAP WHEN NOTHING IS NEEDED. The rendered band is derived from the pads already in the DOM, so a
+ * reader inside the overscan — the ordinary case — costs one comparison and no layout.
+ */
+function slideBlockWindow() {
+  const body = $('#chatBody');
+  if (!body || !state._windowRange) return;
+  if (!$('#findBar')?.hidden) return;          // find owns the whole transcript while it is open
+  const padTop = body.querySelector('.block-pad');
+  const top = padTop ? padTop.getBoundingClientRect().height : 0;
+  const drawn = body.querySelectorAll('[data-block-key]');
+  if (!drawn.length) return;
+  let rendered = 0;
+  for (const node of drawn) rendered += node.getBoundingClientRect().height;
+  const viewTop = body.scrollTop;
+  const viewBottom = viewTop + body.clientHeight;
+  if (viewTop >= top && viewBottom <= top + rendered) return;   // inside the band
+  const keepTop = body.scrollTop;
+  body.textContent = '';
+  paintBlockWindow(body, buildBlocks(state.messages), { keepTop, keepPinned: false });
+  body.scrollTop = keepTop;
+  paintChatRows();
+}
 
 /**
  * The "back to the latest" pill.
