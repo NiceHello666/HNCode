@@ -146,8 +146,6 @@ const state = {
   railArchived: false,
   // THE FOLDER FILTER (codex SessionFilterMode): 'cwd' shows only sessions of the workspace this
   // window has open, 'all' shows every session on the machine. This is how the codex picker
-  // answers "which project" — a filter on one flat list, never a grouping of it.
-  railFilter: localStorage.getItem('hncode.railFilter') === 'all' ? 'all' : 'cwd',
   // WHICH TIME the rail sorts and shows: 'updated' (default) or 'created'. The meta line shows the
   // sort key's own stamp, so the order and the label can never disagree.
   railSortKey: localStorage.getItem('hncode.railSortKey') === 'created' ? 'created' : 'updated',
@@ -213,7 +211,6 @@ function applyLang(lang) {
   // rewritten here rather than left in whichever language they were first painted in.
   paintSortToggle();
   paintArchiveToggle();
-  paintFilterToggle();
   updateAbout();
 }
 
@@ -644,13 +641,11 @@ function sessionRow(s) {
     const folder = String(s.workspace).split(/[\\/]/).filter(Boolean).slice(-2).join('/');
     row.appendChild(el('div', 'session-why', folder));
   }
-  // META, THE CODEX FOOTER SHAPE (render_footer_lines): the sort key's own time, then the folder,
-  // then the branch — always drawn, even when the extras are absent. A row with no branch says
-  // "no branch" (the codex FooterPart::Branch(None) placeholder), because a MISSING line and an
-  // EMPTY value look identical after a rebuild and the reader cannot tell a failed probe from a
-  // bare repo. One line, the codex footer always draws one.
-  const cwd = folderOf(s);
-  const showCwd = !!cwd && state.railFilter !== 'cwd';
+  // META, THE CODEX FOOTER SHAPE (render_footer_lines): the sort key's own time, then the branch.
+  // The FOLDER IS GONE FROM THE ROW — the group heading above the block already names it, and
+  // repeating the path on every row was a column of the same word. Always drawn, even when the
+  // branch is absent: a row with no branch says "无分支"/"no branch", because a MISSING line and
+  // an EMPTY value look identical after a rebuild. One line, the codex footer always draws one.
   const branch = sessionBranch(s);
   if (!branch && s.workspace) row.dataset.branchPending = s.workspace;
   const knownStats = (() => { const w = String(s.workspace || ''); const h = statsCache.get(w); return (h && h.value) ? h.value : null; })();
@@ -659,7 +654,6 @@ function sessionRow(s) {
     state.railSortKey === 'created'
       ? relativeTime(s.createdAt)
       : relativeTime(s.updatedAt)));
-  if (showCwd) meta.appendChild(el('span', 'session-meta-cwd', cwd));
   meta.appendChild(el('span', 'session-meta-branch', branch || t('sessions.noBranch')));
   if (knownStats) paintStats(row, knownStats);
   else if (s.workspace) row.dataset.statsPending = s.workspace;
@@ -1222,20 +1216,9 @@ function sessionContextBlock(s) {
   return box;
 }
 function filteredSessions() {
-  // THE FILTER LAYER COMES FIRST, the codex two-layer model: the toolbar answers "which project"
-  // (This folder / All) BEFORE the search box narrows further. A reader in D:\tmpai asking for
-  // "main" should not see another repo's session that happens to be on main.
-  //
-  // FILTER:[folder] WITH NO WORKSPACE IS STILL A FILTER. Falling through to "everything" when
-  // `state.workspace` is empty made the toggle lie: the icon said [folder], the list said all,
-  // and the cwd spans appeared with it — a reader who turned the filter off and on could not
-  // tell whether it had done anything. An empty workspace matches nothing, which is the honest
-  // answer (and it fixes itself the moment a session is opened or a folder is picked).
-  const base = state.railFilter === 'cwd'
-    ? (state.workspace
-        ? state.sessions.filter((s) => s.workspace && pathsMatchish(s.workspace, state.workspace))
-        : [])
-    : state.sessions;
+  // THE LIST IS EVERYTHING; the workspace GROUPS are the structure. A search still narrows,
+  // but there is no folder filter above it anymore — the group headings are the navigation.
+  const base = state.sessions;
   const q = ($('#searchInput').value || '').trim().toLowerCase();
   if (!q) return base;
   // THE CODEX FIELD SET: title, preview, workspace — and the id and git branch, which are what a
@@ -1250,17 +1233,6 @@ function filteredSessions() {
     if (hit && hit.branch && hit.branch.toLowerCase().includes(q)) return true;
     return false;
   });
-}
-
-/**
- * Two workspace paths naming the same folder.
- *
- * CASE-INSENSITIVE and slash-normalised, because Windows reports the same directory as `D:\tmpai`
- * and `d:/tmpai` in different places and a filter that missed half the matches would look broken.
- */
-function pathsMatchish(a, b) {
-  const norm = (p) => String(p || '').replace(/[\\/]+/g, '\\').replace(/\\$/, '').toLowerCase();
-  return norm(a) === norm(b);
 }
 
 function renderSessions(reset = true) {
@@ -1292,40 +1264,70 @@ function renderSessions(reset = true) {
     return;
   }
 
-  // THE SORT KEY IS THE READER'S ('updated' by default), applied across the whole list. ONE FLAT
-  // LIST, the codex shape: no group headers, no folder blocks. "Which project" is the Filter's
-  // job (This folder / All) and each row's own cwd span; the codex picker has no grouping mode,
-  // and inventing one would put headings between rows that it never drew.
+  // WORKSPACE GROUPS, the codex agents-overview shape (agent_center rows.rs + navigation.rs):
+  // ONE HEADING PER WORKSPACE — `~/code/project  4` in the dim secondary colour — followed by
+  // that folder's sessions, each indented under it. The heading is NOT a disclosure (codex has
+  // no collapse state; the list is the navigation), it is a LABEL the eye files folders by, and
+  // a Gap line separates the blocks. "Which project" is now answered by the STRUCTURE, and the
+  // flat Filter icon is gone with it.
+  //
+  // The sort key still decides the order INSIDE a group; groups order by their newest session.
   const keyField = state.railSortKey === 'created' ? 'createdAt' : 'updatedAt';
   const arranged = shown.slice().sort((a, b) =>
     (Number(b[keyField]) || 0) - (Number(a[keyField]) || 0));
+  // GROUP BY WORKSPACE KEY, newest group first. A session with no workspace (a fresh pane, a
+  // remote row) lands in one unlabeled block so nothing vanishes.
+  const groups = [];
+  const byKey = new Map();
+  for (const s of arranged) {
+    const key = String(s.workspace || '') || '\u0000none';
+    let g = byKey.get(key);
+    if (!g) { g = { key, heading: key === '\u0000none' ? '' : displayPath(key), sessions: [] }; byKey.set(key, g); groups.push(g); }
+    g.sessions.push(s);
+  }
+  groups.sort((a, b) =>
+    (Number(b.sessions[0]?.[keyField]) || 0) - (Number(a.sessions[0]?.[keyField]) || 0));
+  // PAGINATION WALKS THE WHOLE ARRANGEMENT (headings count as rows), so the more line still
+  // marks where the page stopped.
+  const rows = [];
+  groups.forEach((g, gi) => {
+    if (gi > 0) rows.push({ gap: true });
+    rows.push({ heading: g.heading, count: g.sessions.length });
+    for (const s of g.sessions) rows.push({ session: s });
+  });
   const from = state.sessionShown || 0;
-  const to = Math.min(arranged.length, from + SESSIONS_PER_PAGE);
+  const to = Math.min(rows.length, from + SESSIONS_PER_PAGE);
   for (let i = from; i < to; i++) {
-    list.appendChild(sessionRow(arranged[i]));
+    const r = rows[i];
+    if (r.gap) list.appendChild(el('div', 'rail-gap'));
+    else if (r.heading !== undefined) list.appendChild(groupHeading(r.heading, r.count));
+    else list.appendChild(sessionRow(r.session));
   }
   // THE MORE LINE, the edge marker: the list continues past what is drawn, and a reader scrolling
   // to the bottom sees WHY it stops rather than hitting a dead end.
-  if (to < arranged.length) {
-    list.appendChild(el('div', 'rail-more', arranged.length - to + ' ' + t('sessions.moreBelow')));
+  if (to < rows.length) {
+    list.appendChild(el('div', 'rail-more', (rows.length - to) + ' ' + t('sessions.moreBelow')));
   }
   state.sessionShown = to;
 }
 
+/** A group heading: the workspace path, dim, with its session count. NOT clickable. */
+function groupHeading(path, count) {
+  const head = el('div', 'rail-group');
+  head.appendChild(el('span', 'rail-group-path', path || t('sessions.noFolder')));
+  head.appendChild(el('span', 'rail-group-count', String(count)));
+  return head;
+}
+
 /**
- * The folder a session ran in, as the rail names it.
- *
- * HOME-RELATIVE, the codex form (format_directory_display + relativize_to_home): a workspace
- * inside the user home reads "~/code/project", anything else reads as itself. THE HOME COMES
- * FROM THE MAIN PROCESS (window.hncode.home(), fetched once at startup) because the renderer
- * has no Node and `os` does not exist here — an earlier attempt called os.homedir() directly
- * and took the whole rail down with a ReferenceError on the first render.
+ * THE HOME COMES FROM THE MAIN PROCESS (window.hncode.home(), fetched once at startup) because
+ * the renderer has no Node and os does not exist here — an earlier attempt called os.homedir()
+ * directly and took the whole rail down with a ReferenceError on the first render.
  */
 let _userHome = '';
-function folderOf(s) {
-  const ws = String((s && s.workspace) || '');
-  if (!ws) return '';
-  const norm = ws.replace(/[\\/]+/g, '/');
+/** Full workspace path, home-relative when it is inside home. Used by group headings. */
+function displayPath(p) {
+  const norm = String(p || '').replace(/[\\/]+/g, '/');
   const home = _userHome.replace(/[\\/]+/g, '/');
   if (home && (norm.toLowerCase() === home.toLowerCase()
       || norm.toLowerCase().startsWith(home.toLowerCase() + '/'))) {
@@ -2103,6 +2105,59 @@ function renderMessageInto(frag, m, isNew = false) {
 }
 
 /**
+ * The codex turn_details fold: TOOL-ONLY rows that a turn has finished with collapse into ONE
+ * summary line — `▸ Ran 3 commands` / `▸ Explored files · ran 2 commands` — and clicking it
+ * reveals the cards underneath. A turn that read four files and grepped twice is six cards in a
+ * wall the reader scrolls past; codex folds exactly these (TurnRow::Tools, label() in
+ * turn_details.rs) and reveals them on demand.
+ *
+ * THE SHAPE OF THE FOLD. A message folds when it is assistant, NOT streaming, carries tools, and
+ * has no prose — a reasoning row or a text bubble still renders (they are the turn's voice, not
+ * its plumbing). The live tail of the RUNNING turn never folds: the reader watches the work
+ * happen. Folding happens in place on the rebuilt transcript, not on the streaming append path.
+ */
+function toolGroupLabel(tools) {
+  const n = tools.length;
+  // EXPLORED = read-only calls (Read/Grep/Glob/FileLines); RAN = everything else. The codex
+  // label() splits the same way and composes the three summary forms.
+  let explored = 0;
+  for (const t of tools) {
+    if (/^(Read|Grep|Glob|FileLines|ReadMediaFile)$/.test(t.name || '')) explored++;
+  }
+  const ran = n - explored;
+  if (explored && ran) return t('sessions.toolGroupBoth', { n: ran });
+  if (ran) return t('sessions.toolGroupRan', { n: ran });
+  return t('sessions.toolGroupExplored');
+}
+
+function toolGroupRow(tools, foldId) {
+  const row = el('div', 'tool-fold');
+  row.dataset.foldId = foldId;
+  const head = el('button', 'tool-fold-head');
+  head.type = 'button';
+  head.appendChild(el('span', 'tool-fold-mark', '\u203A'));
+  head.appendChild(el('span', 'tool-fold-label', toolGroupLabel(tools)));
+  head.appendChild(el('span', 'tool-fold-count', String(tools.length)));
+  row.appendChild(head);
+  const body = el('div', 'tool-fold-body');
+  body.hidden = true;
+  for (const t of tools) body.appendChild(renderTool(t));
+  row.appendChild(body);
+  const setOpen = (open) => {
+    body.hidden = !open;
+    row.classList.toggle('open', open);
+    row.querySelector('.tool-fold-mark').textContent = open ? '\u2304' : '\u203A';
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) toolFolds.add(foldId); else toolFolds.delete(foldId);
+  };
+  head.addEventListener('click', () => setOpen(body.hidden));
+  // RESTORE THE READER'S OPEN GROUPS after a rebuild — the DOM is new, the set is not.
+  if (toolFolds.has(foldId)) setOpen(true);
+  else head.setAttribute('aria-expanded', 'false');
+  return row;
+}
+
+/**
  * Draw the whole transcript.
  *
  * `updateStreamingTail` handles the text of a reply as it arrives; this is for the moments the
@@ -2217,7 +2272,32 @@ function renderMessages() {
   // compaction — none of which means "these messages just arrived". Every row would otherwise
   // fade in at once, which reads as the whole conversation being replayed.
   const frag = document.createDocumentFragment();
-  for (const m of state.messages) renderMessageInto(frag, m);
+  // THE FOLD WALK: a finished turn's tool-only rows collapse into one summary line (the codex
+  // turn_details fold). Consecutive non-streaming, prose-free, tool-carrying assistant messages
+  // form one group; anything else (the reasoning, the prose, the live tail) renders as itself and
+  // ends the group. The reader can still open the group to see every card.
+  let pendingTools = null;
+  const flushTools = () => {
+    if (pendingTools && pendingTools.tools.length) {
+      frag.appendChild(toolGroupRow(pendingTools.tools, pendingTools.foldId));
+    }
+    pendingTools = null;
+  };
+  for (const m of state.messages) {
+    const foldable = m.role === 'assistant' && !m.streaming
+      && Array.isArray(m.tools) && m.tools.length > 0
+      && !String(m.text || '').trim() && !String(m.thinking || '').trim();
+    if (foldable) {
+      if (!pendingTools) {
+        pendingTools = { tools: [], foldId: 'fold-' + String(m.toolCallId || m.sessionId || '') + '-' + pendingFoldSeq++ };
+      }
+      pendingTools.tools.push(...m.tools);
+      continue;
+    }
+    flushTools();
+    renderMessageInto(frag, m);
+  }
+  flushTools();
   body.appendChild(frag);
   // THE ROOM'S LINES GO BELOW THE MESSAGES, and they are drawn from the same builder the transcript uses, so a
   // line between two people and a reply from the model are the same kind of object on screen.
@@ -4022,6 +4102,12 @@ function holdbackTail(m) {
 const STREAM_MD_MS = 90;
 let tailPending = null;
 let tailFrameQueued = false;
+// The fold group counter — one id per folded group so an opened group survives a rebuild keyed
+// on the same id (state.toolFolds holds the open ones across repaints).
+let pendingFoldSeq = 0;
+// WHICH FOLD GROUPS THE READER HAS OPEN. A rebuild rebuilds the DOM, so the open state lives
+// here keyed by fold id; the group restores itself when its row is built.
+const toolFolds = new Set();
 
 function updateStreamingTail(m) {
   tailPending = m;
@@ -8375,24 +8461,6 @@ $('#searchInput').addEventListener('keydown', (e) => {
 // Each is a reading habit kept in localStorage. Icons rather than the codex text toolbar because
 // that toolbar's line exists in a full-screen picker; in a 300px column it was four words of
 // chrome standing between the reader and the list.
-
-$('#railFilterToggle')?.addEventListener('click', () => {
-  state.railFilter = state.railFilter === 'cwd' ? 'all' : 'cwd';
-  try { localStorage.setItem('hncode.railFilter', state.railFilter); } catch { /* a private window refuses */ }
-  paintFilterToggle();
-  renderSessions(true);
-});
-
-function paintFilterToggle() {
-  const btn = $('#railFilterToggle');
-  if (!btn) return;
-  const cwd = state.railFilter === 'cwd';
-  btn.classList.toggle('on', cwd);
-  btn.title = t(cwd ? 'sessions.filterAll' : 'sessions.filterCwd');
-  btn.dataset.i18nTitle = cwd ? 'sessions.filterAll' : 'sessions.filterCwd';
-  btn.setAttribute('aria-pressed', cwd ? 'true' : 'false');
-}
-paintFilterToggle();
 
 // ARCHIVED: whether the list reads the live half of the store or the archived one. Rows are the
 // same shape and the same menu in both halves; the menu already offers the right verb for a row

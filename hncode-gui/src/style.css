@@ -512,12 +512,21 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 
 .rail-list { flex: 1; overflow-y: auto; min-height: 0; }
 
-/* A GROUPING HEADING. Quiet, tiny, uppercase — a separator between blocks, never a bar. */
+/* A WORKSPACE HEADING, the codex agents-overview group row: the path in the dim secondary colour,
+   its session count after it. NOT uppercase, NOT clickable — it is a label the eye files folders
+   by, exactly `format!("{group}  {count}").dim()` in rows.rs. */
 .rail-group {
-  padding: 10px 10px 3px;
-  font-size: 10px; letter-spacing: .04em; text-transform: uppercase;
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 8px 10px 2px;
+  font-size: 11px;
   color: var(--fg-faint);
+  white-space: nowrap; overflow: hidden;
 }
+.rail-group-path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rail-group-count { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+
+/* THE GAP between group blocks — codex pushes TaskListRow::Gap, one blank row. */
+.rail-gap { height: 6px; }
 
 /* THE MORE LINE: the list continues past what is drawn. Dim, one row, at the end where a reader
    scrolling hard arrives. */
@@ -782,6 +791,26 @@ html.reduced-motion {
    reader could not say where one call ended. 4px is the codex rhythm: close enough to read as one
    step, enough air to see the seams. */
 .tool + .tool { margin-top: 4px; }
+
+/* THE TURN'S TOOL FOLD, the codex turn_details summary row: `▸ Ran 3 commands · 3`. One quiet
+   line where a wall of finished cards used to be; the cards themselves live inside, revealed on
+   click. The mark rotates like every other disclosure in the window. */
+.tool-fold { margin: 8px 0; }
+.tool-fold-head {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 5px 10px;
+  border: 1px solid var(--line); border-radius: var(--r);
+  background: none; cursor: pointer;
+  font: inherit; font-size: 12px; color: var(--fg-dim);
+  text-align: left;
+}
+.tool-fold-head:hover { background: var(--panel-2); color: var(--fg); }
+.tool-fold-mark { color: var(--fg-faint); transition: transform var(--dur-base) var(--ease-standard); }
+.tool-fold.open .tool-fold-mark { transform: rotate(90deg); }
+.tool-fold-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-fold-count { color: var(--fg-faint); font-variant-numeric: tabular-nums; }
+.tool-fold-body { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 0 0; }
+.tool-fold-body[hidden] { display: none !important; }
 /* LEAVING A COMMAND RUNNING WITHOUT THE TURN WAITING FOR IT. Quiet until pointed at: it is an escape
    hatch, not an action anybody takes often. */
 .tool-detach {
@@ -3343,13 +3372,14 @@ input[type=checkbox]:not(.switch):checked::after {
   font-variant-numeric: tabular-nums;
   white-space: nowrap; overflow: hidden;
 }
-/* FIXED SLOTS, the codex columns. The date takes 12ch and the folder takes what is left of the
-   row, so a column of sessions lines up on both — a ragged date column reads as a ragged list. */
+/* FIXED SLOTS, the codex columns. The date takes a fixed slot so a column of sessions lines up —
+   a ragged date column reads as a ragged list. The branch keeps its codex glyph prefix. */
 .session-meta-time { flex: 0 0 12ch; }
-.session-meta-cwd { flex: 0 1 auto; min-width: 0; color: var(--fg-faint); overflow: hidden; text-overflow: ellipsis; }
 .session-meta-branch { color: var(--fg-dim); flex: 0 0 auto; }
-/* A WORD, not a glyph: "branch" is legible in every font; U+23F1 may render as an emoji box. */
-.session-meta-branch::before { content: 'branch '; }
+/* THE CODEX BRANCH GLYPH (SESSION_META_BRANCH_ICON, U+E0A0) — one powerline char, dim. A WORD
+   ("branch ") was the stand-in while the glyph was mistrusted; it is a standard powerline code
+   point and every patched terminal font carries it, so the glyph comes back. */
+.session-meta-branch::before { content: '\e0a0 '; }
 /* THE BRANCH DIFF, the codex branch-changes stat: committed +N/-N against the default branch.
    The two counts are DIFFERENT COLOURS, so the span carries two child spans built in paintStats —
    one colour per number is how a diff reads; a single tint for both says nothing. */
