@@ -4038,3 +4038,17 @@ html.reduced-motion *::after {
 .cmc-row .cmc-n { color: var(--fg-faint); min-width: 26px; text-align: right; }
 .cmc-empty { font-size: 10.5px; color: var(--fg-faint); padding: 2px 0; }
 
+
+/* A SKILL FILE FROM THIS MACHINE, either picked or dropped. The dashed edge is the whole
+   affordance: it says "something goes here" without a second label, and it lights up while a
+   file is over it so the drop is visibly accepted before the button is released. */
+.skill-drop {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 64px; padding: 14px;
+  border: 1px dashed var(--line); border-radius: var(--r);
+  color: var(--fg-dim); font-size: 12.5px; text-align: center;
+  cursor: pointer;
+  transition: border-color var(--dur-base) var(--ease-standard), background var(--dur-base) var(--ease-standard);
+}
+.skill-drop:hover { border-color: var(--fg-faint); color: var(--fg); }
+.skill-drop.over { border-color: var(--accent); background: var(--panel-2); color: var(--fg); }

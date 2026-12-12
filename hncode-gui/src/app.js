@@ -9139,6 +9139,56 @@ for (const [id, btn] of [['#pluginInstallName', '#pluginInstall'], ['#skillInsta
   $(id)?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $(btn)?.click(); } });
 }
 
+// A SKILL FROM THIS MACHINE: pick one, or drop one on the box.
+//
+// Both routes end at the same main-process call, so a skill installed by clicking and one installed
+// by dragging are the same file in the same directory with the same name rule. The DROP handler
+// reads `dataTransfer.files` for the path — Electron gives a real path for a dropped file, which is
+// the one thing a browser cannot do and the reason this is wired here rather than in the page.
+$('#skillDrop')?.addEventListener('click', () => importSkillFromDisk());
+$('#skillDrop')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); importSkillFromDisk(); }
+});
+
+async function importSkillFromDisk(paths) {
+  const drop = $('#skillDrop');
+  let res;
+  if (Array.isArray(paths) && paths.length) res = await window.hncode.registry.importSkillFiles(paths);
+  else res = await window.hncode.registry.pickSkillFile();
+  if (!res || res.canceled) return;
+  if (res.ok) {
+    const n = (res.installed || []).length;
+    const names = (res.installed || []).map((s) => s.name).join(', ');
+    showContextNotice(t('skills.installedFromFile', { n, names }));
+  } else {
+    const why = (res.failed && res.failed[0] && res.failed[0].error) || res.error || '';
+    showContextNotice(t('skills.installFailed', { error: why }));
+  }
+  await loadRegistryPage('skills');
+  if (drop) drop.classList.remove('over');
+}
+
+{
+  const drop = $('#skillDrop');
+  if (drop) {
+    const over = (on) => (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.toggle('over', on); };
+    drop.addEventListener('dragenter', over(true));
+    drop.addEventListener('dragover', over(true));
+    drop.addEventListener('dragleave', over(false));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      drop.classList.remove('over');
+      // `File.path` IS ELECTRON'S, not the web standard: a dropped file has a real path here, and
+      // the main process is the only side allowed to open it.
+      const paths = [...((e.dataTransfer && e.dataTransfer.files) || [])]
+        .map((f) => f.path)
+        .filter(Boolean);
+      if (paths.length) importSkillFromDisk(paths);
+    });
+  }
+}
+
 // /hooks, through the CLI's own describer. READ-ONLY: a hook list is an array in config.toml
 // and the CLI has no array writer, so the button shows what is configured and points the edit
 // at the file rather than pretending a textarea could safely rewrite it.

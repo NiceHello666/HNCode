@@ -19355,7 +19355,21 @@ export async function startTUI(opts) {
           return; 
         }
         if (foot.focused) {
-          if (t.key === 'enter') { foot.focused = false; renderFrame(); return; }
+          if (t.key === 'enter') {
+            // THE FOOTER IS A SECOND DECISION, NOT JUST A PREVIEW. In /model the list picks the
+            // model and this row picks the thinking grade; pressing Enter here used to only clear
+            // the focus, so a keyboard reader could change the grade with Left/Right but never
+            // COMMIT it — the model was saved at the old level while a mouse click saved the new
+            // one. Submit through the same hook the mouse uses.
+            const done = state.picker.onFooterPick
+              ? state.picker.onFooterPick(foot.value)
+              : true;
+            foot.focused = false;
+            // `onFooterPick` may persist and close the picker; only render the one still open.
+            if (state.picker) renderFrame();
+            else if (done !== false) renderFrame();
+            return;
+          }
           if (t.key === 'escape') { foot.focused = false; renderFrame(); return; }
           return;
         }

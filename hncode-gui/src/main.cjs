@@ -1018,8 +1018,8 @@ function setLang(lang) {
 
 // The small set of strings the MAIN process itself needs. Everything else is in the renderer.
 const MAIN_TEXT = {
-  zh: { 'dialog.workspace': '选择工作区', 'dialog.saveImage': '保存会话为图片', 'error.noHncode': '未找到 hncode，请先安装或设置 HNCODE_BIN' },
-  en: { 'dialog.workspace': 'Choose a workspace', 'dialog.saveImage': 'Save conversation as image', 'error.noHncode': 'hncode was not found. Install it or set HNCODE_BIN' },
+  zh: { 'dialog.workspace': '选择工作区', 'dialog.saveImage': '保存会话为图片', 'dialog.skill': '选择 SKILL.md', 'error.noHncode': '未找到 hncode，请先安装或设置 HNCODE_BIN' },
+  en: { 'dialog.workspace': 'Choose a workspace', 'dialog.saveImage': 'Save conversation as image', 'dialog.skill': 'Choose a SKILL.md', 'error.noHncode': 'hncode was not found. Install it or set HNCODE_BIN' },
 };
 function i18nValue(key) { return (MAIN_TEXT[uiLang] || {})[key] || ''; }
 
@@ -1355,6 +1355,47 @@ ipcMain.handle('registry:remove', async (_e, kind, name) => {
     return { ok: !!ok };
   } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
 });
+
+/**
+ * A skill file from this machine: pick one, or take the paths a drop handed over.
+ *
+ * THE SAME `importSkill` THE TERMINAL'S `/import-skill` USES. It already resolves the name from the
+ * front matter, refuses a path-shaped name, and reports whether it replaced something — so a skill
+ * installed here and one installed from the TUI land in the same place with the same rules.
+ *
+ * SEVERAL AT ONCE, because a drop can carry a folder's worth. Each result is reported separately:
+ * one unreadable file must not hide the four that worked.
+ */
+ipcMain.handle('registry:pick-skill', async () => {
+  if (!mainWindow) return { ok: false, error: 'no window' };
+  const res = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile', 'multiSelections'],
+    title: i18nValue('dialog.skill') || 'Choose a SKILL.md',
+    filters: [{ name: 'Skill', extensions: ['md'] }],
+  });
+  if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
+  return installSkillFiles(res.filePaths);
+});
+
+ipcMain.handle('registry:import-skill', async (_e, paths) => {
+  const list = Array.isArray(paths) ? paths : (paths ? [paths] : []);
+  if (!list.length) return { ok: false, error: 'no file' };
+  return installSkillFiles(list);
+});
+
+function installSkillFiles(paths) {
+  return (async () => {
+    const skills = await srcModule('skills.js');
+    const done = [];
+    const failed = [];
+    for (const p of paths) {
+      const res = skills.importSkill(String(p));
+      if (res && res.ok) done.push({ name: res.name, path: res.path, replaced: !!res.replaced });
+      else failed.push({ file: String(p), error: (res && res.error) || 'import failed' });
+    }
+    return { ok: done.length > 0, installed: done, failed };
+  })().catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
+}
 
 // RELOADING PLUGINS MEANS RELOADING THIS PROCESS'S COPY, so it goes through the same bootstrap
 // the window used at startup. A window that only reloads the list would report success over code

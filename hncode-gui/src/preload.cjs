@@ -76,6 +76,11 @@ contextBridge.exposeInMainWorld('hncode', {
     install: (kind, name) => ipcRenderer.invoke('registry:install', kind, name),
     remove: (kind, name) => ipcRenderer.invoke('registry:remove', kind, name),
     reload: () => ipcRenderer.invoke('registry:reload'),
+    // A SKILL FROM THIS MACHINE. Two entry points, because the reader has two habits: pick a file
+    // from a dialog, or drop one onto the page. Both end at the same `skills.importSkill`, and the
+    // dialog opens in the MAIN process — a renderer cannot, and must not, reach the filesystem.
+    pickSkillFile: () => ipcRenderer.invoke('registry:pick-skill'),
+    importSkillFiles: (paths) => ipcRenderer.invoke('registry:import-skill', paths),
   },
   // The CLIPBOARD GOES THROUGH THE MAIN PROCESS. `navigator.clipboard` is the DOM API, and the DOM
   // API refuses to work unless the DOCUMENT has focus: a copy button in a window that lost focus
