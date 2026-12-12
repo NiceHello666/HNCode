@@ -818,8 +818,23 @@ html.reduced-motion {
 .tool-fold-mark { color: var(--fg-faint); transition: transform var(--dur-base) var(--ease-standard); }
 .tool-fold.open .tool-fold-mark { transform: rotate(90deg); }
 .tool-fold-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tool-fold-count { color: var(--fg-faint); font-variant-numeric: tabular-nums; }
-.tool-fold-body { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 0 0; }
+/* THE OPENED GROUP IS ONE SURFACE. The cards inside share a recessed panel and a single left rule,
+   so an opened fold reads as one block of work rather than a stack of unrelated cards floating on
+   the page. The head keeps its own edge; the body insets under it. */
+.tool-fold-body {
+  display: flex; flex-direction: column; gap: 6px;
+  margin-top: -1px;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--line); border-top: none;
+  border-radius: 0 0 var(--r) var(--r);
+  background: var(--panel-2);
+}
+.tool-fold.open .tool-fold-head {
+  border-bottom-color: transparent;
+  border-radius: var(--r) var(--r) 0 0;
+}
+/* A card inside the fold drops its own frame: the surface around it is the frame. */
+.tool-fold-body .tool { border-color: transparent; background: none; }
 .tool-fold-body[hidden] { display: none !important; }
 /* LEAVING A COMMAND RUNNING WITHOUT THE TURN WAITING FOR IT. Quiet until pointed at: it is an escape
    hatch, not an action anybody takes often. */
@@ -4001,3 +4016,4 @@ html.reduced-motion *::after {
 .cmc-row .cmc-p { color: var(--fg-faint); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
 .cmc-row .cmc-n { color: var(--fg-faint); min-width: 26px; text-align: right; }
 .cmc-empty { font-size: 10.5px; color: var(--fg-faint); padding: 2px 0; }
+

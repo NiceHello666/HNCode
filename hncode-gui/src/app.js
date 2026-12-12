@@ -2174,6 +2174,23 @@ function toolGroupLabel(tools) {
 }
 
 /**
+ * A stable id for one message object, in a WeakMap.
+ *
+ * The fold's open/closed state has to survive a repaint, and the key it survives on must not move.
+ * An array index does move: paging older history PREPENDS rows, every index below shifts, and a
+ * group the reader opened closes by itself. The object is the only stable identity — a rebuild
+ * makes fresh DOM but keeps the same message objects, and paging keeps them too.
+ */
+const msgIds = new WeakMap();
+let msgIdSeq = 0;
+function stableMsgId(m) {
+  if (!m || typeof m !== 'object') return 'msg-x';
+  let id = msgIds.get(m);
+  if (!id) { id = 'msg-' + (++msgIdSeq); msgIds.set(m, id); }
+  return id;
+}
+
+/**
  * The whole segment's contents in one fold. EVERYTHING goes in: the reasoning rows and the tool
  * cards, in the order they happened (the codex ActivityDetails positions details between calls).
  * `live` keeps the group open while the turn is running.
@@ -2186,7 +2203,6 @@ function toolGroupRow(group, foldId) {
   head.appendChild(el('span', 'tool-fold-mark', '\u203A'));
   head.appendChild(el('span', 'tool-fold-label', toolGroupLabel(group.tools)));
   if (group.live) head.appendChild(el('span', 'tool-fold-live', t('chat.working')));
-  head.appendChild(el('span', 'tool-fold-count', String(group.tools.length)));
   row.appendChild(head);
   const body = el('div', 'tool-fold-body');
   body.hidden = true;
@@ -2334,7 +2350,6 @@ function renderMessages() {
   // fade in at once, which reads as the whole conversation being replayed.
   const frag = document.createDocumentFragment();
   // THE FOLD WALK, the codex turn segment: between two prompts, EVERYTHING the model did —
-  // THE FOLD WALK, the codex turn segment: between two prompts, EVERYTHING the model did —
   // reasoning rows, tool calls — goes into ONE group; only the final prose answer stays
   // outside. A group STARTS at the first assistant row after a prompt and ENDS at prose (the
   // answer). A segment whose answer has not arrived yet (still streaming) renders OPEN so the
@@ -2363,7 +2378,11 @@ function renderMessages() {
     }
     if (isToolRow || liveTools || liveThinking) {
       if (!pending) {
-        pending = { tools: [], raw: [], live: !!m.streaming, foldId: 'fold-' + String(m.sessionId || state.currentId || '') + '-' + pendingFoldSeq++ };
+        // THE ID IS THE SEGMENT'S FIRST MESSAGE OBJECT, not a counter and not an index. A counter
+        // changes on every rebuild, so the reader's choice could never be found again and an opened
+        // fold snapped shut at the next repaint; an index moves when paging prepends older rows. The
+        // object survives both.
+        pending = { tools: [], raw: [], live: !!m.streaming, foldId: 'fold-' + stableMsgId(m) };
       }
       if (m.streaming) pending.live = true;
       pending.raw.push(m);
@@ -2375,7 +2394,6 @@ function renderMessages() {
     renderMessageInto(frag, m);
   }
   flushTools();
-  body.appendChild(frag);
   body.appendChild(frag);
   // THE ROOM'S LINES GO BELOW THE MESSAGES, and they are drawn from the same builder the transcript uses, so a
   // line between two people and a reply from the model are the same kind of object on screen.
@@ -4180,11 +4198,8 @@ function holdbackTail(m) {
 const STREAM_MD_MS = 90;
 let tailPending = null;
 let tailFrameQueued = false;
-// The fold group counter — one id per folded group so an opened group survives a rebuild keyed
-// on the same id (state.toolFolds holds the open ones across repaints).
-let pendingFoldSeq = 0;
-// WHICH FOLD GROUPS THE READER HAS OPEN. A rebuild rebuilds the DOM, so the open state lives
-// here keyed by fold id; the group restores itself when its row is built.
+// WHICH FOLD GROUPS THE READER HAS OPEN, keyed by the segment's first message index. A rebuild
+// makes fresh DOM, so the choice lives here and each group restores itself when built.
 const toolFolds = new Set();
 
 function updateStreamingTail(m) {
