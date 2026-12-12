@@ -3381,10 +3381,9 @@ input[type=checkbox]:not(.switch):checked::after {
    a ragged date column reads as a ragged list. The branch keeps its codex glyph prefix. */
 .session-meta-time { flex: 0 0 12ch; }
 .session-meta-branch { color: var(--fg-dim); flex: 0 0 auto; }
-/* THE CODEX BRANCH GLYPH (SESSION_META_BRANCH_ICON, U+E0A0) — one powerline char, dim. A WORD
-   ("branch ") was the stand-in while the glyph was mistrusted; it is a standard powerline code
-   point and every patched terminal font carries it, so the glyph comes back. */
-.session-meta-branch::before { content: '\e0a0 '; }
+/* The branch needs no prefix mark: the value names itself, and a glyph from the private-use
+   area renders as an empty box in every font that is not a patched terminal font. A browser
+   window is not one. */
 /* THE BRANCH DIFF, the codex branch-changes stat: committed +N/-N against the default branch.
    The two counts are DIFFERENT COLOURS, so the span carries two child spans built in paintStats —
    one colour per number is how a diff reads; a single tint for both says nothing. */

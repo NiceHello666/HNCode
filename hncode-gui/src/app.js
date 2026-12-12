@@ -672,8 +672,8 @@ function sessionRow(s) {
   // was open. The rail is a column — a reader comparing two transcripts wants them adjacent, not
   // forty rows apart with the first one's details scrolled off the top.
   //
-  // THE MARKS ARE THE CODEX selection_marker pair: › while folded, ⌄ while open; the button shows
-  // that pair inline, so the disclosure state is legible on the row itself.
+  // THE MARK IS ALWAYS ›, rotated by CSS when open. Swapping the character AND rotating was a
+  // double transform — the open glyph rotated 90° pointed sideways, which read as a 180° turn.
   const chevron = el('button', 'session-expand', '\u203A');
   chevron.type = 'button';
   chevron.title = t('sessions.expand');
@@ -681,7 +681,7 @@ function sessionRow(s) {
   const setOpen = (open) => {
     preview.hidden = !open;
     row.classList.toggle('expanded', open);
-    chevron.textContent = open ? '\u2304' : '\u203A';
+    chevron.textContent = '\u203A';
     chevron.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open && !preview.dataset.loaded) {
       preview.dataset.loaded = '1';
@@ -2196,13 +2196,21 @@ function toolGroupRow(group, foldId) {
   const setOpen = (open) => {
     body.hidden = !open;
     row.classList.toggle('open', open);
-    row.querySelector('.tool-fold-mark').textContent = open ? '\u2304' : '\u203A';
+    row.querySelector('.tool-fold-mark').textContent = '\u203A';
     head.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) toolFolds.add(foldId); else toolFolds.delete(foldId);
   };
   head.addEventListener('click', () => setOpen(body.hidden));
-  if (group.live) setOpen(true);
-  else if (toolFolds.has(foldId)) setOpen(true);
+  // A LIVE GROUP OPENS WITHOUT ENTERING THE SET. Its open-ness is the turn still running, not a
+  // reader's choice — putting the id in toolFolds here pinned every live segment open for good:
+  // when the answer landed and the rebuild folded the group, the restore branch found the id the
+  // live pass had planted and re-opened it. A finished segment folds unless the reader personally
+  // opened it.
+  if (group.live) {
+    body.hidden = false;
+    row.classList.add('open');
+    head.setAttribute('aria-expanded', 'true');
+  } else if (toolFolds.has(foldId)) setOpen(true);
   else head.setAttribute('aria-expanded', 'false');
   return row;
 }
