@@ -182,8 +182,18 @@ async function renameSession(id, title) {
 
 // ---- locating the hncode executable -----------------------------------------
 
-/** The hncode package root, so its modules can be imported by path. */
+/**
+ * The hncode package root, so its modules can be imported by path.
+ *
+ * IN AN INSTALLED APP THIS MUST NOT BE INSIDE THE ASAR. `hncodePath()` finds the CLI's shim, and
+ * the shim can live in app.asar — where Electron's `existsSync` says yes and Node's module loader
+ * says no, so every `import()` of a CLI module failed with "Cannot find module
+ * app.asar/vendor/hncode/src/toml.js". The unpacked copy beside the asar is a real directory, so
+ * it is preferred whenever it exists.
+ */
 function hncodeRoot() {
+  const unpacked = path.join(process.resourcesPath || '', 'app.asar.unpacked', 'vendor', 'hncode');
+  if (fs.existsSync(path.join(unpacked, 'src'))) return unpacked;
   const bin = hncodePath();
   if (!bin) return '';
   return path.dirname(path.dirname(bin));   // <root>/bin/hncode -> <root>
