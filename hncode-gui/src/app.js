@@ -1082,6 +1082,15 @@ function openSessionMenu(e, s) {
       }
       if (!await askConfirm(t('sessions.confirmDelete'), t('confirm.delete'), t('settings.cancel'))) return;
       await window.hncode.sessions.remove(s.id);
+      // A SHARED CONVERSATION ENDS WHEN ITS SESSION DOES. The peers are still connected to a
+      // conversation that no longer exists — reading a transcript that can never grow, sending into
+      // a queue nobody will answer. Stopping the share destroys their sockets, and the `collab:closed`
+      // event tells each one the room is gone.
+      if (shareState && s.id === shareState.sessionId) {
+        await window.hncode.collab.stopSharing().catch(() => { /* the server is gone, which also ends it */ });
+        shareState = null;
+        paintCollabPanel();
+      }
       // THE DELETED SESSION TAKES ITS PROMPT HISTORY WITH IT. It lives in localStorage under the
       // session id, and nothing else would ever remove it: the terminal prunes orphan history
       // files at startup, but the window has no such pass.
@@ -1248,15 +1257,20 @@ function renderSessions(reset = true) {
   // `sessions:list`, so nothing else would draw it — and a session the rail does not show is one the reader
   // cannot return to after opening something else.
   //
-  // ONLY ON A RESET. A non-reset pass appends the next page to the list it already has, so painting here again
-  // would add a second copy of the same row.
-  if (reset && !String($('#searchInput')?.value || '').trim()) paintJoinedRow(list);
+  // EVERY REBUILD, not only a reset. A reset rebuild clears the list and a non-reset pass appends under
+  // whatever is already there, so the row survived both — until a reset was followed by code that
+  // REPLACED the list's children (the workspace groups below do exactly that), and the row that was drawn
+  // first was thrown away with the rest. Drawing it again here costs one check and keeps the conversation
+  // a click away; drawing it twice in one pass does not happen, because both call sites guard on the
+  // same `reset` flag this branch runs under once.
+  const showJoined = !!collab && !String($('#searchInput')?.value || '').trim();
+  if (showJoined && !list.querySelector('.collab-row')) paintJoinedRow(list);
 
   if (!shown.length) {
     list.textContent = '';
     // The empty state still keeps the joined row: it is not one of this machine's sessions, so "no sessions"
     // is true of the list below it and false of the conversation the reader is in.
-    if (reset && !String($('#searchInput')?.value || '').trim()) paintJoinedRow(list);
+    if (showJoined) paintJoinedRow(list);
     const empty = el('div', 'rail-empty');
     const q = ($('#searchInput').value || '').trim();
     empty.appendChild(el('strong', '', q ? t('sessions.noMatch') : t('sessions.empty')));
@@ -7504,7 +7518,10 @@ function renderModelList(filter) {
     for (const m of models) {
       const row = el('div', 'model-item' + (m.id === state.selectedModel ? ' on' : ''));
       row.appendChild(el('span', 'mi-name', m.label));
-      if (m.id === state.selectedModel) row.appendChild(el('span', 'mi-check', '[now]'));
+      // ONLY THE TICK. The row already carries the `on` class and the highlight; a second label
+      // saying the same thing in words was noise at the right edge of every row. The mark itself is
+      // DRAWN by CSS (see .mi-check), so the element carries no text at all.
+      if (m.id === state.selectedModel) row.appendChild(el('span', 'mi-check'));
       row.addEventListener('click', () => {
         // Only the DEFAULT slot is what the composer sends. A subagent or secondary choice is
         // a different setting, and moving the composer's chip for it would misreport the turn.
@@ -7621,7 +7638,7 @@ function renderEffortList() {
   for (const level of levels) {
     const row = el('div', 'model-item' + (level === chosen ? ' on' : ''));
     row.appendChild(el('span', 'mi-name', t(EFFORT_LABEL[level] || level)));
-    if (level === chosen) row.appendChild(el('span', 'mi-check', '[now]'));
+    if (level === chosen) row.appendChild(el('span', 'mi-check'));
     row.addEventListener('click', () => {
       state.selectedEffort = level;
       window.hncode.models.save({ model: state.selectedModel, effort: level });
