@@ -7709,7 +7709,21 @@ function openModelPopover(anchor) {
   placeModelPopover(pop, chip);
   // Fill the panes before the root is shown, so the drilled ones have a real measure.
   renderModelRoot();
+  // IN A COLLABORATION THE LIST IS THE HOST'S. The shared turn runs on the peer's machine with the
+  // peer's providers; a menu drawn from this machine's config advertised models it would never use
+  // and hid the ones it would. `share_info` carries the server's own list — refresh it here, and
+  // render whatever is available now so the menu is never blank while the request is in flight.
   renderModelList('');
+  if (collab) {
+    window.hncode.collab.shareInfo().then((info) => {
+      if (!info || !Array.isArray(info.models) || !info.models.length) return;
+      state.models = { ...state.models, models: info.models, current: info.model || state.models.current };
+      state.selectedModel = info.model || state.selectedModel;
+      state.selectedEffort = info.effort || '';
+      renderModelChip();
+      if (!pop.hidden) { renderModelRoot(); renderModelList($('#modelSearch').value); renderEffortList(); }
+    }).catch(() => { /* the peer is gone; the local list stays */ });
+  }
   renderEffortList();
   openSub(null);
 }

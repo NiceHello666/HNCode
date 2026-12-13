@@ -1225,7 +1225,10 @@ html.reduced-motion .model-menu, html.reduced-motion .model-menu .mm-sub { anima
   top: auto;
   width: 300px;
   padding: 4px;
-  max-height: min(420px, calc(100vh - 120px));
+  /* A TALLER CEILING. 420px showed about nine models behind a scroll; a provider with thirty is a
+     wall of scrolling for a choice the reader makes with their eyes. The cap below the inner list
+     was tighter still (260px) and was the real limit anyone hit. */
+  max-height: min(640px, calc(100vh - 120px));
   overflow-y: auto;
 }
 /* GROWING DOWNWARD, the root sits at the TOP of the box and the list hangs from the root's top
@@ -1277,7 +1280,10 @@ html.reduced-motion .model-menu, html.reduced-motion .model-menu .mm-sub { anima
 .mm-search::placeholder { color: var(--fg-faint); }
 .mm-search:focus { border-color: rgba(115, 115, 115, .45); background: var(--input); }
 .mm-search::placeholder { color: var(--fg-faint); }
-.mm-list { max-height: 260px; overflow-y: auto; }
+/* THE LIST IS THE PART THE READER SCROLLS. 260px showed six or seven models before the scrollbar,
+   and a provider with a dozen turned a visual choice into a hunt. The submenu's own ceiling
+   (.mm-sub above) still caps the box, so this only lifts the inner limit. */
+.mm-list { max-height: 560px; overflow-y: auto; }
 .mm-empty { padding: 14px 10px; font-size: 12px; color: var(--fg-faint); text-align: center; }
 
 /* ---- composer: a card inside the card, model then send ---------------------- */
