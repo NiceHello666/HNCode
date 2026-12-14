@@ -20528,14 +20528,22 @@ function wheelStep(state, family) {
    * by flushStream at turn end, so nothing is ever dropped — the buffer here is a delay, not a loss.
    */
   function appendAssistantRaw(text) {
-    const last = state.chat[state.chat.length - 1];
     const t = String(text || '');
+    const last = state.chat[state.chat.length - 1];
+    // THE HOLD IS APPLIED TO THE ROW THAT JUST RECEIVED THE TEXT. This passed `last` as it was
+    // read BEFORE the push, so when a new bubble was created the holdback ran against the previous
+    // row — moving that row's trailing table into `_held`, where only assistant rows are ever
+    // released from. The new bubble kept its own unterminated table on screen, and the row above
+    // lost its tail for good.
+    let row;
     if (last && last.role === 'assistant') {
       last.text += t;
+      row = last;
     } else {
-      state.chat.push({ role: 'assistant', text: t, _conv: true });
+      row = { role: 'assistant', text: t, _conv: true };
+      state.chat.push(row);
     }
-    holdbackTail(last);
+    holdbackTail(row);
 
     anchorScroll();
   }

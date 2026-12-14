@@ -67,7 +67,28 @@ export class SessionHost {
   /** Drain whatever the stream buffer is holding. Idempotent. */
   flushStream() {
     const ops = this.streamBuf.flush();
-    return this.applyStreamOps(ops);
+    const applied = this.applyStreamOps(ops);
+    this.releaseHeldTables();
+    return applied;
+  }
+
+  /**
+   * Put back every table tail a streaming bubble is holding.
+   *
+   * THE HOLD IS A DELAY, NOT A LOSS, and it has to end wherever the buffer ends. The TUI's own
+   * wrapper does this, but the turn's event handlers call THIS method directly — so a tool
+   * starting mid-reply flushed the paced text and left the held rows behind, and the sentence
+   * before the tool stayed invisible until the turn was over.
+   */
+  releaseHeldTables() {
+    const chat = this.state && this.state.chat;
+    if (!Array.isArray(chat)) return;
+    for (const row of chat) {
+      if (row && row.role === 'assistant' && row._held) {
+        row.text = (row.text || '') + (row.text ? '\n' : '') + row._held;
+        row._held = '';
+      }
+    }
   }
 
   /**
