@@ -1082,6 +1082,15 @@ function openSessionMenu(e, s) {
       }
       if (!await askConfirm(t('sessions.confirmDelete'), t('confirm.delete'), t('settings.cancel'))) return;
       await window.hncode.sessions.remove(s.id);
+      // A SHARED CONVERSATION ENDS WHEN ITS SESSION DOES. The peers are still connected to a
+      // conversation that no longer exists — reading a transcript that can never grow, sending into
+      // a queue nobody will answer. Stopping the share destroys their sockets, and the `collab:closed`
+      // event tells each one the room is gone.
+      if (shareState && s.id === shareState.sessionId) {
+        await window.hncode.collab.stopSharing().catch(() => { /* the server is gone, which also ends it */ });
+        shareState = null;
+        paintCollabPanel();
+      }
       // THE DELETED SESSION TAKES ITS PROMPT HISTORY WITH IT. It lives in localStorage under the
       // session id, and nothing else would ever remove it: the terminal prunes orphan history
       // files at startup, but the window has no such pass.
@@ -1248,15 +1257,20 @@ function renderSessions(reset = true) {
   // `sessions:list`, so nothing else would draw it — and a session the rail does not show is one the reader
   // cannot return to after opening something else.
   //
-  // ONLY ON A RESET. A non-reset pass appends the next page to the list it already has, so painting here again
-  // would add a second copy of the same row.
-  if (reset && !String($('#searchInput')?.value || '').trim()) paintJoinedRow(list);
+  // EVERY REBUILD, not only a reset. A reset rebuild clears the list and a non-reset pass appends under
+  // whatever is already there, so the row survived both — until a reset was followed by code that
+  // REPLACED the list's children (the workspace groups below do exactly that), and the row that was drawn
+  // first was thrown away with the rest. Drawing it again here costs one check and keeps the conversation
+  // a click away; drawing it twice in one pass does not happen, because both call sites guard on the
+  // same `reset` flag this branch runs under once.
+  const showJoined = !!collab && !String($('#searchInput')?.value || '').trim();
+  if (showJoined && !list.querySelector('.collab-row')) paintJoinedRow(list);
 
   if (!shown.length) {
     list.textContent = '';
     // The empty state still keeps the joined row: it is not one of this machine's sessions, so "no sessions"
     // is true of the list below it and false of the conversation the reader is in.
-    if (reset && !String($('#searchInput')?.value || '').trim()) paintJoinedRow(list);
+    if (showJoined) paintJoinedRow(list);
     const empty = el('div', 'rail-empty');
     const q = ($('#searchInput').value || '').trim();
     empty.appendChild(el('strong', '', q ? t('sessions.noMatch') : t('sessions.empty')));
@@ -1307,7 +1321,15 @@ function renderSessions(reset = true) {
   }
   for (const g of groups) {
     list.appendChild(groupHeading(g));
-    if (g.open) for (const s of g.sessions) list.appendChild(sessionRow(s));
+    if (g.open) {
+      for (const s of g.sessions) {
+        const row = sessionRow(s);
+        // THE OPEN GROUP'S BLOCK CARRIES A SURFACE (see .rail-group-group): marking here covers the
+        // pre-rendered path; the click path marks inside rowsFor().
+        row.classList.add('rail-group-group');
+        list.appendChild(row);
+      }
+    }
   }
 }
 
@@ -1336,6 +1358,9 @@ function groupHeading(g) {
   // the group (the cached node list is then dropped with the rest of the rail).
   const rowsFor = () => {
     if (!g._rows) g._rows = g.sessions.map(sessionRow);
+    // THE OPEN GROUP'S BLOCK CARRIES A SURFACE (see .rail-group-group): marking the rows here means
+    // both paths — the pre-render below and a click — get it without a second pass.
+    for (const row of g._rows) row.classList.add('rail-group-group');
     return g._rows;
   };
   head.addEventListener('click', () => {
@@ -7392,9 +7417,9 @@ function openSub(name) {
 
   // WHICH SIDE, from the room that actually exists. The root is at its anchor and stays there;
   // the list goes right when it fits and left otherwise, so it can never run off the edge.
-  const SUB_W = 300;
+  // KEEP IN STEP WITH .mm-sub's width in style.css: this number is what decides the side.
+  const SUB_W = 420;
   const style = sub.style;
-  // The list is 300px wide and the root never moves, so the room to its right decides the side.
   const r = root.getBoundingClientRect();
   const roomRight = window.innerWidth - r.right;
   const toRight = roomRight >= SUB_W + 8;
@@ -7482,8 +7507,10 @@ function renderModelList(filter) {
   const list = $('#modelList');
   list.textContent = '';
   // A NEW FILTER MEANS DIFFERENT ROWS, so the cursor starts at the top of them: keeping the index
-  // would land on an unrelated model after a keystroke.
+  // would land on an unrelated model after a keystroke. The KEYBOARD STATE resets with it — the
+  // tint went away with the list, and the next list has not been keyed through yet.
   modelCursor = 0;
+  modelCursorActive = false;
   const q = String(filter || '').trim().toLowerCase();
   const shown = state.models.models.filter((m) => !q || m.id.toLowerCase().includes(q)).slice(0, 200);
 
@@ -7504,7 +7531,10 @@ function renderModelList(filter) {
     for (const m of models) {
       const row = el('div', 'model-item' + (m.id === state.selectedModel ? ' on' : ''));
       row.appendChild(el('span', 'mi-name', m.label));
-      if (m.id === state.selectedModel) row.appendChild(el('span', 'mi-check', '[now]'));
+      // ONLY THE TICK. The row already carries the `on` class and the highlight; a second label
+      // saying the same thing in words was noise at the right edge of every row. The mark itself is
+      // DRAWN by CSS (see .mi-check), so the element carries no text at all.
+      if (m.id === state.selectedModel) row.appendChild(el('span', 'mi-check'));
       row.addEventListener('click', () => {
         // Only the DEFAULT slot is what the composer sends. A subagent or secondary choice is
         // a different setting, and moving the composer's chip for it would misreport the turn.
@@ -7595,16 +7625,26 @@ function modelListRows() {
 function paintModelCursor() {
   const rows = modelListRows();
   if (modelCursor >= rows.length) modelCursor = Math.max(0, rows.length - 1);
+  // THE CURSOR IS A KEYBOARD STATE, NOT A HIGHLIGHT. Painting it on the first row as soon as the
+  // list renders read as a selection — a tint on a row the reader never touched. The class goes on
+  // only once the arrow keys have actually moved it.
+  if (!modelCursorActive) {
+    rows.forEach((r) => r.classList.remove('cursor'));
+    return;
+  }
   rows.forEach((r, i) => r.classList.toggle('cursor', i === modelCursor));
   const at = rows[modelCursor];
   // Only when the input has focus: a hovered menu with a highlighted row would suggest a
   // selection the keyboard does not own at that moment.
   if (at && document.activeElement === $('#modelSearch')) at.scrollIntoView({ block: 'nearest' });
 }
+// Whether the arrow keys have moved the cursor since the list was drawn. False until they do.
+let modelCursorActive = false;
 function moveModelCursor(delta) {
   const rows = modelListRows();
   if (!rows.length) return;
   modelCursor = (modelCursor + delta + rows.length) % rows.length;
+  modelCursorActive = true;
   paintModelCursor();
 }
 function takeModelCursor() {
@@ -7621,7 +7661,7 @@ function renderEffortList() {
   for (const level of levels) {
     const row = el('div', 'model-item' + (level === chosen ? ' on' : ''));
     row.appendChild(el('span', 'mi-name', t(EFFORT_LABEL[level] || level)));
-    if (level === chosen) row.appendChild(el('span', 'mi-check', '[now]'));
+    if (level === chosen) row.appendChild(el('span', 'mi-check'));
     row.addEventListener('click', () => {
       state.selectedEffort = level;
       window.hncode.models.save({ model: state.selectedModel, effort: level });
@@ -7649,7 +7689,8 @@ function renderEffortList() {
 function placeModelPopover(pop, chip) {
   if (!pop || !chip) return;
   const r = chip.getBoundingClientRect();
-  const W = 300;
+  // THE ROOT'S width, which the left clamp needs. The submenu's own width lives in .mm-sub.
+  const W = 268;
   const GAP = 8;
 
   pop.style.left = Math.min(window.innerWidth - W - 12, Math.max(12, r.left)) + 'px';
@@ -7692,9 +7733,44 @@ function openModelPopover(anchor) {
   placeModelPopover(pop, chip);
   // Fill the panes before the root is shown, so the drilled ones have a real measure.
   renderModelRoot();
+  // IN A COLLABORATION THE LIST IS THE HOST'S. The shared turn runs on the peer's machine with the
+  // peer's providers; a menu drawn from this machine's config advertised models it would never use
+  // and hid the ones it would. `share_info` carries the server's own list — refresh it here, and
+  // render whatever is available now so the menu is never blank while the request is in flight.
+  // THE SCROLL POSITION RETURNS, so a long list is not a climb from the top on every open. The
+  // choice lives in localStorage; a fresh window starts at the top.
   renderModelList('');
+  if (collab) {
+    window.hncode.collab.shareInfo().then((info) => {
+      if (!info || !Array.isArray(info.models) || !info.models.length) return;
+      state.models = { ...state.models, models: info.models, current: info.model || state.models.current };
+      state.selectedModel = info.model || state.selectedModel;
+      state.selectedEffort = info.effort || '';
+      renderModelChip();
+      if (!pop.hidden) { renderModelRoot(); renderModelList($('#modelSearch').value); renderEffortList(); }
+    }).catch(() => { /* the peer is gone; the local list stays */ });
+  }
   renderEffortList();
   openSub(null);
+  restoreModelScroll();
+}
+
+// THE LIST'S SCROLL POSITION, remembered between opens. A long list re-opened from the top makes
+// the reader climb to where they were; a chosen model does not move, so neither should the view.
+// In localStorage, because the menu is opened and closed dozens of times in a session and the
+// position is a preference, not a state this window must reconstruct.
+const MODEL_SCROLL_KEY = 'hncode.modelMenuScroll';
+function savedModelScroll() {
+  const n = Number(localStorage.getItem(MODEL_SCROLL_KEY));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+function rememberModelScroll() {
+  const list = $('#modelList');
+  if (list) { try { localStorage.setItem(MODEL_SCROLL_KEY, String(list.scrollTop)); } catch { /* nothing to do */ } }
+}
+function restoreModelScroll() {
+  const list = $('#modelList');
+  if (list) list.scrollTop = savedModelScroll();
 }
 
 // THE MODEL MENU HAS ITS OWN GEOMETRY, so it needs its own reposition. Growing upward from a
@@ -7745,7 +7821,12 @@ function hidePopover(pop) {
   setTimeout(done, 160);
 }
 
-function closeModelPopover() { hidePopover($('#modelPopover')); }
+function closeModelPopover() {
+  // THE POSITION IS SAVED ON THE WAY OUT, not on the way in: scrolling happens while the menu is
+  // open, so the last view before closing is the one to restore next time.
+  rememberModelScroll();
+  hidePopover($('#modelPopover'));
+}
 
 
 // ---- wiring ------------------------------------------------------------------
@@ -8411,17 +8492,19 @@ for (const id of ['#wsChip', '#wsChip2']) {
   });
 }
 
-$('#wsBrowse').addEventListener('click', async () => {
+// ONE TARGET FOR BOTH ROUTES: click opens the folder picker, a drop hands over the path. The copy
+// and the visual match the skills page's install box, so the two affordances read the same.
+const dropZone = $('#wsDrop');
+dropZone.addEventListener('click', async () => {
   // THE PICKER CLOSES WHETHER OR NOT THE CHOICE STICKS. An awaited call that rejects used to
   // leave the popover open with nothing said, which reads as a click that did nothing.
   const dir = await window.hncode.ws.pick().catch(() => null);
   if (dir) setWorkspace(dir);
   hidePopover($('#wsPopover'));
 });
-
-// Drag a folder onto the drop target. Electron reports the REAL path in `file.path`, which is
-// the only way a drop can name a workspace; a browser would hand over an opaque handle.
-const dropZone = $('#wsDrop');
+dropZone.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dropZone.click(); }
+});
 dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('over'); });
 dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
 dropZone.addEventListener('drop', async (e) => {

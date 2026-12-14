@@ -8481,11 +8481,16 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     case 'compact': {
       const msgs = session.messages || [];
       if (msgs.length <= 2) { app(uiText('Nothing to compact yet.')); return; }
-      const ratio = raw ? parseFloat(raw) : null; // optional slice ratio (0-1)
-      if (ratio !== null && !(ratio > 0 && ratio < 1)) {
+      // 0 AND 1 ARE VALID ENDS. The check was exclusive, so the hint's own range — `0-1` — was
+      // false at both ends and `/compact 1` (drop everything) was refused as invalid. 1 keeps the
+      // last two messages whatever it is asked, because a history with no tail cannot be continued.
+      const ratio = raw ? parseFloat(raw) : null;
+      if (ratio !== null && !(ratio >= 0 && ratio <= 1)) {
         app(uiText('Invalid ratio; use 0-1 (e.g., 0.2 to drop the oldest 20% of messages)'));
         return;
       }
+      // 0 DROPS NOTHING, so there is no work and no history to rewrite.
+      if (ratio === 0) { app(uiText('Nothing to compact yet.')); return; }
 
       // Summarising is a full model round-trip. Without this, a second /compact
       // (or a message typed while it works) would edit the same history at the
@@ -20528,14 +20533,22 @@ function wheelStep(state, family) {
    * by flushStream at turn end, so nothing is ever dropped — the buffer here is a delay, not a loss.
    */
   function appendAssistantRaw(text) {
-    const last = state.chat[state.chat.length - 1];
     const t = String(text || '');
+    const last = state.chat[state.chat.length - 1];
+    // THE HOLD IS APPLIED TO THE ROW THAT JUST RECEIVED THE TEXT. This passed `last` as it was
+    // read BEFORE the push, so when a new bubble was created the holdback ran against the previous
+    // row — moving that row's trailing table into `_held`, where only assistant rows are ever
+    // released from. The new bubble kept its own unterminated table on screen, and the row above
+    // lost its tail for good.
+    let row;
     if (last && last.role === 'assistant') {
       last.text += t;
+      row = last;
     } else {
-      state.chat.push({ role: 'assistant', text: t, _conv: true });
+      row = { role: 'assistant', text: t, _conv: true };
+      state.chat.push(row);
     }
-    holdbackTail(last);
+    holdbackTail(row);
 
     anchorScroll();
   }

@@ -1138,6 +1138,7 @@ export const NOTICE_ZH = {
   "Compaction cancelled": "压缩已取消",
   "Compacting context…": "正在压缩上下文…",
   " thinking…": " 思考中…",
+  "(no data)": "（无内容）",
   " (Ctrl-O to hide compaction summary)": "（Ctrl-O 收起压缩摘要）",
   " (Ctrl-O to show compaction summary)": "（Ctrl-O 显示压缩摘要）",
   " earlier messages left the screen — summarised above, still in the session file (/recap to read it back)": " 条更早的消息移出了屏幕，已在上方总结，仍在会话文件里（/recap 可读回）",

@@ -194,7 +194,9 @@ export const spec = {
       if (isHtml) {
         text = htmlToText(body.toString('utf8'));
       } else if (contentType.includes('json')) {
-        text = 'The returned content is the full response body, returned verbatim:\n\n' + body.toString('utf8');
+        // NO PREFIX HERE. The generic one below (line ~207) already says what the content is; a
+        // second copy put the same sentence twice at the top of every JSON response.
+        text = body.toString('utf8');
       } else if (contentType.includes('text/')) {
         text = body.toString('utf8');
       } else {

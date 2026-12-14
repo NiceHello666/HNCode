@@ -532,6 +532,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round
 .rail-group.open .rail-group-mark { transform: rotate(90deg); }
 .rail-group-path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rail-group-count { flex: 0 0 auto; font-variant-numeric: tabular-nums; font-weight: 400; }
+/* THE OPEN GROUP'S BLOCK OF SESSIONS CARRIES A FAINT SURFACE. A heading that folds content shows
+   what belongs to it by enclosing it: without this, the sessions under an open group floated loose
+   and a second group above them read as if it owned them. The same recessed tone the fold body in
+   the transcript uses, so "expanded content" looks the same in both lists. */
+.rail-group-group { background: rgba(115, 115, 115, .06); }
+html[data-theme="light"] .rail-group-group { background: rgba(255, 255, 255, .07); }
 
 /* THE MORE LINE: the list continues past what is drawn. Dim, one row, at the end where a reader
    scrolling hard arrives. */
@@ -852,8 +858,13 @@ html.reduced-motion {
   border-bottom-color: transparent;
   border-radius: var(--r) var(--r) 0 0;
 }
-/* A card inside the fold drops its own frame: the surface around it is the frame. */
-.tool-fold-inner .tool { border-color: transparent; background: none; }
+/* A card inside the fold keeps its border but its TITLE BAR DARKENS. The card's surface is the
+   page itself (--panel), which sits BELOW the body's translucent white wash in every dark theme —
+   --panel-3 is the first step that reads deeper, and the summary row carries a dark wash on top of
+   it. The seam between calls comes back without bringing the full card frame. */
+.tool-fold-inner .tool { border-color: var(--line-soft); background: var(--panel-3); }
+.tool-fold-inner .tool-summary { background: rgba(0, 0, 0, .12); }
+html[data-theme="light"] .tool-fold-inner .tool-summary { background: rgba(0, 0, 0, .06); }
 /* REDUCED MOTION: the fold still opens, it just arrives at once. */
 html.reduced-motion .tool-fold-body,
 html.reduced-motion .tool-fold-inner { transition: none; }
@@ -1223,7 +1234,9 @@ html.reduced-motion .model-menu, html.reduced-motion .model-menu .mm-sub { anima
      list lifted the root out of the column above the chip. The bottom edge is the fixed one. */
   bottom: 0;
   top: auto;
-  width: 300px;
+  /* A WIDER BOX. 300px cut a long model id mid-name; the ids are the thing being chosen, and
+     ellipsising the one you are reading is a menu that hides its own answer. */
+  width: 420px;
   padding: 4px;
   max-height: min(420px, calc(100vh - 120px));
   overflow-y: auto;
@@ -1277,6 +1290,9 @@ html.reduced-motion .model-menu, html.reduced-motion .model-menu .mm-sub { anima
 .mm-search::placeholder { color: var(--fg-faint); }
 .mm-search:focus { border-color: rgba(115, 115, 115, .45); background: var(--input); }
 .mm-search::placeholder { color: var(--fg-faint); }
+/* THE LIST IS THE PART THE READER SCROLLS. 260px showed six or seven models before the scrollbar,
+   and a provider with a dozen turned a visual choice into a hunt. The submenu's own ceiling
+   (.mm-sub above) still caps the box, so this only lifts the inner limit. */
 .mm-list { max-height: 260px; overflow-y: auto; }
 .mm-empty { padding: 14px 10px; font-size: 12px; color: var(--fg-faint); text-align: center; }
 

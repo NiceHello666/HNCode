@@ -1387,6 +1387,33 @@ export class SessionServer {
           effort: (live.state && live.state.effort) || '',
           mode: (live.state && live.state.mode) || 'ask',
           running: !!live.state.running,
+          // THE MODEL LIST, so a peer's picker shows what THIS server can actually run. The peer's own
+          // config describes ITS machine, which is a different set of providers — a menu drawn from it
+          // offered models the shared turn would never use. Same shape the desktop's `models:read`
+          // answers: id, label, effortLevels, provider.
+          models: (() => {
+            const cfgModels = (live.cfg && live.cfg.raw && live.cfg.raw.models) || {};
+            const out = [];
+            const seenIds = new Set();
+            for (const [key, entry] of Object.entries(cfgModels)) {
+              const e = entry && typeof entry === 'object' ? entry : {};
+              const efforts = Array.isArray(e.efforts) ? e.efforts.filter(Boolean).slice() : [];
+              const alwaysOn = e.always_thinking === true || e.alwaysThinking === true;
+              let levels = [];
+              if (efforts.length) {
+                levels = alwaysOn || efforts[0] === 'off' ? efforts : ['off', ...efforts];
+              } else if (e.reasoning !== false && e.thinking !== false) {
+                levels = alwaysOn ? ['on'] : ['off', 'on'];
+              }
+              seenIds.add(key);
+              out.push({ id: key, label: e.display_name || key, effortLevels: levels, provider: e.provider || key.split('/')[0] });
+            }
+            const cur = live.cfg && live.cfg.model;
+            if (cur && !seenIds.has(cur)) {
+              out.unshift({ id: cur, label: cur, effortLevels: ['off', 'on'], provider: cur.split('/')[0] });
+            }
+            return out;
+          })(),
           // THE TRANSCRIPT AS ROWS, not the stored records. A joining window draws what this returns, and the
           // raw records are the wrong shape for that: a tool result has to be resolved against the call that
           // produced it, and the system messages are not part of the conversation. One function builds this, the

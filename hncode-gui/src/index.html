@@ -635,11 +635,12 @@
   <div class="popover ws-popover" id="wsPopover" hidden>
     <div class="popover-head" data-i18n="ws.title">Workspace</div>
     <div class="ws-recent" id="wsRecent"></div>
-    <button class="ws-browse" id="wsBrowse" type="button">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 2H14v6.5H2z"/></svg>
-      <span data-i18n="ws.browse">Choose a folder…</span>
-    </button>
-    <div class="ws-drop" id="wsDrop" data-i18n="ws.drop">Or drop a folder here</div>
+    <!-- ONE TARGET FOR BOTH ROUTES: clicking opens the folder picker, dropping hands over a path.
+         The same box and the same copy the skills page uses, so "drop something here" reads the
+         same everywhere it exists. -->
+    <div class="skill-drop ws-drop" id="wsDrop" role="button" tabindex="0">
+      <span data-i18n="ws.drop">Drop a folder here, or click to choose</span>
+    </div>
   </div>
 
   <!-- permission picker -->
