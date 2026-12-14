@@ -1,15 +1,18 @@
-// An empty reasoning block: not displayed, but its STATE is kept.
+// An empty reasoning block: drawn, as one honest row.
 //
 // Why this matters: a thinking block is finalised when a tool call starts, and the
 // next `think` event opens a NEW block. That new block can be empty — the model
 // emitted a think event with no text, or the protocol sent a delta frame with none.
-// Two things must both hold:
+// Three things must hold:
 //
-//   * the empty block draws NOTHING (a bare `●` reads as a rendering bug);
+//   * a FINISHED empty block draws `(no data)` — hiding it made the turn look as if it
+//     never reasoned at all, which is a different fact from "reasoned and said nothing";
+//   * a LIVE empty block keeps its spinner, because "thinking, nothing yet" is what is
+//     actually happening;
 //   * the block stays in `state.chat`, so a later `think` event APPENDS to it and its
 //     content appears in full.
 //
-// The second is the one a naive "delete empty blocks" fix would break, so it is
+// The third is the one a naive "delete empty blocks" fix would break, so it is
 // asserted directly.
 
 import test from 'node:test';
@@ -20,26 +23,30 @@ const cfg = () => ({ model: 'p/m', raw: { providers: {}, models: { 'p/m': {} } }
 const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
 const at = (n) => new Date(2026, 0, 1, 0, 0, n);
 
-test('an empty reasoning block renders no rows', () => {
+test('an empty finished block renders the no-data row', () => {
   const state = makeState({ cfg: cfg(), session: { messages: [] }, opts: {} });
   const msg = { role: 'thinking', text: '', pending: false };
-  assert.deepEqual(makeThinkingLineForTest(state, msg), [], 'nothing drawn');
+  const rows = makeThinkingLineForTest(state, msg);
+  assert.equal(rows.length, 1, 'exactly one row');
+  assert.match(plain(rows[0].text), /no data/);
+  assert.match(rows[0].ind, /●/, 'the marker is on the row');
 });
 
-test('a whitespace-only reasoning block renders no rows either', () => {
-  // A model that emits only newlines produced a `●` row with nothing after it.
+test('a whitespace-only block renders the no-data row too', () => {
   const state = makeState({ cfg: cfg(), session: { messages: [] }, opts: {} });
   for (const text of ['\n', '   ', '\n\n\n', ' \n ']) {
-    assert.deepEqual(makeThinkingLineForTest(state, { role: 'thinking', text, pending: false }), [],
-      `text ${JSON.stringify(text)}`);
+    const rows = makeThinkingLineForTest(state, { role: 'thinking', text, pending: false });
+    assert.equal(rows.length, 1, `text ${JSON.stringify(text)}`);
+    assert.match(plain(rows[0].text), /no data/);
   }
 });
 
-test('a PENDING empty block draws nothing, not a lone spinner', () => {
-  // The live form has a "thinking…" label, so an empty pending block still produced a
-  // visible row. It should not: there is no thought to show yet.
+test('a PENDING empty block keeps its spinner', () => {
+  // "Thinking, nothing yet" is a real state and the reader is watching it happen.
   const state = makeState({ cfg: cfg(), session: { messages: [] }, opts: {} });
-  assert.deepEqual(makeThinkingLineForTest(state, { role: 'thinking', text: '', pending: true }), []);
+  const rows = makeThinkingLineForTest(state, { role: 'thinking', text: '', pending: true });
+  assert.equal(rows.length, 1);
+  assert.match(plain(rows[0].text), /thinking/);
 });
 
 test('a block with content renders exactly as before', () => {
@@ -72,22 +79,23 @@ test('the empty block STAYS in the transcript, so later text can land in it', ()
   assert.match(shown, /now there is something to say/, 'the block appears once it has content');
 });
 
-test('an empty block takes no rows in the frame', () => {
-  // Its `msgLen` must be 0 so the scroll maths does not reserve space for a row that
-  // is never drawn — otherwise the viewport drifts by one row per empty block.
+test('an empty finished block takes one row in the frame', () => {
+  // One row is what the reader is owed: the turn reasoned, and produced nothing. The
+  // scroll maths has to reserve that row, or the viewport drifts.
   const state = makeState({ cfg: cfg(), session: { messages: [] }, opts: {} });
   state.tip = '';
   state.chat = [{ role: 'user', text: 'hi' }];
   const withNone = composeFrame(state, 60, 24).lines.map(plain).join('\n');
   state.chat.push({ role: 'thinking', text: '', pending: false });
   const withEmpty = composeFrame(state, 60, 24).lines.map(plain).join('\n');
-  assert.equal(withEmpty, withNone, 'an empty block changes nothing on screen');
+  assert.notEqual(withEmpty, withNone, 'the empty block is reported');
+  assert.match(withEmpty, /no data/);
 });
 
-test('a tool boundary leaves an empty block invisible without losing it', () => {
+test('a tool boundary leaves the empty block visible without losing it', () => {
   // The sequence the user described: think, call a tool (which finalises the block),
-  // then think again with nothing to say. The second block must not be drawn, and it
-  // must still be the block a THIRD think event appends to.
+  // then think again with nothing to say. The second block keeps its spinner while live,
+  // and it must still be the block a THIRD think event appends to.
   const state = makeState({ cfg: cfg(), session: { messages: [] }, opts: {} });
   state.tip = '';
   state.chat = [
@@ -99,7 +107,7 @@ test('a tool boundary leaves an empty block invisible without losing it', () => 
   const frame = composeFrame(state, 64, 24);
   const shown = frame.lines.map(plain).join('\n');
   assert.match(shown, /first I should look/, 'the earlier reasoning is still shown');
-  assert.ok(!/●\s*$/m.test(shown), 'no bare marker row');
+  assert.match(shown, /thinking/, 'the live empty block shows its spinner');
   // It is still the last message, which is what `appendThinking` appends to.
   assert.equal(state.chat.at(-1).role, 'thinking');
   assert.equal(state.chat.at(-1).pending, true);
