@@ -14482,8 +14482,16 @@ export async function startTUI(opts) {
 
   // HOUSEKEEPING: drop prompt-history files whose session no longer exists. One file is written per
   // conversation and nothing else removes them, so without this the directory grows by a file per session with
-  // no ceiling. `listSessions` already reads the session store, which is the authority on what is still real.
-  try { pruneHistory(sess.listSessions().map((s) => s.id)); } catch { /* pruning is housekeeping */ }
+  // no ceiling.
+  //
+  // NOT A FULL LISTING. `sess.listSessions()` reads every session's metadata head to sort a list the
+  // caller throws away — 3000 files measured 2.2s of a 3-5s launch, on every start, for a prune
+  // that only needs to know WHICH FILES EXIST. The directory listing is the authority on that, and
+  // it is one readdir. Deferred past the first paint for the same reason: it deletes files nobody
+  // is waiting on.
+  setTimeout(() => {
+    try { pruneHistory(sess.listSessionIds()); } catch { /* pruning is housekeeping */ }
+  }, 0);
 
   /**
    * The one place the context gauge is set.
