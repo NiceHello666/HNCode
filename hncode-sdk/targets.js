@@ -793,6 +793,7 @@ export const PATCH_TARGETS = [
   "session.js#isArchived",
   "session.js#lastSaveFailure",
   "session.js#latestSession",
+  "session.js#listSessionIds",
   "session.js#listSessions",
   "session.js#loadSession",
   "session.js#newId",
@@ -1125,4 +1126,4 @@ export const PATCH_TARGET_SET = new Set(PATCH_TARGETS);
 /** True when `target` names a real, patchable symbol. */
 export function isPatchTarget(target) { return PATCH_TARGET_SET.has(String(target)); }
 
-export const GENERATED_FROM = "hncode src/ (113 files, 1112 symbols)";
+export const GENERATED_FROM = "hncode src/ (113 files, 1113 symbols)";
