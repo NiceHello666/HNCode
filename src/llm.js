@@ -7,7 +7,9 @@
 //   {type:'end'}                   assistant turn finished
 //   {type:'error', error}          fatal error
 
-import { llmTools } from './tools/index.js';
+// `llmTools` IS NOT IMPORTED. It was a dead import that pulled all 26 tool implementations into
+// every process that loads this client — the request path only ever reads `llmToolsList`, which
+// the Agent registers through `setToolsList`.
 import { effortWire } from './config.js';
 import { applyPromptCache } from './cache.js';
 import { runPatch, runPatchSync } from './plugin.js';
