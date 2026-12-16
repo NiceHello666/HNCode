@@ -816,6 +816,26 @@ export function listSessions(storeDir, opts = {}) {
   return out;
 }
 
+/**
+ * The ids of every session file in the store, from one readdir.
+ *
+ * NO METADATA IS READ. Startup's housekeeping only needs to know which ids still exist so it can
+ * drop the prompt-history files of the rest — and asking `listSessions()` for that read 3000
+ * metadata heads (2.2s measured) to throw the result away.
+ */
+export function listSessionIds(storeDir) {
+  const d = dir(storeDir);
+  let names;
+  try { names = fs.readdirSync(d); } catch { return []; }
+  const out = [];
+  for (const n of names) {
+    if (!n.endsWith('.json')) continue;
+    if (n === 'caps.json' || n.startsWith('tr-')) continue;
+    out.push(n.slice(0, -5));
+  }
+  return out;
+}
+
 export function deleteSession(id, storeDir) {
   // Drop the cached entry if present (before unlink, so the path is known).
   try { cacheFor(storeDir, false)?.delete(sessionFile(id, storeDir)); } catch {}

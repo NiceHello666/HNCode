@@ -297,6 +297,60 @@ test('rewind restores every file the rewound turns touched', () => {
   assert.equal(turnCount(s), 0, 'the turn was consumed');
 });
 
+test('an oversized file is recorded but not copied, and says so', () => {
+  const s = newSession();
+  const dir = work();
+  const big = path.join(dir, 'big.bin');
+  fs.writeFileSync(big, Buffer.alloc(400 * 1024, 1));
+  process.env.HNCODE_FILE_HISTORY_MAX_FILE_MB = '0.1';   // 100 KB ceiling for this test
+  try {
+    beginTurn(s);
+    recordBeforeWrite(s, big);
+    const cps = listCheckpoints(s, { path: big });
+    assert.equal(cps.length, 1, 'the entry still lines up with /undo');
+    assert.equal(cps[0].backup, '', 'no copy was written');
+    assert.ok(cps[0].oversized > 0, 'the size is recorded');
+    assert.match(describeCheckpoints(s, dir).join('\n'), /too big/);
+  } finally {
+    delete process.env.HNCODE_FILE_HISTORY_MAX_FILE_MB;
+  }
+});
+
+test('the whole store is capped and the oldest copies are evicted', () => {
+  const s = newSession();
+  const dir = work();
+  process.env.HNCODE_FILE_HISTORY_MAX_MB = '0.2';   // 200 KB total
+  try {
+    beginTurn(s);
+    for (let i = 0; i < 6; i++) {
+      const f = path.join(dir, `f${i}.txt`);
+      fs.writeFileSync(f, Buffer.alloc(100 * 1024, i));
+      recordBeforeWrite(s, f);
+    }
+    const store = path.join(HOME, '.hncode', 'file-history');
+    let total = 0;
+    const stack = [store];
+    while (stack.length) {
+      const d = stack.pop();
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const full = path.join(d, e.name);
+        if (e.isDirectory()) stack.push(full);
+        else if (e.name.endsWith('.bak')) total += fs.statSync(full).size;
+      }
+    }
+    assert.ok(total <= 0.2 * 1024 * 1024, `store is ${total} bytes, over the 200 KB cap`);
+    // A record whose copy was evicted must fail cleanly on restore, never blank the file.
+    const evicted = listCheckpoints(s).find((c) => c.backup && !fs.existsSync(c.backup));
+    assert.ok(evicted, 'an entry was evicted');
+    fs.writeFileSync(evicted.path, 'current');
+    const r = restoreCheckpoint(s, evicted);
+    assert.equal(r.ok, false);
+    assert.equal(read(evicted.path), 'current');
+  } finally {
+    delete process.env.HNCODE_FILE_HISTORY_MAX_MB;
+  }
+});
+
 test.after(() => {
   try { fs.rmSync(HOME, { recursive: true, force: true }); } catch { /* temp */ }
   delete process.env.HNCODE_HOME;
