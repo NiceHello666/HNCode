@@ -7,7 +7,6 @@ import { resolveConfig, effectiveSnapshot, saveConfig, resolveModelArg, readPers
 import * as sess from './session.js';
 import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, PLAN_MODE_INSTRUCTION, needsThinkingTags } from './agent.js';
 import { installGoalStore } from './tools/goal.js';
-import { llmTools } from './tools/index.js';
 import { isFailureResult } from './tool-status.js';
 import { editDiffRows } from './diff.js';
 import { localVersion } from './version.js';
