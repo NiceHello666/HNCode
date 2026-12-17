@@ -218,6 +218,8 @@ import { FAMILIES, TASKS, buildPreset, presetLabel } from './prompt-presets.js';
 import { tuiView } from './session-view.js';
 import { SessionCore } from './session-core.js';
 import { SessionHost } from './session-host.js';
+import { CollabHost } from './collab-host.js';
+import { transcriptRows } from './transcript-rows.js';
 import * as teamMod from './team/team.js';
 import * as protocolMod from './team/protocol.js';
 import { stopTeammate } from './team/spawn.js';
@@ -10246,6 +10248,42 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
     case 'version': app(`hncode v${VERSION}`); return;
 
+    case 'collab': {
+      // `/collab` starts sharing this live terminal session over TLS-PSK; `/collab off` stops it. The
+      // listener and wire protocol live in src/collab-host.js — the same handshake serve.js uses, but
+      // bound to THIS session (the one the person at the keyboard is running) rather than a server-owned
+      // one. Joining is done from another window (`/collab join <host:port:token>` is not wired into the
+      // terminal: the terminal has no second conversation view to receive a peer's events in).
+      const arg = String(raw || '').trim();
+      const sub = arg.toLowerCase();
+      if (sub === 'off' || sub === 'stop') {
+        const had = !!h.stopCollab && h.stopCollab();
+        app(had ? uiText('Collaboration stopped.') : uiText('Not sharing.'));
+        return;
+      }
+      if (sub.startsWith('join')) {
+        appErr(uiText('Joining is not available in the terminal — use the desktop window to join a shared session.'));
+        return;
+      }
+      if (!h.startCollab) { appErr(uiText('Collaboration is not available on this host.')); return; }
+      const r = await h.startCollab({ port: Number(arg) > 0 ? Number(arg) : 0 });
+      if (!r || r.error) { appErr(uiText('Could not start sharing: ') + ((r && r.error) || 'unknown error')); return; }
+      sayPanel([
+        uiText('Sharing this session'),
+        '',
+        `  port     ${r.port}`,
+        `  token    ${r.token}`,
+        `  host     ${r.host}`,
+        ...(r.addresses || []).map((a) => `  address  ${a}`),
+        ...(r.forward && r.forward.state === 'open'
+          ? [`  public   ${r.forward.via}: ${r.forward.external || r.port}`]
+          : []),
+        '',
+        uiText('Join from another hncode window with this port and token. /collab off stops sharing.'),
+      ].join('\n'));
+      return;
+    }
+
     case 'mcp': {
       // Show REAL connection state (from startup) alongside the configured
       // servers, plus each server's discovered tools. `/mcp tools` lists them.
@@ -15836,6 +15874,8 @@ export async function startTUI(opts) {
     // /model's footer recompute, reached from module-level dispatch through the host (see the note
     // on the call site — sessHost here is a ReferenceError).
     refreshPickerFooter: () => refreshPickerFooter(),
+    startCollab: (opts) => startCollab(opts),
+    stopCollab: () => stopCollab(),
   });
   // The session-naming implementation, reached by `runTurn` THROUGH the host.
   //
@@ -16007,6 +16047,135 @@ export async function startTUI(opts) {
     dispatch: (c, a, st, cf, se, host2) => dispatch(c, a, st, cf, se, host2 || commandHost, submit, stdout),
     quit: () => quit(),
   });
+
+  // ---- /collab: share THIS session with a peer ------------------------------
+  //
+  // The wire lives in CollabHost (the same handshake and sealed frames serve.js uses); what each op
+  // DOES is here, because this closure is the only code that knows the live session. A peer's
+  // `submit` runs a turn in the terminal (same `submit` a typed line goes through); `chat` is kept
+  // out of the transcript the model reads; `interrupt` stops the running agent.
+  //
+  // The events a peer sees come from core.onEvent — the same emit that already carries a turn's
+  // event to any subscriber. `tool_result` resolves its failure verdict here for the same reason
+  // serve.js does: the peer's window draws the same rows.
+  let collabHost = null;
+  let collabChat = [];
+  let collabPeople = [];
+  const collabEventFields = ['text', 'id', 'name', 'args', 'chunk', 'tokens', 'max', 'breakdown', 'usage',
+    'total', 'todos', 'error', 'reason', 'before', 'keep', 'dropped', 'elided', 'elidedBytes',
+    'attempt', 'goal', 'owner', 'round', 'waiting', 'editDiff'];
+  function collabPublishAgentEvent(e) {
+    if (!collabHost || !e || typeof e !== 'object') return;
+    const payload = {};
+    for (const f of collabEventFields) if (e[f] !== undefined) payload[f] = e[f];
+    if (e.type === 'tool_result') {
+      if (e.editDiff && payload.editDiff) { payload.diff = payload.editDiff; delete payload.editDiff; }
+      const text = e.content != null ? e.content : e.text;
+      payload.content = text;
+      payload.failed = isFailureResult(text, e.name);
+    }
+    if (e.type === 'done') return;
+    try { collabHost.publish(e.type, payload); } catch { /* an event the protocol does not know */ }
+  }
+  function collabInfo() {
+    const msgs = Array.isArray(session && session.messages) ? session.messages : [];
+    const page = transcriptRows(msgs, { limit: 400 });
+    return {
+      sessionId: (session && session.id) || '',
+      title: (session && session.title) || '',
+      workspace: (session && session.workspace) || cfg.workspace || '',
+      model: cfg.model || '',
+      effort: (state && state.effort) || '',
+      mode: (state && state.mode) || 'ask',
+      running: !!(state && state.running),
+      messages: page.rows,
+      totalMessages: page.total,
+      chat: collabChat.slice(-50),
+      people: collabPeople,
+    };
+  }
+  function collabOpenResult() {
+    const info = collabInfo();
+    return {
+      id: info.sessionId, title: info.title, workspace: info.workspace, model: info.model,
+      mode: info.mode, running: info.running, rounds: (state && state.rounds) || 0,
+      messages: info.messages, chat: info.chat, people: info.people,
+    };
+  }
+  async function startCollab(opts = {}) {
+    if (collabHost) return collabHost.info();
+    collabHost = new CollabHost({
+      initialInfo: () => collabInfo(),
+      onRequest: (msg, ctx) => {
+        switch (msg.op) {
+          case 'ping': ctx.reply(msg.id, true, 'pong'); return;
+          case 'open': ctx.reply(msg.id, true, collabOpenResult()); return;
+          case 'share_info': ctx.reply(msg.id, true, { ...collabInfo(), ...collabHost.info() }); return;
+          case 'set_name': {
+            if (ctx.peer) ctx.peer.name = String(msg.name || '').slice(0, 40);
+            collabPeople = [...collabHost.peers].map((p) => ({ name: p.name || '', at: Date.now() }));
+            ctx.reply(msg.id, true, true);
+            try { collabHost.publish('people', { people: collabPeople }); } catch { /* gone */ }
+            return;
+          }
+          case 'submit': {
+            ctx.reply(msg.id, true, null);
+            void submit(String(msg.text || ''));
+            return;
+          }
+          case 'chat': {
+            const text = String(msg.text || '').slice(0, 2000);
+            if (!text.trim()) { ctx.reply(msg.id, false, null, 'chat needs a text'); return; }
+            const line = {
+              id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+              from: String(msg.from || '').slice(0, 40) || 'someone', text, at: Date.now(), mentions: [],
+            };
+            collabChat.push(line);
+            if (collabChat.length > 50) collabChat.splice(0, collabChat.length - 50);
+            try { collabHost.publish('chat', line); } catch { /* gone */ }
+            ctx.reply(msg.id, true, line);
+            return;
+          }
+          case 'interrupt': {
+            let ok = false;
+            try { if (state.agent && typeof state.agent.interrupt === 'function') { state.agent.interrupt(); ok = true; } } catch { /* gone */ }
+            ctx.reply(msg.id, true, ok);
+            return;
+          }
+          case 'enqueue': {
+            const text = String(msg.text || '').trim();
+            if (text) (state.queued = state.queued || []).push(text);
+            ctx.reply(msg.id, true, !!text);
+            return;
+          }
+          case '_peer_left': {
+            collabPeople = [...collabHost.peers].map((p) => ({ name: p.name || '', at: Date.now() }));
+            try { collabHost.publish('people', { people: collabPeople }); } catch { /* gone */ }
+            return;
+          }
+          default:
+            ctx.reply(msg.id, false, null, `unsupported operation: ${msg.op}`);
+        }
+      },
+    });
+    try {
+      const info = await collabHost.listen({ port: Number(opts.port) || 0 });
+      return info;
+    } catch (e) {
+      try { collabHost.close(); } catch { /* gone */ }
+      collabHost = null;
+      return { error: (e && e.message) || String(e) };
+    }
+  }
+  function stopCollab() {
+    if (!collabHost) return false;
+    try { collabHost.close(); } catch { /* gone */ }
+    collabHost = null;
+    collabChat = [];
+    collabPeople = [];
+    return true;
+  }
+  core.onEvent((e) => collabPublishAgentEvent(e));
 
   // ---- /tasks panel (kimi's TASK BROWSER) ----------------------------------
   function refreshTasksPanel() {
