@@ -14444,9 +14444,18 @@ export function sanitizeTitle(text) {
   return s || '';
 }
 
+function osc0(stdout, title) {
+  try { stdout.write(`\x1b]0;${title}\x07`); } catch { /* cosmetic */ }
+}
+
 export function writeWindowTitle(session, stdout) {
   const title = sanitizeTitle((session && session.title) || '');
-  try { stdout.write(`\x1b]0;${title || 'Untitled'}\x07`); } catch { /* cosmetic */ }
+  osc0(stdout, title || 'Untitled');
+}
+
+/** Clear the terminal title on exit, so the window falls back to its own default. */
+export function clearWindowTitle(stdout) {
+  osc0(stdout, '');
 }
 
 // ---- TUI entry point ----
@@ -20570,27 +20579,35 @@ function wheelStep(state, family) {
    */
   function holdbackTail(row) {
     if (!row || typeof row.text !== 'string') return;
-    const lines = row.text.split('\n');
-    const isTableSep = (l) => /^\s*\|?\s*:?-{2,}.*\|/.test(l) || /^\s*\|[-: ]+\|/.test(l);
-    // Walk BACKWARD for the start of the trailing pipe-table run: a line with a pipe, walking up
-    // while every line above it also has one and there is no blank line between. A header is only
-    // CONFIRMED when a delimiter follows it; prose ending in a pipe character is left alone.
-    let start = lines.length;
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const l = lines[i];
+    const text = row.text;
+    // A TAIL SCAN WITHOUT SPLITTING THE WHOLE TEXT. `text.split('\n')` allocated an array of
+    // every line on EVERY streamed chunk — 123ms over one 40KB reply arriving in 12-char pieces,
+    // because each chunk re-split everything before it. Walk back to the last line break, then
+    // keep walking line by line only while the line has a pipe; prose ends it immediately.
+    let lineEnd = text.length;
+    let start = -1;
+    for (;;) {
+      const nl = text.lastIndexOf('\n', lineEnd - 1);
+      const from = nl + 1;
+      const l = text.slice(from, lineEnd);
       if (!l.trim()) break;                    // a blank line ends any run
       if (!l.includes('|')) break;             // non-table prose ends the run
-      start = i;
+      start = from;
+      if (nl < 0) break;
+      lineEnd = nl;
     }
-    if (start >= lines.length) { row._held = ''; return; }
-    const tail = lines.slice(start);
+    if (start < 0) { row._held = ''; return; }
+    const tailText = text.slice(start);
+    const tail = tailText.split('\n');
     // A CONFIRMED table needs the delimiter pair. Without one, the run might be a single stray
     // pipe line — hold it anyway while streaming (one line), because its delimiter may be the very
     // next chunk; the turn-end flush releases it if it never comes.
+    const isTableSep = (l) => /^\s*\|?\s*:?-{2,}.*\|/.test(l) || /^\s*\|[-: ]+\|/.test(l);
     const confirmed = tail.some(isTableSep);
     if (!confirmed && tail.length > 1) { row._held = ''; return; }
-    row._held = tail.join('\n');
-    row.text = lines.slice(0, start).join('\n');
+    row._held = tailText;
+    // The newline before the held run belongs to it, so joining text + '\n' + held round-trips.
+    row.text = start > 0 ? text.slice(0, start - 1) : '';
   }
 
 
@@ -20734,7 +20751,7 @@ function titleFromPrompt(text) {
     // — a title that describes a conversation that is over. codex clears rather than restores: the
     // previous title is not portable to read back, but an empty set lets the terminal show its own
     // default again.
-    try { stdout.write('\x1b]0;\x07'); } catch { /* cosmetic */ }
+    try { clearWindowTitle(stdout); } catch { /* cosmetic */ }
     // The TUI no longer owns stdout, so plugin logging goes back to the console. Without this a later
     // load — a second /reload, or a command run after the screen is released — would be swallowed.
     try { setPluginLoggerTui(false); } catch { /* the logger is best-effort */ }

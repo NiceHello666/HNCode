@@ -54,17 +54,23 @@ export function narratorRunning() {
   // frame) flips `state.reducedMotion` without another probe. A reader user therefore sees sweeps
   // for the first few hundred milliseconds — one turn of the spinner — and then the static form.
   // A machine WITHOUT Narrator, the overwhelming case, pays nothing.
-  try {
-    const child = cp.spawn('tasklist', ['/FI', 'IMAGENAME eq Narrator.exe', '/FO', 'CSV', '/NH'],
-      { timeout: 3000, windowsHide: true });
-    let out = '';
-    child.stdout.on('data', (d) => { out += d; });
-    child.on('close', () => {
-      narratorMemo = /Narrator\.exe/i.test(out);
-      if (narratorMemo) onNarratorDetected();
-    });
-    child.on('error', () => { narratorMemo = false; });
-  } catch { narratorMemo = false; }
+  // THE SPAWN ITSELF COSTS 29ms ON THE CALLING THREAD, even though the child is async —
+  // measured in a CPU profile of resolveConfig, which is where this is called. So the whole
+  // probe is deferred to the next tick: resolveConfig answers false now, the child starts after
+  // the caller has the config object, and the hook flips the state when (and if) it answers.
+  setTimeout(() => {
+    try {
+      const child = cp.spawn('tasklist', ['/FI', 'IMAGENAME eq Narrator.exe', '/FO', 'CSV', '/NH'],
+        { timeout: 3000, windowsHide: true });
+      let out = '';
+      child.stdout.on('data', (d) => { out += d; });
+      child.on('close', () => {
+        narratorMemo = /Narrator\.exe/i.test(out);
+        if (narratorMemo) onNarratorDetected();
+      });
+      child.on('error', () => { narratorMemo = false; });
+    } catch { narratorMemo = false; }
+  }, 0).unref?.();
   return narratorMemo;
 }
 
