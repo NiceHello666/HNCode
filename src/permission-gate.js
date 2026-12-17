@@ -17,7 +17,7 @@
 import { decideFromRules } from './permissions.js';
 import { isApprovedForSession } from './session-approvals.js';
 import { isDestructiveCommand, isReadOnlyCommand } from './shell-safety.js';
-import { getTool } from './tools/index.js';
+import { pluginTools } from './plugin.js';
 
 // Tools whose only effects are reads or the session's own bookkeeping. A permission prompt for one
 // of these is a prompt the user has no decision to make about.
@@ -76,8 +76,12 @@ export function decideApproval({ mode, toolName, args, rules, sessionApprovals }
   // outside, so without this every one of them asked whatever it did. A spec declaring
   // `autoApprove: true` says so itself, which is the only place that knows whether it touches
   // anything.
+  //
+  // LOOKED UP IN `pluginTools`, NOT `getTool`: the registry import pulled all 26 tool
+  // implementations into every process that loads this gate (134 ms cold). A plugin's spec is the
+  // only place `autoApprove` can be set, so the plugin list is the only place to look.
   if (rule !== 'ask') {
-    const own = getTool(toolName);
+    const own = pluginTools.find((t) => t && t.name === toolName);
     if (own && own.autoApprove === true) return 'allow';
   }
   if (rule !== 'ask' && SAFE_TOOLS.includes(toolName)) return 'allow';

@@ -385,9 +385,19 @@ export function charWidth(ch) {
 // hand-rolled scanner it replaces (ZWJ families, flags, combining marks) and
 // much cheaper — that scanner allocated a `{text, next}` object per character,
 // which showed up as GC pressure in profiles.
-const graphemeSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
-  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-  : null;
+//
+// BUILT ON FIRST USE, NOT AT IMPORT. Constructing it measured 25 ms on every launch
+// — pure ICU startup on the module import path — and most sessions never call
+// clusterWidth at all. The second construction costs 0.08 ms, so the cache is real.
+let graphemeSegmenter = undefined;
+function segmenter() {
+  if (graphemeSegmenter === undefined) {
+    graphemeSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+      ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+      : null;
+  }
+  return graphemeSegmenter;
+}
 
 // Width of a whole string measured by GRAPHEME CLUSTER: a ZWJ sequence or a
 // flag counts 2 columns total, not the sum of its codepoints (which used to
@@ -396,13 +406,14 @@ export function clusterWidth(s) {
   const str = String(s || '');
   if (!str) return 0;
   let w = 0;
-  if (graphemeSegmenter) {
+  const seg = segmenter();
+  if (seg) {
     // NOTE: an "ASCII runs are free" split was tried here and made things WORSE
     // (a 500KB markdown string went 97ms -> 544ms): slicing the string into a
     // run per CJK character costs far more than handing the whole thing to the
     // native segmenter. The real win is the printable-ASCII fast path in
     // visualWidth() plus the memo cache, not micro-splitting here.
-    for (const { segment } of graphemeSegmenter.segment(str)) w += clusterGlyphWidth(segment);
+    for (const { segment } of seg.segment(str)) w += clusterGlyphWidth(segment);
     return w;
   }
   // Fallback for a runtime without Intl.Segmenter: per code point.
