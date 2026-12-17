@@ -8525,6 +8525,19 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       appErr(uiText('Usage: /autolearn [on|off|capture on|capture off]'));
       return;
     }
+    case 'retry': {
+      // RETRY THE LAST PROMPT. The turn it ran in failed (an error event) or was interrupted, so
+      // the request never produced a usable answer. The transcript already holds the user line, so
+      // this replays to the model WITHOUT adding a second bubble and WITHOUT re-queuing history:
+      // `_replay` tells runTurn not to record the prompt again.
+      if (state.running) { appErr(uiText('A turn is already running — stop it first.')); return; }
+      const last = state._lastPrompt;
+      if (!last || !last.text) { app(uiText('Nothing to retry — no prompt has been sent yet.')); return; }
+      try { sessHost.runAgent(last.text, { _replay: true }); }
+      catch (e) { appErr(`Could not retry: ${(e && e.message) || e}`); return; }
+      app(`Retrying: ${last.text.length > 60 ? last.text.slice(0, 57) + '…' : last.text}`);
+      return;
+    }
     case 'ttsr': {
       // TTSR STREAM RULES: `/ttsr` lists the loaded rules, `/ttsr reload` re-reads them from disk,
       // `/ttsr off|on` disables/enables matching without deleting files.
@@ -13050,6 +13063,12 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
     // empty string would show a blank `>` row under the card.
     const bubble = opts.bubbleText != null ? opts.bubbleText : text;
     if (!asSystem && String(bubble).trim()) viewCur.addChat({ role: 'user', text: bubble, _conv: true });
+    // REMEMBER THE LAST REAL PROMPT, so `/retry` can replay it after a failed or interrupted turn
+    // without the user typing it again. A `asSystem` turn (capture, goal continuation) is not one.
+    if (!asSystem && String(bubble).trim() && !opts._replay) {
+      state._lastPrompt = { text: String(bubble), at: Date.now() };
+      state._promptFailed = false;
+    }
     // Fresh buffer for this turn's plan-tag split (see appendAssistant).
     state._planBuf = '';
     // THE METER IS LIVE AGAIN. It is frozen when a turn ends, so that a figure the reader is still looking at does
@@ -14254,6 +14273,8 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // ended because the request was refused (no credit, bad key, rate limit) restarting repeats the
           // same refusal, which spends whatever quota is left and buries the error under retries.
           state._turnFailed = true;
+          // MARK THE LAST PROMPT AS FAILED, so `/retry` can replay it without the user retyping.
+          if (!asSystem) state._promptFailed = true;
           viewCur.addChat({ role: 'tool_result', text: (e.error && e.error.message) || String(e.error) });
         }
         else if (e.type === 'truncation_recovery') {

@@ -609,6 +609,7 @@ export const MESSAGES = {
   'cmd.vibe': { zh: '导演模式：只读和核实，由常驻后台 worker 负责编辑' },
   'cmd.ttsr': { zh: '流式规则：回复命中规则时中断，并把规则带上重试' },
   'cmd.autolearn': { zh: '实质回合结束后提示模型保存技能和记忆条目' },
+  'cmd.retry': { zh: '重试上一次失败或被中断的提示' },
   'cmd.subagent-model': { zh: '子 agent 用哪个模型，Agent 和 AgentSwarm 都适用（默认是本会话的模型）' },
   'cmd.prewalk': { zh: '先用本模型规划，再把实现阶段交给副模型' },
   'cmd.compact': { zh: '压缩对话上下文（AI 总结 + 保留最后 20%）' },
