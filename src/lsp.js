@@ -179,6 +179,9 @@ export async function startClient(server, root, opts = {}) {
     child = cp.spawn(server.bin, server.args || [], {
       cwd: root,
       stdio: ['pipe', 'pipe', 'pipe'],
+      // NO CONSOLE WINDOW. An LSP server is a background detail of the turn; on Windows an
+      // unhidden spawn flashes a console over the TUI.
+      windowsHide: true,
       // A shell is NOT used: the argv is already resolved, and a shell would let a path
       // with a space in it split into two arguments.
       shell: false,

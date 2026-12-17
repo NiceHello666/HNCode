@@ -469,6 +469,9 @@ function spawnBackground(args, cwd, ctx) {
   try { shell = shellSpawnArgs(command, { interactive: args.interactive, shell: ctx && ctx.shell }); } catch (e) { return `Error: ${e.message}`; }
   const child = cp.spawn(shell.bin, shell.args, {
     cwd, detached: canDetach, stdio: [args.interactive ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env },
+    // NO CONSOLE WINDOW. The foreground spawn hides it and this one did not, so a background
+    // command — and any shell it starts — flashed a black box over the TUI on Windows.
+    windowsHide: true,
   });
   const task = createTask(ctx, 'process', {
     description: args.description || args.command,

@@ -830,6 +830,9 @@ export const NOTICE_ZH = {
   'Reload them with /plugins reload, or restart hncode.': '用 /plugins reload 重新加载，或重启 hncode',
   'Issue link copied to the transcript (Ctrl+Shift+C to copy).': 'issue 链接已写入对话（Ctrl+Shift+C 复制）',
   'The last background update failed. Run /update to see why.': '上次后台更新失败，运行 /update 查看原因',
+  // `uiText`'s placeholder form: a version number is digits, so each one becomes {n}.
+  'Updated to {n}.{n}.{n} — restart hncode to use it': '已更新到 {n}.{n}.{n} — 重启 hncode 生效',
+  'New version {n}.{n}.{n} — installing in background; restart when it finishes': '新版本 {n}.{n}.{n} — 正在后台安装，装好后重启生效',
   'Clipboard empty or unavailable': '剪贴板为空或不可用',
   'Nothing to steer into (the agent is idle)': '没有正在进行的回合可以注入（agent 空闲）',
   'Nothing queued to steer': '排队里没有内容可以注入',

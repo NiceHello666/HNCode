@@ -16861,7 +16861,7 @@ export async function startTUI(opts) {
   {
     const stamp = upd.readUpdateStamp();
     if (stamp && stamp.status === 'installed') {
-      notice(`Updated to ${stamp.version || 'a newer version'} — restart hncode to use it`);
+      notice(uiText(`Updated to ${stamp.version || 'a newer version'} — restart hncode to use it`));
       upd.clearUpdateStamp();
     } else if (stamp && stamp.status === 'error') {
       // Left in place: /update reports it with the full npm output on demand, and the
@@ -16872,7 +16872,24 @@ export async function startTUI(opts) {
   const runAutoCheck = async () => {
     if (!cfg.autoUpdate || autoCheckInflight) return;
     autoCheckInflight = true;
-    try { await upd.checkAndUpdate(); } catch { /* silent */ }
+    try {
+      // SAY SO WHEN AN INSTALL STARTS. The check itself stays quiet (up to date, or the
+      // registry unreachable, is nobody's business), but an install that begins in the
+      // background is something the reader has to know about — the restart notice only
+      // appeared on the NEXT launch, so the update seemed to have come from nowhere.
+      //
+      // AND SAY SO AGAIN WHEN IT FINISHES. npm's close event lands in THIS process, so the
+      // reader does not have to quit and relaunch to find out whether it worked.
+      const r = await upd.checkAndUpdate({
+        onSettled: ({ ok, version }) => {
+          if (ok) notice(uiText(`Updated to ${version || 'a newer version'} — restart hncode to use it`), 'info');
+          else notice(uiText('The last background update failed. Run /update to see why.'), 'error');
+        },
+      });
+      if (r && r.status === 'installing') {
+        notice(uiText(`New version ${r.latest} — installing in background; restart when it finishes`), 'info');
+      }
+    } catch { /* silent */ }
     finally { autoCheckInflight = false; }
   };
   if (cfg.autoUpdate) {
