@@ -212,7 +212,10 @@ see the output of individually — a chained failure hides which step failed.`;
       // runs anything — measured on such a machine: every call hung, `echo hi` included, and adding
       // `exit 0` did not help. PowerShell 7 has no such behaviour, which is why this only appeared where
       // pwsh is not installed. `interactive` is the one caller that wants a pipe; nothing else pays for one.
-      stdio: [args.interactive ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+      // A FOREGROUND RUN GETS A PIPE. `interactive` is a background-only option, so keying the
+      // pipe on it left every foreground command with `ignore` — the hook below then had no stdin
+      // and the composer's answer was refused. Background non-interactive keeps `ignore`.
+      stdio: [args.interactive || !args.run_in_background ? 'pipe' : 'ignore', 'pipe', 'pipe'],
       env: { ...process.env },
       // NO CONSOLE WINDOW OF ITS OWN. On Windows an unparented spawn from a windowed process opens a black
       // box over the app; the output is captured through the pipes, so the window carries nothing.

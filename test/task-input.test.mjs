@@ -69,6 +69,9 @@ test('a foreground run gets a stdin pipe it can be typed into', async () => {
   for (let i = 0; i < 60 && !(ctx._foreground && ctx._foreground.write); i++) await wait(50);
   assert.ok(ctx._foreground && typeof ctx._foreground.write === 'function', 'the foreground hook can accept a line');
   assert.equal(ctx._foreground.write('hello\n'), true, 'and reports that the line landed');
+  // END THE CHILD SO `await p` RESOLVES. The echo child exits on `quit`; without it the promise
+  // waits out the five-minute auto-background timer, and the test hangs for that long.
+  ctx._foreground.write('quit\n');
   await p;
 });
 

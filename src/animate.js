@@ -397,8 +397,12 @@ export function lightAt(phaseMs, index, count, edge = 'cosine', stepMs = STEP_MS
  * Derived rather than fixed because the base is not fixed: the Working row turns blue while
  * a compaction runs. A single hard-coded warm glint stayed yellow over that blue base, which
  * is two colours fighting rather than one highlight.
+ *
+ * 0.35, NOT 0.26. Measured in the xterm-256 index: orange `[255,140,0]` quantises to 214 and its
+ * 0.26 glint `[255,170,66]` to 215 — one step, invisible in a 256-colour terminal. 0.35 lands on
+ * 221 (7 steps), which is the visible-but-still-a-sheen range.
  */
-export const GLINT_LIFT = 0.26;
+export const GLINT_LIFT = 0.35;
 export function glintFor(base) {
   const b = Array.isArray(base) ? base : [255, 140, 0];
   return [

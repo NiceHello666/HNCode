@@ -14444,9 +14444,18 @@ export function sanitizeTitle(text) {
   return s || '';
 }
 
+function osc0(stdout, title) {
+  try { stdout.write(`\x1b]0;${title}\x07`); } catch { /* cosmetic */ }
+}
+
 export function writeWindowTitle(session, stdout) {
   const title = sanitizeTitle((session && session.title) || '');
-  try { stdout.write(`\x1b]0;${title || 'Untitled'}\x07`); } catch { /* cosmetic */ }
+  osc0(stdout, title || 'Untitled');
+}
+
+/** Clear the terminal title on exit, so the window falls back to its own default. */
+export function clearWindowTitle(stdout) {
+  osc0(stdout, '');
 }
 
 // ---- TUI entry point ----
@@ -20734,7 +20743,7 @@ function titleFromPrompt(text) {
     // — a title that describes a conversation that is over. codex clears rather than restores: the
     // previous title is not portable to read back, but an empty set lets the terminal show its own
     // default again.
-    try { stdout.write('\x1b]0;\x07'); } catch { /* cosmetic */ }
+    try { clearWindowTitle(stdout); } catch { /* cosmetic */ }
     // The TUI no longer owns stdout, so plugin logging goes back to the console. Without this a later
     // load — a second /reload, or a command run after the screen is released — would be swallowed.
     try { setPluginLoggerTui(false); } catch { /* the logger is best-effort */ }
