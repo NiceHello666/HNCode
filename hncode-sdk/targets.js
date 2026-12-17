@@ -997,6 +997,7 @@ export const PATCH_TARGETS = [
   "tui.js#askSideQuestion",
   "tui.js#caretBlock",
   "tui.js#chatRowTotal",
+  "tui.js#clearWindowTitle",
   "tui.js#COMPACTING_MSG",
   "tui.js#composeFrame",
   "tui.js#composerHeight",
@@ -1126,4 +1127,4 @@ export const PATCH_TARGET_SET = new Set(PATCH_TARGETS);
 /** True when `target` names a real, patchable symbol. */
 export function isPatchTarget(target) { return PATCH_TARGET_SET.has(String(target)); }
 
-export const GENERATED_FROM = "hncode src/ (113 files, 1113 symbols)";
+export const GENERATED_FROM = "hncode src/ (113 files, 1114 symbols)";
