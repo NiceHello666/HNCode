@@ -233,6 +233,7 @@ import { leadTeam, setLeadTeam, clearLeadTeam } from './session-core.js';
 import * as upd from './update.js';
 import { prewalkTarget, prewalkArmed, isImplementationTool } from './prewalk.js';
 import { createTtsr, loadRules, rulesDir } from './ttsr.js';
+import { AUTOLEARN_NUDGE, autolearnGuidance, shouldCapture } from './autolearn.js';
 import { renderTasksBrowser, handleTasksBrowserKey, visibleTasks } from './tasks-browser.js';
 import { renderRegistryBrowser, handleRegistryBrowserKey } from './registry-browser.js';
 import {
@@ -7111,6 +7112,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (key === 'subagent_model') cfg.subagentModel = raw;
       if (key === 'prewalk_into') cfg.prewalkInto = raw;
       if (key === 'prewalk') cfg.prewalk = raw === true || raw === 'true';
+      if (key === 'autolearn') cfg.autolearn = raw === true || raw === 'true';
+      if (key === 'autolearn_auto_continue') cfg.autolearnAutoContinue = raw === true || raw === 'true';
+      if (key === 'autolearn_min_tool_calls') cfg.autolearnMinToolCalls = Number(raw) || 5;
       if (key === 'tool_result_max_bytes') cfg.toolResultMaxBytes = Number(raw);
       if (key === 'tool_result_preview_bytes') cfg.toolResultPreviewBytes = Number(raw);
       if (key === 'probe_timeout_ms') cfg.probeTimeoutMs = Number(raw);
@@ -8494,6 +8498,31 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       app(want
         ? uiText('Auto title: ON — the first message names the session.')
         : 'Auto title: OFF — the name comes only from /title.');
+      return;
+    }
+    case 'autolearn': {
+      // AUTOLEARN: after a substantive turn, run one hidden capture turn so the model can save a
+      // skill or a Memory note. The mode lives on config.toml (`autolearn`) and the capture toggle on
+      // `autolearn_auto_continue`; the standing guidance is injected whenever the mode is armed.
+      const a = String(raw || '').trim().toLowerCase();
+      const statusLine = () => (cfg.autolearn
+        ? `Auto-learn: on${cfg.autolearnAutoContinue ? ' (capture turn on)' : ' (guidance only — /autolearn capture on for the hidden turn)'}; threshold ${cfg.autolearnMinToolCalls} tool call(s).`
+        : 'Auto-learn: off. /autolearn on|off');
+      if (a === '' || a === 'status') { app(statusLine()); return; }
+      if (a === 'on' || a === 'off') {
+        cfg.autolearn = a === 'on';
+        state.autolearn = cfg.autolearn;
+        try { setConfigBool('autolearn', cfg.autolearn); } catch { /* read-only config: the value still holds for this session */ }
+        app(statusLine());
+        return;
+      }
+      if (a === 'capture on' || a === 'capture off') {
+        cfg.autolearnAutoContinue = a.endsWith('on');
+        try { setConfigBool('autolearn_auto_continue', cfg.autolearnAutoContinue); } catch { /* session-only */ }
+        app(statusLine());
+        return;
+      }
+      appErr(uiText('Usage: /autolearn [on|off|capture on|capture off]'));
       return;
     }
     case 'ttsr': {
@@ -13075,6 +13104,9 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
     // Zero here, plus one where it is displayed: the turn is visibly in its first step from the moment it starts, and the
     // number only advances when a new round actually begins.
     state._turnSteps = 0;
+    // AUTOLEARN counts this turn's tool calls; a fresh turn starts at zero so a below-threshold
+    // turn cannot accumulate into a later one.
+    state._turnToolCalls = 0;
     // Re-base the start animation to THIS instant and paint immediately.
     // submit() set startAnim before `running` was true, so nothing could render
     // yet; by the time a frame was actually drawn the 1s animation had already
@@ -13165,6 +13197,10 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
     if (state.autoresearch && state.autoresearch.active) {
       sysText += '\n\n' + iterationPrompt(state.autoresearch);
     }
+    // AUTOLEARN: the standing guidance, present only while the mode is armed (config.toml
+    // `autolearn` or `/autolearn on`). It names the skills directory so a capture turn can write a
+    // skill file there without guessing the path.
+    if (cfg.autolearn && state.autolearn !== false) sysText += '\n\n' + autolearnGuidance();
     const personal = readPersonalPrompt(state.workspace || cfg.workspace);
     if (personal) {
       sysText += '\n\n' + personal;
@@ -14084,6 +14120,9 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // tool, not the tool's own duration.
           state.hasActiveTools = false;
           state.lastTokenAt = Date.now();
+          // AUTOLEARN: count tool results in this turn — a substantial turn is what earns a capture
+          // turn. `tool_result` is emitted exactly once per executed call.
+          state._turnToolCalls = (state._turnToolCalls || 0) + 1;
           // The command stdin mode pointed at has finished. Staying in it would swallow the next typed line into a
           // dead pipe.
           if (state.stdinMode) {
@@ -14719,6 +14758,44 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           { asSystem: true },
         );
       }
+    }
+    // AUTOLEARN: after a substantial turn, run ONE hidden capture turn so the model can save a
+    // skill or a Memory note. Guarded against the loops above — a goal continuation, an autoresearch
+    // iteration, an approved-plan execution, a queued message or a user interrupt all own what
+    // happens next, and the user interrupt must never trigger extra token spend.
+    const goalContinuing = !!(goalNow && !state.goalPaused
+      && !state._turnFailed && !state._userInterrupted && !approvedPlan && !state.queued.length);
+    const autoresearchContinuing = !!(state.autoresearch && state.autoresearch.active);
+    const captureTurn = shouldCapture({
+      enabled: !!cfg.autolearn && state.autolearn !== false,
+      autoContinue: !!cfg.autolearnAutoContinue,
+      toolCalls: state._turnToolCalls || 0,
+      minToolCalls: cfg.autolearnMinToolCalls,
+      turnFailed: !!state._turnFailed,
+      interrupted: !!state._userInterrupted,
+      planMode: !!state.plan,
+      goalActive: goalContinuing,
+      autoresearchActive: autoresearchContinuing,
+    });
+    if (captureTurn && !state._captureInFlight) {
+      state._captureInFlight = true;
+      // A HIDDEN TURN: the nudge rides as a system message (not a user bubble), and nothing about it
+      // is added to the transcript as something the person said.
+      state._goalTurns = 0;
+      state._turnFailed = false;
+      state._userInterrupted = false;
+      state._capturePending = false;
+      Promise.resolve(sessHost.runAgent(AUTOLEARN_NUDGE, { asSystem: true }))
+        .catch(() => { /* a capture failure must not break the session */ })
+        .finally(() => {
+          state._captureInFlight = false;
+          if (state._capturePending && cfg.autolearn && state.autolearn !== false) {
+            state._capturePending = false;
+            try { void sessHost.runAgent(AUTOLEARN_NUDGE, { asSystem: true }); } catch { /* best effort */ }
+          }
+        });
+    } else if (captureTurn && state._captureInFlight) {
+      state._capturePending = true;
     }
     // Approved plan: Plan mode OFF (write tools come back), then re-enter the agent
     // with the plan as a SYSTEM message. Deliberately NOT via submit(): that path

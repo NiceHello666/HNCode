@@ -138,6 +138,12 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'model', group: 'Delegation', label: 'Prewalk model', hint: 'Implementation model for /prewalk; empty uses the secondary model' } },
   { key: 'prewalk', ...bool(false),
     ui: { tab: 'model', group: 'Delegation', label: 'Prewalk', hint: 'Plan on this model, then hand implementation to prewalk_into' } },
+  { key: 'autolearn', ...bool(false),
+    ui: { tab: 'model', group: 'Delegation', label: 'Auto-Learn', hint: 'After a substantive turn, nudge the model to save skills and memory notes' } },
+  { key: 'autolearn_auto_continue', ...bool(false),
+    ui: { tab: 'model', group: 'Delegation', label: 'Auto-Learn capture turn', hint: 'Run one hidden capture turn at a substantive stop (uses extra tokens)' } },
+  { key: 'autolearn_min_tool_calls', ...int(5, 0, 200),
+    ui: { tab: 'model', group: 'Delegation', label: 'Auto-Learn threshold', hint: 'Tool calls a turn must make to count as substantive' } },
   // FALLBACK CHAIN. A comma-separated list of model names, tried in order when the primary hits a quota
   // wall (429 / 402 / 529). Empty means no fallback. The chain lives as a TOML array in config.toml; a
   // string setting is what the schema can coerce, so it is split here.

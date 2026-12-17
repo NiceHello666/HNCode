@@ -680,6 +680,12 @@ const b = baseUrl.replace(/\/+$/, '');
     // with neither set the feature is simply off. `prewalk` arms it per session.
     prewalk: root.prewalk === true || root.prewalk === 'true',
     prewalkInto: process.env.HNCODE_PREWALK_INTO || root.prewalk_into || '',
+    // AUTOLEARN: after a substantive turn, run one hidden capture turn so the model can save a
+    // skill or a Memory note. `autolearn` arms it, `autolearnAutoContinue` runs the capture turn
+    // (off = only the standing guidance), `autolearnMinToolCalls` is the substantive threshold.
+    autolearn: root.autolearn === true || root.autolearn === 'true',
+    autolearnAutoContinue: root.autolearn_auto_continue === true || root.autolearn_auto_continue === 'true',
+    autolearnMinToolCalls: Number(root.autolearn_min_tool_calls) > 0 ? Number(root.autolearn_min_tool_calls) : 5,
     // ADVISOR (`advisor_model`): a second model that reviews each step and may leave one note. DEFAULT OFF —
     // an empty string means no advisor — because every note costs one side request per step on the reader's
     // account. Set it to a model-pool name to turn it on.
