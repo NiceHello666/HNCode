@@ -217,6 +217,8 @@ export class SessionHost {
     s.prewalkUsed = !!st.prewalkUsed;
     s.prewalkFrom = st.prewalkFrom || '';
     s.prewalkInto = st.prewalkInto || '';
+    // AUTORESEARCH travels with the session so a resumed loop continues where it stopped.
+    s.autoresearch = st.autoresearch || null;
     return s;
   }
 

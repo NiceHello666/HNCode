@@ -210,6 +210,7 @@ import { listStyles, findStyle, styleReminder, writeStyleTemplate, styleDirs, na
 import { EXPERIMENTS, experimentState, enabledExperiments, mergeExperiments, pruneUnknown, describeExperiments, isExperiment } from './experiments.js';
 import { forkMessages, SideThread, recapMessages, digestStats, SIDE_RO_TOOLS, SIDE_TOOL_REFUSAL, sideToolAllowed } from './side-thread.js';
 import { matchKeywords, keywordInstructions } from './magic-keywords.js';
+import { makeExperiment, iterationPrompt, segmentRuns } from './autoresearch.js';
 import { listSchedules, dueSchedules, markRun, describeSchedules, validateEntry, dueWithHistory, readHistory as readScheduleHistory, writeHistory as writeScheduleHistory } from './schedule.js';
 import { packSession, serializeTeleport, parseTeleport, unpackInto, teleportFileName, describeTeleport } from './teleport.js';
 import { buildSteps, renderStep, replaySummary, stateAtStep } from './rollout.js';
@@ -6438,6 +6439,8 @@ export function makeState({ cfg, session, opts }) {
     prewalkUsed: !!(session && session.prewalkUsed),
     prewalkFrom: (session && session.prewalkFrom) || '',
     prewalkInto: (session && session.prewalkInto) || '',
+    // AUTORESEARCH (/autoresearch): the experiment record for the optimization loop. Null when off.
+    autoresearch: (session && session.autoresearch) || null,
     // Swarm mode is per-SESSION (like plan/focus), not just per-config: it is
     // restored here and written by persistState(). Reading only config.toml left
     // it off after /sessions resume, /fork and a plain restart.
@@ -8468,6 +8471,66 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       app(want
         ? uiText('Auto title: ON — the first message names the session.')
         : 'Auto title: OFF — the name comes only from /title.');
+      return;
+    }
+    case 'autoresearch': {
+      // AUTORESEARCH: an autonomous optimization loop. `/autoresearch <goal>` starts it,
+      // `/autoresearch off` stops it, `/autoresearch new` starts a fresh segment (re-baseline).
+      //
+      // The loop restarts the turn after every turn that called a tool (see the turn-end block in
+      // runTurn), and the Autoresearch tool does the benchmark/logging work. State lives on
+      // `state.autoresearch` and is persisted with the session.
+      const arg = String(raw || '').trim();
+      const sub = arg.toLowerCase();
+      const persistAr = () => {
+        if (!session) return;
+        session.autoresearch = state.autoresearch || null;
+        try { sess.saveSession(session); } catch { /* best-effort */ }
+      };
+      const statusAr = () => {
+        const ar = state.autoresearch;
+        if (!ar || !ar.active) return 'Autoresearch: off. /autoresearch <goal> to start.';
+        return `Autoresearch: on — goal: ${ar.goal || '(none)'}; metric ${ar.metric} (${ar.direction} is better); `
+          + `segment ${ar.segment}; ${segmentRuns(ar)} run(s)${ar.maxIterations ? ` of ${ar.maxIterations}` : ''}; `
+          + `baseline ${ar.baseline == null ? 'none' : ar.baseline}; best ${ar.best == null ? 'none' : ar.best}.`;
+      };
+      if (sub === 'off' || sub === 'stop' || sub === 'clear') {
+        if (!state.autoresearch) { app('Autoresearch: off.'); return; }
+        state.autoresearch.active = false;
+        state.autoresearch._armResume = false;
+        persistAr();
+        app(sub === 'clear' ? 'Autoresearch cleared.' : 'Autoresearch: off.');
+        return;
+      }
+      if (sub === 'status' || sub === '') {
+        if (sub === '') { app(statusAr()); return; }
+        app(statusAr());
+        return;
+      }
+      if (sub === 'new' || sub === 'new-segment' || sub === 'baseline') {
+        const ar = state.autoresearch;
+        if (!ar) { appErr(uiText('Autoresearch is not on. Start it with /autoresearch <goal>.')); return; }
+        ar.segment += 1;
+        ar.active = true;
+        ar._armResume = true;
+        ar.endedReason = '';
+        persistAr();
+        app(`Autoresearch: new segment ${ar.segment} — run a baseline next (Autoresearch tool action run, then log as baseline).`);
+        return;
+      }
+      // START: everything not a verb is the goal. The goal is also sent as the opening user
+      // message so the model starts planning the first experiment without waiting to be poked.
+      const prior = state.autoresearch;
+      state.autoresearch = makeExperiment({
+        goal: arg,
+        metric: (prior && prior.metric) || 'metric',
+        direction: (prior && prior.direction) || 'lower',
+        maxIterations: (prior && prior.maxIterations) || 0,
+      });
+      state.autoresearch._armResume = true;
+      persistAr();
+      app(statusAr());
+      if (arg) void submit(arg);
       return;
     }
     case 'prewalk': {
@@ -13012,6 +13075,12 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
     if (state.focus && cfg.focusInstructions && String(cfg.focusInstructions).trim()) {
       sysText += '\n\n' + String(cfg.focusInstructions).trim();
     }
+    // AUTORESEARCH (/autoresearch): the experiment loop's protocol and current state, injected
+    // every turn while the mode is on. State (metric, baseline, best, runs, notes) is what lets
+    // the next iteration pick up without re-reading the transcript.
+    if (state.autoresearch && state.autoresearch.active) {
+      sysText += '\n\n' + iterationPrompt(state.autoresearch);
+    }
     const personal = readPersonalPrompt(state.workspace || cfg.workspace);
     if (personal) {
       sysText += '\n\n' + personal;
@@ -13422,6 +13491,9 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         // only when it is set, so an ordinary session keeps the plain id it has always had — a key that changed
         // for everyone would throw away every warm prefix on upgrade.
         sessionId: cacheSessionKey(session, cfg),
+        // THE EXPERIMENT RECORD rides into the tool ctx, which Agent builds by spreading cfg.
+        // Without it the Autoresearch tool sees no experiment and every action answers "mode off".
+        autoresearch: state.autoresearch || null,
       },
       messages, onApproval,
       // Shell hooks are re-read per turn so an edit to hooks.json (or a /hooks
@@ -14521,6 +14593,28 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       state._turnFailed = false;
       state._userInterrupted = false;
       void sessHost.runAgent(continueText, { asSystem: true });
+    }
+    // AUTORESEARCH RESTARTS THE TURN THE SAME WAY A GOAL DOES, with one extra condition:
+    // the loop only runs when an experiment is active and the previous turn armed a resume
+    // (a tool call to init/run/log did something). A turn that only reads code arms nothing
+    // and the loop goes quiet instead of spinning.
+    {
+      const ar = state.autoresearch;
+      if (ar && ar.active && ar._armResume && !state._turnFailed && !state._userInterrupted
+          && !approvedPlan && !state.queued.length) {
+        ar._armResume = false;
+        ar._iterations = (ar._iterations || 0) + 1;
+        viewCur.addChat({ role: 'system', text: `[autoresearch] continuing (iteration ${ar._iterations})` });
+        viewCur.render();
+        state._goalTurns = 0;
+        state._turnFailed = false;
+        state._userInterrupted = false;
+        try { sessHost.persistState(); } catch { /* best-effort */ }
+        void sessHost.runAgent(
+          'Continue the autoresearch loop. One iteration per turn: decide a change, run the benchmark with the Autoresearch tool (action run), then log the result honestly (action log). Keep the primary metric as the decision maker.',
+          { asSystem: true },
+        );
+      }
     }
     // Approved plan: Plan mode OFF (write tools come back), then re-enter the agent
     // with the plan as a SYSTEM message. Deliberately NOT via submit(): that path
