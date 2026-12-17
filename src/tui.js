@@ -20463,11 +20463,16 @@ function wheelStep(state, family) {
 
   /** Put every held-back table tail back into its bubble. Called only from flushStream. */
   function releaseHoldback() {
-    for (const row of state.chat) {
-      if (row && row.role === 'assistant' && row._held) {
+    // Only the newest assistant bubble can carry a hold — walking all of `state.chat` measured
+    // 290ms over 50 flushes on a 200k-row session for the same tail-only check as session-host.
+    for (let i = state.chat.length - 1; i >= 0; i--) {
+      const row = state.chat[i];
+      if (!row || row.role !== 'assistant') continue;
+      if (row._held) {
         row.text = (row.text || '') + (row.text ? '\n' : '') + row._held;
         row._held = '';
       }
+      break;
     }
   }
 
