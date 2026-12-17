@@ -1,9 +1,9 @@
-// Which tools generated code may reach, and how a plugin joins that set.
+// Which tools generated code may reach.
 //
-// WHY THIS FILE EXISTS: the list was hardcoded, so a plugin's tools could never be called from PTC — the core
-// cannot keep a list of names it has never heard of. The rule now: the built-ins are listed here because whether
-// `Write` belongs in a sandbox is a decision about THIS program; a plugin declares `programmatic: true` on the
-// spec, which is the only place that knows what its own tool touches.
+// WHY THIS FILE EXISTS: PTC's callTool reaches EVERY registered tool except PTC itself and a
+// shell — a plugin's tools included, with no declaration needed. Bash stays denied because a shell
+// inside the sandbox would reach the whole machine. A plugin tool with `programmatic` set is just
+// an ordinary registered tool; the flag is not required.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,23 +16,21 @@ const { pluginTools } = await import('../src/plugin.js');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hncode-ptc-plugin-test-'));
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-test('the built-in set is the read-only one', () => {
-  // A shell or a write inside the sandbox would hand the model the machine and no structure.
-  for (const banned of ['Bash', 'Write', 'Edit', 'NotebookEdit']) {
-    assert.ok(!CALLABLE_TOOLS.includes(banned), `${banned} must not be callable from code`);
-  }
+test('the built-in set is every tool except the shell', () => {
+  assert.ok(!CALLABLE_TOOLS.includes('Bash'), 'Bash must not be callable from code');
   assert.ok(CALLABLE_TOOLS.includes('Read'));
   assert.ok(CALLABLE_TOOLS.includes('Glob'));
+  assert.ok(CALLABLE_TOOLS.includes('Write'), 'Write is a registered tool like any other');
+  assert.ok(CALLABLE_TOOLS.includes('Edit'));
 });
 
-test('a plugin tool joins the set only when it declares itself', async () => {
+test('a plugin tool joins the callable set without declaring anything', async () => {
   const pdir = path.join(dir, 'ptc-declares');
   fs.mkdirSync(pdir, { recursive: true });
   fs.writeFileSync(path.join(pdir, 'index.js'), `
 export function install(api) {
   api.registerTool({
     name: 'SafePluginTool',
-    programmatic: true,
     description: 'declares itself',
     parameters: { type: 'object', properties: {} },
     async execute() { return 'ran'; },
@@ -55,18 +53,18 @@ export default { name: 'ptc-declares', version: '1.0.0' };
   assert.ok(pluginTools.some((t) => t.name === 'SafePluginTool'), 'the plugin loaded');
 
   const names = callableTools();
-  assert.ok(names.includes('SafePluginTool'), 'a declared tool joins the callable set');
-  assert.ok(!names.includes('QuietPluginTool'), 'an undeclared one does not');
+  assert.ok(names.includes('SafePluginTool'), 'a plugin tool is callable like any registered tool');
+  assert.ok(names.includes('QuietPluginTool'), 'no declaration is required');
 });
 
-test('generated code can call a declared plugin tool, and cannot call an undeclared one', async () => {
+test('generated code can call a plugin tool, and cannot call Bash', async () => {
   const ctx = { cwd: dir, workspace: dir, readPool: new Map() };
 
   const ok = await runProgrammatic("print(await callTool('SafePluginTool', {}));", ctx);
   assert.equal(ok.ok, true, ok.error);
   assert.match(String(ok.output), /ran/);
 
-  const refused = await runProgrammatic("await callTool('QuietPluginTool', {});", ctx);
+  const refused = await runProgrammatic("await callTool('Bash', { command: 'echo hi' });", ctx);
   assert.equal(refused.ok, false);
   assert.match(String(refused.error), /not callable from code/);
 });

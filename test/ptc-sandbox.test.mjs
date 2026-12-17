@@ -90,9 +90,10 @@ test('an empty body is refused before a sandbox is started', async () => {
   assert.match(String(await spec.execute({ code: '   ' }, ctx)), /empty/);
 });
 
-test('Bash is deliberately absent from the allowlist', () => {
-  // A shell inside the sandbox would hand the model the machine and no structure — the opposite of the point.
+test('only Bash is denied; every other built-in is callable', () => {
+  // Bash inside the sandbox would reach the whole machine, which is the one denial that matters.
+  // Everything else — Write and Edit included — is registered tool layer, reached through callTool.
   assert.ok(!CALLABLE_TOOLS.includes('Bash'));
-  assert.ok(!CALLABLE_TOOLS.includes('Write'));
-  assert.ok(!CALLABLE_TOOLS.includes('Edit'));
+  assert.ok(CALLABLE_TOOLS.includes('Write'));
+  assert.ok(CALLABLE_TOOLS.includes('Edit'));
 });
