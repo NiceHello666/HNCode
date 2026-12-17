@@ -606,6 +606,7 @@ export const MESSAGES = {
   'cmd.all-sessions': { zh: '浏览所有工作区的会话' },
   'cmd.tasks': { zh: '浏览后台任务（全屏面板）' },
   'cmd.swarm': { zh: '切换群组模式：把工作拆分给多个并行子 agent' },
+  'cmd.vibe': { zh: '导演模式：只读和核实，由常驻后台 worker 负责编辑' },
   'cmd.subagent-model': { zh: '子 agent 用哪个模型，Agent 和 AgentSwarm 都适用（默认是本会话的模型）' },
   'cmd.prewalk': { zh: '先用本模型规划，再把实现阶段交给副模型' },
   'cmd.compact': { zh: '压缩对话上下文（AI 总结 + 保留最后 20%）' },

@@ -219,6 +219,8 @@ export class SessionHost {
     s.prewalkInto = st.prewalkInto || '';
     // AUTORESEARCH travels with the session so a resumed loop continues where it stopped.
     s.autoresearch = st.autoresearch || null;
+    // VIBE MODE is per-SESSION like swarm: a resumed session comes back as the director.
+    s.vibe = !!st.vibe;
     return s;
   }
 

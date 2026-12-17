@@ -510,6 +510,24 @@ export const SWARM_MODE_INSTRUCTION =
   + '  subagents unprompted still applies everywhere else.\n'
   + '- If after exploring you conclude no subagent is needed, say why and stop.';
 
+// Appended to the system prompt while VIBE MODE is on (/vibe): the top-level session is a DIRECTOR.
+//
+// The tool filter beside this instruction drops the write tools (Write, Edit, Bash, ...): the
+// director keeps Read, Grep, Glob, TodoList and the worker-control tools, and delegates all
+// searching and editing to persistent background workers. The director verifies claims by
+// reading touched files; the workers do the work.
+export const VIBE_MODE_INSTRUCTION =
+  'VIBE MODE is ON — you are the DIRECTOR of persistent background workers, not an editor.\n'
+  + '- You do NOT edit or run commands yourself: those tools are not available.\n'
+  + '- Split the request into independent workstreams and start one persistent worker per stream with\n'
+  + '  the Agent tool (run_in_background: true). Give each a self-contained brief: files, constraints,\n'
+  + '  and observable acceptance criteria. A worker never sees this conversation.\n'
+  + '- Keep directing other workers while turns are in flight. Reach a running worker with AgentMessage\n'
+  + '  (a mid-turn steer) and stop one with AgentInterrupt or AgentClose; AgentList shows the live roster.\n'
+  + '- When a result arrives, READ the touched files yourself (Read, Grep) before accepting the claim —\n'
+  + '  worker completion means the turn settled, not that its work is correct.\n'
+  + '- Use TodoList to reconcile verified work; you own the final outcome.';
+
 
 // Sent back to the model once the user approves a plan. Plan mode is off by then,
 // so it has the write tools; this frames the approved text as an instruction
@@ -5421,6 +5439,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // Plan's cyan. PTC comes first: it narrows the toolset harder than any of the others, and a user who turned it on
   // needs to see that from the status line alone.
   const modeBadge = state.ptcMode ? col('PTC', C.orange + C.bold)
+    : state.vibe ? col('Vibe', C.spring + C.bold)
     : state.plan ? col('Plan', C.cyan + C.bold)
     : state.focus ? col('Focus', C.blue + C.bold)
     : state.swarm ? col('Swarm', C.spring + C.bold)
@@ -6473,6 +6492,9 @@ export function makeState({ cfg, session, opts }) {
     // Swarm mode (/swarm): when on, the prompt tells the model to decompose work
     // across parallel subagents via AgentSwarm.
     swarm: false,
+    // VIBE MODE (/vibe): per-SESSION like swarm and focus. The director keeps only read tools and
+    // worker-control tools; the write tools are filtered out (see the toolFilter block in runTurn).
+    vibe: !!(session && session.vibe),
     panel: null,
     notice: '',
     noticeKind: 'info',
@@ -8471,6 +8493,31 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       app(want
         ? uiText('Auto title: ON — the first message names the session.')
         : 'Auto title: OFF — the name comes only from /title.');
+      return;
+    }
+    case 'vibe': {
+      // VIBE MODE: the session becomes a DIRECTOR over persistent background workers instead of
+      // editing itself. `/vibe` toggles; `/vibe on|off` forces; `/vibe <prompt>` enters and submits
+      // the prompt as the first directive.
+      //
+      // Mutually exclusive with PTC (both narrow the toolset to a different promise); plan and
+      // swarm are off while directing, and focus is off too.
+      const a = raw.trim();
+      const low = a.toLowerCase();
+      let want;
+      if (low === 'on') want = true;
+      else if (low === 'off') want = false;
+      else if (low === '') want = !state.vibe;
+      else want = true; // a prompt enters vibe mode and becomes the first directive
+      state.vibe = want;
+      if (state.vibe) {
+        state.ptcMode = false; state.plan = false; state.swarm = false; state.focus = false;
+      }
+      persist();
+      app(state.vibe
+        ? uiText('Vibe mode: ON — you direct persistent workers; edits go through the Agent tool.')
+        : uiText('Vibe mode: OFF — direct tools are available again.'));
+      if (state.vibe && a && low !== 'on' && low !== 'off') void submit(a);
       return;
     }
     case 'autoresearch': {
@@ -13075,6 +13122,10 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
     if (state.focus && cfg.focusInstructions && String(cfg.focusInstructions).trim()) {
       sysText += '\n\n' + String(cfg.focusInstructions).trim();
     }
+    // VIBE MODE (/vibe): the top-level session becomes a DIRECTOR over persistent workers instead of
+    // editing itself. The tool filter beside this instruction drops the write tools, so this is what
+    // says how the remaining tools are meant to be used.
+    if (state.vibe) sysText += '\n\n' + VIBE_MODE_INSTRUCTION;
     // AUTORESEARCH (/autoresearch): the experiment loop's protocol and current state, injected
     // every turn while the mode is on. State (metric, baseline, best, runs, notes) is what lets
     // the next iteration pick up without re-reading the transcript.
@@ -13324,6 +13375,11 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     // whole machine and the guarantee evaporates.
     if (state.ptcMode) {
       cfg.toolFilter = ['PTC'];
+    } else if (state.vibe) {
+      // VIBE MODE: the director reads and verifies but does not edit. Worker-control tools plus the
+      // read set; Agent stays so a directory can start a persistent worker.
+      cfg.toolFilter = ['Read', 'Grep', 'Glob', 'FileLines', 'TodoList', 'Agent', 'AgentList',
+        'AgentMessage', 'AgentInterrupt', 'AgentClose', 'TaskList', 'TaskOutput', 'TaskStop', 'TaskWait'];
     } else if (state.plan) {
       cfg.toolFilter = ['Read', 'Grep', 'Glob'];
     } else if (state.focus) {
