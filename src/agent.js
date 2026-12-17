@@ -748,6 +748,8 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
     // constructed while a parent request was being built swapped the parent's tool
     // list mid-turn, silently stripping Edit/Bash from its next request.
     this.llm.setTools(filtered);
+    // Kept so a mid-turn model handoff can rebuild the LLM with the same tool list.
+    this._filteredTools = filtered;
     this.stopRequested = false;
     // Auto-compaction is allowed at most once per TURN (not per step). Reset here so
     // a caller that reuses one Agent across turns still gets a fresh allowance.
@@ -794,6 +796,29 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
     // auto-compaction in flight cannot be interrupted (Esc did nothing until the
     // summary request finished on its own).
     if (this._summaryLlm) { try { this._summaryLlm.abort(); } catch {} }
+  }
+
+  /**
+   * Switch the model for the REST of this turn (prewalk handoff).
+   *
+   * Rebuilds the LLM against the same tool list rather than mutating the old client, and keeps the
+   * turn's conversation — the next step's request goes to the new model with everything that was
+   * already said. Returns the resolved cfg, or null when the name does not resolve.
+   */
+  switchModel(name) {
+    const want = String(name || '').trim();
+    if (!want) return null;
+    // `resolveModelArg` accepts ANY name on the current provider, so a typo would silently switch
+    // to a model id that does not exist. Validate against the configured models when there are any.
+    const models = (this.cfg && this.cfg.raw && this.cfg.raw.models) || {};
+    if (Object.keys(models).length && !models[want]) return null;
+    let next;
+    try { next = resolveModelArg(this.cfg, want); } catch { return null; }
+    if (!next || !next.model) return null;
+    Object.assign(this.cfg, next);
+    this.llm = new LLM(this.cfg);
+    if (this._filteredTools) this.llm.setTools(this._filteredTools);
+    return next;
   }
 
   /**

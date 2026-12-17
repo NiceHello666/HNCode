@@ -230,6 +230,7 @@ import { markAllRead } from './team/mailbox.js';
 import { answerPermission, asPermissionRequest } from './team/permission.js';
 import { leadTeam, setLeadTeam, clearLeadTeam } from './session-core.js';
 import * as upd from './update.js';
+import { prewalkTarget, prewalkArmed, isImplementationTool } from './prewalk.js';
 import { renderTasksBrowser, handleTasksBrowserKey, visibleTasks } from './tasks-browser.js';
 import { renderRegistryBrowser, handleRegistryBrowserKey } from './registry-browser.js';
 import {
@@ -6430,6 +6431,13 @@ export function makeState({ cfg, session, opts }) {
     // PTC mode is per-SESSION for the same reason as focus: it changes which tools the model is even offered, so a
     // resume that forgot it would quietly hand the model a different toolset than the one it was working with.
     ptcMode: !!(session && session.ptcMode),
+    // PREWALK (/prewalk): plan on this session's model, then hand implementation to a cheaper model.
+    // Armed per session; `prewalkUsed` makes the handoff one-shot per arm, so the planning model is
+    // not brought back on every turn.
+    prewalk: !!(session && session.prewalk),
+    prewalkUsed: !!(session && session.prewalkUsed),
+    prewalkFrom: (session && session.prewalkFrom) || '',
+    prewalkInto: (session && session.prewalkInto) || '',
     // Swarm mode is per-SESSION (like plan/focus), not just per-config: it is
     // restored here and written by persistState(). Reading only config.toml left
     // it off after /sessions resume, /fork and a plain restart.
@@ -7075,6 +7083,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (key === 'effort') { cfg.effort = raw; state.effort = raw; }
       if (key === 'secondary_model') cfg.secondaryModel = raw;
       if (key === 'subagent_model') cfg.subagentModel = raw;
+      if (key === 'prewalk_into') cfg.prewalkInto = raw;
+      if (key === 'prewalk') cfg.prewalk = raw === true || raw === 'true';
       if (key === 'tool_result_max_bytes') cfg.toolResultMaxBytes = Number(raw);
       if (key === 'tool_result_preview_bytes') cfg.toolResultPreviewBytes = Number(raw);
       if (key === 'probe_timeout_ms') cfg.probeTimeoutMs = Number(raw);
@@ -8458,6 +8468,64 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       app(want
         ? uiText('Auto title: ON — the first message names the session.')
         : 'Auto title: OFF — the name comes only from /title.');
+      return;
+    }
+    case 'prewalk': {
+      // PREWALK: plan on this session's model, then hand implementation to the secondary model.
+      //
+      // `state.prewalk` arms it for this session; the handoff itself happens in runTurn's tool_start
+      // handler when the first implementation tool is about to run — that is the boundary between
+      // planning and implementation, and the one place the headless path shares.
+      const a = String(raw || '').trim().toLowerCase();
+      const into = prewalkTarget(cfg);
+      const mark = () => {
+        if (!session) return;
+        session.prewalk = !!state.prewalk;
+        session.prewalkUsed = !!state.prewalkUsed;
+        session.prewalkFrom = state.prewalkFrom || '';
+        session.prewalkInto = state.prewalkInto || '';
+        try { sess.saveSession(session); } catch { /* a preference; a save failure must not block the mode */ }
+      };
+      const statusLine = () => (state.prewalk
+        ? `Prewalk: on — plan on ${state.prewalkFrom || cfg.model || 'this model'}, implement on ${into || '(no secondary model configured)'}.`
+        : 'Prewalk: off. /prewalk on|off|restart');
+      if (a === '' || a === 'status') { app(statusLine()); return; }
+      if (a === 'on') {
+        if (!into) {
+          appErr(uiText('No secondary model configured. Set one with /secondary-model or prewalk_into in config.toml.'));
+          return;
+        }
+        state.prewalk = true;
+        state.prewalkUsed = false;
+        state.prewalkFrom = cfg.model || '';
+        state.prewalkInto = into;
+        mark();
+        app(statusLine());
+        return;
+      }
+      if (a === 'off') {
+        state.prewalk = false;
+        state.prewalkUsed = false;
+        mark();
+        app('Prewalk: off.');
+        return;
+      }
+      if (a === 'restart') {
+        // Go back to the planning model for the NEXT turn's planning phase. The current arm is reset so
+        // a new implementation tool hands off again after planning.
+        if (!into) { appErr(uiText('No secondary model configured. Set one with /secondary-model.')); return; }
+        const back = state.prewalkFrom || '';
+        if (back && back !== cfg.model) {
+          try { applyModel(state, cfg, resolveModelArg(cfg, back)); } catch { /* keep the current model */ }
+        }
+        state.prewalk = true;
+        state.prewalkUsed = false;
+        state.prewalkInto = into;
+        mark();
+        app(`Prewalk: restarted — planning on ${cfg.model || '(unset)'}, implementation on ${into}.`);
+        return;
+      }
+      appErr(uiText('Usage: /prewalk [on|off|restart]'));
       return;
     }
     case 'ptc': {
@@ -13682,15 +13750,42 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // something is demonstrably happening.
           state.hasActiveTools = true;
           state.lastTokenAt = Date.now();
+          sessHost.flushStream();
+          sessHost.settleThinking();
+          // PREWALK HANDOFF: the first implementation tool is where planning ends. One switch per arm.
+          if (isImplementationTool(e.name) && prewalkArmed(state, cfg)) {
+            const fromModel = cfg.model || '';
+            const into = prewalkTarget(cfg);
+            const switched = typeof agent.switchModel === 'function' ? agent.switchModel(into) : null;
+            state.prewalkUsed = true;
+            if (switched) {
+              state.prewalkFrom = state.prewalkFrom || fromModel;
+              state.prewalkInto = into;
+              if (session) {
+                session.prewalkUsed = true;
+                session.prewalkFrom = state.prewalkFrom;
+                session.prewalkInto = into;
+                session.model = cfg.model;
+              }
+              state.model = cfg.model;
+              state.provider = cfg.provider;
+              state.modelLabel = modelLabel(cfg) || cfg.model || '';
+              if (switched.maxContextTokens) state.ctxMax = switched.maxContextTokens;
+              state.ctxPercent = usagePercent(state.ctxTokens, state.ctxMax || 1);
+              try { sessHost.persistState(); } catch { /* best-effort */ }
+              viewCur.addChat({
+                role: 'system',
+                text: `Prewalk — planning done on ${fromModel || 'this model'}; implementation continues on ${into}.`,
+              });
+            }
+          }
           // A tool call means the model finished this step's reasoning and is now
           // acting on it, so the turn's text has to be fully on screen first: the tool
           // row is drawn UNDER the reply, and text still trickling in afterwards would
-          // push it back down. Draining the buffer here is what keeps that from
+          // push it back down. Draining the buffer above is what keeps that from
           // happening, and it settles the pending thinking block as a side effect (the
           // close marker rides in the same ordered queue).
           // The NEXT `think` event opens a new block under the tool output.
-          sessHost.flushStream();
-          sessHost.settleThinking();
           const dup = state.chat.some((m) => m.role === 'tool' && m.pending && m.id === e.id);
           if (!dup) {
             state.chat.push({ role: 'tool', toolName: e.name, toolArgs: {}, pending: true, id: e.id, streamContent: '', startAt: Date.now(), _conv: true });

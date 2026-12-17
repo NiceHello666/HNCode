@@ -134,6 +134,10 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'model', group: 'Delegation', label: 'Secondary model', hint: 'For side tasks: titles, compaction summaries' } },
   { key: 'subagent_model', ...str(''),
     ui: { tab: 'model', group: 'Delegation', label: 'Subagent model', hint: 'What the Agent tool uses; empty means the main model' } },
+  { key: 'prewalk_into', ...str(''),
+    ui: { tab: 'model', group: 'Delegation', label: 'Prewalk model', hint: 'Implementation model for /prewalk; empty uses the secondary model' } },
+  { key: 'prewalk', ...bool(false),
+    ui: { tab: 'model', group: 'Delegation', label: 'Prewalk', hint: 'Plan on this model, then hand implementation to prewalk_into' } },
   // FALLBACK CHAIN. A comma-separated list of model names, tried in order when the primary hits a quota
   // wall (429 / 402 / 529). Empty means no fallback. The chain lives as a TOML array in config.toml; a
   // string setting is what the schema can coerce, so it is split here.

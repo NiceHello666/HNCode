@@ -675,6 +675,11 @@ const b = baseUrl.replace(/\/+$/, '');
     // "use the session's model", which is the safe default: a model choice the user
     // never made should not be invented from a model list.
     secondaryModel: process.env.HNCODE_SECONDARY_MODEL || root.secondary_model || '',
+    // PREWALK (/prewalk): plan on the current model, then hand the implementation phase to a cheaper
+    // model. `prewalkInto` names that model (a model key in `models`); empty uses `secondaryModel`, and
+    // with neither set the feature is simply off. `prewalk` arms it per session.
+    prewalk: root.prewalk === true || root.prewalk === 'true',
+    prewalkInto: process.env.HNCODE_PREWALK_INTO || root.prewalk_into || '',
     // ADVISOR (`advisor_model`): a second model that reviews each step and may leave one note. DEFAULT OFF —
     // an empty string means no advisor — because every note costs one side request per step on the reader's
     // account. Set it to a model-pool name to turn it on.
