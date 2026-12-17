@@ -47,6 +47,9 @@ async function clientFor(server, root) {
   return started.client;
 }
 
+/** Shared with the LSP query tool so both reuse one server process per project. */
+export { clientFor };
+
 /** Stop every running server. Called on exit so no orphan process is left behind. */
 export async function stopLspClients() {
   const all = [...clients.values()];

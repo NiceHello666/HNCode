@@ -16,7 +16,7 @@ export const TOOL_NAMES = [
   'Git', 'AskUserQuestion', 'Agent', 'AgentSwarm',
   'TaskList', 'TaskOutput', 'TaskStop', 'TaskWait', 'TaskInput',
   'AgentList', 'AgentMessage', 'AgentInterrupt', 'AgentClose',
-  'NotebookEdit', 'Diagnostics', 'Memory', 'Goal',
+  'NotebookEdit', 'Diagnostics', 'LSP', 'Memory', 'Goal',
   'ActivateSkill', 'PTC',
   // The team set, exported by tools/team.js as TEAM_TOOL_SPECS.
   'TeamCreate', 'TeamDelete', 'SendMessage', 'TeamTaskCreate', 'TeamTaskUpdate',

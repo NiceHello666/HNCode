@@ -22,6 +22,7 @@ import { AgentListSpec, AgentMessageSpec, AgentInterruptSpec, AgentCloseSpec } f
 import { TEAM_TOOL_SPECS } from './team.js';
 import { spec as notebookSpec } from './notebook.js';
 import { spec as diagnosticsSpec } from './diagnostics.js';
+import { spec as lspSpec } from './lsp.js';
 import * as memoryMod from './memory.js';
 import * as goalMod from './goal.js';
 import * as activateSkillMod from './activate-skill.js';
@@ -59,6 +60,7 @@ const builtinTools = [
   AgentCloseSpec,
   notebookSpec,
   diagnosticsSpec,
+  lspSpec,
   memoryMod.spec,
   goalMod.spec,
   activateSkillMod.spec,
