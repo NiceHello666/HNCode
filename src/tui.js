@@ -3644,6 +3644,18 @@ function editorSelectionOnLine(ed, idx) {
 }
 
 /**
+ * The last row in `chat` that satisfies `pred`, or undefined.
+ *
+ * `[...chat].reverse().find(pred)` copies and reverses the WHOLE array on every call — on a long
+ * session that is tens of thousands of rows for a lookup that stops at the first match from the
+ * tail. This walks backward in place instead; 50 lookups on 200k rows measured 108 ms vs 0 ms.
+ */
+function findLastIn(chat, pred) {
+  for (let i = chat.length - 1; i >= 0; i--) if (pred(chat[i])) return chat[i];
+  return undefined;
+}
+
+/**
  * The transcript a NEW session opens with.
  *
  * THE MARK GOES FIRST, as an ordinary entry. It could have been drawn by the frame composer on the condition
@@ -11019,7 +11031,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     }
     case 'copy': {
-      const last = [...state.chat].reverse().find((m) => m.role === 'assistant' && (m.text || '').trim());
+      const last = findLastIn(state.chat, (m) => m.role === 'assistant' && (m.text || '').trim());
       if (!last) { appErr(uiText('No assistant message to copy.')); return; }
       try {
         if (process.platform === 'win32') cp.execSync('clip', { input: last.text });
@@ -11044,7 +11056,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       let title = '';
       let bodyText = '';
       if (isReply) {
-        const last = [...state.chat].reverse().find((m) => m.role === 'assistant' && (m.text || '').trim());
+        const last = findLastIn(state.chat, (m) => m.role === 'assistant' && (m.text || '').trim());
         if (!last) { appErr(uiText('No assistant reply to annotate.')); return; }
         title = uiText('Annotate the last reply');
         bodyText = String(last.text).replace(/\r\n/g, '\n');
@@ -13601,7 +13613,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // running. The TUI handled only `aborted`, so killing a long command left the `Using Bash` row
           // pulsing and printed no notice: the interrupt worked and looked like it had not.
           sessHost.flushStream();
-          const t = [...state.chat].reverse().find((m) => m.role === 'thinking' && m.pending);
+          const t = findLastIn(state.chat, (m) => m.role === 'thinking' && m.pending);
           if (t) t.pending = false;
           // Settle any RUNNING tool rows too. A tool interrupted mid-flight never gets its result, so
           // `pending` stayed true and the name kept pulsing forever.
@@ -13615,8 +13627,8 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         }
         if (e.type === 'steer') {
           // The agent injected a steered message into the running turn.
-          const qm = [...state.chat].reverse().find((m) => m.role === 'queued' && m.text === e.text)
-            || [...state.chat].reverse().find((m) => m.role === 'queued');
+          const qm = findLastIn(state.chat, (m) => m.role === 'queued' && m.text === e.text)
+            || findLastIn(state.chat, (m) => m.role === 'queued');
           if (qm) qm.role = 'steer';
           const qi = state.queued.indexOf(e.text);
           if (qi >= 0) state.queued.splice(qi, 1);
@@ -13655,7 +13667,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // deciding what to pass it.
           viewCur.renderSoon();
         } else if (e.type === 'tool_args') {
-          const entry = [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.id === e.id);
+          const entry = findLastIn(state.chat, (m) => m.role === 'tool' && m.pending && m.id === e.id);
           if (entry) {
             // Incremental scan: each chunk is parsed ONCE and the parse state
             // carries forward. Re-parsing the whole accumulated blob per chunk was
@@ -13677,8 +13689,8 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         } else if (e.type === 'tool_output') {
           // Live output from a running tool (Bash): append it to the matching
           // "Using …" row so the command's output is visible before it finishes.
-          const entry = [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.id === e.id)
-            || [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending);
+          const entry = findLastIn(state.chat, (m) => m.role === 'tool' && m.pending && m.id === e.id)
+            || findLastIn(state.chat, (m) => m.role === 'tool' && m.pending);
           if (entry) {
             // shipped over SSE on every patch, so leaving it unbounded grew the
             // chunk. Only the tail is ever displayed.
@@ -13722,8 +13734,8 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           }
           return;
         } else if (e.type === 'tool_use') {
-          const entry = [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.id === e.id)
-            || [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.toolName === e.name);
+          const entry = findLastIn(state.chat, (m) => m.role === 'tool' && m.pending && m.id === e.id)
+            || findLastIn(state.chat, (m) => m.role === 'tool' && m.pending && m.toolName === e.name);
           if (entry) {
             entry.toolArgs = { ...(entry.toolArgs || {}), ...(e.args || {}) };
             // AgentSwarm: turn the args into a live member list so the progress
@@ -13770,8 +13782,8 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
             for (const m of state.chat || []) if (m._stdinMode) m._stdinMode = false;
             viewCur.note('Command finished — input goes to the model again');
           }
-          const entry = [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.id === e.id)
-            || [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.toolName === e.name);
+          const entry = findLastIn(state.chat, (m) => m.role === 'tool' && m.pending && m.id === e.id)
+            || findLastIn(state.chat, (m) => m.role === 'tool' && m.pending && m.toolName === e.name);
           // A failed run must be visible on the TOOL line too: the status bullet
           // turns red (see messageLines).
           const failedRun = isFailureResult(e.content, e.name);
@@ -14026,7 +14038,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     if (agent.ctx && agent.ctx.tasks) state.tasks = agent.ctx.tasks;
     state.agent = null;
     try { viewCur.pubStatusField('tasks', Object.values(state.tasks || {}).map((t) => ({ id: t.id || t.taskId || '', kind: t.kind || 'bash', status: t.status || 'running', summary: t.summary || t.description || t.prompt || '', startedAt: t.startedAt || t.startAt || 0, agentId: t.agentId || '' }))); } catch { /* best-effort */ } 
-    const liveThink = [...state.chat].reverse().find((m) => m.role === 'thinking' && m.pending);
+    const liveThink = findLastIn(state.chat, (m) => m.role === 'thinking' && m.pending);
     if (liveThink) liveThink.pending = false;
     // The first turn also names the session. It runs HERE — after the answer is
     // complete — because the old code tried to parse a title out of the streamed
@@ -14068,10 +14080,10 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       // paced buffer can still be holding the tail of the reply (a burst drains over
       // seconds). Reading early summarised — and approved — a truncated plan.
       sessHost.flushStream();
-      const lastAssistant = [...state.chat].reverse().find((m) => m.role === 'assistant' && (m.text || '').trim());
+      const lastAssistant = findLastIn(state.chat, (m) => m.role === 'assistant' && (m.text || '').trim());
       // Prefer what arrived on the wire; fall back to scanning the prose for the
       // case where the tags were split across bubbles.
-      const streamedPlan = [...state.chat].reverse().find((m) => m.role === 'plan');
+      const streamedPlan = findLastIn(state.chat, (m) => m.role === 'plan');
       const planText = (streamedPlan && String(streamedPlan.text).trim())
         || extractPlan(lastAssistant ? lastAssistant.text : '');
       if (planText) {
@@ -14120,7 +14132,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           });
           if (edited) {
             // Keep the on-screen bubble in sync with the edited text.
-            const bubble = [...state.chat].reverse().find((m) => m.role === 'plan');
+            const bubble = findLastIn(state.chat, (m) => m.role === 'plan');
             if (bubble) { bubble.text = edited; bubble._cache = null; }
             approvedPlan = edited;
             outcome = 'approve';
@@ -18102,7 +18114,7 @@ export async function startTUI(opts) {
           refreshMenu(state);
         }
         else if (it.action === 'copy-last') {
-          const last = [...state.chat].reverse().find((m) => m.role === 'assistant' && (m.text || '').trim());
+          const last = findLastIn(state.chat, (m) => m.role === 'assistant' && (m.text || '').trim());
           if (last) copyToClipboard(last.text); else notice(uiText('No assistant message to copy'), 'error');
         } else if (it.action === 'clear') { state.selection = null; }
         else if (it.action === 'clear-composer') { state.composerSel = null; }
@@ -19026,7 +19038,7 @@ export async function startTUI(opts) {
       return;
     }
     if (t.key === 'c-y' && !state.editor && !overlayForKey) {
-      const target = [...state.chat].reverse().find((m) => m
+      const target = findLastIn(state.chat, (m) => m
         && (m.role === 'tool_result' || m.role === 'assistant')
         && String(m.text || '').trim());
       if (!target) { notice(uiText('Nothing to show yet'), 'info'); renderFrame(); return; }
