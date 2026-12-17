@@ -118,6 +118,9 @@ export const EVENTS = {
   // window draws text / boolean / enum fields from `schema` and answers with the values through the
   // `form_save` request. `message` is the server's own wording.
   'form-request': { fields: ['id', 'title', 'message', 'schema'] },
+  // A STREAM RULE FIRED (TTSR): the partial reply is discarded and the step retries with the rule
+  // notice in front of the model. `rule` names the rule file, `matched` the excerpt that fired it.
+  ttsr: { fields: ['rule', 'matched', 'source'] },
 };
 
 // The requests a front end may make.

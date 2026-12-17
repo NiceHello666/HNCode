@@ -5181,6 +5181,12 @@ function onTurnEvent({ sessionId, event }) {
         if (state.pinnedToBottom !== false) scrollToBottom();
       }
       return;
+    case 'ttsr': {
+      // A STREAM RULE FIRED: the partial reply was discarded and the step retries with the rule
+      // notice in front of the model. Say so, or the reader sees the answer cut off mid-word.
+      showContextNotice(`rule "${event.rule}" matched — response discarded, retrying`);
+      return;
+    }
     case 'aborted':
     case 'stopped':
       // THE STOP IS VISIBLE ALREADY. The reader pressed it, the marker went away and the composer

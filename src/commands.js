@@ -40,6 +40,7 @@ export const COMMANDS = [
   { name: 'tasks', aliases: ['task'], desc: 'Browse background tasks (full-screen panel)', priority: 80 },
   { name: 'swarm', desc: 'Toggle swarm mode: decompose work across parallel subagents', priority: 80, argumentHint: '[on|off]' },
   { name: 'vibe', desc: 'Director mode: read and verify while persistent background workers do the edits', priority: 80, argumentHint: '[on|off] | <prompt>' },
+  { name: 'ttsr', desc: 'Stream rules: stop a reply that matches a rule and retry with the rule in front of the model', priority: 60, argumentHint: '[on|off|reload]' },
   { name: 'subagent-model', aliases: ['swarm-sub-agent'], desc: 'Which model subagents run on, for both Agent and AgentSwarm (default = this session\u2019s model)', priority: 60, argumentHint: '[<model> | default]' },
   { name: 'prewalk', desc: 'Plan on this model, then hand implementation to the secondary model', priority: 60, argumentHint: '[on|off|restart]' },
   { name: 'compact', desc: 'Compact the conversation context (AI summary + keep last 20%)', priority: 80, argumentHint: '[ratio]' },

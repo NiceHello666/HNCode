@@ -232,6 +232,7 @@ import { answerPermission, asPermissionRequest } from './team/permission.js';
 import { leadTeam, setLeadTeam, clearLeadTeam } from './session-core.js';
 import * as upd from './update.js';
 import { prewalkTarget, prewalkArmed, isImplementationTool } from './prewalk.js';
+import { createTtsr, loadRules, rulesDir } from './ttsr.js';
 import { renderTasksBrowser, handleTasksBrowserKey, visibleTasks } from './tasks-browser.js';
 import { renderRegistryBrowser, handleRegistryBrowserKey } from './registry-browser.js';
 import {
@@ -8495,6 +8496,38 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         : 'Auto title: OFF — the name comes only from /title.');
       return;
     }
+    case 'ttsr': {
+      // TTSR STREAM RULES: `/ttsr` lists the loaded rules, `/ttsr reload` re-reads them from disk,
+      // `/ttsr off|on` disables/enables matching without deleting files.
+      //
+      // Rules live in `.hncode/rules/*.md` (workspace) and `~/.hncode/rules/*.md`. Each has a
+      // `condition` regex in its frontmatter; when the model's stream matches it, the partial
+      // reply is discarded and retried with the rule content as a harness note.
+      const sub = String(raw || '').trim().toLowerCase();
+      const ensure = () => {
+        if (!state.ttsr) state.ttsr = createTtsr(state.workspace || cfg.workspace || process.cwd());
+        return state.ttsr;
+      };
+      if (sub === 'reload') {
+        state.ttsr = createTtsr(state.workspace || cfg.workspace || process.cwd());
+        app(`TTSR: ${state.ttsr.rules.length} rule(s) loaded from ${rulesDir(state.workspace || cfg.workspace)}.`);
+        return;
+      }
+      if (sub === 'off' || sub === 'on') {
+        ensure().enabled = sub === 'on';
+        app(sub === 'on' ? 'TTSR on.' : 'TTSR off.');
+        return;
+      }
+      const m = ensure();
+      if (!m.rules.length) {
+        app(`TTSR: no rules found. Add Markdown files with a \`condition\` regex under ${rulesDir(state.workspace || cfg.workspace)}.`);
+        return;
+      }
+      const lines = [`TTSR: ${m.enabled ? 'on' : 'off'}, ${m.rules.length} rule(s):`];
+      for (const r of m.rules) lines.push(`  ${r.name} — /${(r.conditions || []).join('/')}/`);
+      sayPanel(lines.join('\n'));
+      return;
+    }
     case 'vibe': {
       // VIBE MODE: the session becomes a DIRECTOR over persistent background workers instead of
       // editing itself. `/vibe` toggles; `/vibe on|off` forces; `/vibe <prompt>` enters and submits
@@ -13550,6 +13583,9 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         // THE EXPERIMENT RECORD rides into the tool ctx, which Agent builds by spreading cfg.
         // Without it the Autoresearch tool sees no experiment and every action answers "mode off".
         autoresearch: state.autoresearch || null,
+        // STREAM RULES: the Agent checks every text/thinking/tool delta against these before it
+        // reaches the transcript, so a reply that breaks a project rule is aborted mid-stream.
+        ttsr: state.ttsr || null,
       },
       messages, onApproval,
       // Shell hooks are re-read per turn so an edit to hooks.json (or a /hooks
@@ -13838,6 +13874,18 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // leaving it out meant the row sat at zero through the longest part of a turn.
           sessHost.countOutputTokens(estimateTokensFloat(e.text));
           viewCur.renderSoon(); return;
+        }
+        if (e.type === 'ttsr') {
+          // A STREAM RULE FIRED: the partial reply is being discarded and retried with the rule
+          // notice in front of the model. Say so in the transcript — the reader otherwise sees the
+          // answer cut off mid-word and the model silently start over.
+          sessHost.flushStream();
+          viewCur.addChat({
+            role: 'warn',
+            text: `rule "${e.rule}" matched${e.matched ? `: ${String(e.matched).slice(0, 80)}` : ''} — response discarded, retrying`,
+          });
+          viewCur.renderSoon();
+          return;
         }
         if (e.type === 'aborted' || e.type === 'stopped') {
           // A TURN CAN STOP WITHOUT THE REQUEST BEING ABORTED.
@@ -14863,6 +14911,8 @@ export async function startTUI(opts) {
   // Mirror the session on the state so `/move` can rebind ONE binding and have every
   // consumer follow (see `replaceSession`).
   state.session = session;
+  // TTSR: load the stream rules once at startup. `/ttsr reload` re-reads them.
+  state.ttsr = createTtsr(cfg.workspace || session.workspace || process.cwd());
 
   // SPEECH INPUT, BUILT ON FIRST USE. `Dictation` owns the microphone and the recogniser, so
   // the key handler only has to say "down" and "up". A session that never dictates pays
