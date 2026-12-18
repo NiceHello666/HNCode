@@ -460,9 +460,10 @@ export class LLM {
     if (this.controller) { try { this.controller.abort(); } catch {} }
   }
 
-  // Simple non-streaming text request — used for internal tasks (e.g. context
-  // summarization during compaction) that should not surface a tool plan to the
-  // user. Returns the assistant's text content or null on failure.
+  // Simple text request for internal tasks (one-shot summarization, titles, recaps).
+  // Streams on the wire but accumulates the text internally so the caller gets the whole
+  // reply at the end and the user never sees it surface in the transcript. Returns the
+  // assistant's text content, '' for a capped-empty reply, or null on failure.
   //
   // `opts.noReasoning` / `opts.noTools` exist for the small one-shot requests:
   // a capped budget plus a reasoning model is what silently produced an empty
@@ -494,50 +495,94 @@ export class LLM {
     // This instance's tools, unless the caller opted out (internal one-shots).
     const bodyOpts = { ...opts, ...((this._tools && !opts.noTools) ? { tools: this._tools } : {}) };
     try {
+      // STREAMED ON THE WIRE, INVISIBLE TO THE READER: an internal request collects its text
+      // through the same streaming parser the turn uses, so it stays compatible with gateways
+      // that reject `stream: false` and sees partial data before the reply closes — the caller
+      // still gets one string, nothing reaches the transcript, and `tool_start` is ignored
+      // because an internal request must not surface a tool plan.
       const res = await fetch(cfg.endpoint, {
         method: 'POST',
         headers: (() => { const h = authHeaders(cfg); try { const out = runPatchSync('llmHeaders', { headers: h }, (c) => c); if (out && out.headers) return out.headers; } catch (e) {} return h; })(),
-        body: (() => { let b = buildBody(cfg, messages, false, bodyOpts); try { const out = runPatchSync('llmBody', { body: b, cfg }, (c) => c); if (out && out.body !== undefined) b = out.body; } catch (e) {} return b; })(),
+        body: (() => { let b = buildBody(cfg, messages, true, bodyOpts); try { const out = runPatchSync('llmBody', { body: b, cfg }, (c) => c); if (out && out.body !== undefined) b = out.body; } catch (e) {} return b; })(),
         signal: this.controller.signal,
       });
       if (!res || !res.ok) {
         let t = '';
         try { if (res) t = await res.text(); } catch {}
-        const status = res ? res.status : 'network';
         return null;
       }
-      const json = await res.json();
-      let text = '';
-      if (cfg.protocol === 'anthropic') {
-        for (const cb of (json.content || [])) {
-          if (cb.type === 'text' && cb.text) text += cb.text;
+      const contentType = String((res.headers && res.headers.get && res.headers.get('content-type')) || '');
+      // Some gateways ignore `stream: true` and return one JSON body; read that shape too.
+      if (!res.body || contentType.includes('application/json')) {
+        const json = await res.json();
+        if (cfg.protocol === 'anthropic') {
+          let text = '';
+          for (const cb of (json.content || [])) if (cb.type === 'text' && cb.text) text += cb.text;
+          if (text) return text;
+          return json.stop_reason === 'max_tokens' ? '' : null;
         }
-      } else if (cfg.protocol === 'responses') {
-        // Responses: text sits in `message` items' `output_text` parts. Some
-        // gateways also expose a top-level `output_text` convenience field.
-        if (typeof json.output_text === 'string') text = json.output_text;
-        else {
+        if (cfg.protocol === 'responses') {
+          if (typeof json.output_text === 'string' && json.output_text) return json.output_text;
+          let text = '';
           for (const item of (json.output || [])) {
             if (item && item.type === 'message' && Array.isArray(item.content)) {
               for (const c of item.content) if (c && c.type === 'output_text' && c.text) text += c.text;
             }
           }
+          if (text) return text;
+          return (json.incomplete_details && json.incomplete_details.reason === 'max_output_tokens') ? '' : null;
         }
-      } else {
         const msg = json.choices && json.choices[0] && json.choices[0].message;
-        if (msg && msg.content) text = msg.content;
+        const bodyText = msg && msg.content ? String(msg.content) : '';
+        if (bodyText) return bodyText;
+        return (json.choices && json.choices[0] && json.choices[0].finish_reason === 'length') ? '' : null;
       }
-      // An EMPTY reply that hit the output cap is a failure, not an answer. The
-      // title request used to receive `content: ""` + `finish_reason: "length"`
-      // and treat it as "the model had nothing to say", which is why the title
-      // was silently never generated (and never retried). Returning it marked
-      // lets the caller decide — the title path retries with a bigger budget.
+      // Streaming path: collect text from data events, ignore tools/reasoning, mark truncation.
+      let text = '';
+      let truncated = false;
+      let sawError = null;
+      const collector = (e) => {
+        if (!e) return;
+        if (e.type === 'data' && e.text) text += e.text;
+        else if (e.type === 'truncated') truncated = true;
+        else if (e.type === 'error') sawError = e.error || new Error('stream error');
+        // think/tool_start/tool_args/tool_end/usage are deliberately dropped: internal calls
+        // must not leak a tool plan or reasoning into the transcript.
+      };
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      const streamState = {
+        tools: new Map(), indexToId: {}, doneEmitted: false,
+        inThink: !!this._inThink, tagPending: this._tagPending || '', think: new Map(),
+      };
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          let idx;
+          while ((idx = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, idx).trim();
+            buf = buf.slice(idx + 1);
+            if (!line || line.startsWith(':')) continue;
+            const s = line.startsWith('data: ') ? line.slice(6) : (line.startsWith('data:') ? line.slice(5) : line);
+            if (s === '[DONE]') { finish(streamState, collector); break; }
+            if (processEvent(cfg.protocol, s, collector, streamState) === 'end') { finish(streamState, collector); break; }
+          }
+        }
+      } finally {
+        reader.releaseLock?.();
+        this._inThink = !!streamState.inThink;
+        this._tagPending = streamState.tagPending || '';
+      }
+      if (sawError) return null;
       if (!text) {
-        const truncated = cfg.protocol === 'anthropic'
-          ? (json.stop_reason === 'max_tokens')
-          : cfg.protocol === 'responses'
-            ? !!(json.incomplete_details && json.incomplete_details.reason === 'max_output_tokens')
-            : !!(json.choices && json.choices[0] && json.choices[0].finish_reason === 'length');
+        // An EMPTY reply that hit the output cap is a failure, not an answer. The
+        // title request used to receive `content: ""` + `finish_reason: "length"`
+        // and treat it as "the model had nothing to say", which is why the title
+        // was silently never generated (and never retried). Returning it marked
+        // lets the caller decide — the title path retries with a bigger budget.
         return truncated ? '' : null;
       }
       return text;
