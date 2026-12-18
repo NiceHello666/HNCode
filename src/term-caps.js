@@ -139,6 +139,11 @@ function emptyCaps() {
 
 let caps = emptyCaps();
 
+// supportsHyperlinks() memo, keyed on the env object it was asked about (usually
+// `process.env`). A WeakMap so a test that passes a throwaway object leaks nothing;
+// if the caller mutates the env object, delete the cache entry (tests do this).
+const hyperlinkCache = new WeakMap();
+
 /** Everything learned so far. Read by the renderer and the theme picker. */
 export function terminalCaps() { return caps; }
 
@@ -170,14 +175,27 @@ export function syncOutputUsable() {
  * list does not know.
  */
 export function supportsHyperlinks(env = process.env) {
+  // THE ENVIRONMENT IS READ ONCE. `process.env` is a Proxy, so every property read costs
+  // far more than reading a plain object — and this was called once per rendered row (via
+  // `hyperlinkText`), which made it 18% of a cold frame. The answer depends only on the
+  // env object, so it is memoised per env.
+  if (env && typeof env === 'object') {
+    const hit = hyperlinkCache.get(env);
+    if (hit !== undefined) return hit;
+  }
   const forced = env.HNCODE_NO_HYPERLINKS === '1' ? false
     : env.HNCODE_HYPERLINKS === '1' ? true
     : null;
-  if (forced !== null) return forced;
-  if (env.WT_SESSION) return true;                       // Windows Terminal
-  if (env.ITERM_SESSION_ID) return true;                 // iTerm2
-  const term = String(env.TERM || '') + String(env.TERM_PROGRAM || '');
-  return /kitty|alacritty|wezterm|foot|contour/i.test(term);
+  let out;
+  if (forced !== null) out = forced;
+  else if (env.WT_SESSION) out = true;                       // Windows Terminal
+  else if (env.ITERM_SESSION_ID) out = true;                 // iTerm2
+  else {
+    const term = String(env.TERM || '') + String(env.TERM_PROGRAM || '');
+    out = /kitty|alacritty|wezterm|foot|contour/i.test(term);
+  }
+  if (env && typeof env === 'object') hyperlinkCache.set(env, out);
+  return out;
 }
 
 /** Whether `ESC[>1u` may be sent. Unknown keeps the old default (on), so a terminal
