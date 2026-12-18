@@ -43,7 +43,7 @@ const {
   LIGHT_FRACTION, SPIN_TICK_MS, lightWidth, TAIL_CHARS, ANIM_FPS, FRAME_MS,
   STEP_MS, TOOL_STEP_MS, ENTRY_EXIT_CHARS, lightMargin, crossMs, REST_MS, cycleMs,
   lightOrigin, lightAt, shimmerText, glintFor, STEP_CHARS, SWEEP_TICKS, SWEEP_TRAVEL_PAD, bandCharsFor, framesPerChar,
-  breatheColour,
+  breatheColour, fadeIn01, fadeOut01, fadeEsc, breath01,
 } = anim;
 const {
   composerInput, pasteMarker, PASTE_MARKER_RE, expandPastes, highlightPasteMarkers,
@@ -3680,6 +3680,34 @@ function findLastIn(chat, pred) {
 }
 
 /**
+ * The colour a notice is drawn in, faded in and out from its stamp.
+ *
+ * A notice appears instantly and vanishes abruptly, which on a quiet status row reads as a glitch.
+ * `state._noticeAt` is stamped where the notice is raised (startTUI's `notice()`), the fade-in is
+ * 180ms, and the fade-out is the last 500ms of the four-second life. A row with no stamp (tests,
+ * a state assembled by hand) keeps the plain colour, so nothing that reads `state.notice` alone
+ * changes its look.
+ */
+const NOTICE_LIFE_MS = 4000;
+const NOTICE_IN_MS = 180;
+const NOTICE_OUT_MS = 500;
+function noticeFade(state) {
+  const base = state.noticeKind === 'error' ? C.red : C.gray;
+  const at = Number(state._noticeAt) || 0;
+  if (!at) return base;
+  const elapsed = Date.now() - at;
+  if (elapsed < 0) return base;
+  if (elapsed < NOTICE_IN_MS) {
+    return fadeEsc(base, C.bg, fadeIn01(elapsed, NOTICE_IN_MS));
+  }
+  const left = NOTICE_LIFE_MS - elapsed;
+  if (left < NOTICE_OUT_MS) {
+    return fadeEsc(base, C.bg, fadeOut01(left, NOTICE_OUT_MS));
+  }
+  return base;
+}
+
+/**
  * The transcript a NEW session opens with.
  *
  * THE MARK GOES FIRST, as an ordinary entry. It could have been drawn by the frame composer on the condition
@@ -5600,7 +5628,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     ? col(fitAnsi('Press Ctrl+C again to exit', w - visualCol(tipText) - 2), C.yellow)
     : (segCaption
       ? col(segCaption, C.white)
-      : (noticeH ? col(state.notice, state.noticeKind === 'error' ? C.red : C.gray) : ''));
+      : (noticeH ? col(state.notice, noticeFade(state)) : ''));
   lines.push(justify(leftText, tipText, w));
 
 
@@ -15383,9 +15411,12 @@ export async function startTUI(opts) {
     // half-substituted sentence reads worse than a correct English one.
     state.notice = noticeText(uiLang, String(text == null ? '' : text));
     state.noticeKind = kind;
+    // The paint path fades the notice in and out from this stamp; without it the text
+    // pops in and disappears abruptly.
+    state._noticeAt = Date.now();
     renderFrame();
     if (noticeTimer) clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => { state.notice = ''; renderFrame(); }, 4000);
+    noticeTimer = setTimeout(() => { state.notice = ''; state._noticeAt = 0; renderFrame(); }, 4000);
   }
 
   /**
@@ -15397,7 +15428,7 @@ export async function startTUI(opts) {
    */
   function clearNotice() {
     if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
-    if (state.notice) state.notice = '';
+    if (state.notice) { state.notice = ''; state._noticeAt = 0; }
   }
 
   function dims() {
@@ -17386,6 +17417,19 @@ export async function startTUI(opts) {
     renderSoon();
   }, FRAME_MS);
   if (animTimer.unref) animTimer.unref();
+
+  // NOTICE FADE ticker: animTimer only runs during a turn, so a notice raised while idle got its
+  // fade-in and fade-out drawn once and then never repainted — the text appeared at full contrast
+  // and varnished when its timer cleared. This ticks at the same frame rate, but only while a
+  // stamped notice is inside its fade-in or fade-out window; the steady four seconds in between
+  // costs nothing.
+  const noticeAnimTimer = setInterval(() => {
+    if (!state.notice || !state._noticeAt) return;
+    const elapsed = Date.now() - state._noticeAt;
+    const fadeOutFrom = 4000 - 500;
+    if (elapsed < 180 || elapsed >= fadeOutFrom) renderSoon();
+  }, FRAME_MS);
+  if (noticeAnimTimer.unref) noticeAnimTimer.unref();
 
   const TOK_WINDOW_MS = 1000;
   const tokTimer = setInterval(() => {
@@ -21331,6 +21375,7 @@ function titleFromPrompt(text) {
     if (gitTimer) clearInterval(gitTimer);
     if (scheduleTimer) clearInterval(scheduleTimer);
     if (animTimer) clearInterval(animTimer);
+    if (noticeAnimTimer) clearInterval(noticeAnimTimer);
     if (autoCheckTimer) clearInterval(autoCheckTimer);
     if (noticeTimer) clearTimeout(noticeTimer);
     if (escTimer) clearTimeout(escTimer);

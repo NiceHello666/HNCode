@@ -6,6 +6,12 @@
 import { C } from './colors.js';
 import { col, fitAnsi, wrapWords } from './text.js';
 import { uiText } from './i18n.js';
+import { breatheColour, breathePair, glintFor, reducedMotionOn, rgbEsc } from './animate.js';
+
+// The bright shade the running animations breathe toward: the accent lifted part-way to white,
+// so the pulse changes brightness within the same hue rather than jumping to a second colour.
+const TODO_PULSE_PEAK = glintFor([0, 215, 255]);
+const TITLE_RULE_PEAK = glintFor([70, 130, 180]);
 
 // ---- title strip ----------------------------------------------------------
 
@@ -38,6 +44,13 @@ export function renderTitleBar(state, w, hover, maxRows) {
   // strip were not there to be clicked. The word already says the session has no name.
   const textColor = hover ? C.heading : C.cyan;
   const ruleColor = hover ? C.cyan : C.border;
+  // AN ACTIVE COMPACTION MAKES THE RULE BREATHE — the same slow pulse the Working row has, one
+  // step of the theme's own border hue toward white, so the band reads as "working on it" without
+  // becoming a second colour. Idle frames keep `ruleColor` exactly, so nothing changes on screen
+  // when no work is in flight.
+  const pulse = state && state.running && state.compacting
+    ? breathePair(C.border, rgbEsc(TITLE_RULE_PEAK), Date.now(), 1800, reducedMotionOn(state))
+    : ruleColor;
   for (let i = 0; i < shownRows.length; i++) {
     let line = shownRows[i];
     if (i === shownRows.length - 1 && more) {
@@ -46,7 +59,7 @@ export function renderTitleBar(state, w, hover, maxRows) {
     }
     out.push(fitAnsi(PAD + col(line, textColor + C.bold), w));
   }
-  out.push(col('─'.repeat(w), ruleColor));
+  out.push(col('─'.repeat(w), pulse));
   return out;
 }
 
@@ -96,8 +109,14 @@ export function selectVisibleTodos(todos, max = TODO_MAX_VISIBLE) {
 }
 
 /** One todo line: a status mark and the title, coloured by status. */
-export function todoRow(todo, w) {
-  const mark = todo.status === 'in_progress' ? col('●', C.cyan + C.bold)
+export function todoRow(todo, w, state) {
+  // THE IN-PROGRESS MARKER BREATHES while a turn runs — the same slow pulse as the title rule,
+  // one shade of the cyan toward white, so the row the model is working on reads as alive. A
+  // stopped turn (or a hand-built state without one) keeps the flat cyan it always had.
+  const pulse = state && state.running && !reducedMotionOn(state)
+    ? breathePair(C.cyan + C.bold, rgbEsc(TODO_PULSE_PEAK) + C.bold, Date.now(), 1800, false)
+    : C.cyan + C.bold;
+  const mark = todo.status === 'in_progress' ? col('●', pulse)
     : todo.status === 'done' ? col('✓', C.green)
     : col('○', C.gray);
   const title = todo.status === 'in_progress' ? col(todo.title, C.white + C.bold)
@@ -172,7 +191,7 @@ export function renderTodoPanel(state, w, hoverTop, dragTop) {
   const want = todoRowCount(state);
   // CREATION ORDER, ALWAYS. Which rows fit is still the panel's decision — it takes the first `want` in order.
   const rows = todos.slice(0, want);
-  for (const t of rows) out.push(todoRow(t, w));
+  for (const t of rows) out.push(todoRow(t, w, state));
   const hidden = todos.length - rows.length;
   if (hidden > 0) {
     const counts = { done: 0, in_progress: 0, pending: 0 };

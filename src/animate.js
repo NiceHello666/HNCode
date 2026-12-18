@@ -544,3 +544,88 @@ export function breatheColour(rest, peak, phaseMs, cycleMs = 2400, reduced = fal
   const mix = (i) => Math.round(Number(a[i]) + (Number(b[i]) - Number(a[i])) * t);
   return `\x1b[38;2;${mix(1)};${mix(2)};${mix(3)}m`;
 }
+
+// ---- one-shot easing and surface helpers used by the chrome animations ----
+
+/** A smooth 0..1 ease-in-out over a cycle, so end frames meet without a seam. */
+export function breath01(phaseMs, cycleMs = 1800) {
+  const c = Math.max(1, cycleMs);
+  const at = ((phaseMs % c) + c) % c;
+  return 0.5 - 0.5 * Math.cos((at / c) * Math.PI * 2);
+}
+
+/** A one-shot fade-in: 0 at start, 1 at `dur` ms, clamped. */
+export function fadeIn01(elapsedMs, dur = 180) {
+  const t = Math.max(0, Math.min(1, elapsedMs / Math.max(1, dur)));
+  return 1 - (1 - t) * (1 - t);
+}
+
+/** A one-shot fade-out: 1 at 0, 0 at `dur` ms, clamped. */
+export function fadeOut01(elapsedMs, dur = 500) {
+  const t = Math.max(0, Math.min(1, elapsedMs / Math.max(1, dur)));
+  return 1 - t * t;
+}
+
+/** Extract the [r,g,b] of a truecolor SGR foreground escape, or null when it is a named/256 colour. */
+export function escRgb(esc, channelPrefix = '38;2;') {
+  const s = String(esc == null ? '' : esc);
+  const i = s.indexOf(channelPrefix);
+  if (i < 0) return null;
+  const m = /^(\d+);(\d+);(\d+)m/.exec(s.slice(i + channelPrefix.length));
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+/** A truecolor SGR foreground escape for an [r,g,b] triple. */
+export function rgbEsc(rgb) {
+  return `\x1b[38;2;${Math.round(rgb[0])};${Math.round(rgb[1])};${Math.round(rgb[2])}m`;
+}
+
+/**
+ * Blend two foreground SGR colours by `t` (0 = a, 1 = b), truecolor only.
+ * Falls back to `b` when either side is a named or 256-colour escape, so no row changes on such terminals.
+ */
+export function mixEsc(a, b, t) {
+  const ra = escRgb(a);
+  const rb = escRgb(b);
+  if (!ra || !rb) return t >= 1 ? b : a;
+  const k = Math.max(0, Math.min(1, t));
+  return rgbEsc([
+    ra[0] + (rb[0] - ra[0]) * k,
+    ra[1] + (rb[1] - ra[1]) * k,
+    ra[2] + (rb[2] - ra[2]) * k,
+  ]);
+}
+
+/**
+ * Mix a foreground colour toward a background SGR's RGB by `t` (0 = page colour, 1 = full foreground).
+ * Used to fade a notice in/out; non-truecolor falls back to the foreground.
+ */
+export function fadeEsc(fg, bg, t) {
+  const rf = escRgb(fg);
+  const rb = escRgb(bg, '48;2;');
+  if (!rf || !rb) return fg;
+  const k = Math.max(0, Math.min(1, t));
+  return rgbEsc([
+    rb[0] + (rf[0] - rb[0]) * k,
+    rb[1] + (rf[1] - rb[1]) * k,
+    rb[2] + (rf[2] - rb[2]) * k,
+  ]);
+}
+
+/**
+ * A slow breathing colour between two truecolor SGR foregrounds, by wall-clock phase.
+ *
+ * Used for chrome that should read as "alive" while work is in flight — the title rule, the
+ * active todo marker. Non-truecolor (or reduced motion) keeps `rest` unchanged.
+ */
+export function breathePair(rest, peak, phaseMs, cycleMs = 1800, reduced = false) {
+  const a = escRgb(rest);
+  const b = escRgb(peak);
+  if (reduced || !a || !b || !TRUECOLOR) return rest;
+  const k = 0.5 - 0.5 * Math.cos(((phaseMs % cycleMs) / Math.max(1, cycleMs)) * Math.PI * 2);
+  return rgbEsc([
+    a[0] + (b[0] - a[0]) * k,
+    a[1] + (b[1] - a[1]) * k,
+    a[2] + (b[2] - a[2]) * k,
+  ]);
+}
