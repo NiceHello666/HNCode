@@ -3742,22 +3742,56 @@ function pickerRise(stamp, state, restingRow, floorRow) {
   return Math.max(0, Math.round((1 - easeOut(elapsed, PICKER_RISE_MS, 'out-cubic')) * dist));
 }
 
-// A chrome LIST (the `/` menu, the `@` list) unfolds row by row over this many milliseconds:
-// the header appears first, then each row below it. Both the layout budget and the drawer ask
-// for the same count, so the frame never holds more rows than the geometry accounted for.
+// THE CARD LEAVES BY THE SAME DOOR: when it is dismissed it drops back down to the terminal's
+// bottom edge instead of vanishing. The distance is the whole way from its resting row to `h`;
+// the fall is LINEAR in rows so the top edge does not stall and then snap, then eases out only
+// over the last rows where it is already mostly off screen.
+const PICKER_FALL_MS = 180;
+function pickerFall(stamp, state, restingRow, floorRow) {
+  const at = Number(stamp) || 0;
+  if (!at || reducedMotionOn(state)) return floorRow - restingRow;
+  const elapsed = Date.now() - at;
+  if (elapsed < 0) return 0;
+  const dist = Math.max(0, floorRow - restingRow);
+  if (!dist) return 0;
+  if (elapsed >= PICKER_FALL_MS) return dist;
+  const t = elapsed / PICKER_FALL_MS;
+  // Ease-IN: gradual break from rest, then the panel picks up speed as it drops.
+  return Math.max(0, Math.round(dist * t * t));
+}
+
+// HOW FAR THROUGH ITS EXIT A DISMISSED CARD IS: 0 just dismissed, 1 once gone. A `null`
+// stamp means nothing is leaving. Reduced motion returns 1 immediately. The frame composer
+// keeps the ghost card visible with these rows while it falls, so the motion is real geometry
+// (composite, hitboxes, caret all offset) and not a faded snapshot.
+function pickerExitT(state) {
+  const at = Number(state && state._pickerClosedAt) || 0;
+  if (!at) return 0;
+  if (reducedMotionOn(state)) return 1;
+  const elapsed = Date.now() - at;
+  if (elapsed < 0) return 0;
+  if (elapsed >= PICKER_FALL_MS) return 1;
+  return elapsed / PICKER_FALL_MS;
+}
+
+// A chrome surface that has just opened (the `/` menu, the `@` list, a panel) ANIMATES ITS ROWS
+// IN over this many milliseconds: the layout budget and the renderer both ask for the same count,
+// so the reserved rows and the drawn rows cannot disagree. The stamp is set where that surface
+// opens, and cleared when it is dismissed — a dismissal stamps `_xCloseAt` separately below.
 const LIST_OPEN_MS = 150;
-/**
- * How many rows of a chrome list to reserve/draw right now.
- *
- * @param {object} state  carries the open timestamp (`_menuOpenAt` / `_mentionOpenAt`).
- * @param {number} full   the list's settled row count.
- * @param {number} stamp  the timestamp for THIS list.
- * @returns {number} rows to show; equals `full` when settled, reduced motion, or no stamp.
- */
-function listOpenCap(state, full, stamp) {
+function listOpenCap(state, full, stamp, closeStamp) {
   const n = Math.max(0, Math.round(full) || 0);
   if (!n || reducedMotionOn(state)) return n;
   const at = Number(stamp) || 0;
+  const closeAt = Number(closeStamp) || 0;
+  if (closeAt > 0) {
+    const elapsed = Date.now() - closeAt;
+    if (elapsed >= 0 && elapsed < LIST_OPEN_MS) {
+      const t = elapsed / LIST_OPEN_MS;
+      return Math.max(0, Math.min(n, Math.ceil(n * (1 - t * t))));
+    }
+    return 0;
+  }
   if (!at) return n;
   const elapsed = Date.now() - at;
   if (elapsed < 0 || elapsed >= LIST_OPEN_MS) return n;
@@ -3895,7 +3929,12 @@ export function composeFrame(state, cols, rows) {
   // straight over it, so /personal and /set-system-prompt showed only a caret.
   // The question prompt is deliberately NOT a dialog: it is a box above the
   // composer, so the transcript stays visible (see the `state.question` block).
-  const dialog = state.editor || state.picker || state.form || state.panel || null;
+  // A GHOST PICKER (a dismissed picker still falling) still counts as an overlay
+  // for its 180ms exit: the backdrop stays dimmed and clicks stay absorbed until it
+  // has left the screen, so the dismissal does not flash the composer live.
+  const ghostPicker = !state.picker && state._pickerGhost && pickerExitT(state) < 1;
+  const dialog = state.editor || state.picker || state.form || state.panel
+    || (ghostPicker ? {} : null);
 
 // TRUE TAKEOVER: an overlay that owns the whole body and REPLACES the composer.
 // The picker is deliberately excluded — it is a floating popup composited over the
@@ -4194,10 +4233,18 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // the field hitboxes stay BODY-relative until then.
     popupCard = { body, fieldBodyRows, typeBodyRow, typeOpts, anchor: null };
   }
-  if (state.picker) {
-    const pick = state.picker;
-    const query = state.pickerQuery || '';
-    const list = pickerFiltered(state);
+  // THE GHOST CARD: a dismissed picker is captured under `state._pickerGhost` so it can drop
+  // off the bottom edge while the transcript behind it comes back. It renders from the capture
+  // — the same body the live picker would draw — and its exit progress is `_pickerClosedAt`.
+  const pickerBody = state.picker
+    ? state.picker
+    : (state._pickerGhost && pickerExitT(state) < 1 ? state._pickerGhost : null);
+  if (pickerBody) {
+    const pick = pickerBody;
+    const query = state.picker ? (state.pickerQuery || '') : (pick._query || '');
+    const list = state.picker
+      ? pickerFiltered(state)
+      : (pick._items || []);
     const selIdx = Math.max(0, Math.min(list.length - 1, pick.sel || 0));
     // A rule row starts as a SENTINEL: the popup box is narrower than the
     // terminal, so a full-width rule computed here would not fit. The overlay
@@ -4232,12 +4279,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     let catBodyRow = -1;
     const catTabs = [];
     if (pick.categories && pick.categories.length > 1) {
-      const allItems = state.picker.items || [];
+      const allItems = pick.items || [];
       const cats = pick.categories;
       catBodyRow = body.length;
       body.push({
         __categories: true,
-        active: state.pickerCategory || cats[0],
+        active: (state.picker ? state.pickerCategory : pick._category) || cats[0],
         segments: cats.map((name, ci) => ({
           label: name,
           // Item count, so a tab says how much is behind it.
@@ -4683,8 +4730,16 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // The offset is applied to EVERY geometry the card produces — the composited layer, the
     // hitboxes (via `rowOf` below) — so the pointer and pixels cannot disagree while moving.
     // An anchored menu (right-click, at the pointer) does not rise: it opens where asked.
-    const slide = padTop != null ? 0 : pickerRise(state._pickerOpenAt, state, at, h);
-    const atDraw = at + slide;
+    //
+    // A GHOST CARD (a dismissed picker still falling) has no rise left — it uses `_pickerClosedAt`
+    // and the SAME geometry so the drop-off continues from wherever it was resting rather than
+    // snapping back to a rise frame.
+    const exiting = !state.picker && state._pickerGhost;
+    const rise = exiting ? 0 : (padTop != null ? 0 : pickerRise(state._pickerOpenAt, state, at, h));
+    const fall = exiting
+      ? pickerFall(state._pickerClosedAt, state, at, h)
+      : 0;
+    const atDraw = exiting ? at + fall : at + rise;
     // The card is a floating LAYER, composited cell-by-cell onto the row.
     //
     // It used to be `lines[r] = fit[i]`, a whole-string replacement, which also erased
@@ -15791,6 +15846,10 @@ export async function startTUI(opts) {
     // rising. The timestamp lives on the state, not the picker object, because the hitbox and
     // caret geometry follow the same offset — see `enterSlide` in the overlay step.
     state._pickerOpenAt = Date.now();
+    // A NEW PICKER CANCELS ANY GHOST STILL FALLING FROM THE LAST ONE, so the two cards never
+    // draw over each other and the exit of the old one cannot swallow the open of the new.
+    state._pickerGhost = null;
+    state._pickerClosedAt = 0;
     state.form = null;
     state.menuOpen = false; state.menuList = []; state.menuSel = 0;
     // The previous frame's hover described a DIFFERENT layout (the row the pointer
@@ -17522,15 +17581,17 @@ export async function startTUI(opts) {
   if (noticeAnimTimer.unref) noticeAnimTimer.unref();
 
   // CHROME MOTION ticker: the panels, the `/` menu, the `@` list and the picker card each
-  // animate for ~130-220 ms after they open. animTimer only runs during a turn, so an idle
-  // session would otherwise draw the first frame of an unfold and never the rest of it. This
-  // ticks at frame rate and repaints only while some surface is still inside its window.
+  // animate for ~130-220 ms after they open, and the picker's ghost falls for a further
+  // 180 ms.
+  // animTimer only runs during a turn, so an idle session would otherwise draw the first frame
+  // of an unfold and never the rest of it. This ticks at frame rate and repaints only while
+  // some surface is still inside its window.
   const chromeAnimTimer = setInterval(() => {
     const now = Date.now();
     const live = (stamp, ms) => { const at = Number(stamp) || 0; return at > 0 && now - at < ms; };
     if (live(state._menuOpenAt, 150) || live(state._mentionOpenAt, 150)
         || live(state._pickerOpenAt, 220) || live(state._todoOpenAt, 150)
-        || live(state._queueOpenAt, 150)) renderSoon();
+        || live(state._queueOpenAt, 150) || live(state._pickerClosedAt, 180)) renderSoon();
   }, FRAME_MS);
   if (chromeAnimTimer.unref) chromeAnimTimer.unref();
 
@@ -17789,14 +17850,40 @@ export async function startTUI(opts) {
   // `hoverHit` is dropped too: it is a SCREEN row, and the overlay's rows are about
   // to be replaced by the transcript. Keeping it left whatever now occupies that row
   // tinted — the highlight visibly stuck to unrelated text until the pointer moved.
+  //
+  // A PICKER IS NOT ERASED — IT'S HANDED TO THE GHOST. Clearing `state.picker` and
+  // stamping `_pickerClosedAt` lets the composer keep drawing the card from the
+  // captured `_pickerGhost` while it falls to the bottom edge (`pickerFall`), so the
+  // dismissal reads as a motion rather than a cut. The capture holds a frozen copy of
+  // everything the card's body needs (items, title, categories, hint, query) so
+  // closing does not mutate what is still on screen during the 180ms fall.
+  function capturePickerGhost() {
+    const p = state.picker;
+    if (!p) return null;
+    return {
+      ...p,
+      _items: Array.isArray(p.items) ? p.items.slice() : [],
+      _query: state.pickerQuery || '',
+      _category: state.pickerCategory || null,
+    };
+  }
+  // Close the current picker, whether from a pick, a click-outside or Esc. ONE place does
+  // the ghost capture, so the three paths cannot drift: each used to clear `state.picker`
+  // on its own, and only `dismissOverlay` would have carried the exit animation.
+  function closePicker() {
+    const cb = state.picker && state.picker.onCancel;
+    state._pickerGhost = capturePickerGhost();
+    state._pickerClosedAt = Date.now();
+    state._pickerOpenAt = 0;
+    state.picker = null;
+    state.pickerQuery = '';
+    state.pickerCategory = null;
+    if (cb) cb();
+  }
   function dismissOverlay() {
     state.hoverHit = null;
     if (state.picker) {
-      const cb = state.picker.onCancel;
-      state.picker = null;
-      state.pickerQuery = '';
-      state.pickerCategory = null;
-      if (cb) cb();
+      closePicker();
       return true;
     }
     if (state.form) { state.form = null; return true; }
@@ -17955,7 +18042,7 @@ export async function startTUI(opts) {
           // ANOTHER picker (the "Add model…" row) has already replaced `state.picker`,
           // and that new one is not the one asking to stay open.
           if (state.picker === before && state.picker.clickKeepsOpen && state.picker.footer) { renderFrame(); return true; }
-          if (done && state.picker === before) { state.picker = null; state.pickerQuery = ''; state.pickerCategory = null; }
+          if (done && state.picker === before) closePicker();
           renderFrame();
         }
         return true;
@@ -17982,7 +18069,7 @@ export async function startTUI(opts) {
         if (state.picker.onFooterPick) {
           const before = state.picker;
           if (state.picker.onFooterPick(hb.option) && state.picker === before) {
-            state.picker = null; state.pickerQuery = ''; state.pickerCategory = null;
+            closePicker();
           }
         }
         renderFrame();
@@ -20186,7 +20273,7 @@ export async function startTUI(opts) {
           state.picker.onFooterPick(foot.value);
         }
         const done = state.picker.onPick(item);
-        if (done && state.picker === pickerBefore) { state.picker = null; state.pickerQuery = ''; state.pickerCategory = null; }
+        if (done && state.picker === pickerBefore) closePicker();
         renderFrame();
         return;
       }
@@ -20227,15 +20314,11 @@ export async function startTUI(opts) {
         return;
       }
       if (t.key === 'escape') {
-        const cb = state.picker.onCancel;
-        state.picker = null;
-        state.pickerQuery = '';
-        state.pickerCategory = null;
         // Drop the hover highlight: its row numbering described the MENU, and the
         // transcript is about to take those rows back — leaving it tinted whatever
         // ended up there until the pointer moved again.
         state.hoverHit = null;
-        if (cb) cb();
+        closePicker();
         renderFrame();
         return;
       }
