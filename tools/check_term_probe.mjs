@@ -190,8 +190,9 @@ scenario.darkBorder = darkBorder;
 scenario.lightBorder = lightBorder;
 startTUI({ cfg, session, opts: {} }).catch(() => { /* the screen is what this checks */ });
 
-// Long enough for the probe (250ms at worst, ~1ms in practice) and a few frames.
-await new Promise((r) => setTimeout(r, 700));
+// Long enough for the probe (250ms at worst, ~1ms in practice), the 1s boot typewriter
+// reveal, and a few frames after it.
+await new Promise((r) => setTimeout(r, 1200));
 
 const all = chunks.join('');
 if (process.env.HNCODE_CAPS_DUMP) {
@@ -203,8 +204,10 @@ if (process.env.HNCODE_CAPS_DUMP) {
 // Allow the per-frame spacing: the characters are written one frame at a time, so they are not adjacent
 // in the flat stream. They ARE adjacent on screen, which is what the spacing between them represents here.
 const flat = all.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
-// The echo is painted last, so it sits in the tail of the stream.
-const typed = /h\s+e\s+l\s+l\s+o/.test(flat.slice(-400));
+// The composer's echo is painted as `hello` (letters adjacent in the stream); the
+// per-frame spacing variant is also accepted, and the scan covers the whole stream
+// because the boot typewriter keeps repainting for the first second.
+const typed = /h\s*e\s*l\s*l\s*o/.test(flat);
 
 let failures = 0;
 for (const [label, cond] of scenario.expect(all, terminalCaps(), { answeredQuery: () => answered }, typed)) {

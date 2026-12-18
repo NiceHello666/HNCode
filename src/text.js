@@ -13,6 +13,36 @@ export const ESC = '\x1b';
 export { expandTabs };
 
 /**
+ * The leading `cols` VISIBLE columns of a styled string, escapes kept intact.
+ *
+ * Used by the typewriter reveal: a row that has typed `cols` characters so far is this
+ * prefix, and the caller pads the rest of the row with spaces.
+ */
+export function sliceAnsi(s, cols) {
+  const str = String(s);
+  const max = Math.max(0, cols | 0);
+  let out = '';
+  let n = 0;
+  let i = 0;
+  while (i < str.length) {
+    if (str[i] === ESC) {
+      const m = /^\x1b\[[0-9;?]*[a-zA-Z]/.exec(str.slice(i))
+        || /^\x1b\[[0-9;?]* [a-zA-Z]/.exec(str.slice(i))
+        || /^\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/.exec(str.slice(i));
+      if (m) { out += m[0]; i += m[0].length; continue; }
+    }
+    const cp = str.codePointAt(i);
+    const ch = String.fromCodePoint(cp);
+    const cw = visualWidth(ch);
+    if (n + cw > max) break;
+    n += cw;
+    out += ch;
+    i += cp > 0xffff ? 2 : 1;
+  }
+  return out;
+}
+
+/**
  * Remove every escape sequence, leaving what the terminal would actually draw.
  *
  * THE NO-ESCAPE CASE IS FREE, AND IT IS MOST ROWS.

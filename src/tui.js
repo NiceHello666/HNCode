@@ -44,6 +44,7 @@ const {
   STEP_MS, TOOL_STEP_MS, ENTRY_EXIT_CHARS, lightMargin, crossMs, REST_MS, cycleMs,
   lightOrigin, lightAt, shimmerText, glintFor, STEP_CHARS, SWEEP_TICKS, SWEEP_TRAVEL_PAD, bandCharsFor, framesPerChar,
   breatheColour, fadeIn01, fadeOut01, fadeEsc, breath01, easeOut, openRows,
+  TYPEWRITER_MS, typewriterCount, typewriterSlice,
 } = anim;
 const {
   composerInput, pasteMarker, PASTE_MARKER_RE, expandPastes, highlightPasteMarkers,
@@ -3707,6 +3708,61 @@ function noticeFade(state) {
   return base;
 }
 
+/**
+ * The notice text as far as it has typed out: the same 1000ms typewriter reveal the
+ * boot screen uses, restarted whenever a notice is raised (`_noticeAt`).
+ */
+function noticeTyped(state) {
+  const at = Number(state._noticeAt) || 0;
+  if (!at) return state.notice;
+  const elapsed = Date.now() - at;
+  if (elapsed < 0) return state.notice;
+  return typewriterSlice(state.notice, elapsed, TYPEWRITER_MS, reducedMotionOn(state));
+}
+
+// THE BOOT TYPEWRITER: every screen row types out over this many milliseconds after the
+// first paint, so the interface arrives as writing rather than as a finished block. The
+// stamp is taken at the first paint (`state._bootAt`) and the reveal is per ROW: a row's
+// share of the 1000ms budget is proportional to its own visible columns, so short rows
+// finish quickly and a long line does not outlast the whole second.
+const BOOT_TYPEWRITER_MS = 1000;
+function bootReveal(padded, state) {
+  const at = Number(state && state._bootAt) || 0;
+  if (!at) return padded;
+  if (reducedMotionOn(state)) return padded;
+  const elapsed = Date.now() - at;
+  if (elapsed >= BOOT_TYPEWRITER_MS) return padded;
+  // Only rows with TEXT take part: the blank filler rows that pad a short screen to the
+  // frame height must not consume the budget, or the visible lines would all arrive in the
+  // first fraction of the second and the rest would be spent on empty space.
+  const content = padded.map((row) => {
+    if (isImageRow(row)) return null;
+    const plain = stripAnsi(row).trimEnd();
+    const textCols = plain.trim().length ? visualCol(plain) : 0;
+    return textCols > 0 ? { cols: visualCol(row), textCols } : null;
+  });
+  let totalChars = 0;
+  for (const c of content) if (c) totalChars += c.textCols;
+  if (totalChars <= 0) return padded;
+  const t = Math.max(0, elapsed / BOOT_TYPEWRITER_MS);
+  const typed = easeOut(t * BOOT_TYPEWRITER_MS, BOOT_TYPEWRITER_MS, 'out-cubic') * totalChars;
+  let seen = 0;
+  const out = padded.slice();
+  for (let i = 0; i < out.length; i++) {
+    const c = content[i];
+    if (!c) continue;
+    const row = out[i];
+    if (seen >= typed) {
+      out[i] = C.bg + ' '.repeat(Math.max(0, c.cols));
+    } else if (seen + c.textCols > typed) {
+      const cut = Math.max(0, Math.floor(typed - seen));
+      out[i] = C.bg + fitAnsi(sliceAnsi(row, cut), c.cols);
+    }
+    seen += c.textCols;
+  }
+  return out;
+}
+
 // A chrome surface that has just appeared (the `/` menu, the `@` list) slides into
 // place over this many milliseconds instead of popping in at its final coordinates. The distance
 // is an INTEGER number of rows so the frame's geometry never lands on a half row.
@@ -5758,7 +5814,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     ? col(fitAnsi('Press Ctrl+C again to exit', w - visualCol(tipText) - 2), C.yellow)
     : (segCaption
       ? col(segCaption, C.white)
-      : (noticeH ? col(state.notice, noticeFade(state)) : ''));
+      : (noticeH ? col(noticeTyped(state), noticeFade(state)) : ''));
   lines.push(justify(leftText, tipText, w));
 
 
@@ -5941,6 +5997,9 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const base = fitAnsi(l, w).replace(/\x1b\[0m/g, `\x1b[0m${C.bg}`);
     return C.bg + base;
   });
+  // THE BOOT TYPEWRITER: while the first second is still running every row is cut to its
+  // share of the reveal, so the interface types itself in from the top.
+  padded = bootReveal(padded, state);
   // Mixin seam: beforeRender - plugins may rewrite the painted lines. Runs before the
   // ANSI string is built so the change actually reaches the screen.
   try { const out = runPatchSync('beforeRender', { lines: padded, state, cols: w, rows: h }, (c) => c); if (out && Array.isArray(out.lines)) padded = out.lines; } catch (e) {}
@@ -17421,6 +17480,12 @@ export async function startTUI(opts) {
   // before renderFrame() with a blocking spawnSync git, which added ~330ms to
   // startup; now the frame draws at once and the badge appears when git answers.
   refreshGitInfo(state, { force: true });
+  // THE BOOT TYPEWRITER STARTS HERE: the first paint stamps `_bootAt`, and for the next
+  // second every row is revealed from the top down. A resumed session is already on
+  // screen, so only a session that starts with the startup mark types in.
+  if (Array.isArray(state.chat) && state.chat.length && state.chat[0] && state.chat[0].role === 'rich') {
+    state._bootAt = Date.now();
+  }
   renderFrame();
 
   // MCP: connect in the BACKGROUND, now that the UI is on screen. Each server
@@ -17575,14 +17640,14 @@ export async function startTUI(opts) {
   const noticeAnimTimer = setInterval(() => {
     if (!state.notice || !state._noticeAt) return;
     const elapsed = Date.now() - state._noticeAt;
-    const fadeOutFrom = 4000 - 500;
-    if (elapsed < 180 || elapsed >= fadeOutFrom) renderSoon();
+    const fadeOutFrom = NOTICE_LIFE_MS - NOTICE_OUT_MS;
+    if (elapsed < Math.max(NOTICE_IN_MS, TYPEWRITER_MS) || elapsed >= fadeOutFrom) renderSoon();
   }, FRAME_MS);
   if (noticeAnimTimer.unref) noticeAnimTimer.unref();
 
   // CHROME MOTION ticker: the panels, the `/` menu, the `@` list and the picker card each
-  // animate for ~130-220 ms after they open, and the picker's ghost falls for a further
-  // 180 ms.
+  // animate for ~130-220 ms after they open, the picker's ghost falls for a further 180 ms,
+  // and the boot screen types out over its first second.
   // animTimer only runs during a turn, so an idle session would otherwise draw the first frame
   // of an unfold and never the rest of it. This ticks at frame rate and repaints only while
   // some surface is still inside its window.
@@ -17591,7 +17656,8 @@ export async function startTUI(opts) {
     const live = (stamp, ms) => { const at = Number(stamp) || 0; return at > 0 && now - at < ms; };
     if (live(state._menuOpenAt, 150) || live(state._mentionOpenAt, 150)
         || live(state._pickerOpenAt, 220) || live(state._todoOpenAt, 150)
-        || live(state._queueOpenAt, 150) || live(state._pickerClosedAt, 180)) renderSoon();
+        || live(state._queueOpenAt, 150) || live(state._pickerClosedAt, 180)
+        || live(state._bootAt, BOOT_TYPEWRITER_MS)) renderSoon();
   }, FRAME_MS);
   if (chromeAnimTimer.unref) chromeAnimTimer.unref();
 

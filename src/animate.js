@@ -566,6 +566,38 @@ export function fadeOut01(elapsedMs, dur = 500) {
   return 1 - t * t;
 }
 
+/**
+ * The typewriter reveal: how many CHARACTERS of `text` are visible `elapsedMs` into a
+ * `dur`-ms reveal, clamped to `text.length`.
+ *
+ * The default duration is 1000ms, the user's ceiling: "everything is typeable, the whole
+ * boot screen types out within a second." Character count, not column count: a CJK glyph
+ * is one character and two columns, and the caller slices by character with `sliceAnsi`.
+ * Reduced motion returns the whole string at once.
+ */
+export const TYPEWRITER_MS = 1000;
+export function typewriterCount(elapsedMs, totalChars, dur = TYPEWRITER_MS, reduced = false) {
+  const n = Math.max(0, Math.round(totalChars) || 0);
+  if (!n) return 0;
+  if (reduced) return n;
+  const d = Math.max(1, dur);
+  const t = Math.max(0, Math.min(1, elapsedMs / d));
+  // Ease-out so the first glyphs arrive fast and the tail settles.
+  return Math.min(n, Math.ceil(easeOut(t * d, d, 'out-cubic') * n));
+}
+
+/**
+ * The same reveal for a single string: the leading `elapsedMs`/`dur` portion, ready to
+ * draw. Everything after the cut is the caller's padding, so a partially typed row never
+ * shifts the layout.
+ */
+export function typewriterSlice(text, elapsedMs, dur = TYPEWRITER_MS, reduced = false) {
+  const s = String(text == null ? '' : text);
+  const n = s.length;
+  if (!n || reduced) return s;
+  return s.slice(0, typewriterCount(elapsedMs, n, dur, false));
+}
+
 /** Extract the [r,g,b] of a truecolor SGR foreground escape, or null when it is a named/256 colour. */
 export function escRgb(esc, channelPrefix = '38;2;') {
   const s = String(esc == null ? '' : esc);
