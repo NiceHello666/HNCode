@@ -3707,7 +3707,7 @@ function noticeFade(state) {
   return base;
 }
 
-// A chrome surface that has just appeared (a picker card, the `/` menu, the `@` list) slides into
+// A chrome surface that has just appeared (the `/` menu, the `@` list) slides into
 // place over this many milliseconds instead of popping in at its final coordinates. The distance
 // is an INTEGER number of rows so the frame's geometry never lands on a half row.
 const ENTER_SLIDE_MS = 130;
@@ -3725,6 +3725,21 @@ function enterSlide(stamp, state) {
   const elapsed = Date.now() - at;
   if (elapsed < 0 || elapsed >= ENTER_SLIDE_MS) return 0;
   return Math.max(0, Math.round((1 - easeOut(elapsed, ENTER_SLIDE_MS, 'out-cubic')) * ENTER_SLIDE_ROWS));
+}
+
+// THE PICKER CARD RISES OUT OF THE COMPOSER: its opening animation starts flush against
+// the bottom chrome (above the composer) and slides UP to its centred position. The travel
+// distance is the whole distance from the composer top to the card's final row, so the motion
+// reads as "the panel came up from the input" rather than "it was always there".
+const PICKER_RISE_MS = 220;
+function pickerRise(stamp, state, restingRow, floorRow) {
+  const at = Number(stamp) || 0;
+  if (!at || reducedMotionOn(state)) return 0;
+  const elapsed = Date.now() - at;
+  if (elapsed < 0 || elapsed >= PICKER_RISE_MS) return 0;
+  const dist = Math.max(0, floorRow - restingRow);
+  if (!dist) return 0;
+  return Math.max(0, Math.round((1 - easeOut(elapsed, PICKER_RISE_MS, 'out-cubic')) * dist));
 }
 
 // A chrome LIST (the `/` menu, the `@` list) unfolds row by row over this many milliseconds:
@@ -4662,11 +4677,15 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // clamping to it pulled the card upwards on any frame with a short transcript,
     // which is exactly the tall-terminal case it was supposed to centre on.
     const at = Math.max(0, Math.min(h - fit.length, top));
-    // THE CARD SLIDES IN when it has just opened: a couple of rows low on the first frame,
-    // landing on `at` within ENTER_SLIDE_MS. The offset is applied to EVERY geometry the card
-    // produces — the composited layer, the hitboxes (via `rowOf` below) — so the pointer and
-    // the pixels cannot disagree while it is moving. Clamped so the card never leaves the frame.
-    const slide = enterSlide(state._pickerOpenAt, state);
+    // THE CARD RISES OUT OF THE COMPOSER when it has just opened: it starts at the bottom
+    // chrome's top row (just above the input) and slides up to its centred `at` in
+    // PICKER_RISE_MS. The offset is applied to EVERY geometry the card produces — the
+    // composited layer, the hitboxes (via `rowOf` below) — so the pointer and the pixels cannot
+    // disagree while it is moving. Clamped so the card never leaves the frame.
+    // An anchored menu (right-click, at the pointer) does not travel from the bottom: it opens
+    // where it was asked to, so only a centred picker rises.
+    const floorRow = Math.max(0, h - 4 - fit.length);
+    const slide = padTop != null ? 0 : pickerRise(state._pickerOpenAt, state, at, floorRow);
     const atDraw = Math.min(h - fit.length, at + slide);
     // The card is a floating LAYER, composited cell-by-cell onto the row.
     //
@@ -17505,14 +17524,14 @@ export async function startTUI(opts) {
   if (noticeAnimTimer.unref) noticeAnimTimer.unref();
 
   // CHROME MOTION ticker: the panels, the `/` menu, the `@` list and the picker card each
-  // animate for ~130-150 ms after they open. animTimer only runs during a turn, so an idle
+  // animate for ~130-220 ms after they open. animTimer only runs during a turn, so an idle
   // session would otherwise draw the first frame of an unfold and never the rest of it. This
   // ticks at frame rate and repaints only while some surface is still inside its window.
   const chromeAnimTimer = setInterval(() => {
     const now = Date.now();
     const live = (stamp, ms) => { const at = Number(stamp) || 0; return at > 0 && now - at < ms; };
     if (live(state._menuOpenAt, 150) || live(state._mentionOpenAt, 150)
-        || live(state._pickerOpenAt, 130) || live(state._todoOpenAt, 150)
+        || live(state._pickerOpenAt, 220) || live(state._todoOpenAt, 150)
         || live(state._queueOpenAt, 150)) renderSoon();
   }, FRAME_MS);
   if (chromeAnimTimer.unref) chromeAnimTimer.unref();
