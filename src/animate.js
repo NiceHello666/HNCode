@@ -629,3 +629,41 @@ export function breathePair(rest, peak, phaseMs, cycleMs = 1800, reduced = false
     a[2] + (b[2] - a[2]) * k,
   ]);
 }
+
+/**
+ * One-shot positional easing for panel and overlay transitions.
+ *
+ * `kind` picks the curve: 'out-cubic' overshoots nothing and lands fast (the default for something
+ * entering), 'in-out-cubic' is symmetric (a panel that grows in H while its rows settle), 'out-back'
+ * goes slightly past 1 and comes back — a small spring, used for a card that pops in.
+ *
+ * Returns 0..1 eased for `elapsed` ms over `dur` ms, clamped at both ends. `reduced` collapses it to
+ * 1 immediately, so a caller that multiplies a distance by this gives a motionless UI.
+ */
+export function easeOut(elapsed, dur, kind = 'out-cubic', reduced = false) {
+  if (reduced) return 1;
+  const d = Math.max(1, dur);
+  const x = Math.max(0, Math.min(1, elapsed / d));
+  if (kind === 'linear') return x;
+  if (kind === 'in-out-cubic') return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  if (kind === 'out-back') {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  }
+  return 1 - Math.pow(1 - x, 3);
+}
+
+/**
+ * How many rows of a panel should be visible `elapsedMs` after it opened — the height animation
+ * that lets a list UNFOLD instead of appearing at full size.
+ *
+ * Rounded DOWN and clamped to [0, total]: a fractional row would make the layout arithmetic and the
+ * drawn rows disagree (the same class of bug the height/render pairs in panels.js exist to prevent),
+ * so the count is always an integer a caller can use for both.
+ */
+export function openRows(elapsedMs, total, dur = 140) {
+  const n = Math.max(0, Math.round(total) || 0);
+  if (!n) return 0;
+  return Math.max(0, Math.min(n, Math.floor(easeOut(elapsedMs, dur, 'out-cubic') * n)));
+}

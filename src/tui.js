@@ -43,7 +43,7 @@ const {
   LIGHT_FRACTION, SPIN_TICK_MS, lightWidth, TAIL_CHARS, ANIM_FPS, FRAME_MS,
   STEP_MS, TOOL_STEP_MS, ENTRY_EXIT_CHARS, lightMargin, crossMs, REST_MS, cycleMs,
   lightOrigin, lightAt, shimmerText, glintFor, STEP_CHARS, SWEEP_TICKS, SWEEP_TRAVEL_PAD, bandCharsFor, framesPerChar,
-  breatheColour, fadeIn01, fadeOut01, fadeEsc, breath01,
+  breatheColour, fadeIn01, fadeOut01, fadeEsc, breath01, easeOut, openRows,
 } = anim;
 const {
   composerInput, pasteMarker, PASTE_MARKER_RE, expandPastes, highlightPasteMarkers,
@@ -3707,6 +3707,48 @@ function noticeFade(state) {
   return base;
 }
 
+// A chrome surface that has just appeared (a picker card, the `/` menu, the `@` list) slides into
+// place over this many milliseconds instead of popping in at its final coordinates. The distance
+// is an INTEGER number of rows so the frame's geometry never lands on a half row.
+const ENTER_SLIDE_MS = 130;
+const ENTER_SLIDE_ROWS = 2;
+/**
+ * Rows to offset a chrome surface that has just opened.
+ *
+ * @param {number} stamp  `state._xOpenAt`, stamped where that surface is created (0 = no motion).
+ * @param {object} state  for `reducedMotionOn`.
+ * @returns {number} rows still to slide (0 once settled, positive = sits lower and rises in).
+ */
+function enterSlide(stamp, state) {
+  const at = Number(stamp) || 0;
+  if (!at || reducedMotionOn(state)) return 0;
+  const elapsed = Date.now() - at;
+  if (elapsed < 0 || elapsed >= ENTER_SLIDE_MS) return 0;
+  return Math.max(0, Math.round((1 - easeOut(elapsed, ENTER_SLIDE_MS, 'out-cubic')) * ENTER_SLIDE_ROWS));
+}
+
+// A chrome LIST (the `/` menu, the `@` list) unfolds row by row over this many milliseconds:
+// the header appears first, then each row below it. Both the layout budget and the drawer ask
+// for the same count, so the frame never holds more rows than the geometry accounted for.
+const LIST_OPEN_MS = 150;
+/**
+ * How many rows of a chrome list to reserve/draw right now.
+ *
+ * @param {object} state  carries the open timestamp (`_menuOpenAt` / `_mentionOpenAt`).
+ * @param {number} full   the list's settled row count.
+ * @param {number} stamp  the timestamp for THIS list.
+ * @returns {number} rows to show; equals `full` when settled, reduced motion, or no stamp.
+ */
+function listOpenCap(state, full, stamp) {
+  const n = Math.max(0, Math.round(full) || 0);
+  if (!n || reducedMotionOn(state)) return n;
+  const at = Number(stamp) || 0;
+  if (!at) return n;
+  const elapsed = Date.now() - at;
+  if (elapsed < 0 || elapsed >= LIST_OPEN_MS) return n;
+  return Math.max(0, Math.min(n, Math.floor(easeOut(elapsed, LIST_OPEN_MS, 'out-cubic') * n)));
+}
+
 /**
  * The transcript a NEW session opens with.
  *
@@ -3862,7 +3904,7 @@ const takeover = state.editor || state.panel || null;
   // One row per input row, PLUS a rule above and below the composer.
   const composerBoxH = takeover ? 0 : composer.rows.length + 2;
   const menuItems = (state.menuOpen && state.menuList.length && !takeover)
-    ? Math.min(state.menuList.length, MAX_MENU) + 1
+    ? listOpenCap(state, Math.min(state.menuList.length, MAX_MENU) + 1, state._menuOpenAt)
     : 0;
   // The notice no longer reserves a row: it is drawn ON the context row (see the
   // bottom of this function), so `noticeH` only selects the colour there.
@@ -3894,7 +3936,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // the same budget — otherwise the frame overflows and the top trim eats the
   // transcript. Only one of the two can be open at a time (see refreshMention).
   const mentionItems = (state.mentionOpen && state.mentionList.length && !takeover)
-    ? Math.min(state.mentionList.length, MAX_MENU) + 1
+    ? listOpenCap(state, Math.min(state.mentionList.length, MAX_MENU) + 1, state._mentionOpenAt)
     : 0;
   const chromeH = todoH + queueH + btwH + workingH + composerBoxH + menuItems + mentionItems + STATUS_H + CTX_H;
   // NOTE the extra `- 1`: `bodyH` below is clamped to a MINIMUM of 1 row, so that
@@ -4620,6 +4662,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // clamping to it pulled the card upwards on any frame with a short transcript,
     // which is exactly the tall-terminal case it was supposed to centre on.
     const at = Math.max(0, Math.min(h - fit.length, top));
+    // THE CARD SLIDES IN when it has just opened: a couple of rows low on the first frame,
+    // landing on `at` within ENTER_SLIDE_MS. The offset is applied to EVERY geometry the card
+    // produces — the composited layer, the hitboxes (via `rowOf` below) — so the pointer and
+    // the pixels cannot disagree while it is moving. Clamped so the card never leaves the frame.
+    const slide = enterSlide(state._pickerOpenAt, state);
+    const atDraw = Math.min(h - fit.length, at + slide);
     // The card is a floating LAYER, composited cell-by-cell onto the row.
     //
     // It used to be `lines[r] = fit[i]`, a whole-string replacement, which also erased
@@ -4638,19 +4686,19 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       }
       return cells;
     });
-    pickerCard = { at, padLeft, boxW, height: fit.length, layer };
+    pickerCard = { at: atDraw, padLeft, boxW, height: fit.length, layer };
     // The card's rows, BODY-relative here and corrected with the same topPad/topTrim
     // as every other hitbox below. Recorded so the hitbox assembly step can drop the
     // controls UNDERNEATH the card: an overlay is modal, so a pointer inside it must
     // not tint or operate the transcript/composer behind it.
-    overlayCardRows = [at, at + fit.length - 1];
+    overlayCardRows = [atDraw, atDraw + fit.length - 1];
     // Panel-relative row/column of the CONTENT. `body` index 0 is the panel's blank
     // top pad row, and the rows are `' ' + text + ' '`, so the text starts one column in:
     //   row   at + 1 + bodyRow   (the +1 skips the blank pad row pushed above)
     //   col   padLeft + 1        (the +1 skips the leading pad space)
     // There is no border any more, so the old `+2` for the wall glyph is gone: using it
     // would have shifted every hover tint and click one column to the right.
-    const rowOf = (bodyRow) => at + 1 + bodyRow;
+    const rowOf = (bodyRow) => atDraw + 1 + bodyRow;
     const col0 = padLeft;
     const col1 = padLeft + boxW - 1;
     const contentCol0 = padLeft + 1;
@@ -4665,7 +4713,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // Everything registered BEFORE this point belongs to the transcript behind the
     // card; those hits are dropped once every row is known (see the hitbox assembly
     // step at the end of this function, which is where `overlayTop` is applied).
-    for (let i = 0; i < fit.length; i++) addHit(at + i, col0, col1, { kind: 'pickerBody' });
+    for (let i = 0; i < fit.length; i++) addHit(atDraw + i, col0, col1, { kind: 'pickerBody' });
     // Row-wide box hit FIRST: a click on the title/hint/border is INSIDE the
     // dialog (absorbed, no action) — only a click outside the box dismisses.
     // Both hitAt and resolveHoverHit iterate BACKWARD (last registered wins),
@@ -4676,7 +4724,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // Everything registered BEFORE this point belongs to the transcript behind the
     // card; those hits are dropped once every row is known (see the hitbox assembly
     // step at the end of this function, which is where `overlayTop` is applied).
-    for (let i = 0; i < fit.length; i++) addHit(at + i, col0, col1, { kind: 'pickerBody' });
+    for (let i = 0; i < fit.length; i++) addHit(atDraw + i, col0, col1, { kind: 'pickerBody' });
     if (ov.itemBodyRows) {
       ov.itemBodyRows.forEach((bi, j) => addHit(rowOf(bi), contentCol0, contentCol1, { kind: 'pickerItem', index: ov.first + j }));
     }
@@ -5383,7 +5431,11 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // The row is `│ content │`, and `insideW` is `w - 2`, so the content gets two columns less.
   const mInner = Math.max(1, insideW - 2);
   const menuRow = (content) => MPAD + col('│', C.border) + ' ' + fitAnsi(content, mInner) + ' ' + col('│', C.border);
-  if (state.menuOpen && state.menuList.length && !takeover) {
+  // THE LIST UNFOLDS IN: on the frames right after it opens, only the rows that have reached
+  // their place are drawn, and the layout budget (menuItems) reserves the same count.
+  const menuCap = listOpenCap(state, Math.min((state.menuList || []).length, MAX_MENU) + 1, state._menuOpenAt);
+  if (state.menuOpen && state.menuList && state.menuList.length && !takeover && menuCap > 0) {
+    const menuTop = lines.length;
     const totalMatches = state.menuList.length;
     const sel = state.menuSel + 1;
     const off = state.menuOffset || 0;
@@ -5394,6 +5446,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // suffix. `_argWord` marks which level a row belongs to.
     const isArgLevel = shown.some((c) => c._argWord);
     shown.forEach((cmd, j) => {
+      if (lines.length - menuTop >= menuCap - 1) return;
       const selected = off + j === state.menuSel;
       const mark = selected ? col('> ', C.cyan) : '  ';
       const label = isArgLevel && cmd._argWord
@@ -5419,13 +5472,15 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const footer = isArgLevel
       ? `(${sel}/${totalMatches})  ${tr('tui.hint.insertDismiss', 'Enter or Tab to insert · Esc to dismiss')}`
       : `(${sel}/${totalMatches})`;
-    lines.push(menuRow(col(footer, C.gray)));
+    if (lines.length - menuTop < menuCap) lines.push(menuRow(col(footer, C.gray)));
   }
 
   // Inline `@file` candidate list — the same widget as the `/` menu above, so the
   // two read as one mechanism. Shows the path, dims the directory prefix of a
   // nested entry so the BASENAME is what your eye lands on.
-  if (state.mentionOpen && state.mentionList.length && !takeover && !state.menuOpen) {
+  const mentionCap = listOpenCap(state, Math.min((state.mentionList || []).length, MAX_MENU) + 1, state._mentionOpenAt);
+  if (state.mentionOpen && state.mentionList && state.mentionList.length && !takeover && !state.menuOpen && mentionCap > 0) {
+    const mentionTop = lines.length;
     const totalMatches = state.mentionList.length;
     const sel = state.mentionSel + 1;
     // Render the VISIBLE WINDOW, but decide "is this row the selected one" by the
@@ -5435,6 +5490,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const off = windowOffset(state.mentionSel, state.mentionOffset, totalMatches);
     const shown = state.mentionList.slice(off, off + MAX_MENU);
     shown.forEach((it, j) => {
+      if (lines.length - mentionTop >= mentionCap - 1) return;
       const globalIndex = off + j;
       const selected = globalIndex === state.mentionSel;
       const mark = selected ? col('> ', C.cyan) : '  ';
@@ -5451,7 +5507,9 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       addHit(lines.length, 2, mInner, { kind: 'mentionItem', index: globalIndex });
       lines.push(menuRow(mark + label + ' '.repeat(pad)));
     });
-    lines.push(menuRow(col(`(${sel}/${totalMatches})  ${tr('tui.hint.insertDismiss', 'Enter or Tab to insert · Esc to dismiss')}`, C.gray)));
+    if (lines.length - mentionTop < mentionCap) {
+      lines.push(menuRow(col(`(${sel}/${totalMatches})  ${tr('tui.hint.insertDismiss', 'Enter or Tab to insert · Esc to dismiss')}`, C.gray)));
+    }
   }
 
   const cwd = state.cwd || '';
@@ -5719,7 +5777,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     cursorVisible = false;
   } else {
     const menuH = (state.menuOpen && state.menuList.length && !dialog)
-      ? Math.min(state.menuList.length, MAX_MENU) + 1 : 0;
+      ? listOpenCap(state, Math.min(state.menuList.length, MAX_MENU) + 1, state._menuOpenAt) : 0;
     // The `@file` list occupies the same rows as the `/` menu, and it pushes the
     // composer UP by exactly that many. This formula derives the caret's screen row
     // from the chrome BELOW the composer, so leaving the list out of `bottomChrome`
@@ -5727,7 +5785,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // several rows below the text it was editing. Must mirror `mentionItems` in the
     // layout budget above.
     const mentionH = (state.mentionOpen && state.mentionList.length && !dialog)
-      ? Math.min(state.mentionList.length, MAX_MENU) + 1 : 0;
+      ? listOpenCap(state, Math.min(state.mentionList.length, MAX_MENU) + 1, state._mentionOpenAt) : 0;
     // The confirm prompt is NOT a term here: it shares the tip row, which is already inside
     // STATUS_H, so counting it made the caret jump up a line every time Ctrl+C was pressed.
     const bottomChrome = STATUS_H + CTX_H + menuH + mentionH;
@@ -6875,6 +6933,8 @@ let argCompletionProvider = null;
 export function setArgCompletionProvider(fn) { argCompletionProvider = typeof fn === 'function' ? fn : null; }
 
 export function refreshMenu(state) {
+  const wasOpen = state.menuOpen === true;
+  const noteOpen = () => { if (!wasOpen && state.menuOpen) state._menuOpenAt = Date.now(); };
   const val = state.input || '';
   if (val === '' || !val.startsWith('/')) {
     state.menuOpen = false;
@@ -6896,6 +6956,7 @@ export function refreshMenu(state) {
     state.menuList = argMenu;
     state.menuSel = Math.min(state.menuSel, Math.max(0, state.menuList.length - 1));
     state.menuOpen = state.menuList.length > 0;
+    noteOpen();
     ensureMenuVisible(state);
     return;
   }
@@ -6912,6 +6973,7 @@ export function refreshMenu(state) {
     }));
     state.menuSel = Math.min(state.menuSel, Math.max(0, state.menuList.length - 1));
     state.menuOpen = state.menuList.length > 0;
+    noteOpen();
     ensureMenuVisible(state);
     return;
   }
@@ -6945,6 +7007,7 @@ export function refreshMenu(state) {
   state.menuList = [...cmdList, ...filteredSkills];
   state.menuSel = Math.min(state.menuSel, Math.max(0, state.menuList.length - 1));
   state.menuOpen = state.menuList.length > 0;
+  noteOpen();
   ensureMenuVisible(state);
 }
 
@@ -14349,7 +14412,11 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // that is already over. Emptying it here means every later reader sees "no todos", which is
           // the truth.
           const incoming = Array.isArray(e.todos) ? e.todos : [];
+          const hadTodos = Array.isArray(state.todos) && state.todos.length > 0;
           state.todos = todosAllComplete(incoming) ? [] : incoming;
+          // STAMPED WHEN THE PANEL OPENS so its rows unfold in over PANEL_OPEN_MS instead of
+          // appearing at full height; an update to an already-open list does not restart it.
+          if (!hadTodos && state.todos.length) state._todoOpenAt = Date.now();
           if (session) session.todos = state.todos;
           try { viewCur.pubStatusField('todos', [...state.todos]); } catch { /* best-effort */ }
         }
@@ -15703,6 +15770,10 @@ export async function startTUI(opts) {
     state.pickerQuery = '';
     state.pickerCategory = (state.picker.categories && state.picker.categories.length)
       ? (p.category || state.picker.categories[0]) : null;
+    // THE CARD SLIDES IN: stamped here so the first frames draw it a couple of rows low and
+    // rising. The timestamp lives on the state, not the picker object, because the hitbox and
+    // caret geometry follow the same offset — see `enterSlide` in the overlay step.
+    state._pickerOpenAt = Date.now();
     state.form = null;
     state.menuOpen = false; state.menuList = []; state.menuSel = 0;
     // The previous frame's hover described a DIFFERENT layout (the row the pointer
@@ -15812,7 +15883,9 @@ export async function startTUI(opts) {
         state.mentionList.push({ rel: label, isDir: false, isTask: true });
       }
     } catch { /* no task store: files only, as before */ }
+    const wasOpen = state.mentionOpen === true;
     state.mentionOpen = state.mentionList.length > 0;
+    if (!wasOpen && state.mentionOpen) state._mentionOpenAt = Date.now();
   }
 
   // Accept the highlighted candidate: replace the whole `@query` token.
@@ -17430,6 +17503,19 @@ export async function startTUI(opts) {
     if (elapsed < 180 || elapsed >= fadeOutFrom) renderSoon();
   }, FRAME_MS);
   if (noticeAnimTimer.unref) noticeAnimTimer.unref();
+
+  // CHROME MOTION ticker: the panels, the `/` menu, the `@` list and the picker card each
+  // animate for ~130-150 ms after they open. animTimer only runs during a turn, so an idle
+  // session would otherwise draw the first frame of an unfold and never the rest of it. This
+  // ticks at frame rate and repaints only while some surface is still inside its window.
+  const chromeAnimTimer = setInterval(() => {
+    const now = Date.now();
+    const live = (stamp, ms) => { const at = Number(stamp) || 0; return at > 0 && now - at < ms; };
+    if (live(state._menuOpenAt, 150) || live(state._mentionOpenAt, 150)
+        || live(state._pickerOpenAt, 130) || live(state._todoOpenAt, 150)
+        || live(state._queueOpenAt, 150)) renderSoon();
+  }, FRAME_MS);
+  if (chromeAnimTimer.unref) chromeAnimTimer.unref();
 
   const TOK_WINDOW_MS = 1000;
   const tokTimer = setInterval(() => {
@@ -20912,7 +20998,11 @@ function wheelStep(state, family) {
     // `runAgent` and start a turn on top of the history being rewritten. It is queued for the same reason a
     // turn's message is: the work in flight owns the transcript until it finishes.
     if (state.running) {
+      const hadQueued = Array.isArray(state.queued) && state.queued.length > 0;
       state.queued.push(text);
+      // A QUEUE PANEL THAT JUST APPEARED UNFOLDS IN — stamped only on the transition from
+      // empty to non-empty, so queueing a second message does not restart the animation.
+      if (!hadQueued) state._queueOpenAt = Date.now();
       // QUEUED, not steered: the message waits and becomes its own turn once
       // this one finishes (the drain after agent.run()). It must NOT be handed
       // to the running turn — Ctrl-S is the explicit "inject it now" shortcut.
@@ -21376,6 +21466,7 @@ function titleFromPrompt(text) {
     if (scheduleTimer) clearInterval(scheduleTimer);
     if (animTimer) clearInterval(animTimer);
     if (noticeAnimTimer) clearInterval(noticeAnimTimer);
+    if (chromeAnimTimer) clearInterval(chromeAnimTimer);
     if (autoCheckTimer) clearInterval(autoCheckTimer);
     if (noticeTimer) clearTimeout(noticeTimer);
     if (escTimer) clearTimeout(escTimer);

@@ -6,12 +6,28 @@
 import { C } from './colors.js';
 import { col, fitAnsi, wrapWords } from './text.js';
 import { uiText } from './i18n.js';
-import { breatheColour, breathePair, glintFor, reducedMotionOn, rgbEsc } from './animate.js';
+import { breatheColour, breathePair, glintFor, openRows, reducedMotionOn, rgbEsc } from './animate.js';
 
 // The bright shade the running animations breathe toward: the accent lifted part-way to white,
 // so the pulse changes brightness within the same hue rather than jumping to a second colour.
 const TODO_PULSE_PEAK = glintFor([0, 215, 255]);
 const TITLE_RULE_PEAK = glintFor([70, 130, 180]);
+
+// ---- open-unfold motion ---------------------------------------------------
+// A panel does not appear at full height: it unfolds row by row over this many milliseconds.
+// The cap is always an INTEGER, and BOTH the height function and the renderer ask for it, so the
+// reserved rows and the drawn rows cannot disagree.
+const PANEL_OPEN_MS = 150;
+function openCap(stamp, full, state) {
+  const n = Math.max(0, Math.round(full) || 0);
+  if (!n) return 0;
+  if (reducedMotionOn(state)) return n;
+  const at = Number(stamp) || 0;
+  if (!at) return n;
+  const elapsed = Date.now() - at;
+  if (elapsed < 0 || elapsed >= PANEL_OPEN_MS) return n;
+  return openRows(elapsed, n, PANEL_OPEN_MS);
+}
 
 // ---- title strip ----------------------------------------------------------
 
@@ -176,7 +192,7 @@ export function todoPanelHeight(state) {
   if (todoListFinished(state)) return 0;
   const rows = todoRowCount(state);
   const extra = todos.length > rows ? 1 : 0; // the "… +N more" hint
-  return 2 + rows + extra; // rule + heading + rows (+ hint)
+  return openCap(state._todoOpenAt, 2 + rows + extra, state); // rule + heading + rows (+ hint)
 }
 
 export function renderTodoPanel(state, w, hoverTop, dragTop) {
@@ -184,11 +200,16 @@ export function renderTodoPanel(state, w, hoverTop, dragTop) {
   if (!todos.length) return [];
   // A finished list draws NOTHING, matching `todoPanelHeight` returning 0 for the same state.
   if (todoListFinished(state)) return [];
+  const want = todoRowCount(state);
+  const extra = todos.length > want ? 1 : 0;
+  // THE SAME CAP `todoPanelHeight` RESERVED ROWS FOR: on the frame the panel opens, only the
+  // rows that have unfolded so far are drawn, and the layout budget shrinks with them.
+  const cap = openCap(state._todoOpenAt, 2 + want + extra, state);
+  if (cap <= 0) return [];
   const out = [];
   const ruleColor = dragTop ? C.scrollThumbActive : (hoverTop ? C.hover : C.border);
   out.push(col('─'.repeat(w), ruleColor));
   out.push(col(uiText('  Todo'), C.cyan + C.bold));
-  const want = todoRowCount(state);
   // CREATION ORDER, ALWAYS. Which rows fit is still the panel's decision — it takes the first `want` in order.
   const rows = todos.slice(0, want);
   for (const t of rows) out.push(todoRow(t, w, state));
@@ -202,7 +223,7 @@ export function renderTodoPanel(state, w, hoverTop, dragTop) {
     // has to be discoverable.
     out.push(col(`  ${uiText(`… +${hidden} more`)}${dist ? ` (${dist})` : ''} ${uiText('· ctrl+t to expand · drag the top rule to resize')}`, C.gray));
   }
-  return out;
+  return out.slice(0, cap);
 }
 
 // ---- queue panel ----------------------------------------------------------
@@ -235,7 +256,7 @@ export function queuePanelHeight(state) {
   if (!queued.length) return 0;
   const rows = queueRowCount(state);
   const extra = queued.length > rows ? 1 : 0; // the "… +N more" hint
-  return 2 + rows + extra; // rule + heading + rows (+ hint)
+  return openCap(state._queueOpenAt, 2 + rows + extra, state); // rule + heading + rows (+ hint)
 }
 
 /**
@@ -247,13 +268,16 @@ export function queuePanelHeight(state) {
 export function renderQueuePanel(state, w, hoverTop, dragTop) {
   const queued = state.queued || [];
   if (!queued.length) return [];
+  const want = queueRowCount(state);
+  const extra = queued.length > want ? 1 : 0;
+  const cap = openCap(state._queueOpenAt, 2 + want + extra, state);
+  if (cap <= 0) return [];
 
   const out = [];
   const ruleColor = dragTop ? C.scrollThumbActive : (hoverTop ? C.hover : C.border);
   out.push(col('─'.repeat(w), ruleColor));
   out.push(col(uiText('  Queue'), C.cyan + C.bold));
 
-  const want = queueRowCount(state);
   const rows = queued.slice(0, want);
   for (const text of rows) {
     // Collapse to a single line, so one queued message is one row however it was typed.
