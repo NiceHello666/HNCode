@@ -468,21 +468,28 @@ export class LLM {
   // a capped budget plus a reasoning model is what silently produced an empty
   // title (see buildBody), and an internal request has no tools to call.
   async requestText(messages, opts = {}) {
-    // One silent retry on FAILURE (null). These one-shot requests (title,
-    // compaction summary) have no outer retry loop, and a single transient
-    // 429/network blip used to come back as null — which the compaction path
-    // treated as "no summary" and trimmed the history over. `''` (capped-empty)
-    // is a meaningful verdict for the caller and is NOT retried here.
+    // One silent retry when NO TEXT came back. `null` is a failed request (429/network blip), and
+    // `''` is a reply cut off at the output cap with nothing in it — a reasoning model that spent
+    // the whole budget on `reasoning_content`. Both mean "no text": the compaction path turned a
+    // single truncated-empty reply into an empty summary and cancelled the compaction, so the
+    // retry covers it, doubling the output cap because the same budget would be spent the same way.
     let out = await this._requestTextOnce(messages, opts);
-    if (out === null && !(this.controller && this.controller.signal.aborted)) {
-      await new Promise((r) => setTimeout(r, 400));
-      out = await this._requestTextOnce(messages, opts);
+    if ((out === null || out === '') && !(this.controller && this.controller.signal.aborted)) {
+      if (out === null) await new Promise((r) => setTimeout(r, 400));
+      const cap = Number(this.cfg && this.cfg.maxOutputTokens) || 0;
+      const retryOpts = out === ''
+        ? { ...opts, maxOutputTokens: Math.min(Math.max(cap * 2, 2048), 16384) }
+        : opts;
+      out = await this._requestTextOnce(messages, retryOpts);
     }
     return out;
   }
 
   async _requestTextOnce(messages, opts = {}) {
-    const cfg = this.cfg;
+    // A retry may carry a larger output cap; spread a copy so `this.cfg` itself is untouched.
+    const cfg = Number(opts.maxOutputTokens) > 0
+      ? { ...this.cfg, maxOutputTokens: Number(opts.maxOutputTokens) }
+      : this.cfg;
     this.controller = new AbortController();
     // This instance's tools, unless the caller opted out (internal one-shots).
     const bodyOpts = { ...opts, ...((this._tools && !opts.noTools) ? { tools: this._tools } : {}) };
