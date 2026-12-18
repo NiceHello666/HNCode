@@ -17481,11 +17481,9 @@ export async function startTUI(opts) {
   // startup; now the frame draws at once and the badge appears when git answers.
   refreshGitInfo(state, { force: true });
   // THE BOOT TYPEWRITER STARTS HERE: the first paint stamps `_bootAt`, and for the next
-  // second every row is revealed from the top down. A resumed session is already on
-  // screen, so only a session that starts with the startup mark types in.
-  if (Array.isArray(state.chat) && state.chat.length && state.chat[0] && state.chat[0].role === 'rich') {
-    state._bootAt = Date.now();
-  }
+  // second every row is revealed from the top down — for a fresh session AND for one
+  // continued/resumed from disk, which also opens through this first paint.
+  state._bootAt = Date.now();
   renderFrame();
 
   // MCP: connect in the BACKGROUND, now that the UI is on screen. Each server
