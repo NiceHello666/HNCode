@@ -4677,16 +4677,14 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // clamping to it pulled the card upwards on any frame with a short transcript,
     // which is exactly the tall-terminal case it was supposed to centre on.
     const at = Math.max(0, Math.min(h - fit.length, top));
-    // THE CARD RISES OUT OF THE COMPOSER when it has just opened: it starts at the bottom
-    // chrome's top row (just above the input) and slides up to its centred `at` in
-    // PICKER_RISE_MS. The offset is applied to EVERY geometry the card produces — the
-    // composited layer, the hitboxes (via `rowOf` below) — so the pointer and the pixels cannot
-    // disagree while it is moving. Clamped so the card never leaves the frame.
-    // An anchored menu (right-click, at the pointer) does not travel from the bottom: it opens
-    // where it was asked to, so only a centred picker rises.
-    const floorRow = Math.max(0, h - 4 - fit.length);
-    const slide = padTop != null ? 0 : pickerRise(state._pickerOpenAt, state, at, floorRow);
-    const atDraw = Math.min(h - fit.length, at + slide);
+    // THE CARD RISES FROM THE TERMINAL'S BOTTOM EDGE: its top row starts at screen row
+    // `h` (fully below the screen) and slides up to its resting `at` over PICKER_RISE_MS,
+    // so it emerges from the bottom of the terminal rather than from just above the composer.
+    // The offset is applied to EVERY geometry the card produces — the composited layer, the
+    // hitboxes (via `rowOf` below) — so the pointer and pixels cannot disagree while moving.
+    // An anchored menu (right-click, at the pointer) does not rise: it opens where asked.
+    const slide = padTop != null ? 0 : pickerRise(state._pickerOpenAt, state, at, h);
+    const atDraw = at + slide;
     // The card is a floating LAYER, composited cell-by-cell onto the row.
     //
     // It used to be `lines[r] = fit[i]`, a whole-string replacement, which also erased
