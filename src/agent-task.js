@@ -324,6 +324,13 @@ function bgHeadline(status, kind) {
 
 function bgDetail(task) {
   const parts = [];
+  // THE TASK'S ID LEADS THE DETAIL. The headline says WHAT happened ("bash task
+  // completed in background") but not WHICH one — a session with several background
+  // tasks, or one the reader has lost track of, had no way to connect the card back
+  // to the `bg` id the transcript showed when it started. The id is the handle the
+  // TaskOutput tool and the task list both use.
+  const id = String(task.taskId || '');
+  if (id) parts.push(id);
   const description = bgTruncate(task.description);
   if (description !== undefined) parts.push(description);
 

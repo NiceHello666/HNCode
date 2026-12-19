@@ -1161,6 +1161,11 @@ export function tintRange(row, col0, col1, amount = 1) {
     }
     return C.hover;
   };
+  // THE HOVER IS A COLOUR, NOT A BOLD. `C.hover` carries a BOLD, and on the status line —
+  // a plain white model name — the weight was the only visible difference, and a bold
+  // white on a dark page read as a jump rather than a fade. Strip it: the tint is the
+  // colour alone.
+  const hoverColour = () => String(blendFor()).replace(/\x1b\[1m/g, '');
   while (i < s.length) {
     if (s[i] === ESC) {
       const m = /^\x1b\[[0-9;?]*[a-zA-Z]/.exec(s.slice(i))
@@ -1181,7 +1186,7 @@ export function tintRange(row, col0, col1, amount = 1) {
         // the hover codes themselves, which would otherwise stack on every pass.
         // The blend is recomputed per run because `cur` changed: each chunk fades
         // from its OWN colour toward the hover colour, not from black.
-        if (tinting) { hover = blendFor(); out += hover; }
+        if (tinting) { hover = hoverColour(); out += hover; }
         i += seq.length;
         continue;
       }
@@ -1190,7 +1195,7 @@ export function tintRange(row, col0, col1, amount = 1) {
     const ch = String.fromCodePoint(cp);
     const cw = visualWidth(ch);
     const want = col >= col0 && col < col1;
-    if (want && !tinting) { hover = blendFor(); out += hover; tinting = true; }
+    if (want && !tinting) { hover = hoverColour(); out += hover; tinting = true; }
     else if (!want && tinting) { out += C.reset + cur; tinting = false; }
     out += ch;
     col += cw;
