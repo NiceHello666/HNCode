@@ -1147,6 +1147,7 @@ export const NOTICE_ZH = {
   "Typing `/` opens the command palette": "输入 `/` 打开命令面板",
   "Compaction complete": "压缩完成",
   "Compaction cancelled": "压缩已取消",
+  "Compaction failed": "压缩失败",
   "Compacting context…": "正在压缩上下文…",
   " thinking…": " 思考中…",
   "(no data)": "（无内容）",

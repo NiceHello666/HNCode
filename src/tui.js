@@ -3407,15 +3407,42 @@ function dimRange(row, from, to, amount = 1) {
     if (full) {
       style = faded ? faded + C.dim + withoutFill : cell.style + C.dim;
     } else {
-      // A partial fade blends the fill toward its dimmed form and leaves the glyph
-      // untouched. `faded` can be '' at 256 colours or when the fill already sits at
-      // the page — fall through to the undimmed style in those cases.
+      // A partial fade must CHANGE the cell, or the backdrop only has two states —
+      // undimmed, then fully dimmed the moment `k` hits 1 — and the open/close reads as
+      // two sudden colour snaps instead of a fade. What each cell shape needs:
+      //
+      //   * A fill that has somewhere to go: the fill blends toward its dimmed form and
+      //     the glyph stays put. Faint at a partial amount would dim the whole row, which
+      //     reads as the text vanishing rather than the backdrop receding.
+      //   * The flat page (and cells with no fill at all): `dimmedBg` is a no-op there —
+      //     the page colour has nowhere to go — so the branch above would leave the cell
+      //     unchanged, and the page is MOST of the backdrop. For these the fill moves
+      //     toward a darkened page, the colour form of what the full dim's faint does.
       const fr = faded ? escRgb(faded) : null;
-      const dimFill = bg && fr ? bgRgb([
+      let dimFill = bg && fr ? bgRgb([
         Math.round(fr[0] * k + bg[0] * (1 - k)),
         Math.round(fr[1] * k + bg[1] * (1 - k)),
         Math.round(fr[2] * k + bg[2] * (1 - k)),
       ]) : '';
+      if (!dimFill && TRUECOLOR) {
+        // The page-or-no-fill case. The current fill is the page colour (or nothing,
+        // where the page shows through); the target is the page pulled darker by the
+        // same fraction the full dim applies to every other fill.
+        const pg = /48;2;(\d+);(\d+);(\d+)/.exec(C.bg);
+        if (pg) {
+          const base = [Number(pg[1]), Number(pg[2]), Number(pg[3])];
+          // The page's dimmed form: every channel pulled darker by the fraction the
+          // full dim applies to other fills.
+          const toward = 1 - (1 - DIM_BACKGROUND_SCALE) * 0.55;
+          const end = [Math.round(base[0] * toward), Math.round(base[1] * toward), Math.round(base[2] * toward)];
+          const cur = bg || base;
+          dimFill = bgRgb([
+            Math.round(end[0] * k + cur[0] * (1 - k)),
+            Math.round(end[1] * k + cur[1] * (1 - k)),
+            Math.round(end[2] * k + cur[2] * (1 - k)),
+          ]);
+        }
+      }
       style = dimFill
         ? dimFill + withoutFill
         : (faded ? faded + withoutFill : cell.style);
@@ -6214,10 +6241,31 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // THE PAGE COLOUR IS THE BASE OF EVERY ROW, and it is re-asserted after every reset the row embeds: an
   // `ESC[0m` ends an inline span but also clears the background, so seeding only the front left most of the row
   // unpainted. A cell with its own background keeps it — that escape comes later and overrides this.
+  //
+  // WHILE A PICKER IS FADING, the base is the card's OPACITY-BLENDED page colour, not `C.bg` itself.
+  // The backdrop dim (pass 1 above) already rewrote each cell's fill toward the dimmed page; seeding
+  // `C.bg` here — and re-seeding it after every reset — painted the RAW page back over the blend, so a
+  // partial fade changed nothing and the open/close snapped between two colours. The blend here must
+  // match what `dimRange` computes for a page-coloured cell: the page pulled darker by the dim's
+  // fraction, then blended with the raw page by the card's opacity.
+  let pageBase = C.bg;
+  if (pickerCard && pickerCard.opacity != null && pickerCard.opacity < 1 && TRUECOLOR) {
+    const pg = /48;2;(\d+);(\d+);(\d+)/.exec(C.bg);
+    if (pg) {
+      const base = [Number(pg[1]), Number(pg[2]), Number(pg[3])];
+      const toward = 1 - (1 - DIM_BACKGROUND_SCALE) * 0.55;
+      const k = pickerCard.opacity;
+      pageBase = bgRgb([
+        Math.round((base[0] * toward) * k + base[0] * (1 - k)),
+        Math.round((base[1] * toward) * k + base[1] * (1 - k)),
+        Math.round((base[2] * toward) * k + base[2] * (1 - k)),
+      ]);
+    }
+  }
   let padded = lines.map((l) => {
     if (isImageRow(l)) return l;   // a bitmap payload is not text; a trailing background would corrupt it
-    const base = fitAnsi(l, w).replace(/\x1b\[0m/g, `\x1b[0m${C.bg}`);
-    return C.bg + base;
+    const base = fitAnsi(l, w).replace(/\x1b\[0m/g, `\x1b[0m${pageBase}`);
+    return pageBase + base;
   });
   // THE BOOT TYPEWRITER. A NEW session types its whole frame. A CONTINUED/RESUMED
   // session types ONLY the bottom status block (status line + context bar + tip row):
@@ -14233,11 +14281,13 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           return;
         }
         if (e.type === 'compaction_cancelled') {
-          // The user interrupted an auto-compaction: nothing was trimmed, so the transcript says so
-          // and the turn resumes with its phrase intact.
+          // Nothing was trimmed. TWO paths land here and they need different words:
+          // the user interrupted (no reason field), and the summariser itself failed
+          // (network / 429 / capped-empty — `reason` carries it). Both show a card;
+          // a failure must not read as "you cancelled it" when nobody did.
           state.compacting = false;
           state.compactionMsg = null;
-          viewCur.addChat({ role: 'compaction', phase: 'cancelled' });
+          viewCur.addChat({ role: 'compaction', phase: 'cancelled', reason: e.reason || '' });
           viewCur.renderSoon();
           return;
         }
