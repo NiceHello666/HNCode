@@ -533,10 +533,10 @@ export function framesPerChar(n, ticks = SWEEP_TICKS) {
  */
 export function breatheColour(rest, peak, phaseMs, cycleMs = 2400, reduced = false) {
   if (reduced || !peak) return rest;
-  // A triangle, not a sine: the two are indistinguishable at this speed and the triangle needs no trig per frame.
-  const half = cycleMs / 2;
+  // Cosine ease-in-out, not a triangle ramp: the brightness lingers near both ends and
+  // crosses the middle quickly, which reads as breathing rather than as a sawtooth.
   const at = ((phaseMs % cycleMs) + cycleMs) % cycleMs;
-  const t = at < half ? at / half : 1 - (at - half) / half;
+  const t = 0.5 - 0.5 * Math.cos((at / Math.max(1, cycleMs)) * Math.PI * 2);
   // The colours arrive as SGR runs, so the blend happens on the NUMBERS inside them rather than on the strings.
   const a = /38;2;(\d+);(\d+);(\d+)/.exec(rest);
   const b = /38;2;(\d+);(\d+);(\d+)/.exec(peak);
@@ -582,8 +582,9 @@ export function typewriterCount(elapsedMs, totalChars, dur = TYPEWRITER_MS, redu
   if (reduced) return n;
   const d = Math.max(1, dur);
   const t = Math.max(0, Math.min(1, elapsedMs / d));
-  // Ease-out so the first glyphs arrive fast and the tail settles.
-  return Math.min(n, Math.ceil(easeOut(t * d, d, 'out-cubic') * n));
+  // Ease-out so the first glyphs arrive fast and the tail settles. FLOOR, not ceil:
+  // at elapsed 0 the count is 0, so the reveal starts from no glyphs at all.
+  return Math.min(n, Math.floor(easeOut(t * d, d, 'out-cubic') * n));
 }
 
 /**

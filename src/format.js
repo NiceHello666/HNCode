@@ -251,7 +251,10 @@ export function stallIntensity({ sinceLastTokenMs, hasActiveTools }) {
   if (hasActiveTools) return 0;
   const quiet = Number(sinceLastTokenMs) || 0;
   if (quiet <= STALL_AFTER_MS) return 0;
-  return Math.min((quiet - STALL_AFTER_MS) / STALL_FADE_MS, 1);
+  // Smoothstep, not a linear ramp: the warning eases in and then settles, so it does
+  // not read as a mechanical progress bar filling up.
+  const t = Math.min((quiet - STALL_AFTER_MS) / STALL_FADE_MS, 1);
+  return t * t * (3 - 2 * t);
 }
 
 /**

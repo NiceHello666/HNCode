@@ -3681,31 +3681,14 @@ function findLastIn(chat, pred) {
 }
 
 /**
- * The colour a notice is drawn in, faded in and out from its stamp.
- *
- * A notice appears instantly and vanishes abruptly, which on a quiet status row reads as a glitch.
- * `state._noticeAt` is stamped where the notice is raised (startTUI's `notice()`), the fade-in is
- * 180ms, and the fade-out is the last 500ms of the four-second life. A row with no stamp (tests,
- * a state assembled by hand) keeps the plain colour, so nothing that reads `state.notice` alone
- * changes its look.
+ * The colour a notice is drawn in: its own kind colour, flat. The entrance/exit motion
+ * is the TYPEWRITER (see noticeTyped); a colour fade on top of it would double the
+ * effect, so only the colour itself is decided here.
  */
 const NOTICE_LIFE_MS = 4000;
-const NOTICE_IN_MS = 180;
 const NOTICE_OUT_MS = 500;
 function noticeFade(state) {
-  const base = state.noticeKind === 'error' ? C.red : C.gray;
-  const at = Number(state._noticeAt) || 0;
-  if (!at) return base;
-  const elapsed = Date.now() - at;
-  if (elapsed < 0) return base;
-  if (elapsed < NOTICE_IN_MS) {
-    return fadeEsc(base, C.bg, fadeIn01(elapsed, NOTICE_IN_MS));
-  }
-  const left = NOTICE_LIFE_MS - elapsed;
-  if (left < NOTICE_OUT_MS) {
-    return fadeEsc(base, C.bg, fadeOut01(left, NOTICE_OUT_MS));
-  }
-  return base;
+  return state.noticeKind === 'error' ? C.red : C.gray;
 }
 
 /**
@@ -3713,52 +3696,79 @@ function noticeFade(state) {
  * boot screen uses, restarted whenever a notice is raised (`_noticeAt`).
  */
 function noticeTyped(state) {
+  const text = state.notice || '';
   const at = Number(state._noticeAt) || 0;
-  if (!at) return state.notice;
+  if (!at) return text;
   const elapsed = Date.now() - at;
-  if (elapsed < 0) return state.notice;
-  return typewriterSlice(state.notice, elapsed, TYPEWRITER_MS, reducedMotionOn(state));
+  if (elapsed < 0 || reducedMotionOn(state)) return text;
+  const n = text.length;
+  if (!n) return text;
+  // Entrance: the boot typewriter's 1000ms reveal, left to right.
+  if (elapsed < TYPEWRITER_MS) return text.slice(0, typewriterCount(elapsed, n, TYPEWRITER_MS, false));
+  // Exit: the REVERSE typewriter. As the last NOTICE_OUT_MS of the life elapses the
+  // remaining glyph count shrinks 1→0, so the notice erases from its last character
+  // backward instead of fading.
+  const left = NOTICE_LIFE_MS - elapsed;
+  if (left < NOTICE_OUT_MS) {
+    return text.slice(0, typewriterCount(Math.max(0, left), n, NOTICE_OUT_MS, false));
+  }
+  return text;
 }
 
-// THE BOOT TYPEWRITER: every screen row types out over this many milliseconds after the
-// first paint, so the interface arrives as writing rather than as a finished block. The
-// stamp is taken at the first paint (`state._bootAt`) and the reveal is per ROW: a row's
-// share of the 1000ms budget is proportional to its own visible columns, so short rows
-// finish quickly and a long line does not outlast the whole second.
+// THE BOOT TYPEWRITER: every text row types itself out within this many milliseconds of
+// the first paint, EACH ROW ON ITS OWN — all rows run in parallel from the same stamp,
+// each over its own glyph count, so the screen fills as writing everywhere at once
+// rather than sweeping row by row. The background is laid down IN FULL on the first
+// frame: only the glyphs past a row's cut point are blanked, each keeping its own cell
+// style, so the background never repaints when the text arrives.
 const BOOT_TYPEWRITER_MS = 1000;
-function bootReveal(padded, state) {
+function bootReveal(padded, state, skipRange) {
   const at = Number(state && state._bootAt) || 0;
-  if (!at) return padded;
-  if (reducedMotionOn(state)) return padded;
+  if (!at || reducedMotionOn(state)) return padded;
   const elapsed = Date.now() - at;
   if (elapsed >= BOOT_TYPEWRITER_MS) return padded;
-  // Only rows with TEXT take part: the blank filler rows that pad a short screen to the
-  // frame height must not consume the budget, or the visible lines would all arrive in the
-  // first fraction of the second and the rest would be spent on empty space.
-  const content = padded.map((row) => {
-    if (isImageRow(row)) return null;
-    const plain = stripAnsi(row).trimEnd();
-    const textCols = plain.trim().length ? visualCol(plain) : 0;
-    return textCols > 0 ? { cols: visualCol(row), textCols } : null;
-  });
-  let totalChars = 0;
-  for (const c of content) if (c) totalChars += c.textCols;
-  if (totalChars <= 0) return padded;
-  const t = Math.max(0, elapsed / BOOT_TYPEWRITER_MS);
-  const typed = easeOut(t * BOOT_TYPEWRITER_MS, BOOT_TYPEWRITER_MS, 'out-cubic') * totalChars;
-  let seen = 0;
+  const done = easeOut(elapsed, BOOT_TYPEWRITER_MS, 'out-cubic');
   const out = padded.slice();
   for (let i = 0; i < out.length; i++) {
-    const c = content[i];
-    if (!c) continue;
+    // A CONTINUED/RESUMED SESSION leaves the composer untouched: only the transcript,
+    // title and statusline type out; the input block stays fully drawn from frame 0.
+    if (skipRange && i >= skipRange.from && i <= skipRange.to) continue;
     const row = out[i];
-    if (seen >= typed) {
-      out[i] = C.bg + ' '.repeat(Math.max(0, c.cols));
-    } else if (seen + c.textCols > typed) {
-      const cut = Math.max(0, Math.floor(typed - seen));
-      out[i] = C.bg + fitAnsi(sliceAnsi(row, cut), c.cols);
+    if (isImageRow(row)) continue;
+    const cells = parseCells(row);
+    // Trailing padding spaces are not text: this row types only its own glyphs.
+    let glyphs = 0;
+    for (const c of cells) if (!c.cont && c.ch !== ' ') glyphs++;
+    if (!glyphs) continue;
+    const show = Math.floor(done * glyphs);
+    if (show >= glyphs) continue;
+    if (show <= 0) {
+      // Frame 0: background only. Every glyph cell becomes a space keeping its own
+      // style (which carries the background), so nothing but the page colour shows.
+      for (let k = 0; k < cells.length; k++) {
+        const c = cells[k];
+        if (c.cont) cells[k] = { ...c, ch: ' ', cont: false };
+        else if (c.ch !== ' ') cells[k] = { ...c, ch: ' ' };
+      }
+      out[i] = renderCells(cells);
+      continue;
     }
-    seen += c.textCols;
+    let n = 0;
+    let hiddenWide = false;
+    for (let k = 0; k < cells.length; k++) {
+      const c = cells[k];
+      if (c.cont) {
+        // A wide glyph's second column is blanked with it (and stops being a
+        // continuation so the blank actually occupies its column).
+        if (hiddenWide) cells[k] = { ...c, ch: ' ', cont: false };
+        continue;
+      }
+      if (c.ch === ' ') { hiddenWide = false; continue; }
+      n++;
+      hiddenWide = n > show;
+      if (hiddenWide) cells[k] = { ...c, ch: ' ' };
+    }
+    out[i] = renderCells(cells);
   }
   return out;
 }
@@ -3918,6 +3928,43 @@ export function startupChat(width, opts = {}) {
 export function composeFrame(state, cols, rows) {
   const w = Math.max(20, cols | 0);
   const h = Math.max(12, rows | 0);
+  // THE LIST SLIDES DOWN ON DISMISS: clearing `menuOpen`/`mentionOpen` used to drop the
+  // list rows in one frame, so the composer and every chrome below it TELEPORTED up.
+  // A GHOST keeps the last drawn window for LIST_OPEN_MS after the close stamp and the
+  // render path shrinks it row by row, the mirror image of the unfold that opened it.
+  // Opening a list again discards its ghost at once.
+  const syncGhost = (key, open, items, sel, offset, extra) => {
+    const ghostKey = '_' + key + 'Ghost';
+    const closeKey = '_' + key + 'CloseAt';
+    const snapKey = '_' + key + 'Snap';
+    const g = state[ghostKey];
+    if (open && items && items.length) {
+      // settled list: remember the window a later dismissal has to slide away
+      state[snapKey] = { items: items.slice(), sel, offset, ...extra };
+      state[ghostKey] = null;
+      state[closeKey] = 0;
+      return null;
+    }
+    if (!open) {
+      if (!g && state[snapKey]) {
+        state[ghostKey] = state[snapKey];
+        state[closeKey] = Date.now();
+      }
+      if (state[ghostKey]) {
+        const at = Number(state[closeKey]) || 0;
+        if (Date.now() - at >= LIST_OPEN_MS) {
+          state[ghostKey] = null;
+          state[closeKey] = 0;
+          state[snapKey] = null;
+          return null;
+        }
+        return { snap: state[ghostKey], closeAt: at };
+      }
+    }
+    return null;
+  };
+  const menuGhost = syncGhost('menu', state.menuOpen, state.menuList, state.menuSel || 0, state.menuOffset || 0, {});
+  const mentionGhost = syncGhost('mention', state.mentionOpen, state.mentionList, state.mentionSel || 0, state.mentionOffset || 0, {});
   // NOTE: no git call here. The render path only READS state._gitInfo; refreshing
   // it is driven by a 15s timer and by turn-end (see refreshGitInfo).
   // A full-screen takeover (kimi's screen-takeover) owns the ENTIRE screen: no
@@ -4013,9 +4060,18 @@ const takeover = state.editor || state.panel || null;
   // One row per input row, PLUS the separator rule above the composer.
   // One row per input row, PLUS a rule above and below the composer.
   const composerBoxH = takeover ? 0 : composer.rows.length + 2;
-  const menuItems = (state.menuOpen && state.menuList.length && !takeover)
-    ? listOpenCap(state, Math.min(state.menuList.length, MAX_MENU) + 1, state._menuOpenAt)
-    : 0;
+  // A CLOSED LIST STILL OCCUPIES ROWS WHILE ITS GHOST SLIDES DOWN; the same count has
+  // to drive the layout budget, the drawer and the caret, so the three cannot disagree.
+  const ghostRows = (g) => {
+    if (!g || !g.snap || !g.snap.items || !g.snap.items.length) return 0;
+    const n = Math.min(g.snap.items.length, MAX_MENU) + 1;
+    const t = Math.max(0, Math.min(1, (Date.now() - g.closeAt) / LIST_OPEN_MS));
+    return Math.max(0, Math.min(n, Math.ceil(n * (1 - t * t))));
+  };
+  const menuItems = takeover ? 0
+    : (state.menuOpen && state.menuList.length)
+      ? listOpenCap(state, Math.min(state.menuList.length, MAX_MENU) + 1, state._menuOpenAt)
+      : ghostRows(menuGhost);
   // The notice no longer reserves a row: it is drawn ON the context row (see the
   // bottom of this function), so `noticeH` only selects the colour there.
 const noticeH = state.notice ? 1 : 0;
@@ -4045,9 +4101,10 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // The `@file` list occupies the same rows as the `/` menu, so it counts against
   // the same budget — otherwise the frame overflows and the top trim eats the
   // transcript. Only one of the two can be open at a time (see refreshMention).
-  const mentionItems = (state.mentionOpen && state.mentionList.length && !takeover)
-    ? listOpenCap(state, Math.min(state.mentionList.length, MAX_MENU) + 1, state._mentionOpenAt)
-    : 0;
+  const mentionItems = takeover ? 0
+    : (state.mentionOpen && state.mentionList.length)
+      ? listOpenCap(state, Math.min(state.mentionList.length, MAX_MENU) + 1, state._mentionOpenAt)
+      : ghostRows(mentionGhost);
   const chromeH = todoH + queueH + btwH + workingH + composerBoxH + menuItems + mentionItems + STATUS_H + CTX_H;
   // NOTE the extra `- 1`: `bodyH` below is clamped to a MINIMUM of 1 row, so that
   // row has to be reserved here too. Without it the total came out one over and
@@ -5132,11 +5189,13 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       // Keep the stamp for one fade so the return to orange is smooth too.
       if (Date.now() - state.compactingSince > COMPACT_FADE_MS) state.compactingSince = null;
     }
-    const compactT = state.compactingSince
+    const compactRaw = state.compactingSince
       ? (state.compacting
         ? Math.min(1, (Date.now() - state.compactingSince) / COMPACT_FADE_MS)
         : Math.max(0, 1 - (Date.now() - state.compactingSince) / COMPACT_FADE_MS))
       : (state.compacting ? 1 : 0);
+    // Nonlinear: cubic ease so the colour change does not crawl at a constant rate.
+    const compactT = compactRaw < 1 ? 1 - Math.pow(1 - compactRaw, 3) : 1;
     const mixRgb = (a, b, t) => [
       Math.round(a[0] + (b[0] - a[0]) * t),
       Math.round(a[1] + (b[1] - a[1]) * t),
@@ -5561,13 +5620,21 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   const menuRow = (content) => MPAD + col('│', C.border) + ' ' + fitAnsi(content, mInner) + ' ' + col('│', C.border);
   // THE LIST UNFOLDS IN: on the frames right after it opens, only the rows that have reached
   // their place are drawn, and the layout budget (menuItems) reserves the same count.
-  const menuCap = listOpenCap(state, Math.min((state.menuList || []).length, MAX_MENU) + 1, state._menuOpenAt);
-  if (state.menuOpen && state.menuList && state.menuList.length && !takeover && menuCap > 0) {
+  // A GHOST after dismissal draws the snapshot's first rows with the SAME cap, shrinking as
+  // the composer descends — the closed list slides down instead of vanishing.
+  const menuLive = state.menuOpen && state.menuList && state.menuList.length;
+  const menuSrc = menuLive ? state.menuList : (menuGhost && menuGhost.snap ? menuGhost.snap.items : null);
+  const menuCap = menuLive
+    ? listOpenCap(state, Math.min(menuSrc.length, MAX_MENU) + 1, state._menuOpenAt)
+    : ghostRows(menuGhost);
+  if (menuSrc && menuSrc.length && !takeover && menuCap > 0) {
+    const menuSel = menuLive ? state.menuSel : (menuGhost.snap.sel || 0);
+    const menuOff = menuLive ? (state.menuOffset || 0) : (menuGhost.snap.offset || 0);
     const menuTop = lines.length;
-    const totalMatches = state.menuList.length;
-    const sel = state.menuSel + 1;
-    const off = state.menuOffset || 0;
-    const shown = state.menuList.slice(off, off + MAX_MENU);
+    const totalMatches = menuSrc.length;
+    const sel = menuSel + 1;
+    const off = menuOff;
+    const shown = menuSrc.slice(off, off + MAX_MENU);
     // The second level lists ARGUMENT words, whose `name` is only the completion
     // SUFFIX. Showing "reshold" for `/auto-trim th` would be nonsense, so the row
     // displays the WHOLE word (prefix + suffix) while still inserting just the
@@ -5575,7 +5642,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const isArgLevel = shown.some((c) => c._argWord);
     shown.forEach((cmd, j) => {
       if (lines.length - menuTop >= menuCap - 1) return;
-      const selected = off + j === state.menuSel;
+      const selected = off + j === menuSel;
       const mark = selected ? col('> ', C.cyan) : '  ';
       const label = isArgLevel && cmd._argWord
         ? (cmd._argPrefix || '') + cmd.name
@@ -5594,7 +5661,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       // `description` for a skill completion, `desc` for a command: both spellings exist, so accept either.
       const descText = cmd.desc || cmd.description || '';
       const desc = highlightMatches(descText, typed, selected);
-      addHit(lines.length, 2, mInner, { kind: 'menuItem', index: off + j });
+      if (menuLive) addHit(lines.length, 2, mInner, { kind: 'menuItem', index: off + j });
       lines.push(menuRow(mark + nameField + hint + ' '.repeat(pad) + desc));
     });
     const footer = isArgLevel
@@ -5606,21 +5673,29 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // Inline `@file` candidate list — the same widget as the `/` menu above, so the
   // two read as one mechanism. Shows the path, dims the directory prefix of a
   // nested entry so the BASENAME is what your eye lands on.
-  const mentionCap = listOpenCap(state, Math.min((state.mentionList || []).length, MAX_MENU) + 1, state._mentionOpenAt);
-  if (state.mentionOpen && state.mentionList && state.mentionList.length && !takeover && !state.menuOpen && mentionCap > 0) {
+  const mentionLive = state.mentionOpen && state.mentionList && state.mentionList.length
+    && !(state.menuOpen && state.menuList && state.menuList.length);
+  const mentionSrc = mentionLive ? state.mentionList : (mentionGhost && mentionGhost.snap ? mentionGhost.snap.items : null);
+  const mentionCap = mentionLive
+    ? listOpenCap(state, Math.min(mentionSrc.length, MAX_MENU) + 1, state._mentionOpenAt)
+    : ghostRows(mentionGhost);
+  if (mentionSrc && mentionSrc.length && !takeover && mentionCap > 0) {
+    const mentionSel = mentionLive ? state.mentionSel : (mentionGhost.snap.sel || 0);
     const mentionTop = lines.length;
-    const totalMatches = state.mentionList.length;
-    const sel = state.mentionSel + 1;
+    const totalMatches = mentionSrc.length;
+    const sel = mentionSel + 1;
     // Render the VISIBLE WINDOW, but decide "is this row the selected one" by the
     // entry's GLOBAL index. The window start is re-derived here from the selection
     // rather than trusted from state: whatever offset the caller left behind, the
     // selected row is inside the slice, so it is always the one that highlights.
-    const off = windowOffset(state.mentionSel, state.mentionOffset, totalMatches);
-    const shown = state.mentionList.slice(off, off + MAX_MENU);
+    const off = mentionLive
+      ? windowOffset(mentionSel, state.mentionOffset, totalMatches)
+      : (mentionGhost.snap.offset || 0);
+    const shown = mentionSrc.slice(off, off + MAX_MENU);
     shown.forEach((it, j) => {
       if (lines.length - mentionTop >= mentionCap - 1) return;
       const globalIndex = off + j;
-      const selected = globalIndex === state.mentionSel;
+      const selected = globalIndex === mentionSel;
       const mark = selected ? col('> ', C.cyan) : '  ';
       const rel = String(it.rel || it.label || '');
       const isDir = !!it.isDir;
@@ -5632,7 +5707,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       // longer a split, so the row reads as one selected (or unselected) item.
       const label = col(rel, selected ? (C.cyan + C.bold) : C.gray);
       const pad = Math.max(2, 40 - visualCol(rel));
-      addHit(lines.length, 2, mInner, { kind: 'mentionItem', index: globalIndex });
+      if (mentionLive) addHit(lines.length, 2, mInner, { kind: 'mentionItem', index: globalIndex });
       lines.push(menuRow(mark + label + ' '.repeat(pad)));
     });
     if (lines.length - mentionTop < mentionCap) {
@@ -5905,7 +5980,8 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     cursorVisible = false;
   } else {
     const menuH = (state.menuOpen && state.menuList.length && !dialog)
-      ? listOpenCap(state, Math.min(state.menuList.length, MAX_MENU) + 1, state._menuOpenAt) : 0;
+      ? listOpenCap(state, Math.min(state.menuList.length, MAX_MENU) + 1, state._menuOpenAt)
+      : ghostRows(menuGhost);
     // The `@file` list occupies the same rows as the `/` menu, and it pushes the
     // composer UP by exactly that many. This formula derives the caret's screen row
     // from the chrome BELOW the composer, so leaving the list out of `bottomChrome`
@@ -5913,7 +5989,8 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // several rows below the text it was editing. Must mirror `mentionItems` in the
     // layout budget above.
     const mentionH = (state.mentionOpen && state.mentionList.length && !dialog)
-      ? listOpenCap(state, Math.min(state.mentionList.length, MAX_MENU) + 1, state._mentionOpenAt) : 0;
+      ? listOpenCap(state, Math.min(state.mentionList.length, MAX_MENU) + 1, state._mentionOpenAt)
+      : ghostRows(mentionGhost);
     // The confirm prompt is NOT a term here: it shares the tip row, which is already inside
     // STATUS_H, so counting it made the caret jump up a line every time Ctrl+C was pressed.
     const bottomChrome = STATUS_H + CTX_H + menuH + mentionH;
@@ -5997,9 +6074,15 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const base = fitAnsi(l, w).replace(/\x1b\[0m/g, `\x1b[0m${C.bg}`);
     return C.bg + base;
   });
-  // THE BOOT TYPEWRITER: while the first second is still running every row is cut to its
-  // share of the reveal, so the interface types itself in from the top.
-  padded = bootReveal(padded, state);
+  // THE BOOT TYPEWRITER: every text row runs its own typewriter in parallel from the first
+  // paint, blanking only not-yet-typed glyphs while the full background stays put. A
+  // CONTINUED/RESUMED session skips the COMPOSER rows: transcript, title and statusline
+  // type out, while the input block is drawn whole from frame 0.
+  const compTop = composerFirstRow > 0 ? composerFirstRow - 1 + topPad - topTrim : -1;
+  const bootSkip = state._bootSkipComposer && compTop >= 0 && !takeover
+    ? { from: compTop, to: compTop + composer.rows.length + 2 - 1 }
+    : null;
+  padded = bootReveal(padded, state, bootSkip);
   // Mixin seam: beforeRender - plugins may rewrite the painted lines. Runs before the
   // ANSI string is built so the change actually reaches the screen.
   try { const out = runPatchSync('beforeRender', { lines: padded, state, cols: w, rows: h }, (c) => c); if (out && Array.isArray(out.lines)) padded = out.lines; } catch (e) {}
@@ -15326,11 +15409,15 @@ export async function startTUI(opts) {
   // The shellHistory test matters as much as the messages one: `!command` output
   // lives ONLY in shellHistory, so a session of nothing but shell commands has an
   // empty `messages` and was restored as a blank screen.
+  // A RESTORED CONVERSATION gets a narrower boot reveal: its transcript, title and
+  // statusline type in, the composer does not (see `bootSkip` in composeFrame).
   if (session && ((session.messages && session.messages.length) || (session.shellHistory || []).length)) {
     state.chat = reconstructChat(session);
+    state._bootSkipComposer = true;
   } else {
     // THE STARTUP MARK goes FIRST — see `startupChat`.
     state.chat = startupChat(undefined, { cfg, workspace: cfg.workspace });
+    state._bootSkipComposer = false;
   }
 
 
@@ -17630,16 +17717,15 @@ export async function startTUI(opts) {
   }, FRAME_MS);
   if (animTimer.unref) animTimer.unref();
 
-  // NOTICE FADE ticker: animTimer only runs during a turn, so a notice raised while idle got its
-  // fade-in and fade-out drawn once and then never repainted — the text appeared at full contrast
-  // and varnished when its timer cleared. This ticks at the same frame rate, but only while a
-  // stamped notice is inside its fade-in or fade-out window; the steady four seconds in between
-  // costs nothing.
+  // NOTICE MOTION ticker: animTimer only runs during a turn, so a notice raised while idle got its
+  // typewriter in/out drawn once and then never repainted. This ticks at the same frame rate,
+  // but only while a stamped notice is inside its 1s entrance or its exit erase window; the
+  // steady seconds in between cost nothing.
   const noticeAnimTimer = setInterval(() => {
     if (!state.notice || !state._noticeAt) return;
     const elapsed = Date.now() - state._noticeAt;
     const fadeOutFrom = NOTICE_LIFE_MS - NOTICE_OUT_MS;
-    if (elapsed < Math.max(NOTICE_IN_MS, TYPEWRITER_MS) || elapsed >= fadeOutFrom) renderSoon();
+    if (elapsed < TYPEWRITER_MS || elapsed >= fadeOutFrom) renderSoon();
   }, FRAME_MS);
   if (noticeAnimTimer.unref) noticeAnimTimer.unref();
 
@@ -17655,6 +17741,7 @@ export async function startTUI(opts) {
     if (live(state._menuOpenAt, 150) || live(state._mentionOpenAt, 150)
         || live(state._pickerOpenAt, 220) || live(state._todoOpenAt, 150)
         || live(state._queueOpenAt, 150) || live(state._pickerClosedAt, 180)
+        || live(state._menuCloseAt, 150) || live(state._mentionCloseAt, 150)
         || live(state._bootAt, BOOT_TYPEWRITER_MS)) renderSoon();
   }, FRAME_MS);
   if (chromeAnimTimer.unref) chromeAnimTimer.unref();
@@ -19045,6 +19132,10 @@ export async function startTUI(opts) {
     // composer; there is nothing to act on yet, because a failed upload is handled by placing the formula as
     // text next time rather than by retrying mid-frame.
     if (t && t.kittyReply !== undefined) return;
+    // THE BOOT TYPEWRITER ENDS AT THE FIRST KEYSTROKE: the first second after the first
+    // paint types the startup screen in, and once the user starts interacting it must not
+    // keep blanking the tail of rows that appear now (a streamed reply or a tool row).
+    if (state._bootAt) state._bootAt = 0;
     // HOLDING A KEY REPEATS IT AT A FIXED RATE, WHICHEVER ROW IT LANDS ON.
     //
     // The wheel already accelerates: `wheelStep` widens the jump as notches arrive faster, so a fast scroll

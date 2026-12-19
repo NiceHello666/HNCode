@@ -144,9 +144,57 @@ const chunks = [];
 let answered = false;
 const stdin = process.stdin;
 
+// A terminal faithful enough to read the final screen back: the frame painter addresses
+// single cells (a typed character is painted at its own column), so a flat strip of the
+// ANSI stream separates `h` `e` `l` `l` `o` by cursor moves and misses the echo entirely.
+class Screen {
+  constructor() {
+    this.cells = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => ' '));
+    this.r = 0;
+    this.c = 0;
+  }
+  write(s) {
+    let i = 0;
+    while (i < s.length) {
+      if (s[i] === '\x1b') {
+        let m = /^\x1b\[([0-9;?]*)([a-zA-Z])/.exec(s.slice(i));
+        if (m) {
+          const p = m[1], f = m[2];
+          if (f === 'H' || f === 'f') {
+            const a = p.split(';');
+            this.r = Math.max(0, Math.min(ROWS - 1, Number(a[0] || 1) - 1));
+            this.c = Math.max(0, Math.min(COLS - 1, Number(a[1] || 1) - 1));
+          } else if (f === 'K') {
+            for (let c = (p === '' || Number(p) === 0 ? this.c : 0); c < COLS; c++) this.cells[this.r][c] = ' ';
+          } else if (f === 'J' && Number(p) === 2) {
+            for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) this.cells[r][c] = ' ';
+          }
+          i += m[0].length;
+          continue;
+        }
+        m = /^\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/.exec(s.slice(i));
+        if (m) { i += m[0].length; continue; }
+        i += 1;
+        continue;
+      }
+      if (s[i] === '\n') { this.r = Math.min(ROWS - 1, this.r + 1); this.c = 0; i++; continue; }
+      if (s[i] === '\r') { this.c = 0; i++; continue; }
+      const cp = s.codePointAt(i);
+      if (this.c < COLS) this.cells[this.r][this.c] = String.fromCodePoint(cp);
+      this.c = Math.min(COLS - 1, this.c + 1);
+      i += cp > 0xffff ? 2 : 1;
+    }
+  }
+  text() {
+    return this.cells.map((row) => row.join('').replace(/\s+$/, '')).join('\n');
+  }
+}
+const screen = new Screen();
+
 process.stdout.write = (s) => {
   const str = String(s);
   chunks.push(str);
+  screen.write(str);
   if (!answered && str.includes('\x1b[c')) {
     answered = true;
     // A real terminal answers one turn later, so the probe is genuinely waiting (and
@@ -199,15 +247,9 @@ if (process.env.HNCODE_CAPS_DUMP) {
   fs.writeFileSync(path.join('test', 'tmp-caps-dump.txt'), all.split('\x1b').join('<ESC>'));
 }
 // The composer echoes what was typed; the prompt glyph plus the text is the readback.
-// The composer line carries the prompt glyph; the typed text follows it directly, so look for the glyph
-// followed by the word on the SAME line after escapes are removed.
-// Allow the per-frame spacing: the characters are written one frame at a time, so they are not adjacent
-// in the flat stream. They ARE adjacent on screen, which is what the spacing between them represents here.
-const flat = all.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
-// The composer's echo is painted as `hello` (letters adjacent in the stream); the
-// per-frame spacing variant is also accepted, and the scan covers the whole stream
-// because the boot typewriter keeps repainting for the first second.
-const typed = /h\s*e\s*l\s*l\s*o/.test(flat);
+// The cell painter addresses every changed cell at its own column, so the raw stream
+// separates the letters with cursor moves — read the reconstructed FINAL SCREEN instead.
+const typed = /h\s*e\s*l\s*l\s*o/.test(screen.text());
 
 let failures = 0;
 for (const [label, cond] of scenario.expect(all, terminalCaps(), { answeredQuery: () => answered }, typed)) {
