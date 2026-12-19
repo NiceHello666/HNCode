@@ -3340,9 +3340,15 @@ function cellBg(cells, c) {
   return null;
 }
 
-function dimRange(row, from, to) {
+function dimRange(row, from, to, amount = 1) {
   if (to <= from) return row;
   const cells = parseCells(row);
+  // A 0..1 amount drives a fade: at 1 it is the full backdrop dim; below it the cell's
+  // own style is blended toward the dimmed form, so an OPENING or CLOSING picker fades
+  // the backdrop in and out instead of snapping it on and off.
+  const k = Math.max(0, Math.min(1, amount));
+  if (!(k > 0)) return row;
+  const full = k >= 1;
   for (let c = from; c < to && c < cells.length; c++) {
     // Prefix the cell's own style, so it keeps its colour and merely gains faint.
     const cell = cells[c];
@@ -3391,10 +3397,51 @@ function dimRange(row, from, to) {
     // it cancelled the faded fill that had just been emitted and every attribute before
     // it, so on a truecolor terminal the bar came out with no background at all.
     const withoutFill = cell.style.replace(/\x1b\[48;(?:5;\d+|2;\d+;\d+;\d+)m/g, '');
-    const style = faded ? faded + C.dim + withoutFill : cell.style + C.dim;
+    let style;
+    if (full) {
+      style = faded ? faded + C.dim + withoutFill : cell.style + C.dim;
+    } else {
+      // A partial fade blends the fill toward its dimmed form and leaves the glyph
+      // untouched. `faded` can be '' at 256 colours or when the fill already sits at
+      // the page — fall through to the undimmed style in those cases.
+      const fr = faded ? escRgb(faded) : null;
+      const dimFill = bg && fr ? bgRgb([
+        Math.round(fr[0] * k + bg[0] * (1 - k)),
+        Math.round(fr[1] * k + bg[1] * (1 - k)),
+        Math.round(fr[2] * k + bg[2] * (1 - k)),
+      ]) : '';
+      style = dimFill
+        ? dimFill + withoutFill
+        : (faded ? faded + withoutFill : cell.style);
+    }
     cells[c] = { ...cell, style };
   }
   return renderCells(cells);
+}
+
+/**
+ * Fade ONE cell toward the page colour by `opacity` (1 = fully opaque, 0 = invisible).
+ *
+ * The picker card's own pixels: its background fill and glyph colour are both blended
+ * toward the page, which is the closest a terminal gets to transparency — at low
+ * opacity the text behind the card shows through the card's own fading fill.
+ */
+function fadeCell(cell, opacity) {
+  const k = Math.max(0, Math.min(1, opacity));
+  if (k >= 1) return cell;
+  const page = /48;2;(\d+);(\d+);(\d+)/.exec(C.bg);
+  const pageBg = page ? [Number(page[1]), Number(page[2]), Number(page[3])] : [0, 0, 0];
+  const mix = (a, b) => Math.round(a * k + b * (1 - k));
+  let style = cell.style.replace(/\x1b\[48;2;(\d+);(\d+);(\d+)m/g, (m, r, g, b) =>
+    TRUECOLOR ? bgRgb(mix(Number(r), pageBg[0]), mix(Number(g), pageBg[1]), mix(Number(b), pageBg[2])) : m);
+  style = style.replace(/\x1b\[38;2;(\d+);(\d+);(\d+)m/g, (m, r, g, b) => {
+    if (!TRUECOLOR) return m;
+    const rr = mix(Number(r), pageBg[0]);
+    const gg = mix(Number(g), pageBg[1]);
+    const bb = mix(Number(b), pageBg[2]);
+    return `\x1b[38;2;${rr};${gg};${bb}m`;
+  });
+  return { ...cell, style };
 }
 
 /** How far a background is pulled toward the page when the page dims.
@@ -3719,7 +3766,7 @@ function findLastIn(chat, pred) {
  * effect, so only the colour itself is decided here.
  */
 const NOTICE_LIFE_MS = 4000;
-const NOTICE_OUT_MS = 500;
+const NOTICE_OUT_MS = 250;
 function noticeFade(state) {
   return state.noticeKind === 'error' ? C.red : C.gray;
 }
@@ -3757,7 +3804,7 @@ function noticeTyped(state) {
 //
 // A WIDE GLYPH (CJK) IS ONE GLYPH AND TWO COLUMNS: the count is per glyph, not per
 // column, so a Chinese character types as one unit and never splits mid-character.
-const BOOT_TYPEWRITER_MS = 500;
+const BOOT_TYPEWRITER_MS = 250;
 function bootReveal(padded, state, skipRange) {
   const at = Number(state && state._bootAt) || 0;
   if (!at || reducedMotionOn(state)) return padded;
@@ -3812,7 +3859,7 @@ function bootReveal(padded, state, skipRange) {
 // A chrome surface that has just appeared (the `/` menu, the `@` list) slides into
 // place over this many milliseconds instead of popping in at its final coordinates. The distance
 // is an INTEGER number of rows so the frame's geometry never lands on a half row.
-const ENTER_SLIDE_MS = 500;
+const ENTER_SLIDE_MS = 250;
 const ENTER_SLIDE_ROWS = 2;
 /**
  * Rows to offset a chrome surface that has just opened.
@@ -3829,22 +3876,23 @@ function enterSlide(stamp, state) {
   return Math.max(0, Math.round((1 - easeOut(elapsed, ENTER_SLIDE_MS, 'out-cubic')) * ENTER_SLIDE_ROWS));
 }
 
-// THE PICKER CARD'S VERTICAL OFFSET FROM ITS RESTING ROW, as one RETAINED TWEEN:
-// positive = below rest (falling out), negative = above rest. A fresh open starts at
-// +dist (below the terminal's bottom edge) and rises to 0; a dismissal runs to +dist and
-// drops off the screen. Because the record is retargeted in place, reopening a picker
-// that is still falling reverses from the offset it is at right now instead of snapping.
-const PICKER_RISE_MS = 500;
-const PICKER_FALL_MS = 500;
-// `from: null` means "resolve at draw time" (a fresh open starts at +dist, a fresh
-// dismissal starts at 0); `to: null` means "the bottom edge, +dist".
-function pickerOffset(state, at, h, live) {
-  const dist = Math.max(0, h - at);
-  if (reducedMotionOn(state)) return live ? 0 : dist;
+// THE PICKER CARD FADES, IT DOES NOT SLIDE. A 0..1 opacity tween retained on the state:
+// a fresh open fades the card in from 0, a dismissal fades it out to 0, and reopening
+// mid-fade reverses from the opacity on screen right now. The backdrop dim rides the
+// SAME amount, so card and page breathe together instead of snapping separately.
+const PICKER_RISE_MS = 250;
+const PICKER_FALL_MS = 250;
+function pickerOpacity(state, live) {
+  if (reducedMotionOn(state)) return live ? 1 : 0;
   const rec = state._pickerTween;
-  if (!rec) return 0;
-  if (rec.from == null) rec.from = live ? dist : 0;
-  if (rec.to == null) rec.to = live ? 0 : dist;
+  // NO TWEEN = SETTLED. A live card the user is reading sits at full opacity; a ghost
+  // whose fade-out completed was already cleared (see `done` below) and must stay gone.
+  // Returning 0 here kept a card invisible for the rest of its life: the tween cleared
+  // itself on completion, then every later frame read the empty record as "0% shown" —
+  // the fade-in played to full brightness and then the card vanished again.
+  if (!rec) return live ? 1 : 0;
+  if (rec.from == null) rec.from = live ? 0 : 1;
+  if (rec.to == null) rec.to = live ? 1 : 0;
   const now = Date.now();
   const done = now >= rec.at + Math.max(1, rec.dur);
   if (done) {
@@ -3853,9 +3901,9 @@ function pickerOffset(state, at, h, live) {
     if (!live) state._pickerGhost = null;
     return landed;
   }
-  return Math.round(tweenValue(rec, now));
+  return Math.max(0, Math.min(1, tweenValue(rec, now)));
 }
-// TRUE WHILE A DISMISSED CARD IS STILL FALLING. The ghost counts as an overlay (dimmed
+// TRUE WHILE A DISMISSED CARD IS STILL FADING. The ghost counts as an overlay (dimmed
 // backdrop, absorbed clicks) for exactly this window, so the dismissal never flashes
 // the composer live for a frame.
 function pickerFalling(state) {
@@ -3870,7 +3918,7 @@ function pickerFalling(state) {
 // IN over this many milliseconds: the layout budget and the renderer both ask for the same count,
 // so the reserved rows and the drawn rows cannot disagree. The count is a RETAINED TWEEN per list,
 // so a search that changes the candidate count mid-open retargets from the rows on screen.
-const LIST_OPEN_MS = 500;
+const LIST_OPEN_MS = 250;
 function listOpenCap(state, full, stamp, key = 'list') {
   const n = Math.max(0, Math.round(full) || 0);
   if (!n || reducedMotionOn(state)) return n;
@@ -4105,13 +4153,17 @@ const takeover = state.editor || state.panel || null;
     const gk = key + 'Ghost';
     let rec = bag[gk];
     const expiry = Number(g.closeAt) + LIST_OPEN_MS;
-    if (!rec) {
-      // First sight: start from where the slide already was, so a frame skipped past
-      // half the window does not restart the whole descent.
-      const remain = Math.max(0, 1 - (now - g.closeAt) / LIST_OPEN_MS);
-      rec = { from: Math.ceil(n * remain), to: 0, at: now, dur: Math.max(1, expiry - now), kind: 'in-cubic' };
+    // THE CLOSE STAMP IS THE CLOCK. `syncGhost` re-stamps `_menuCloseAt` on every
+    // closed → still-closed frame, and a NEW stamp must restart the descent: reusing
+    // the old record (its `at` described the FIRST close) meant a second dismissal
+    // showed no motion at all — the same class of bug the open path had.
+    const fresh = !rec || Math.abs((rec.closeStamp || 0) - Number(g.closeAt)) > 1;
+    if (fresh) {
+      const remain = Math.max(0, 1 - (now - Number(g.closeAt)) / LIST_OPEN_MS);
+      rec = { from: Math.ceil(n * remain), to: 0, at: now, dur: Math.max(1, expiry - now), kind: 'in-cubic', closeStamp: Number(g.closeAt) };
     } else if (rec.to !== 0) {
       rec = tweenTo(rec, 0, now, Math.max(1, expiry - now), 'in-cubic');
+      rec.closeStamp = Number(g.closeAt);
     }
     bag[gk] = rec;
     return Math.max(0, Math.min(n, Math.round(tweenValue(rec, now))));
@@ -4889,14 +4941,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // clamping to it pulled the card upwards on any frame with a short transcript,
     // which is exactly the tall-terminal case it was supposed to centre on.
     const at = Math.max(0, Math.min(h - fit.length, top));
-    // THE CARD MOVES ON ONE RETAINED TWEEN: a fresh open starts below the terminal's
-    // bottom edge and rises to `at`; a dismissal drops from wherever it is to below the
-    // edge. Because the tween is retargeted (not restarted), a picker reopened while it
-    // is still falling reverses from the offset it is at right now. An anchored menu
-    // (right-click, at the pointer) opens where asked and does not rise.
+    // THE CARD FADES ON ONE RETAINED TWEEN: a fresh open fades the layer in, a dismissal
+    // fades it out, and a card reopened mid-fade reverses from the opacity on screen.
+    // The layer stays at its resting row the whole time; only its transparency moves.
     const exiting = !state.picker && !!state._pickerGhost;
-    const offset = (padTop != null && !exiting) ? 0 : pickerOffset(state, at, h, !exiting);
-    const atDraw = at + offset;
+    const opacity = pickerOpacity(state, !exiting);
+    const atDraw = at;
     // The card is a floating LAYER, composited cell-by-cell onto the row.
     //
     // It used to be `lines[r] = fit[i]`, a whole-string replacement, which also erased
@@ -4912,10 +4962,11 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       const cells = parseCells(row);
       for (let i = 0; i < cells.length; i++) {
         cells[i] = { ...cells[i], style: PANEL_BG + cells[i].style };
+        if (opacity < 1) cells[i] = fadeCell(cells[i], opacity);
       }
       return cells;
     });
-    pickerCard = { at: atDraw, padLeft, boxW, height: fit.length, layer };
+    pickerCard = { at: atDraw, padLeft, boxW, height: fit.length, layer, opacity };
     // The card's rows, BODY-relative here and corrected with the same topPad/topTrim
     // as every other hitbox below. Recorded so the hitbox assembly step can drop the
     // controls UNDERNEATH the card: an overlay is modal, so a pointer inside it must
@@ -5298,7 +5349,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       // Halved from 0.5s each. A full second of the row still typing itself out delayed the point
       // where the user could tell the turn had started, and the swaths of time are what the pulse
       // below is for — the entry animation only has to get the phrase on screen.
-      const DUR = 500;
+      const DUR = 250;
       const t = Math.min(1, (Date.now() - state.startAnim.start) / DUR);
       const phase = t < 0.5 ? 'type' : 'color';
       const phaseT = t < 0.5 ? t * 2 : (t - 0.5) * 2; // 0→1 within each phase
@@ -5370,7 +5421,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // phrase one character at a time; once the phrase is fully covered, the
     // rest of the final text is simply appended. The whole row fades to grey.
     else if (state.finishAnim) {
-      const DUR = 500;
+      const DUR = 250;
       const t = Math.min(1, (Date.now() - state.finishAnim.start) / DUR);
       const wordFrom = state.finishAnim.wordFrom || '';
       const wordTo = state.finishAnim.wordTo || 'turn took';
@@ -6082,13 +6133,14 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // surface is meant to look: the text stops, then the panel starts.
     const gutterL = pickerCard.padLeft - 1;
     const gutterR = pickerCard.padLeft + pickerCard.boxW;
-    // Pass 1 — recede the backdrop. The card's own cells are left alone; only the
-    // columns AROUND it are dimmed, so it reads as a hole punched in a dimmed screen.
+    // Pass 1 — recede the backdrop by the SAME opacity the card carries, so opening
+    // fades the whole scene in and dismissal fades it out together.
+    const backDim = pickerCard.opacity != null ? pickerCard.opacity : 1;
     for (let r = 0; r < lines.length; r++) {
       if (lines[r] == null) continue;
       const inCard = r >= at && r < at + pickerCard.height;
-      if (!inCard) { lines[r] = dimRange(lines[r], 0, w); continue; }
-      lines[r] = dimRange(dimRange(lines[r], 0, pickerCard.padLeft), pickerCard.padLeft + pickerCard.boxW, w);
+      if (!inCard) { lines[r] = dimRange(lines[r], 0, w, backDim); continue; }
+      lines[r] = dimRange(dimRange(lines[r], 0, pickerCard.padLeft, backDim), pickerCard.padLeft + pickerCard.boxW, w, backDim);
       // The gutters are cleared AFTER the dimming, never before: blanking resets a
       // cell's style, so a blank written first would simply be dimmed again.
       if (gutterL >= 0) lines[r] = blankRange(lines[r], gutterL, gutterL + 1);
@@ -6118,6 +6170,18 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const reduced = reducedMotionOn(state);
     if (hv && hv.row >= 0 && hv.row < lines.length) {
       const key = `${hv.row}:${hv.col0}:${hv.col1}`;
+      // A DIFFERENT TARGET THAN THE LAST ONE FADES THE OLD ONE OUT. The pointer moving
+      // from one hitbox to another must reverse the previous span (hoverAmount with on
+      // false) at the same time as the new one fades in — otherwise the old highlight
+      // stays fully lit for the rest of its life, because nothing ever retargets its
+      // tween. The dying span is drawn only while it is still visible.
+      if (state._hoverFade && state._hoverFade.key !== key) {
+        const dying = state._hoverFade;
+        const outAmt = reduced ? 0 : hoverAmount(state, dying.key, false);
+        if (outAmt > 0 && dying.row >= 0 && dying.row < lines.length && dying.row !== hv.row) {
+          lines[dying.row] = tintRange(lines[dying.row], dying.col0, dying.col1 + 1, outAmt);
+        }
+      }
       const amt = reduced ? 1 : hoverAmount(state, key, true);
       // `col1` is the LAST included column (see hitAt), but tintRange takes a
       // half-open [col0, col1) range — without the +1 the final column of every
@@ -16072,10 +16136,10 @@ export async function startTUI(opts) {
     {
       const now = Date.now();
       const cur = state._pickerTween;
-      const at = cur ? tweenValue(cur, now) : null;
+      const at = cur ? Math.max(0, Math.min(1, tweenValue(cur, now))) : null;
       state._pickerTween = {
-        from: at == null ? null : at,   // null = resolve at draw time (+dist, below the screen)
-        to: 0,
+        from: at == null ? null : at,   // null = resolve at draw time (opacity 0)
+        to: 1,
         at: now,
         dur: PICKER_RISE_MS,
       };
@@ -17825,9 +17889,9 @@ export async function startTUI(opts) {
   const chromeAnimTimer = setInterval(() => {
     const now = Date.now();
     const live = (stamp, ms) => { const at = Number(stamp) || 0; return at > 0 && now - at < ms; };
-    if (live(state._menuOpenAt, 500) || live(state._mentionOpenAt, 500)
-        || live(state._todoOpenAt, 500)
-        || live(state._queueOpenAt, 500)
+    if (live(state._menuOpenAt, 250) || live(state._mentionOpenAt, 250)
+        || live(state._todoOpenAt, 250)
+        || live(state._queueOpenAt, 250)
         || live(state._bootAt, BOOT_TYPEWRITER_MS)
         || tweensLive(state, now)
         || tweenLive(state._pickerTween, now)) renderSoon();
@@ -18112,13 +18176,13 @@ export async function startTUI(opts) {
   function closePicker() {
     const cb = state.picker && state.picker.onCancel;
     state._pickerGhost = capturePickerGhost();
-    // THE FALL RETARGETS THE SAME TWEEN: from wherever the card is now (mid-rise or at
-    // rest) to below the bottom edge (`to: null` resolves to +dist at draw time).
+    // THE FADE-OUT RETARGETS THE SAME TWEEN: from wherever the opacity is now (mid-rise
+    // or fully shown) down to 0. `to: null` resolves to 0 at draw time.
     {
       const now = Date.now();
       const cur = state._pickerTween;
-      const at = cur ? Math.round(tweenValue(cur, now)) : 0;
-      state._pickerTween = { from: at, to: null, at: now, dur: PICKER_FALL_MS, kind: 'in-cubic' };
+      const at = cur ? Math.max(0, Math.min(1, tweenValue(cur, now))) : 1;
+      state._pickerTween = { from: at, to: null, at: now, dur: PICKER_FALL_MS };
     }
     state.picker = null;
     state.pickerQuery = '';

@@ -19,7 +19,7 @@ const TITLE_RULE_PEAK = glintFor([70, 130, 180]);
 // interruption (Ctrl+T mid-open, a queue draining mid-fold) reverses from the height on screen.
 // The height is an INTEGER, and BOTH the height function and the renderer ask for it, so the
 // reserved rows and the drawn rows cannot disagree.
-const PANEL_OPEN_MS = 500;
+const PANEL_OPEN_MS = 250;
 function panelRows(state, key, full, open, stamp) {
   const n = Math.max(0, Math.round(full) || 0);
   const target = open ? n : 0;

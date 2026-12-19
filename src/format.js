@@ -132,7 +132,9 @@ export function sparkChart(values, width, height) {
 }
 
 /**
- * Usage as a whole-number percentage of `max`, ceiled so any non-zero usage shows at least 1%, clamped to [0, 100].
+ * Usage as a whole-number percentage of `max`, floored so the gauge never claims more
+ * than is really in the window, clamped to [0, 100]. Ceil made 1 token of a 1M window
+ * read `1%` and let the bar lead the real usage; floor keeps the number honest.
  *
  * `used` can be undefined on a session resumed before any usage was recorded; without the guard the division produced
  * NaN and the row printed `NaN%` where it should have printed `0%`.
@@ -140,7 +142,7 @@ export function sparkChart(values, width, height) {
 export function usagePercent(used, max) {
   if (!Number.isFinite(used)) return 0;
   if (!Number.isFinite(max) || max <= 0) return 0;
-  return Math.min(100, Math.max(0, Math.ceil((used / max) * 100)));
+  return Math.min(100, Math.max(0, Math.floor((used / max) * 100)));
 }
 
 /** `1h 2m 3s` — every non-zero unit, seconds always shown. */

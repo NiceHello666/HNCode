@@ -559,6 +559,16 @@ function nearestLineHint(content, oldStr) {
 }
 
 // Returns an error message when the edit is stale, else null (safe to edit).
+//
+// THREE-TIER FALLBACK, the user's design:
+//   1. LOCAL — the snippet being replaced still carries the exact content the caller
+//      quoted. Match already happened by value before this guard runs, so passing
+//      means the edited lines themselves are exactly what the model saw: safe.
+//   2. REGION — the snippet is ambiguous locally (or the caller wants a re-vouch), so
+//      look for a Read region that CONTAINS the target and whose hash still matches
+//      what was Read. A whole-file Read is one such region covering every line.
+//   3. REJECT — neither tier vouches: the file moved under the caller somewhere the
+//      Read snapshot cannot see, so refusing is the honest answer.
 function checkStale(p, normContent, normOld, ctx) {
   if (!ctx || !ctx.readPool) return null; // no Read happened; nothing to verify
   const entry = ctx.readPool.get(p);
@@ -581,10 +591,19 @@ function checkStale(p, normContent, normOld, ctx) {
   if (idx < 0 && firstLine) idx = curLines.findIndex((l) => l.includes(firstLine));
   const editLine = idx >= 0 ? idx + 1 : -1;
 
-  // (1) The edit target must sit inside a region the AI actually Read, and that
-  //     region's content must still match what was Read. Reading the WHOLE file
-  //     records a region covering every line, so this also covers "read full,
-  //     edit a part". This is what rejects "read lines 1-3, edit line 7".
+  // (1) LOCAL TIER. The match search earlier in this function ALREADY located
+  //     `old_string` by exact value in the current content — the very same bytes the
+  //     caller quoted. If the snippet exists exactly once (or replace_all covers all
+  //     copies), the edited lines themselves are unchanged since the model saw them,
+  //     and an edit by value needs no broader vouch. The caller's readPool entry tells
+  //     us the file WAS Read this turn, so this is not a blind first-touch edit.
+  //     Passing here is the whole point of editing by content rather than by line.
+  if (editLine > 0 && normContent.includes(normOld)) return null;
+
+  // (2) REGION TIER. The local vouch failed (empty match, multi-copy ambiguity), so a
+  //     Read region that contains the target and is still byte-identical to what the
+  //     model saw vouches instead. Reading the WHOLE file records one region covering
+  //     every line, which is exactly "read the file, edit any part of it".
   if (editLine > 0) {
     const coveredByIntactRegion = entry.regions.some(
       (r) => editLine >= r.start && editLine <= r.end && hashLines(curLines, r.start, r.end) === r.hash,
@@ -592,17 +611,13 @@ function checkStale(p, normContent, normOld, ctx) {
     if (coveredByIntactRegion) return null;
   }
 
-  // (2) Whole file unchanged since Read, but the edit target was never Read
-  //     (no region covers it). Name the exact lines so the model reads the right
-  //     window instead of guessing.
+  // (3) REJECT. Whole file unchanged but the target was never Read…
   if (curFileHash === entry.fileHash) {
     const span = String(normOld).split('\n').length;
     const at = editLine > 0 ? editLine : 1;
     return `Edit rejected: you have not read the lines you are editing in ${p}. The target is around line ${at} (${span} line${span === 1 ? '' : 's'}). Read it first — ${args_readHint(p, at, span)} — then Edit.`;
   }
-
-  // (3) The file changed on disk since it was Read and the edit target is not in
-  //     an intact Read region. Reject so a stale snippet cannot corrupt the file.
+  // …or the file changed on disk since it was Read and no tier vouched for the region.
   const at3 = editLine > 0 ? ` (target line ${editLine})` : '';
   return `Edit rejected: ${p} changed since it was Read${at3}, and the edited region is not in an intact Read snapshot. Re-run ${args_readHint(p, editLine > 0 ? editLine : 1, String(normOld).split('\n').length)} to get the current content, then Edit.`;
 }

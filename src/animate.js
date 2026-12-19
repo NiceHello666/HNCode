@@ -570,12 +570,12 @@ export function fadeOut01(elapsedMs, dur = 500) {
  * The typewriter reveal: how many CHARACTERS of `text` are visible `elapsedMs` into a
  * `dur`-ms reveal, clamped to `text.length`.
  *
- * The default duration is 500ms: every animation in the program plays inside half a
+ * The default duration is 250ms: every animation in the program plays inside a quarter
  * second, and the typewriter is no exception. Character count, not column count: a CJK
  * glyph is one character and two columns, and the caller slices by character with
  * `sliceAnsi`. Reduced motion returns the whole string at once.
  */
-export const TYPEWRITER_MS = 500;
+export const TYPEWRITER_MS = 250;
 export function typewriterCount(elapsedMs, totalChars, dur = TYPEWRITER_MS, reduced = false) {
   const n = Math.max(0, Math.round(totalChars) || 0);
   if (!n) return 0;
@@ -746,7 +746,7 @@ export function tweenLive(rec, now) {
  * is off starts settled at 0. Every later change retargets from the value on screen,
  * so leaving mid-fade reverses from where it was instead of snapping.
  */
-export function hoverAmount(state, key, on, now = Date.now(), dur = 180) {
+export function hoverAmount(state, key, on, now = Date.now(), dur = 250) {
   const bag = state._tweens || (state._tweens = {});
   const target = on ? 1 : 0;
   let rec = bag[key];
