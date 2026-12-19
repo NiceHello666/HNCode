@@ -4426,7 +4426,13 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       const types = (f.types && f.types.length) ? f.types : PROTOCOL_TYPES;
       const typeActive = f.fieldIdx === fields.length;
       const labelW = visualCol(`${f.typeLabel}:`.padEnd(f.labelW + 1));
-      let colCursor = labelW;
+      // THE OPTIONS START AFTER THE LABEL. `typeLabel` renders `padEnd(f.labelW + 1)` —
+      // the label, its colon, and one separating space — so the first option opens at
+      // column `labelW + 1`, not `labelW`. Starting the cursor a column early shifted
+      // every hitbox one left, and the last character of each option fell outside its
+      // own hover tint (the trailing `s` of "OpenAI Responses" stayed grey under the
+      // pointer).
+      let colCursor = labelW + 1;
       typeOpts = types.map((t) => {
         const brick = (t === f.type && typeActive ? '> ' : '') + t;
         const cw = visualCol(brick);
