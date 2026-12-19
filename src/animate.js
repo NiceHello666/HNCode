@@ -570,21 +570,25 @@ export function fadeOut01(elapsedMs, dur = 500) {
  * The typewriter reveal: how many CHARACTERS of `text` are visible `elapsedMs` into a
  * `dur`-ms reveal, clamped to `text.length`.
  *
- * The default duration is 1000ms, the user's ceiling: "everything is typeable, the whole
- * boot screen types out within a second." Character count, not column count: a CJK glyph
- * is one character and two columns, and the caller slices by character with `sliceAnsi`.
- * Reduced motion returns the whole string at once.
+ * The default duration is 500ms: every animation in the program plays inside half a
+ * second, and the typewriter is no exception. Character count, not column count: a CJK
+ * glyph is one character and two columns, and the caller slices by character with
+ * `sliceAnsi`. Reduced motion returns the whole string at once.
  */
-export const TYPEWRITER_MS = 1000;
+export const TYPEWRITER_MS = 500;
 export function typewriterCount(elapsedMs, totalChars, dur = TYPEWRITER_MS, reduced = false) {
   const n = Math.max(0, Math.round(totalChars) || 0);
   if (!n) return 0;
   if (reduced) return n;
   const d = Math.max(1, dur);
   const t = Math.max(0, Math.min(1, elapsedMs / d));
-  // Ease-out so the first glyphs arrive fast and the tail settles. FLOOR, not ceil:
-  // at elapsed 0 the count is 0, so the reveal starts from no glyphs at all.
-  return Math.min(n, Math.floor(easeOut(t * d, d, 'out-cubic') * n));
+  // LINEAR, and deliberately so. The first attempt used out-cubic: on a 40-character
+  // notice 70% of the glyphs arrived in the first 300ms and the last 10 took the other
+  // 700 — the tail crawled one glyph every few frames and read as the text sticking,
+  // not as typing. A typewriter is a constant-rate machine: every glyph takes the same
+  // slice of the budget, so the reveal reads as even writing the whole way and still
+  // finishes inside the 1s ceiling.
+  return Math.min(n, Math.floor(t * n));
 }
 
 /**
@@ -695,8 +699,72 @@ export function easeOut(elapsed, dur, kind = 'out-cubic', reduced = false) {
  * drawn rows disagree (the same class of bug the height/render pairs in panels.js exist to prevent),
  * so the count is always an integer a caller can use for both.
  */
-export function openRows(elapsedMs, total, dur = 140) {
+export function openRows(elapsedMs, total, dur = 120) {
   const n = Math.max(0, Math.round(total) || 0);
   if (!n) return 0;
   return Math.max(0, Math.min(n, Math.floor(easeOut(elapsedMs, dur, 'out-cubic') * n)));
+}
+
+// ---- interruptible value tween -------------------------------------------
+// A tiny retained tween: one record per animated value, RETARGETED in place. When
+// the target changes mid-flight the new tween starts from the value the old one
+// has reached right now, so an animation can be interrupted and reversed without
+// snapping to either end. `at` is also what tells the render ticker to keep going.
+
+/** The value a tween record has reached at `now`. */
+export function tweenValue(rec, now) {
+  if (!rec) return 0;
+  const dur = Math.max(1, Number(rec.dur) || 1);
+  const x = Math.max(0, Math.min(1, (now - rec.at) / dur));
+  let k;
+  if (rec.kind === 'in-cubic') k = x * x * x;
+  else if (rec.kind === 'in-out-cubic') k = x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  else k = 1 - Math.pow(1 - x, 3);   // out-cubic: quick start, soft settle
+  return rec.from + (rec.to - rec.from) * k;
+}
+
+/** Retarget a tween record, starting from wherever it currently is. */
+export function tweenTo(rec, target, now, dur, kind = 'out-cubic') {
+  const to = Number(target) || 0;
+  const d = Math.max(1, Number(dur) || 1);
+  if (!rec) return { from: to, to, at: now, dur: d, kind };
+  if (rec.to === to) return rec;
+  return { from: tweenValue(rec, now), to, at: now, dur: d, kind };
+}
+
+/** True while a tween record is still travelling toward its target. */
+export function tweenLive(rec, now) {
+  if (!rec) return false;
+  if (rec.from === rec.to) return false;
+  return now < rec.at + Math.max(1, Number(rec.dur) || 1);
+}
+
+/**
+ * A 0..1 hover amount for one target, animated and INTERRUPTIBLE.
+ *
+ * First sight fades IN from 0 when the pointer arrives on the target; a target that
+ * is off starts settled at 0. Every later change retargets from the value on screen,
+ * so leaving mid-fade reverses from where it was instead of snapping.
+ */
+export function hoverAmount(state, key, on, now = Date.now(), dur = 180) {
+  const bag = state._tweens || (state._tweens = {});
+  const target = on ? 1 : 0;
+  let rec = bag[key];
+  if (!rec) {
+    rec = { from: 0, to: target, at: now, dur };
+  } else if (rec.to !== target) {
+    rec = tweenTo(rec, target, now, dur, 'in-out-cubic');
+  }
+  bag[key] = rec;
+  return Math.max(0, Math.min(1, tweenValue(rec, now)));
+}
+
+/** True while any recorded tween on the state is still in flight. */
+export function tweensLive(state, now = Date.now()) {
+  if (!state) return false;
+  for (const bag of [state._tweens, state._panelRows, state._listTween]) {
+    if (!bag) continue;
+    for (const k in bag) if (tweenLive(bag[k], now)) return true;
+  }
+  return false;
 }

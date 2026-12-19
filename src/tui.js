@@ -45,6 +45,7 @@ const {
   lightOrigin, lightAt, shimmerText, glintFor, STEP_CHARS, SWEEP_TICKS, SWEEP_TRAVEL_PAD, bandCharsFor, framesPerChar,
   breatheColour, fadeIn01, fadeOut01, fadeEsc, breath01, easeOut, openRows,
   TYPEWRITER_MS, typewriterCount, typewriterSlice,
+  mixEsc, tweenTo, tweenValue, tweenLive, hoverAmount, tweensLive, escRgb,
 } = anim;
 const {
   composerInput, pasteMarker, PASTE_MARKER_RE, expandPastes, highlightPasteMarkers,
@@ -1121,15 +1122,45 @@ function wrapWithOffsets(text, width) {
 // a bare BOLD a few characters into the row — so only the first chunk of a row
 // ever appeared to light up. When the span ends, the row's own style is put
 // back by replaying the SGR codes seen so far.
-export function tintRange(row, col0, col1) {
+export function tintRange(row, col0, col1, amount = 1) {
   const s = String(row);
   if (col1 <= col0) return s;
-  const hover = C.hover;
+  // The hover layer fades in and out. `amount` 1 is the full highlight; anything below
+  // it must blend from the ROW'S OWN colour toward the hover colour — NOT from black.
+  // Blending from black made a fade-out darken the text first (grey → bright), a
+  // two-step that read as a flash. The blend colour is recomputed per run of text from
+  // whatever style that run carries, so every part of the row fades from ITS colour.
+  const amt = Math.max(0, Math.min(1, amount));
+  if (!(amt > 0)) return s;
+  const full = amt >= 1;
   let out = '';
   let cur = ''; // the row's own SGR state so far (replayed after the span)
   let col = 0;
   let i = 0;
   let tinting = false;
+  let hover = '';
+  // The named-16 colours the theme itself sets (`C.gray`, `C.red`, …) as their
+  // truecolor triples, so a run drawn in one of them blends from THAT colour rather
+  // than falling back to the full tint. Everything the theme exposes as a truecolor
+  // escape appears here; anything else (a bare `\x1b[90m` written by hand) falls back
+  // to the full tint, which is still never darker than the row.
+  const NAMED_RGB = () => [
+    ['gray', C.gray], ['marker', C.marker], ['comment', C.comment],
+    ['cyan', C.cyan], ['teal', C.teal], ['fg', C.fg], ['border', C.border],
+    ['white', C.white], ['heading', C.heading], ['branch', C.branch],
+    ['shellMode', C.shellMode], ['orange', C.orange], ['spring', C.spring],
+    ['red', C.red], ['green', C.green], ['yellow', C.yellow], ['magenta', C.magenta],
+  ];
+  const blendFor = () => {
+    if (full) return C.hover;
+    // Prefer the truecolor foreground inside the run; fall back to a theme colour with
+    // the same escape text; the last resort is the full tint, never darker than the row.
+    if (escRgb(cur)) return mixEsc(cur, C.hover, amt);
+    for (const [, esc] of NAMED_RGB()) {
+      if (esc && cur.includes(esc)) return mixEsc(esc, C.hover, amt);
+    }
+    return C.hover;
+  };
   while (i < s.length) {
     if (s[i] === ESC) {
       const m = /^\x1b\[[0-9;?]*[a-zA-Z]/.exec(s.slice(i))
@@ -1148,7 +1179,9 @@ export function tintRange(row, col0, col1) {
         // `\x1b[90m` (grey) came after the hover and overrode its colour, so the
         // dim half of every `KEY label` pair stayed grey. The re-apply is skipped for
         // the hover codes themselves, which would otherwise stack on every pass.
-        if (tinting) out += hover;
+        // The blend is recomputed per run because `cur` changed: each chunk fades
+        // from its OWN colour toward the hover colour, not from black.
+        if (tinting) { hover = blendFor(); out += hover; }
         i += seq.length;
         continue;
       }
@@ -1157,7 +1190,7 @@ export function tintRange(row, col0, col1) {
     const ch = String.fromCodePoint(cp);
     const cw = visualWidth(ch);
     const want = col >= col0 && col < col1;
-    if (want && !tinting) { out += hover; tinting = true; }
+    if (want && !tinting) { hover = blendFor(); out += hover; tinting = true; }
     else if (!want && tinting) { out += C.reset + cur; tinting = false; }
     out += ch;
     col += cw;
@@ -3721,7 +3754,10 @@ function noticeTyped(state) {
 // rather than sweeping row by row. The background is laid down IN FULL on the first
 // frame: only the glyphs past a row's cut point are blanked, each keeping its own cell
 // style, so the background never repaints when the text arrives.
-const BOOT_TYPEWRITER_MS = 1000;
+//
+// A WIDE GLYPH (CJK) IS ONE GLYPH AND TWO COLUMNS: the count is per glyph, not per
+// column, so a Chinese character types as one unit and never splits mid-character.
+const BOOT_TYPEWRITER_MS = 500;
 function bootReveal(padded, state, skipRange) {
   const at = Number(state && state._bootAt) || 0;
   if (!at || reducedMotionOn(state)) return padded;
@@ -3776,7 +3812,7 @@ function bootReveal(padded, state, skipRange) {
 // A chrome surface that has just appeared (the `/` menu, the `@` list) slides into
 // place over this many milliseconds instead of popping in at its final coordinates. The distance
 // is an INTEGER number of rows so the frame's geometry never lands on a half row.
-const ENTER_SLIDE_MS = 130;
+const ENTER_SLIDE_MS = 500;
 const ENTER_SLIDE_ROWS = 2;
 /**
  * Rows to offset a chrome surface that has just opened.
@@ -3793,75 +3829,67 @@ function enterSlide(stamp, state) {
   return Math.max(0, Math.round((1 - easeOut(elapsed, ENTER_SLIDE_MS, 'out-cubic')) * ENTER_SLIDE_ROWS));
 }
 
-// THE PICKER CARD RISES OUT OF THE COMPOSER: its opening animation starts flush against
-// the bottom chrome (above the composer) and slides UP to its centred position. The travel
-// distance is the whole distance from the composer top to the card's final row, so the motion
-// reads as "the panel came up from the input" rather than "it was always there".
-const PICKER_RISE_MS = 220;
-function pickerRise(stamp, state, restingRow, floorRow) {
-  const at = Number(stamp) || 0;
-  if (!at || reducedMotionOn(state)) return 0;
-  const elapsed = Date.now() - at;
-  if (elapsed < 0 || elapsed >= PICKER_RISE_MS) return 0;
-  const dist = Math.max(0, floorRow - restingRow);
-  if (!dist) return 0;
-  return Math.max(0, Math.round((1 - easeOut(elapsed, PICKER_RISE_MS, 'out-cubic')) * dist));
+// THE PICKER CARD'S VERTICAL OFFSET FROM ITS RESTING ROW, as one RETAINED TWEEN:
+// positive = below rest (falling out), negative = above rest. A fresh open starts at
+// +dist (below the terminal's bottom edge) and rises to 0; a dismissal runs to +dist and
+// drops off the screen. Because the record is retargeted in place, reopening a picker
+// that is still falling reverses from the offset it is at right now instead of snapping.
+const PICKER_RISE_MS = 500;
+const PICKER_FALL_MS = 500;
+// `from: null` means "resolve at draw time" (a fresh open starts at +dist, a fresh
+// dismissal starts at 0); `to: null` means "the bottom edge, +dist".
+function pickerOffset(state, at, h, live) {
+  const dist = Math.max(0, h - at);
+  if (reducedMotionOn(state)) return live ? 0 : dist;
+  const rec = state._pickerTween;
+  if (!rec) return 0;
+  if (rec.from == null) rec.from = live ? dist : 0;
+  if (rec.to == null) rec.to = live ? 0 : dist;
+  const now = Date.now();
+  const done = now >= rec.at + Math.max(1, rec.dur);
+  if (done) {
+    const landed = rec.to;
+    state._pickerTween = null;
+    if (!live) state._pickerGhost = null;
+    return landed;
+  }
+  return Math.round(tweenValue(rec, now));
 }
-
-// THE CARD LEAVES BY THE SAME DOOR: when it is dismissed it drops back down to the terminal's
-// bottom edge instead of vanishing. The distance is the whole way from its resting row to `h`;
-// the fall is LINEAR in rows so the top edge does not stall and then snap, then eases out only
-// over the last rows where it is already mostly off screen.
-const PICKER_FALL_MS = 180;
-function pickerFall(stamp, state, restingRow, floorRow) {
-  const at = Number(stamp) || 0;
-  if (!at || reducedMotionOn(state)) return floorRow - restingRow;
-  const elapsed = Date.now() - at;
-  if (elapsed < 0) return 0;
-  const dist = Math.max(0, floorRow - restingRow);
-  if (!dist) return 0;
-  if (elapsed >= PICKER_FALL_MS) return dist;
-  const t = elapsed / PICKER_FALL_MS;
-  // Ease-IN: gradual break from rest, then the panel picks up speed as it drops.
-  return Math.max(0, Math.round(dist * t * t));
-}
-
-// HOW FAR THROUGH ITS EXIT A DISMISSED CARD IS: 0 just dismissed, 1 once gone. A `null`
-// stamp means nothing is leaving. Reduced motion returns 1 immediately. The frame composer
-// keeps the ghost card visible with these rows while it falls, so the motion is real geometry
-// (composite, hitboxes, caret all offset) and not a faded snapshot.
-function pickerExitT(state) {
-  const at = Number(state && state._pickerClosedAt) || 0;
-  if (!at) return 0;
-  if (reducedMotionOn(state)) return 1;
-  const elapsed = Date.now() - at;
-  if (elapsed < 0) return 0;
-  if (elapsed >= PICKER_FALL_MS) return 1;
-  return elapsed / PICKER_FALL_MS;
+// TRUE WHILE A DISMISSED CARD IS STILL FALLING. The ghost counts as an overlay (dimmed
+// backdrop, absorbed clicks) for exactly this window, so the dismissal never flashes
+// the composer live for a frame.
+function pickerFalling(state) {
+  if (!state._pickerGhost) return false;
+  if (reducedMotionOn(state)) return false;
+  const rec = state._pickerTween;
+  if (!rec) return false;
+  return rec.to == null || tweenLive(rec, Date.now());
 }
 
 // A chrome surface that has just opened (the `/` menu, the `@` list, a panel) ANIMATES ITS ROWS
 // IN over this many milliseconds: the layout budget and the renderer both ask for the same count,
-// so the reserved rows and the drawn rows cannot disagree. The stamp is set where that surface
-// opens, and cleared when it is dismissed — a dismissal stamps `_xCloseAt` separately below.
-const LIST_OPEN_MS = 150;
-function listOpenCap(state, full, stamp, closeStamp) {
+// so the reserved rows and the drawn rows cannot disagree. The count is a RETAINED TWEEN per list,
+// so a search that changes the candidate count mid-open retargets from the rows on screen.
+const LIST_OPEN_MS = 500;
+function listOpenCap(state, full, stamp, key = 'list') {
   const n = Math.max(0, Math.round(full) || 0);
   if (!n || reducedMotionOn(state)) return n;
+  const bag = state._listTween || (state._listTween = {});
+  const now = Date.now();
   const at = Number(stamp) || 0;
-  const closeAt = Number(closeStamp) || 0;
-  if (closeAt > 0) {
-    const elapsed = Date.now() - closeAt;
-    if (elapsed >= 0 && elapsed < LIST_OPEN_MS) {
-      const t = elapsed / LIST_OPEN_MS;
-      return Math.max(0, Math.min(n, Math.ceil(n * (1 - t * t))));
-    }
-    return 0;
+  let rec = bag[key];
+  // THE STAMP IS THE CLOCK, NOT THE TWEEN. `refreshMenu` re-stamps `_menuOpenAt` every
+  // time the list goes closed → open, and each new stamp must restart the unfold: the
+  // old record's `at` described the PREVIOUS opening, so reusing it (when `to === n`
+  // matched and no retarget fired) skipped the animation entirely — the first open
+  // animated, every later open snapped straight to full height.
+  if (!rec || rec.to !== n || at && Math.abs(rec.openStamp - at) > 1) {
+    rec = at && now - at < LIST_OPEN_MS
+      ? { from: 0, to: n, at, dur: LIST_OPEN_MS, openStamp: at }
+      : { from: n, to: n, at: now - LIST_OPEN_MS, dur: LIST_OPEN_MS, openStamp: at };
   }
-  if (!at) return n;
-  const elapsed = Date.now() - at;
-  if (elapsed < 0 || elapsed >= LIST_OPEN_MS) return n;
-  return Math.max(0, Math.min(n, Math.floor(easeOut(elapsed, LIST_OPEN_MS, 'out-cubic') * n)));
+  bag[key] = rec;
+  return Math.max(0, Math.min(n, Math.floor(tweenValue(rec, now))));
 }
 
 /**
@@ -3928,6 +3956,10 @@ export function startupChat(width, opts = {}) {
 export function composeFrame(state, cols, rows) {
   const w = Math.max(20, cols | 0);
   const h = Math.max(12, rows | 0);
+  // HOVER FADES: every hover highlight is an amount 0..1 eased per target; the ticker
+  // keeps repainting while one is still moving (see `tweensLive` in startTUI).
+  const reduced = reducedMotionOn(state);
+  const hAmt = (key, on) => (reduced ? (on ? 1 : 0) : hoverAmount(state, key, on));
   // THE LIST SLIDES DOWN ON DISMISS: clearing `menuOpen`/`mentionOpen` used to drop the
   // list rows in one frame, so the composer and every chrome below it TELEPORTED up.
   // A GHOST keeps the last drawn window for LIST_OPEN_MS after the close stamp and the
@@ -3981,7 +4013,8 @@ export function composeFrame(state, cols, rows) {
     // null when there is no pointer data, so an untouched screen stays plain.
     const hv = resolveHoverHit(state, hbs);
     if (hv && hv.row >= 0 && hv.row < lines.length) {
-      lines[hv.row] = tintRange(lines[hv.row], hv.col0, hv.col1 + 1);
+      const amt = reducedMotionOn(state) ? 1 : hoverAmount(state, 'hover', true);
+      lines[hv.row] = tintRange(lines[hv.row], hv.col0, hv.col1 + 1, amt);
     }
     return { ansi: '', lines, cursor: { row: 0, col: 0 }, cursorVisible: false,
              width: w, height: h, cursorRow: 0, cursorCol: 0, cursorShape: hideCursor(),
@@ -4035,7 +4068,7 @@ export function composeFrame(state, cols, rows) {
   // A GHOST PICKER (a dismissed picker still falling) still counts as an overlay
   // for its 180ms exit: the backdrop stays dimmed and clicks stay absorbed until it
   // has left the screen, so the dismissal does not flash the composer live.
-  const ghostPicker = !state.picker && state._pickerGhost && pickerExitT(state) < 1;
+  const ghostPicker = pickerFalling(state);
   const dialog = state.editor || state.picker || state.form || state.panel
     || (ghostPicker ? {} : null);
 
@@ -4062,16 +4095,31 @@ const takeover = state.editor || state.panel || null;
   const composerBoxH = takeover ? 0 : composer.rows.length + 2;
   // A CLOSED LIST STILL OCCUPIES ROWS WHILE ITS GHOST SLIDES DOWN; the same count has
   // to drive the layout budget, the drawer and the caret, so the three cannot disagree.
-  const ghostRows = (g) => {
+  // THE GHOST IS A RETAINED TWEEN TOO (`_listTween.<key>Ghost`): a list reopened mid-slide
+  // reverses from the rows still on screen rather than snapping back to full height.
+  const ghostRows = (g, key) => {
     if (!g || !g.snap || !g.snap.items || !g.snap.items.length) return 0;
     const n = Math.min(g.snap.items.length, MAX_MENU) + 1;
-    const t = Math.max(0, Math.min(1, (Date.now() - g.closeAt) / LIST_OPEN_MS));
-    return Math.max(0, Math.min(n, Math.ceil(n * (1 - t * t))));
+    const bag = state._listTween || (state._listTween = {});
+    const now = Date.now();
+    const gk = key + 'Ghost';
+    let rec = bag[gk];
+    const expiry = Number(g.closeAt) + LIST_OPEN_MS;
+    if (!rec) {
+      // First sight: start from where the slide already was, so a frame skipped past
+      // half the window does not restart the whole descent.
+      const remain = Math.max(0, 1 - (now - g.closeAt) / LIST_OPEN_MS);
+      rec = { from: Math.ceil(n * remain), to: 0, at: now, dur: Math.max(1, expiry - now), kind: 'in-cubic' };
+    } else if (rec.to !== 0) {
+      rec = tweenTo(rec, 0, now, Math.max(1, expiry - now), 'in-cubic');
+    }
+    bag[gk] = rec;
+    return Math.max(0, Math.min(n, Math.round(tweenValue(rec, now))));
   };
   const menuItems = takeover ? 0
     : (state.menuOpen && state.menuList.length)
-      ? listOpenCap(state, Math.min(state.menuList.length, MAX_MENU) + 1, state._menuOpenAt)
-      : ghostRows(menuGhost);
+      ? listOpenCap(state, Math.min(state.menuList.length, MAX_MENU) + 1, state._menuOpenAt, 'menu')
+      : ghostRows(menuGhost, 'menu');
   // The notice no longer reserves a row: it is drawn ON the context row (see the
   // bottom of this function), so `noticeH` only selects the colour there.
 const noticeH = state.notice ? 1 : 0;
@@ -4103,8 +4151,8 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // transcript. Only one of the two can be open at a time (see refreshMention).
   const mentionItems = takeover ? 0
     : (state.mentionOpen && state.mentionList.length)
-      ? listOpenCap(state, Math.min(state.mentionList.length, MAX_MENU) + 1, state._mentionOpenAt)
-      : ghostRows(mentionGhost);
+      ? listOpenCap(state, Math.min(state.mentionList.length, MAX_MENU) + 1, state._mentionOpenAt, 'mention')
+      : ghostRows(mentionGhost, 'mention');
   const chromeH = todoH + queueH + btwH + workingH + composerBoxH + menuItems + mentionItems + STATUS_H + CTX_H;
   // NOTE the extra `- 1`: `bodyH` below is clamped to a MINIMUM of 1 row, so that
   // row has to be reserved here too. Without it the total came out one over and
@@ -4148,7 +4196,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // the opposite of what the rule is for. A name that wraps makes the name SEVERAL rows, so the rule is the LAST
   // row rather than row 1.
   if (topH && !state.editor && !state.panel) {
-    const band = renderTitleBar(state, w, state.titleHover, topH - 1);
+    const band = renderTitleBar(state, w, hAmt('title', state.titleHover), topH - 1);
     const titleTop = lines.length;
     for (let r = 0; r < band.length - 1; r++) addHit(titleTop + r, 0, w - 1, { kind: 'titleBar' });
     addHit(titleTop + band.length - 1, 0, w - 1, { kind: 'titleResize' });
@@ -4351,7 +4399,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // — the same body the live picker would draw — and its exit progress is `_pickerClosedAt`.
   const pickerBody = state.picker
     ? state.picker
-    : (state._pickerGhost && pickerExitT(state) < 1 ? state._pickerGhost : null);
+    : (pickerFalling(state) ? state._pickerGhost : null);
   if (pickerBody) {
     const pick = pickerBody;
     const query = state.picker ? (state.pickerQuery || '') : (pick._query || '');
@@ -4625,8 +4673,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
         let fg;
         if (onThumb) {
           if (state.sbDrag) fg = C.scrollThumbActiveFg;
-          else if (state.sbHover) fg = C.scrollThumbHoverFg;
-          else fg = C.scrollThumbFg;
+          else {
+            // Hover fades between the resting thumb colour and the hover shade instead of
+            // flipping in one frame.
+            const a = hAmt('sb', state.sbHover);
+            fg = a <= 0 ? C.scrollThumbFg : a >= 1 ? C.scrollThumbHoverFg : mixEsc(C.scrollThumbFg, C.scrollThumbHoverFg, a);
+          }
         } else {
           fg = C.scrollTrackFg;
         }
@@ -4837,22 +4889,14 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // clamping to it pulled the card upwards on any frame with a short transcript,
     // which is exactly the tall-terminal case it was supposed to centre on.
     const at = Math.max(0, Math.min(h - fit.length, top));
-    // THE CARD RISES FROM THE TERMINAL'S BOTTOM EDGE: its top row starts at screen row
-    // `h` (fully below the screen) and slides up to its resting `at` over PICKER_RISE_MS,
-    // so it emerges from the bottom of the terminal rather than from just above the composer.
-    // The offset is applied to EVERY geometry the card produces — the composited layer, the
-    // hitboxes (via `rowOf` below) — so the pointer and pixels cannot disagree while moving.
-    // An anchored menu (right-click, at the pointer) does not rise: it opens where asked.
-    //
-    // A GHOST CARD (a dismissed picker still falling) has no rise left — it uses `_pickerClosedAt`
-    // and the SAME geometry so the drop-off continues from wherever it was resting rather than
-    // snapping back to a rise frame.
-    const exiting = !state.picker && state._pickerGhost;
-    const rise = exiting ? 0 : (padTop != null ? 0 : pickerRise(state._pickerOpenAt, state, at, h));
-    const fall = exiting
-      ? pickerFall(state._pickerClosedAt, state, at, h)
-      : 0;
-    const atDraw = exiting ? at + fall : at + rise;
+    // THE CARD MOVES ON ONE RETAINED TWEEN: a fresh open starts below the terminal's
+    // bottom edge and rises to `at`; a dismissal drops from wherever it is to below the
+    // edge. Because the tween is retargeted (not restarted), a picker reopened while it
+    // is still falling reverses from the offset it is at right now. An anchored menu
+    // (right-click, at the pointer) opens where asked and does not rise.
+    const exiting = !state.picker && !!state._pickerGhost;
+    const offset = (padTop != null && !exiting) ? 0 : pickerOffset(state, at, h, !exiting);
+    const atDraw = at + offset;
     // The card is a floating LAYER, composited cell-by-cell onto the row.
     //
     // It used to be `lines[r] = fit[i]`, a whole-string replacement, which also erased
@@ -5194,8 +5238,9 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
         ? Math.min(1, (Date.now() - state.compactingSince) / COMPACT_FADE_MS)
         : Math.max(0, 1 - (Date.now() - state.compactingSince) / COMPACT_FADE_MS))
       : (state.compacting ? 1 : 0);
-    // Nonlinear: cubic ease so the colour change does not crawl at a constant rate.
-    const compactT = compactRaw < 1 ? 1 - Math.pow(1 - compactRaw, 3) : 1;
+    // Nonlinear: smoothstep eases both ends and is nearly flat at zero, so the very first
+    // frame is still exactly orange (a cubic ease-out crosses a rounding step immediately).
+    const compactT = compactRaw <= 0 ? 0 : compactRaw >= 1 ? 1 : compactRaw * compactRaw * (3 - 2 * compactRaw);
     const mixRgb = (a, b, t) => [
       Math.round(a[0] + (b[0] - a[0]) * t),
       Math.round(a[1] + (b[1] - a[1]) * t),
@@ -5428,7 +5473,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     }
   }
 
-  if (!takeover && state.todos && state.todos.length) {
+  if (!takeover && todoH > 0) {
     // ONLY THE HEADER IS THE DRAG HANDLE, not the whole panel.
     //
     // This registered `addHit(todoTopRow, 0, w - 1)` — the entire width of the panel's first row — and the
@@ -5436,7 +5481,14 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // every control that happened to land on it: a slash-menu item, a picker row, a status segment. "It clicks
     // into the queue instead" is exactly that. The handle is the rule and its title line.
     const todoTopRow = lines.length;
-    const todoPanel = renderTodoPanel(state, w, state.todoResizeHover, state.todoResizeDrag);
+    // Hover fades in and out on the rule. The rows drawn come from the live list, or —
+    // while the panel is FOLDING away after its list emptied or finished — from the LAST
+    // drawn snapshot, sliced to the height the retained tween still reserves. Without
+    // the snapshot the panel vanished in one frame because its state was already empty.
+    const todoLive = renderTodoPanel(state, w, hAmt('todoRule', state.todoResizeHover), state.todoResizeDrag);
+    let todoPanel = todoLive;
+    if (todoLive.length) state._todoLastRows = todoLive.slice();
+    else if (state._todoLastRows && state._todoLastRows.length) todoPanel = state._todoLastRows.slice(0, todoH);
     // The rule and the `  Todo` line are the grab area; the item rows below are not.
     // A dialog floats over these rows. Keeping the drag hitbox live let the todo rule
     // "pass through" the dialog and swallow clicks on the picker/menu item above it —
@@ -5447,18 +5499,23 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       addHit(todoTopRow + r, 0, w - 1, { kind: 'todoResize' });
     }
     for (const l of todoPanel) lines.push(l);
+    if (todoPanel.length <= 1) state._todoLastRows = null;
   }
 
   // Queued (not yet sent) messages, directly above the composer: these are what
   // Ctrl-S steers into the running turn. See renderQueuePanel.
-  if (!takeover && state.queued && state.queued.length) {
+  if (!takeover && queueH > 0) {
     // Same rule as the todo panel: the header is the handle, not every row.
     const queueTopRow = lines.length;
-    const queuePanel = renderQueuePanel(state, w, state.queueResizeHover, state.queueResizeDrag);
+    const queueLive = renderQueuePanel(state, w, hAmt('queueRule', state.queueResizeHover), state.queueResizeDrag);
+    let queuePanel = queueLive;
+    if (queueLive.length) state._queueLastRows = queueLive.slice();
+    else if (state._queueLastRows && state._queueLastRows.length) queuePanel = state._queueLastRows.slice(0, queueH);
     for (let r = 0; r < Math.min(2, queuePanel.length) && !dialog; r++) {
       addHit(queueTopRow + r, 0, w - 1, { kind: 'queueResize' });
     }
     for (const l of queuePanel) lines.push(l);
+    if (queuePanel.length <= 1) state._queueLastRows = null;
   }
 
 
@@ -5570,8 +5627,9 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       const rawRow = composer.rows[ri];
       // Which chip the pointer is over, if any. `state.pasteHover` is the paste NUMBER, set by the mousehover
       // handler from the same index maths the expand gesture uses, so the highlight and the click can never
-      // disagree about which chip they mean.
-      const styledRow = highlightCommandName(highlightPasteMarkers(rawRow, state.pasteHover));
+      // disagree about which chip they mean. The accent fades in and out over 140ms (hoverAmount).
+      const pasteAmt = state.pasteHover == null ? 0 : hAmt(`paste:${state.pasteHover}`, true);
+      const styledRow = highlightCommandName(highlightPasteMarkers(rawRow, state.pasteHover, C.bg, pasteAmt));
       const pre = composerInput(state).prefix;
       const textW = Math.max(1, cInner - 2);
       // Apply composer text selection highlight if a selection is active.
@@ -5625,8 +5683,8 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   const menuLive = state.menuOpen && state.menuList && state.menuList.length;
   const menuSrc = menuLive ? state.menuList : (menuGhost && menuGhost.snap ? menuGhost.snap.items : null);
   const menuCap = menuLive
-    ? listOpenCap(state, Math.min(menuSrc.length, MAX_MENU) + 1, state._menuOpenAt)
-    : ghostRows(menuGhost);
+    ? listOpenCap(state, Math.min(menuSrc.length, MAX_MENU) + 1, state._menuOpenAt, 'menu')
+    : ghostRows(menuGhost, 'menu');
   if (menuSrc && menuSrc.length && !takeover && menuCap > 0) {
     const menuSel = menuLive ? state.menuSel : (menuGhost.snap.sel || 0);
     const menuOff = menuLive ? (state.menuOffset || 0) : (menuGhost.snap.offset || 0);
@@ -5677,8 +5735,8 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     && !(state.menuOpen && state.menuList && state.menuList.length);
   const mentionSrc = mentionLive ? state.mentionList : (mentionGhost && mentionGhost.snap ? mentionGhost.snap.items : null);
   const mentionCap = mentionLive
-    ? listOpenCap(state, Math.min(mentionSrc.length, MAX_MENU) + 1, state._mentionOpenAt)
-    : ghostRows(mentionGhost);
+    ? listOpenCap(state, Math.min(mentionSrc.length, MAX_MENU) + 1, state._mentionOpenAt, 'mention')
+    : ghostRows(mentionGhost, 'mention');
   if (mentionSrc && mentionSrc.length && !takeover && mentionCap > 0) {
     const mentionSel = mentionLive ? state.mentionSel : (mentionGhost.snap.sel || 0);
     const mentionTop = lines.length;
@@ -5980,8 +6038,8 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     cursorVisible = false;
   } else {
     const menuH = (state.menuOpen && state.menuList.length && !dialog)
-      ? listOpenCap(state, Math.min(state.menuList.length, MAX_MENU) + 1, state._menuOpenAt)
-      : ghostRows(menuGhost);
+      ? listOpenCap(state, Math.min(state.menuList.length, MAX_MENU) + 1, state._menuOpenAt, 'menu')
+      : ghostRows(menuGhost, 'menu');
     // The `@file` list occupies the same rows as the `/` menu, and it pushes the
     // composer UP by exactly that many. This formula derives the caret's screen row
     // from the chrome BELOW the composer, so leaving the list out of `bottomChrome`
@@ -5989,8 +6047,8 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // several rows below the text it was editing. Must mirror `mentionItems` in the
     // layout budget above.
     const mentionH = (state.mentionOpen && state.mentionList.length && !dialog)
-      ? listOpenCap(state, Math.min(state.mentionList.length, MAX_MENU) + 1, state._mentionOpenAt)
-      : ghostRows(mentionGhost);
+      ? listOpenCap(state, Math.min(state.mentionList.length, MAX_MENU) + 1, state._mentionOpenAt, 'mention')
+      : ghostRows(mentionGhost, 'mention');
     // The confirm prompt is NOT a term here: it shares the tip row, which is already inside
     // STATUS_H, so counting it made the caret jump up a line every time Ctrl+C was pressed.
     const bottomChrome = STATUS_H + CTX_H + menuH + mentionH;
@@ -6046,23 +6104,34 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     }
   }
 
-  if (state.hoverHit) {
-    // The hover target is a SCREEN ROW captured when the mouse last moved, and it is
-    // only updated by the next mouse event — so a repaint that moves content under a
-    // stationary pointer left the highlight on whatever text slid into that row
-    // (hover a line, let a streamed reply or an interrupt notice arrive, and unrelated
-    // text kept the tint). Resolve against the LAST POINTER POSITION using THIS frame's
-    // hitboxes instead, and when there is no pointer data to resolve with, DROP the
-    // highlight: a stale screen row is never a safe thing to draw from.
+  {
+    // Hover tint, resolved EVERY frame from the current pointer against this frame's
+    // hitboxes (a repaint that moves content under a stationary pointer must move the
+    // highlight with it). It runs after the picker layer on purpose: the card is opaque,
+    // so tinting first and painting the card over it hid the highlight completely.
     //
-    // It runs after the picker layer on purpose: the card is opaque, so tinting first
-    // and painting the card over it hid the highlight completely.
+    // HOVER FADES: a 0..1 amount is retained per target and EASED, so entering blends in
+    // and LEAVING fades out on the row it last occupied instead of cutting in one frame.
+    // The fade-out is driven here even when the pointer has already left (hoverHit null):
+    // the last span lives in `state._hoverFade` until its amount reaches 0.
     const hv = resolveHoverHit(state, hitboxes);
+    const reduced = reducedMotionOn(state);
     if (hv && hv.row >= 0 && hv.row < lines.length) {
+      const key = `${hv.row}:${hv.col0}:${hv.col1}`;
+      const amt = reduced ? 1 : hoverAmount(state, key, true);
       // `col1` is the LAST included column (see hitAt), but tintRange takes a
       // half-open [col0, col1) range — without the +1 the final column of every
       // hover target stayed un-tinted.
-      lines[hv.row] = tintRange(lines[hv.row], hv.col0, hv.col1 + 1);
+      lines[hv.row] = tintRange(lines[hv.row], hv.col0, hv.col1 + 1, amt);
+      state._hoverFade = { row: hv.row, col0: hv.col0, col1: hv.col1, key };
+    } else if (state._hoverFade) {
+      const f = state._hoverFade;
+      const amt = reduced ? 0 : hoverAmount(state, f.key, false);
+      if (amt > 0 && f.row >= 0 && f.row < lines.length) {
+        lines[f.row] = tintRange(lines[f.row], f.col0, f.col1 + 1, amt);
+      } else {
+        state._hoverFade = null;
+      }
     }
   }
 
@@ -6074,15 +6143,15 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const base = fitAnsi(l, w).replace(/\x1b\[0m/g, `\x1b[0m${C.bg}`);
     return C.bg + base;
   });
-  // THE BOOT TYPEWRITER: every text row runs its own typewriter in parallel from the first
-  // paint, blanking only not-yet-typed glyphs while the full background stays put. A
-  // CONTINUED/RESUMED session skips the COMPOSER rows: transcript, title and statusline
-  // type out, while the input block is drawn whole from frame 0.
-  const compTop = composerFirstRow > 0 ? composerFirstRow - 1 + topPad - topTrim : -1;
-  const bootSkip = state._bootSkipComposer && compTop >= 0 && !takeover
-    ? { from: compTop, to: compTop + composer.rows.length + 2 - 1 }
+  // THE BOOT TYPEWRITER. A NEW session types its whole frame. A CONTINUED/RESUMED
+  // session types ONLY the bottom status block (status line + context bar + tip row):
+  // its transcript is history the user already knows, so revealing it again is noise.
+  // `range` selects which rows type; null = every row.
+  const statusTop = Math.max(0, lines.length - (STATUS_H + CTX_H));
+  const bootRange = state._bootSkipComposer && !takeover
+    ? { from: statusTop, to: lines.length - 1 }
     : null;
-  padded = bootReveal(padded, state, bootSkip);
+  padded = bootReveal(padded, state, bootRange);
   // Mixin seam: beforeRender - plugins may rewrite the painted lines. Runs before the
   // ANSI string is built so the change actually reaches the screen.
   try { const out = runPatchSync('beforeRender', { lines: padded, state, cols: w, rows: h }, (c) => c); if (out && Array.isArray(out.lines)) padded = out.lines; } catch (e) {}
@@ -15297,8 +15366,17 @@ export async function startTUI(opts) {
   function noteCtxAfterShrink(tokens) {
     state.ctxReportedOnce = false;
     state.ctxSource = 'estimate';
-    if (session) session.ctxReportedOnce = false;
+    if (session) {
+      session.ctxReportedOnce = false;
+      // THE SHRUNK FIGURE GOES TO DISK WITH THE SESSION. Only `ctxReportedOnce` was reset
+      // here — the stale pre-compaction number stayed on the session object, and a restart
+      // (or `--continue`) read it back as if the compaction had never happened, showing the
+      // full 1M window again on the first frame.
+      session.ctxTokens = Math.max(0, Number(tokens) || 0);
+      session.ctxMax = state.ctxMax;
+    }
     setCtxTokens(Number(tokens) || 0, null, { fromEstimate: true });
+    try { sessHost.persistState(); } catch { /* best-effort */ }
   }
 
   // Set when the config has no model, so the interface can say so without blocking startup.
@@ -15988,14 +16066,23 @@ export async function startTUI(opts) {
     state.pickerQuery = '';
     state.pickerCategory = (state.picker.categories && state.picker.categories.length)
       ? (p.category || state.picker.categories[0]) : null;
-    // THE CARD SLIDES IN: stamped here so the first frames draw it a couple of rows low and
-    // rising. The timestamp lives on the state, not the picker object, because the hitbox and
-    // caret geometry follow the same offset — see `enterSlide` in the overlay step.
-    state._pickerOpenAt = Date.now();
+    // THE CARD MOVES ON ONE RETAINED TWEEN (`_pickerTween`), shared by the open rise and
+    // the dismissal fall: retargeting it in place means reopening a picker mid-fall
+    // reverses from the offset on screen instead of snapping back below the terminal.
+    {
+      const now = Date.now();
+      const cur = state._pickerTween;
+      const at = cur ? tweenValue(cur, now) : null;
+      state._pickerTween = {
+        from: at == null ? null : at,   // null = resolve at draw time (+dist, below the screen)
+        to: 0,
+        at: now,
+        dur: PICKER_RISE_MS,
+      };
+    }
     // A NEW PICKER CANCELS ANY GHOST STILL FALLING FROM THE LAST ONE, so the two cards never
     // draw over each other and the exit of the old one cannot swallow the open of the new.
     state._pickerGhost = null;
-    state._pickerClosedAt = 0;
     state.form = null;
     state.menuOpen = false; state.menuList = []; state.menuSel = 0;
     // The previous frame's hover described a DIFFERENT layout (the row the pointer
@@ -17738,11 +17825,12 @@ export async function startTUI(opts) {
   const chromeAnimTimer = setInterval(() => {
     const now = Date.now();
     const live = (stamp, ms) => { const at = Number(stamp) || 0; return at > 0 && now - at < ms; };
-    if (live(state._menuOpenAt, 150) || live(state._mentionOpenAt, 150)
-        || live(state._pickerOpenAt, 220) || live(state._todoOpenAt, 150)
-        || live(state._queueOpenAt, 150) || live(state._pickerClosedAt, 180)
-        || live(state._menuCloseAt, 150) || live(state._mentionCloseAt, 150)
-        || live(state._bootAt, BOOT_TYPEWRITER_MS)) renderSoon();
+    if (live(state._menuOpenAt, 500) || live(state._mentionOpenAt, 500)
+        || live(state._todoOpenAt, 500)
+        || live(state._queueOpenAt, 500)
+        || live(state._bootAt, BOOT_TYPEWRITER_MS)
+        || tweensLive(state, now)
+        || tweenLive(state._pickerTween, now)) renderSoon();
   }, FRAME_MS);
   if (chromeAnimTimer.unref) chromeAnimTimer.unref();
 
@@ -18024,8 +18112,14 @@ export async function startTUI(opts) {
   function closePicker() {
     const cb = state.picker && state.picker.onCancel;
     state._pickerGhost = capturePickerGhost();
-    state._pickerClosedAt = Date.now();
-    state._pickerOpenAt = 0;
+    // THE FALL RETARGETS THE SAME TWEEN: from wherever the card is now (mid-rise or at
+    // rest) to below the bottom edge (`to: null` resolves to +dist at draw time).
+    {
+      const now = Date.now();
+      const cur = state._pickerTween;
+      const at = cur ? Math.round(tweenValue(cur, now)) : 0;
+      state._pickerTween = { from: at, to: null, at: now, dur: PICKER_FALL_MS, kind: 'in-cubic' };
+    }
     state.picker = null;
     state.pickerQuery = '';
     state.pickerCategory = null;

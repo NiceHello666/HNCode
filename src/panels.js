@@ -6,7 +6,7 @@
 import { C } from './colors.js';
 import { col, fitAnsi, wrapWords } from './text.js';
 import { uiText } from './i18n.js';
-import { breatheColour, breathePair, glintFor, openRows, reducedMotionOn, rgbEsc } from './animate.js';
+import { breatheColour, breathePair, glintFor, openRows, reducedMotionOn, rgbEsc, tweenTo, tweenValue, mixEsc } from './animate.js';
 
 // The bright shade the running animations breathe toward: the accent lifted part-way to white,
 // so the pulse changes brightness within the same hue rather than jumping to a second colour.
@@ -14,19 +14,37 @@ const TODO_PULSE_PEAK = glintFor([0, 215, 255]);
 const TITLE_RULE_PEAK = glintFor([70, 130, 180]);
 
 // ---- open-unfold motion ---------------------------------------------------
-// A panel does not appear at full height: it unfolds row by row over this many milliseconds.
-// The cap is always an INTEGER, and BOTH the height function and the renderer ask for it, so the
+// A panel does not appear at full height: it unfolds row by row over this many milliseconds,
+// and FOLDS BACK on the way out. The count is a retained tween retargeted in place, so an
+// interruption (Ctrl+T mid-open, a queue draining mid-fold) reverses from the height on screen.
+// The height is an INTEGER, and BOTH the height function and the renderer ask for it, so the
 // reserved rows and the drawn rows cannot disagree.
-const PANEL_OPEN_MS = 150;
-function openCap(stamp, full, state) {
+const PANEL_OPEN_MS = 500;
+function panelRows(state, key, full, open, stamp) {
   const n = Math.max(0, Math.round(full) || 0);
-  if (!n) return 0;
-  if (reducedMotionOn(state)) return n;
-  const at = Number(stamp) || 0;
-  if (!at) return n;
-  const elapsed = Date.now() - at;
-  if (elapsed < 0 || elapsed >= PANEL_OPEN_MS) return n;
-  return openRows(elapsed, n, PANEL_OPEN_MS);
+  const target = open ? n : 0;
+  if (reducedMotionOn(state)) return target;
+  const bag = state._panelRows || (state._panelRows = {});
+  const now = Date.now();
+  let rec = bag[key];
+  if (!rec) {
+    // First sight of this state: a freshly-opened panel (stamp inside the window) unfolds
+    // from 0; any other first sight is settled at its target so a hand-built state or a
+    // first paint has no motion to replay.
+    const at = Number(stamp) || 0;
+    rec = at && now - at < PANEL_OPEN_MS
+      ? { from: 0, to: target, at, dur: PANEL_OPEN_MS }
+      : { from: target, to: target, at: now - PANEL_OPEN_MS, dur: PANEL_OPEN_MS };
+  } else if (rec.to !== target) {
+    rec = tweenTo(rec, target, now, PANEL_OPEN_MS);
+  }
+  bag[key] = rec;
+  return Math.max(0, Math.min(Math.max(n, rec.from, rec.to), Math.round(tweenValue(rec, now))));
+}
+// A hover colour faded by its 0..1 amount: `rest` → `peak` without a hard switch.
+function hoverFade(amount, rest, peak) {
+  const a = typeof amount === 'number' ? Math.max(0, Math.min(1, amount)) : (amount ? 1 : 0);
+  return a <= 0 ? rest : a >= 1 ? peak : mixEsc(rest, peak, a);
 }
 
 // ---- title strip ----------------------------------------------------------
@@ -58,8 +76,11 @@ export function renderTitleBar(state, w, hover, maxRows) {
   const more = wrapped.length > shownRows.length;
   // THE PLACEHOLDER IS THE SAME COLOUR AS A REAL NAME. Dimming it made a fresh session's band look disabled — as if the
   // strip were not there to be clicked. The word already says the session has no name.
-  const textColor = hover ? C.heading : C.cyan;
-  const ruleColor = hover ? C.cyan : C.border;
+  // Hover is a 0..1 amount faded in and out by the frame composer (true/false from a
+  // hand-built state still works): the text lifts cyan → heading, the rule border → cyan.
+  const h = typeof hover === 'number' ? Math.max(0, Math.min(1, hover)) : (hover ? 1 : 0);
+  const textColor = h <= 0 ? C.cyan : h >= 1 ? C.heading : mixEsc(C.cyan, C.heading, h);
+  const ruleColor = h <= 0 ? C.border : h >= 1 ? C.cyan : mixEsc(C.border, C.cyan, h);
   // AN ACTIVE COMPACTION MAKES THE RULE BREATHE — the same slow pulse the Working row has, one
   // step of the theme's own border hue toward white, so the band reads as "working on it" without
   // becoming a second colour. Idle frames keep `ruleColor` exactly, so nothing changes on screen
@@ -182,32 +203,37 @@ export function todoRowCount(state) {
   return Math.max(1, Math.min(todos.length, rows));
 }
 
-/** Height (in rows) the todo panel will occupy, for layout math. */
+/**
+ * Height (in rows) the todo panel will occupy, for layout math.
+ *
+ * The height is a RETAINED TWEEN: opening unfolds the panel in, a finished list folds it
+ * away, and Ctrl+T mid-flight retargets from the height on screen. The visible rows stay
+ * lazy (first call per state shows the settled height) and clamp to what the state has now.
+ */
 export function todoPanelHeight(state) {
   const todos = state.todos || [];
-  if (!todos.length) return 0;
-  // Zero once everything is done, so the chrome shrinks by the panel's whole height rather than leaving a blank gap.
-  // Both this and the renderer ask the same predicate, so the reserved height and the drawn rows cannot disagree — a
-  // mismatch there shifts every row below.
-  if (todoListFinished(state)) return 0;
-  const rows = todoRowCount(state);
-  const extra = todos.length > rows ? 1 : 0; // the "… +N more" hint
-  return openCap(state._todoOpenAt, 2 + rows + extra, state); // rule + heading + rows (+ hint)
+  const finished = todoListFinished(state);
+  const want = finished ? 0 : todoRowCount(state);
+  const extra = (todos.length > want ? 1 : 0) * (finished ? 0 : 1);
+  const target = todos.length && !finished ? 2 + want + extra : 0;
+  return panelRows(state, 'todo', target, true, state._todoOpenAt);
 }
 
 export function renderTodoPanel(state, w, hoverTop, dragTop) {
   const todos = state.todos || [];
-  if (!todos.length) return [];
-  // A finished list draws NOTHING, matching `todoPanelHeight` returning 0 for the same state.
-  if (todoListFinished(state)) return [];
-  const want = todoRowCount(state);
-  const extra = todos.length > want ? 1 : 0;
-  // THE SAME CAP `todoPanelHeight` RESERVED ROWS FOR: on the frame the panel opens, only the
-  // rows that have unfolded so far are drawn, and the layout budget shrinks with them.
-  const cap = openCap(state._todoOpenAt, 2 + want + extra, state);
+  const finished = todoListFinished(state);
+  const want = finished ? 0 : todoRowCount(state);
+  const extra = (todos.length > want ? 1 : 0) * (finished ? 0 : 1);
+  const full = todos.length && !finished ? 2 + want + extra : 0;
+  // `full` is ZERO once the list is empty or finished: the frame composer supplies the
+  // last drawn rows while `panelRows` folds the height away, so drawing the hint alone
+  // during the fold would replace the panel with a stray line.
+  if (full <= 0) return [];
+  const cap = panelRows(state, 'todo', full, true, state._todoOpenAt);
   if (cap <= 0) return [];
   const out = [];
-  const ruleColor = dragTop ? C.scrollThumbActive : (hoverTop ? C.hover : C.border);
+  // Hover colour faded in and out (numeric amount from the frame composer).
+  const ruleColor = dragTop ? C.scrollThumbActive : hoverFade(hoverTop, C.border, C.hover);
   out.push(col('─'.repeat(w), ruleColor));
   out.push(col(uiText('  Todo'), C.cyan + C.bold));
   // CREATION ORDER, ALWAYS. Which rows fit is still the panel's decision — it takes the first `want` in order.
@@ -253,10 +279,11 @@ export function queueRowCount(state) {
 /** Height (in rows) the queue panel will occupy, for layout math. */
 export function queuePanelHeight(state) {
   const queued = state.queued || [];
-  if (!queued.length) return 0;
-  const rows = queueRowCount(state);
+  const rows = queued.length ? queueRowCount(state) : 0;
   const extra = queued.length > rows ? 1 : 0; // the "… +N more" hint
-  return openCap(state._queueOpenAt, 2 + rows + extra, state); // rule + heading + rows (+ hint)
+  const target = queued.length ? 2 + rows + extra : 0;
+  // Same retained tween as the todo panel: appears and disappears with an unfold/fold.
+  return panelRows(state, 'queue', target, true, state._queueOpenAt);
 }
 
 /**
@@ -267,14 +294,17 @@ export function queuePanelHeight(state) {
  */
 export function renderQueuePanel(state, w, hoverTop, dragTop) {
   const queued = state.queued || [];
-  if (!queued.length) return [];
-  const want = queueRowCount(state);
+  const want = queued.length ? queueRowCount(state) : 0;
   const extra = queued.length > want ? 1 : 0;
-  const cap = openCap(state._queueOpenAt, 2 + want + extra, state);
+  const full = queued.length ? 2 + want + extra : 0;
+  // Same as the todo panel: once the queue drained, the frame composer draws the last
+  // snapshot while `panelRows` folds the height away, so there is nothing live to draw.
+  if (full <= 0) return [];
+  const cap = panelRows(state, 'queue', full, true, state._queueOpenAt);
   if (cap <= 0) return [];
 
   const out = [];
-  const ruleColor = dragTop ? C.scrollThumbActive : (hoverTop ? C.hover : C.border);
+  const ruleColor = dragTop ? C.scrollThumbActive : hoverFade(hoverTop, C.border, C.hover);
   out.push(col('─'.repeat(w), ruleColor));
   out.push(col(uiText('  Queue'), C.cyan + C.bold));
 

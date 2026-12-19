@@ -5,6 +5,7 @@
 // other front end that wants them.
 
 import { C } from './colors.js';
+import { mixEsc } from './animate.js';
 
 /**
  * What the composer shows for this state: the buffer, the caret, and the prompt prefix.
@@ -97,12 +98,16 @@ function quotePath(p) {
  * `hoverId` is the paste number the pointer is over, when it is over one; that chip keeps the hover accent.
  * `surface` is the background the caller is about to paint under this row, or '' when the row has none.
  */
-export function highlightPasteMarkers(row, hoverId = null, surface = C.bg) {
+export function highlightPasteMarkers(row, hoverId = null, surface = C.bg, hoverAmt = 1) {
   const s = String(row);
   if (!s.includes('[paste #')) return s;
+  // The hovered chip fades its foreground from the chip colour toward the hover accent
+  // (a number 0..1 from the frame composer; a plain hoverId still means fully lit).
+  const amt = typeof hoverAmt === 'number' ? Math.max(0, Math.min(1, hoverAmt)) : 1;
+  const lit = amt <= 0 ? C.white : amt >= 1 ? C.hover : mixEsc(C.white, C.hover, amt);
   return s.replace(PASTE_MARKER_RE, (m, id) => {
     const after = C.bgReset + surface;
-    if (Number(id) === hoverId) return C.hover + C.selBg + m + after;
+    if (Number(id) === hoverId && amt > 0) return lit + C.selBg + m + after;
     return C.selBg + m + after;
   });
 }
