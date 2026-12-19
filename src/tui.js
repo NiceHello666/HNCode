@@ -3408,9 +3408,34 @@ function dimRange(row, from, to, amount = 1) {
     // it cancelled the faded fill that had just been emitted and every attribute before
     // it, so on a truecolor terminal the bar came out with no background at all.
     const withoutFill = cell.style.replace(/\x1b\[48;(?:5;\d+|2;\d+;\d+;\d+)m/g, '');
+    // THE PAGE'S DIMMED FORM. The page colour is MOST of the backdrop, and `dimmedBg`
+    // returns '' for it (a fill already at the page has nowhere to go), so both the full
+    // dim and the partial fade need the page's own darker step — computed once here and
+    // used by BOTH, or the fade lands on one colour and the full dim then snaps to
+    // another, which is the tail-end jump the partial blend produced.
+    const pageRgb = (() => {
+      const pg = /48;2;(\d+);(\d+);(\d+)/.exec(C.bg);
+      if (!pg) return null;
+      const base = [Number(pg[1]), Number(pg[2]), Number(pg[3])];
+      const toward = 1 - (1 - DIM_BACKGROUND_SCALE) * 0.55;
+      return {
+        base,
+        dimmed: [Math.round(base[0] * toward), Math.round(base[1] * toward), Math.round(base[2] * toward)],
+      };
+    })();
+    const atPage = pageRgb && (!bg || (bg[0] === pageRgb.base[0] && bg[1] === pageRgb.base[1] && bg[2] === pageRgb.base[2]));
     let style;
     if (full) {
-      style = faded ? faded + C.dim + withoutFill : cell.style + C.dim;
+      if (faded) {
+        style = faded + C.dim + withoutFill;
+      } else if (atPage && pageRgb) {
+        // The page (or a page-coloured cell): the same darker step the partial fade
+        // reaches, so the last frame of the fade and the first frame of the full dim are
+        // the same colour.
+        style = bgRgb(pageRgb.dimmed[0], pageRgb.dimmed[1], pageRgb.dimmed[2]) + C.dim + withoutFill;
+      } else {
+        style = cell.style + C.dim;
+      }
     } else {
       // A partial fade must CHANGE the cell, or the backdrop only has two states —
       // undimmed, then fully dimmed the moment `k` hits 1 — and the open/close reads as
@@ -3422,31 +3447,21 @@ function dimRange(row, from, to, amount = 1) {
       //   * The flat page (and cells with no fill at all): `dimmedBg` is a no-op there —
       //     the page colour has nowhere to go — so the branch above would leave the cell
       //     unchanged, and the page is MOST of the backdrop. For these the fill moves
-      //     toward a darkened page, the colour form of what the full dim's faint does.
+      //     toward the page's own dimmed form, the colour the full dim also uses.
       const fr = faded ? escRgb(faded) : null;
       let dimFill = bg && fr ? bgRgb(
         Math.round(fr[0] * k + bg[0] * (1 - k)),
         Math.round(fr[1] * k + bg[1] * (1 - k)),
         Math.round(fr[2] * k + bg[2] * (1 - k)),
       ) : '';
-      if (!dimFill && TRUECOLOR) {
-        // The page-or-no-fill case. The current fill is the page colour (or nothing,
-        // where the page shows through); the target is the page pulled darker by the
-        // same fraction the full dim applies to every other fill.
-        const pg = /48;2;(\d+);(\d+);(\d+)/.exec(C.bg);
-        if (pg) {
-          const base = [Number(pg[1]), Number(pg[2]), Number(pg[3])];
-          // The page's dimmed form: every channel pulled darker by the fraction the
-          // full dim applies to other fills.
-          const toward = 1 - (1 - DIM_BACKGROUND_SCALE) * 0.55;
-          const end = [Math.round(base[0] * toward), Math.round(base[1] * toward), Math.round(base[2] * toward)];
-          const cur = bg || base;
-          dimFill = bgRgb(
-            Math.round(end[0] * k + cur[0] * (1 - k)),
-            Math.round(end[1] * k + cur[1] * (1 - k)),
-            Math.round(end[2] * k + cur[2] * (1 - k)),
-          );
-        }
+      if (!dimFill && TRUECOLOR && pageRgb) {
+        const end = pageRgb.dimmed;
+        const cur = bg || pageRgb.base;
+        dimFill = bgRgb(
+          Math.round(end[0] * k + cur[0] * (1 - k)),
+          Math.round(end[1] * k + cur[1] * (1 - k)),
+          Math.round(end[2] * k + cur[2] * (1 - k)),
+        );
       }
       style = dimFill
         ? dimFill + withoutFill
@@ -6254,12 +6269,14 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // match what `dimRange` computes for a page-coloured cell: the page pulled darker by the dim's
   // fraction, then blended with the raw page by the card's opacity.
   let pageBase = C.bg;
-  if (pickerCard && pickerCard.opacity != null && pickerCard.opacity < 1 && TRUECOLOR) {
+  if (pickerCard && pickerCard.opacity != null && TRUECOLOR) {
     const pg = /48;2;(\d+);(\d+);(\d+)/.exec(C.bg);
     if (pg) {
       const base = [Number(pg[1]), Number(pg[2]), Number(pg[3])];
       const toward = 1 - (1 - DIM_BACKGROUND_SCALE) * 0.55;
-      const k = pickerCard.opacity;
+      const k = Math.max(0, Math.min(1, pickerCard.opacity));
+      // k=1 lands on the SAME dimmed page the full dim uses, so the blank columns a row
+      // carries past its text don't snap back to the raw page on the last fade frame.
       pageBase = bgRgb(
         Math.round((base[0] * toward) * k + base[0] * (1 - k)),
         Math.round((base[1] * toward) * k + base[1] * (1 - k)),
