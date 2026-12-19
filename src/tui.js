@@ -1139,6 +1139,7 @@ export function tintRange(row, col0, col1, amount = 1) {
   let i = 0;
   let tinting = false;
   let hover = '';
+  let hoverBg = '';
   // The named-16 colours the theme itself sets (`C.gray`, `C.red`, …) as their
   // truecolor triples, so a run drawn in one of them blends from THAT colour rather
   // than falling back to the full tint. Everything the theme exposes as a truecolor
@@ -1161,6 +1162,22 @@ export function tintRange(row, col0, col1, amount = 1) {
     }
     return C.hover;
   };
+  // THE HOVER CARRIES A BACKGROUND, NOT ONLY A FOREGROUND.
+  //
+  // The foreground alone was invisible on a light run: the model name is drawn in
+  // plain white and the hover colour is a pale cyan, so the only visible difference
+  // was the BOLD — and a bold white on a dark page is barely brighter than the plain
+  // one. The highlight read as "nothing happened". The background is what makes a
+  // row look selected, and it is what the fade animates.
+  const bgBlend = () => {
+    if (full) return C.selBg;
+    const page = /48;2;(\d+);(\d+);(\d+)/.exec(C.bg);
+    const base = page ? [Number(page[1]), Number(page[2]), Number(page[3])] : [0, 0, 0];
+    const sel = /48;2;(\d+);(\d+);(\d+)/.exec(C.selBg);
+    if (!sel) return '';
+    const mix = (a, b) => Math.round(a * amt + b * (1 - amt));
+    return bgRgb(mix(Number(sel[1]), base[0]), mix(Number(sel[2]), base[1]), mix(Number(sel[3]), base[2]));
+  };
   while (i < s.length) {
     if (s[i] === ESC) {
       const m = /^\x1b\[[0-9;?]*[a-zA-Z]/.exec(s.slice(i))
@@ -1181,7 +1198,7 @@ export function tintRange(row, col0, col1, amount = 1) {
         // the hover codes themselves, which would otherwise stack on every pass.
         // The blend is recomputed per run because `cur` changed: each chunk fades
         // from its OWN colour toward the hover colour, not from black.
-        if (tinting) { hover = blendFor(); out += hover; }
+        if (tinting) { hover = blendFor(); hoverBg = bgBlend(); out += hoverBg + hover; }
         i += seq.length;
         continue;
       }
@@ -1190,7 +1207,7 @@ export function tintRange(row, col0, col1, amount = 1) {
     const ch = String.fromCodePoint(cp);
     const cw = visualWidth(ch);
     const want = col >= col0 && col < col1;
-    if (want && !tinting) { hover = blendFor(); out += hover; tinting = true; }
+    if (want && !tinting) { hover = blendFor(); hoverBg = bgBlend(); out += hoverBg + hover; tinting = true; }
     else if (!want && tinting) { out += C.reset + cur; tinting = false; }
     out += ch;
     col += cw;
@@ -8077,7 +8094,13 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
       openPicker({
         title: 'Select thinking effort',
-        items: opts.map((o) => ({ label: o, sub: o === 'off' ? 'no reasoning tokens' : `${o} reasoning budget`, current: (state.effort || 'off') === o })),
+        items: opts.map((o) => ({
+          label: o,
+          sub: o === 'off' ? 'no reasoning tokens'
+            : o === 'auto' ? 'picked per request from the prompt'
+            : `${o} reasoning budget`,
+          current: (state.effort || 'off') === o,
+        })),
         sel: Math.max(0, opts.indexOf(state.effort || 'off')),
         searchable: false,
         onPick: (it) => { setEffort(state, cfg, it.label); persist(); app(`Thinking effort → ${it.label}`); return true; },
@@ -12366,20 +12389,13 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     }
     case 'cache': {
-      // Prompt caching: explicit cache breakpoints for the stable prefix (tools +
-      // system + conversation head). Saves input tokens on every turn after the
-      // first. Anthropic gets cache_control markers; OpenAI-compatible providers
-      // get a stable prompt_cache_key.
-      const a = String(raw || '').toLowerCase();
-      const want = a === 'on' ? true : a === 'off' ? false : !(cfg.promptCache !== false);
-      cfg.promptCache = want;
-      try { setConfigString('prompt_cache', want ? 'true' : 'false'); } catch { /* best-effort persist */ }
-      app(`${uiText('Prompt caching')}: ${want ? uiText('ON') : uiText('OFF')}`);
-      sayPanel(want
-        ? 'The stable prefix (tools + system + conversation head) is marked cacheable.\n'
-          + 'Providers bill cached input at a fraction of the normal rate. Effective\n'
-          + 'for: anthropic (cache_control), openai-compatible (prompt_cache_key).'
-        : uiText('Prompt caching disabled — every request sends the full prompt as fresh input.'));
+      // PROMPT CACHING IS ALWAYS ON, so this command no longer switches it. It stays as
+      // a command because "is the cache on?" is a question worth answering, and the
+      // answer explains what the cache actually covers.
+      app(`${uiText('Prompt caching')}: ${uiText('ON')}`);
+      sayPanel('The stable prefix (tools + system + conversation head) is marked cacheable.\n'
+        + 'Providers bill cached input at a fraction of the normal rate. Effective\n'
+        + 'for: anthropic (cache_control), openai-compatible (prompt_cache_key).');
       return;
     }
     case 'time': {
@@ -12939,6 +12955,8 @@ function applyModel(state, cfg, next) {
 function setEffort(state, cfg, value) {
   state.effort = value;
   state.reasoning = !!value && value !== 'off';
+  // `auto` is a GRADE, not a mode: it still asks the model to think, with a budget
+  // resolved per request. Only `off` clears the grade.
   cfg.effort = state.reasoning ? value : '';
   // WRITE IT DOWN, or the choice dies with the process.
   //

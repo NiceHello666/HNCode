@@ -92,18 +92,37 @@ test('off is null on every protocol, and always was', () => {
 test('the offered list is unchanged by this fix', () => {
   // The fix is in the WIRE mapping only: what the UI offers must not change, or a user
   // would lose a choice they had.
-  assert.deepEqual(effortOptions(cfgFor('openai', { efforts: ['low', 'high'] }), 'p/m'), ['off', 'low', 'high']);
-  assert.deepEqual(effortOptions(cfgFor('openai', { reasoning: true }), 'p/m'), ['off', 'on']);
+  //
+  // The one exception is `auto`, which this branch deliberately adds right after `off`
+  // (see the next test) — it is a new CHOICE, not a change to an existing one.
   assert.deepEqual(effortOptions(cfgFor('openai', { reasoning: false }), 'p/m'), []);
   assert.deepEqual(effortOptions(cfgFor('openai', { always_thinking: true }), 'p/m'), ['on']);
 });
 
+test('`auto` sits right after `off`, where omp puts it', () => {
+  // `auto` resolves per request from the prompt's own shape, so it is offered to every
+  // model that has at least one grade to resolve TO — a model with no grades has nothing
+  // for `auto` to pick, and offering it there would be a dead option.
+  assert.deepEqual(effortOptions(cfgFor('openai', { efforts: ['low', 'high'] }), 'p/m'), ['off', 'auto', 'low', 'high']);
+  // A model with no declared grades gets the plain off/on toggle: `auto` would be a
+  // label for "no grade", which `on` already is.
+  assert.deepEqual(effortOptions(cfgFor('openai', { reasoning: true }), 'p/m'), ['off', 'on']);
+  // A model with no thinking control at all offers nothing.
+  assert.deepEqual(effortOptions(cfgFor('openai', { reasoning: false }), 'p/m'), []);
+});
+
 test('every offered value maps to something, so the UI cannot offer a dead option', () => {
   // A choice that produced `{}` on a model WITH declared grades would be a lie in the menu.
+  //
+  // `auto` is the exception, and deliberately: it is resolved PER REQUEST from the
+  // prompt's shape, so `effortWire` never sees it — the request path turns it into a
+  // concrete grade first (see `resolveEffortGrade` in llm.js). A direct `effortWire`
+  // call with `auto` is a caller that skipped that step, and it sends nothing.
   for (const protocol of PROTOCOLS) {
     const entry = { efforts: ['low', 'medium', 'high'] };
     const c = cfgFor(protocol, entry);
     for (const opt of effortOptions(c, 'p/m')) {
+      if (opt === 'auto') continue;
       const wire = effortWire(c, opt);
       assert.notEqual(wire, undefined, `${protocol}/${opt} produced undefined`);
       if (opt === 'off') assert.equal(wire, null);
@@ -124,7 +143,7 @@ test('a grade outside the declared list is still sendable', () => {
   //
   // What must NOT change when the check goes: the mapping stays honest about what it does not know.
   const c = cfgFor('openai', { efforts: ['off', 'low', 'high'] });
-  assert.deepEqual(effortOptions(c, 'p/m'), ['off', 'low', 'high'], 'the list is what the picker offers');
+  assert.deepEqual(effortOptions(c, 'p/m'), ['off', 'auto', 'low', 'high'], 'the list is what the picker offers');
 
   // A known grade is sent by name...
   assert.deepEqual(effortWire(c, 'high'), { reasoning_effort: 'high' });

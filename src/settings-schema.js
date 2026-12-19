@@ -153,8 +153,6 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'model', group: 'Thinking', label: 'Thinking effort', hint: 'Only the levels the current model declares are offered' } },
   { key: 'max_context_tokens', ...int(0, 0, 10000000),
     ui: { tab: 'model', group: 'Thinking', label: 'Context window', hint: 'Override the model window when the catalog is wrong; 0 means use it' } },
-  { key: 'prompt_cache', ...bool(true),
-    ui: { tab: 'model', group: 'Provider', label: 'Prompt caching', hint: 'Ask the provider to cache the request prefix' } },
   // THE CLOCK IN THE PROMPT. On by default — a model has no clock, so "yesterday" and "at nine" are
   // unanswerable without one — but it also tells the provider which zone the machine is in, so it is a
   // switch rather than a fixed behaviour. `config.js` has read `inject_time` all along; without this entry

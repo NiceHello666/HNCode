@@ -10,7 +10,7 @@
 // `llmTools` IS NOT IMPORTED. It was a dead import that pulled all 26 tool implementations into
 // every process that loads this client — the request path only ever reads `llmToolsList`, which
 // the Agent registers through `setToolsList`.
-import { effortWire } from './config.js';
+import { effortWire, autoEffort, autoEffortGrades } from './config.js';
 import { applyPromptCache } from './cache.js';
 import { runPatch, runPatchSync } from './plugin.js';
 
@@ -288,15 +288,16 @@ const MIN_THINKING_BUDGET = 1024;
 const ANSWER_RESERVE = 1024;
 const DEFAULT_ON_BUDGET = 8000;
 
-function anthropicThinking(cfg, opts, wire) {
+function anthropicThinking(cfg, opts, wire, grade) {
   if (!wire || !wire.thinking) return null;
   const maxTokens = Number(cfg.maxOutputTokens) || 0;
   const models = (cfg.raw && cfg.raw.models) || {};
   const entry = models[cfg.model] || {};
   const adaptive = entry.adaptive_thinking === true || entry.adaptiveThinking === true;
   if (adaptive) {
-    const grade = cfg.effort && cfg.effort !== 'on' ? String(cfg.effort) : '';
-    return { thinking: { type: 'adaptive' }, output_config: grade ? { effort: grade } : undefined };
+    // The grade the request resolved to — `auto` has already become a concrete one.
+    const g = grade && grade !== 'on' ? String(grade) : '';
+    return { thinking: { type: 'adaptive' }, output_config: g ? { effort: g } : undefined };
   }
   const requested = Number(wire.thinking.budget_tokens) || DEFAULT_ON_BUDGET;
   if (maxTokens > 0) {
@@ -306,6 +307,39 @@ function anthropicThinking(cfg, opts, wire) {
     return { thinking: { type: 'enabled', budget_tokens: budget } };
   }
   return { thinking: { type: 'enabled', budget_tokens: Math.max(MIN_THINKING_BUDGET, requested) } };
+}
+
+// THE PROMPT THIS REQUEST IS ANSWERING: the LAST user message, which is the request
+// being made. Earlier user messages are history — steering notes and past turns — and
+// grading by them would make every later turn harder than the first for no reason.
+function lastUserText(messages) {
+  const list = Array.isArray(messages) ? messages : [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i];
+    if (!m || m.role !== 'user') continue;
+    if (typeof m.content === 'string') return m.content;
+    if (Array.isArray(m.content)) {
+      return m.content.map((p) => (p && typeof p.text === 'string' ? p.text : '')).join('\n');
+    }
+  }
+  return '';
+}
+
+/**
+ * The grade this request goes out with.
+ *
+ * `auto` resolves from the prompt's own shape; every other grade passes through
+ * unchanged. A model that declares no grades gets the plain `on` toggle, and `auto`
+ * there means exactly that — no grade, no reasoning parameter.
+ */
+function resolveEffortGrade(cfg, messages) {
+  const grade = cfg.effort;
+  if (!grade || grade !== 'auto') return grade || '';
+  // The ladder the model declares. `auto` picks the cheapest grade it can reach.
+  const grades = autoEffortGrades(cfg);
+  if (!grades.length) return '';
+  const want = autoEffort(lastUserText(messages), { grades });
+  return grades.includes(want) ? want : grades[0];
 }
 
 function buildBody(cfg, messages, streaming = true, opts = {}) {
@@ -329,14 +363,20 @@ function buildBody(cfg, messages, streaming = true, opts = {}) {
   // thinking: a reasoning model spends the whole small budget on
   // `reasoning_content`, returns `finish_reason: "length"` with empty `content`,
   // and the request comes back as a failure that never even shows an error.
-  const wire = opts.noReasoning ? {} : (effortWire(cfg, cfg.effort) || {});
+  //
+  // `auto` RESOLVES HERE, per request. It is a grade the user picks once and the
+  // request path turns into a concrete one from the prompt's own shape — so a
+  // one-line question asks for the cheap grade and an open-ended task the dear
+  // one, without a judge round trip before every turn.
+  const effortGrade = resolveEffortGrade(cfg, messages);
+  const wire = opts.noReasoning ? {} : (effortWire(cfg, effortGrade) || {});
   // Internal requests that have no use for tools must not carry the ~25 KB tool
   // block: it is pure input cost on top of a request that only wants one line.
   const defs = Object.prototype.hasOwnProperty.call(opts, 'tools') ? openAiToolDefs(opts.tools) : openAiToolDefs(llmToolsList);
   if (cfg.protocol === 'anthropic') {
     // The thinking mode is decided ONCE here, so the body, the budget and the replayed
     // blocks cannot disagree with each other. See anthropicThinking.
-    const think = opts.noReasoning ? null : anthropicThinking(cfg, opts, wire);
+    const think = opts.noReasoning ? null : anthropicThinking(cfg, opts, wire, effortGrade);
     const { system, messages: am } = toAnthropic(messages, { includeThinking: !!think });
     const body = {
       model: cfg.innerModel, system, messages: am,

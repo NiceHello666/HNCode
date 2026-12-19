@@ -227,7 +227,6 @@ export const MESSAGES = {
   'affinity.eagerHint': { zh: '会提取舍、风险和下一步', en: 'risks, trade-offs and next steps are offered' },
   'pref.autoCompact': { zh: '自动压缩', en: 'Auto compact' },
   'pref.autoUpdate': { zh: '自动更新', en: 'Auto update' },
-  'pref.promptCache': { zh: '提示缓存', en: 'Prompt cache' },
   'pref.external': { zh: '允许工作区外路径', en: 'Allow external paths' },
 
   'side.model': { zh: '模型', en: 'Model' },
@@ -454,8 +453,6 @@ export const MESSAGES = {
   "setting.hint.effort": { zh: "只提供当前模型声明的等级" },
   "setting.label.max_context_tokens": { zh: "上下文窗口" },
   "setting.hint.max_context_tokens": { zh: "目录数据不对时覆盖模型的窗口；0 表示使用它提供的值" },
-  "setting.label.prompt_cache": { zh: "提示缓存" },
-  "setting.hint.prompt_cache": { zh: "让服务商缓存请求前缀" },
   "setting.label.auto_compact": { zh: "自动压缩" },
   "setting.hint.auto_compact": { zh: "窗口变满时总结较旧的历史" },
   "setting.label.compact_threshold": { zh: "压缩阈值" },

@@ -590,6 +590,8 @@ const b = baseUrl.replace(/\/+$/, '');
   // `/effort` wrote this key and nothing read it: `resolveConfig` had no `effort` field at all, so a grade chosen
   // in one session was gone by the next launch — the setting persisted in the file and was simply never loaded.
   // `effort = "off"` means "reasoning on, no grade", which is what the empty string means to the callers.
+  // `effort = "auto"` is a grade too: it resolves per request from the prompt's own shape
+  // (see `autoEffort`), so it is kept as a word and NOT folded into the empty string.
   const effortRaw = process.env.HNCODE_EFFORT != null ? String(process.env.HNCODE_EFFORT) : root.effort;
   const effort = effortRaw == null || String(effortRaw).toLowerCase() === 'off' ? '' : String(effortRaw);
   // A GRADE IS A REASONING SETTING. `effort = "high"` in the file says the model should think, whether or not
@@ -759,12 +761,12 @@ const b = baseUrl.replace(/\/+$/, '');
     trimKeepRatio: clampRatio(
       process.env.HNCODE_TRIM_KEEP_RATIO || root.trim_keep_ratio, 0.3,
     ),
-    // Default ON — it only ever adds provider-recognised markers, and an
-    // unsupported field on a non-caching gateway is filtered out in cache.js.
-    // Set HNCODE_PROMPT_CACHE=0 or `prompt_cache = false` to disable.
-    promptCache: process.env.HNCODE_PROMPT_CACHE
-      ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_PROMPT_CACHE)
-      : (root.prompt_cache === false || root.prompt_cache === 'false' ? false : true),
+    // PROMPT CACHING IS ALWAYS ON. It only ever adds provider-recognised markers, and an
+    // unsupported field on a non-caching gateway is filtered out in cache.js. The cache
+    // is what keeps a long session from re-prefilling the tool block and the system
+    // prompt on every turn, so a switch to turn it off was one more way to make the
+    // agent slow for no reason. There is no configuration for it.
+    promptCache: true,
     // THE CLOCK IN THE PROMPT, ON BY DEFAULT.
     //
     // A model has no clock of its own: "yesterday", "this morning" and "run it at nine" are all
@@ -1689,7 +1691,8 @@ export function effortOptions(cfg, modelKeyName) {
   const alwaysOn = entry.always_thinking === true || entry.alwaysThinking === true;
   if (declared.length) {
     // Prepend 'off' unless the list already has it or thinking cannot be turned off.
-    return alwaysOn || declared[0] === 'off' ? declared : ['off', ...declared];
+    const base = alwaysOn || declared[0] === 'off' ? declared : ['off', ...declared];
+    return withAuto(base, cfg, modelKeyName);
   }
   // 2. An explicit `reasoning = false` / `thinking = false` means no control.
   if (entry.reasoning === false || entry.thinking === false) return [];
@@ -1700,7 +1703,119 @@ export function effortOptions(cfg, modelKeyName) {
   //    graded list is models.dev's to declare, stored as `efforts` when the provider
   //    was added from the catalog. An entry with no reasoning field is UNKNOWN, not
   //    "unsupported", so it must not lose its toggle.
+  return withAuto(['off', 'on'], cfg, modelKeyName);
+}
+
+/**
+ * Put `auto` right after `off` — the position it occupies in omp's ladder.
+ *
+ * `auto` is only offered when the model declares at least one grade it can resolve
+ * to: with no grades on the ladder there is nothing to choose, so `auto` would be a
+ * label for "no grade", which the plain `on` toggle already is.
+ */
+function withAuto(list, cfg, modelKeyName) {
+  if (list.includes('auto')) return list;
+  if (!autoEffortGrades(cfg, modelKeyName).length) return list;
+  const at = list.indexOf('off');
+  if (at < 0) return ['auto', ...list];
+  return [...list.slice(0, at + 1), 'auto', ...list.slice(at + 1)];
+}
+
+// THE GRADES A MODEL DECLARES, without the `auto` bookkeeping.
+//
+// The ladder lives in one place — `effortOptions` — but `effortOptions` needs to know
+// whether any grade exists (that is what decides whether `auto` is offered), and
+// `autoEffortGrades` needs the grades themselves. Calling one from the other recursed
+// forever, so the raw list is read here and the two use it separately.
+function declaredGrades(cfg, modelKeyName) {
+  const models = (cfg.raw && cfg.raw.models) || {};
+  const entry = models[modelKeyName || cfg.model] || {};
+  const declared = Array.isArray(entry.efforts) ? entry.efforts.filter(Boolean).slice() : [];
+  const alwaysOn = entry.always_thinking === true || entry.alwaysThinking === true;
+  if (declared.length) return alwaysOn || declared[0] === 'off' ? declared : ['off', ...declared];
+  if (entry.reasoning === false || entry.thinking === false) return [];
+  if (alwaysOn) return ['on'];
   return ['off', 'on'];
+}
+
+// THE `auto` GRADE, RIGHT AFTER `off`.
+//
+// `auto` picks the reasoning budget from the PROMPT ITSELF: a one-line question gets
+// the cheapest grade, an open-ended task gets the most expensive one. omp does the same
+// thing (`packages/coding-agent/src/auto-thinking/classifier.ts`), but it asks a judge
+// model to classify the prompt — one extra round trip before every turn, which is
+// exactly the latency the grade was supposed to reduce.
+//
+// The heuristic below answers the same question without a round trip. It looks at the
+// prompt's SIZE and at the words that mark an open-ended task ("refactor", "设计",
+// "排查", "why", …). A trivial prompt gets `low`, an ordinary one `medium`, a hard one
+// `high`. The thresholds are on the PROMPT, not on the history, so the answer does not
+// drift as the conversation grows.
+const AUTO_EFFORT_LOW = 'low';
+const AUTO_EFFORT_MEDIUM = 'medium';
+const AUTO_EFFORT_HIGH = 'high';
+// A prompt longer than this is not a one-liner: something has to be worked out.
+const AUTO_LONG_PROMPT = 400;
+// A prompt longer than this is a real task; the tail of the ladder is warranted.
+const AUTO_HARD_PROMPT = 1500;
+// The words that mark an open-ended task. Matched case-insensitively against the prompt.
+const AUTO_HARD_WORDS = [
+  'refactor', 'rewrite', 'redesign', 'architect', 'optimize', 'optimise', 'debug',
+  'investigate', 'diagnose', 'why', 'explain', 'design', 'migrate', 'port',
+  '重构', '重写', '设计', '排查', '诊断', '优化', '迁移', '为什么', '原理', '分析', '调研',
+];
+const AUTO_EASY_WORDS = [
+  'typo', 'rename', 'fix', 'show', 'print', 'list', 'read', 'find', 'grep',
+  '改个名', '打印', '列出', '查看', '读取', '查找',
+];
+
+/**
+ * The grade `auto` resolves to for this prompt.
+ *
+ * Returns one of `low` / `medium` / `high`. The prompt is the USER's text — the
+ * request being answered — not the whole history: the history grows every turn, so a
+ * classifier that read it would grade later turns harder than the first one for no
+ * reason.
+ */
+export function autoEffort(promptText, opts = {}) {
+  const text = String(promptText || '');
+  const n = text.trim().length;
+  const lower = text.toLowerCase();
+  const has = (words) => words.some((w) => lower.includes(w.toLowerCase()));
+  const grades = Array.isArray(opts.grades) ? opts.grades : [];
+  // The ladder the model offers, cheapest first. `auto` can only pick from it.
+  const pick = (want) => {
+    if (!grades.length) return '';
+    if (grades.includes(want)) return want;
+    // The model does not have that grade: take the nearest one it does have, and
+    // the CHEAPER one when the choice is between two. A session that has only
+    // `low` and `high` must not read "medium" as `high`: that is the expensive
+    // grade, and the whole point of `auto` is to spend less on easy work.
+    const order = ['low', 'medium', 'high'];
+    const at = order.indexOf(want);
+    for (let i = at - 1; i >= 0; i--) if (grades.includes(order[i])) return order[i];
+    for (let i = at + 1; i < order.length; i++) if (grades.includes(order[i])) return order[i];
+    return grades[0];
+  };
+  if (!n) return pick('low');
+  // AN EASY MARKER WINS. "fix the typo" is simple however many words it carries.
+  if (has(AUTO_EASY_WORDS)) return pick('low');
+  // A HARD MARKER WINS OVER THE LENGTH. The word says what the task is; the length only
+  // says how much was typed. "why?" is four characters and a real question.
+  if (has(AUTO_HARD_WORDS)) return pick('high');
+  if (n >= AUTO_HARD_PROMPT) return pick('high');
+  if (n >= AUTO_LONG_PROMPT) return pick('medium');
+  // A short prompt with no marker is an ordinary question.
+  return pick('medium');
+}
+
+/** The grades the `auto` ladder may resolve to, for a model that declares them. */
+export function autoEffortGrades(cfg, modelKeyName) {
+  const allowed = new Set(['low', 'medium', 'high']);
+  const grades = declaredGrades(cfg, modelKeyName).filter((o) => allowed.has(o));
+  // A model that declares no grades at all cannot take one: `auto` then means "no
+  // grade", which is what the plain `on` toggle already does.
+  return grades.length ? grades : [];
 }
 
 // Token budget for a NAMED grade, on a protocol that wants a number rather than a word.
