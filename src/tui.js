@@ -1139,7 +1139,6 @@ export function tintRange(row, col0, col1, amount = 1) {
   let i = 0;
   let tinting = false;
   let hover = '';
-  let hoverBg = '';
   // The named-16 colours the theme itself sets (`C.gray`, `C.red`, …) as their
   // truecolor triples, so a run drawn in one of them blends from THAT colour rather
   // than falling back to the full tint. Everything the theme exposes as a truecolor
@@ -1162,22 +1161,6 @@ export function tintRange(row, col0, col1, amount = 1) {
     }
     return C.hover;
   };
-  // THE HOVER CARRIES A BACKGROUND, NOT ONLY A FOREGROUND.
-  //
-  // The foreground alone was invisible on a light run: the model name is drawn in
-  // plain white and the hover colour is a pale cyan, so the only visible difference
-  // was the BOLD — and a bold white on a dark page is barely brighter than the plain
-  // one. The highlight read as "nothing happened". The background is what makes a
-  // row look selected, and it is what the fade animates.
-  const bgBlend = () => {
-    if (full) return C.selBg;
-    const page = /48;2;(\d+);(\d+);(\d+)/.exec(C.bg);
-    const base = page ? [Number(page[1]), Number(page[2]), Number(page[3])] : [0, 0, 0];
-    const sel = /48;2;(\d+);(\d+);(\d+)/.exec(C.selBg);
-    if (!sel) return '';
-    const mix = (a, b) => Math.round(a * amt + b * (1 - amt));
-    return bgRgb(mix(Number(sel[1]), base[0]), mix(Number(sel[2]), base[1]), mix(Number(sel[3]), base[2]));
-  };
   while (i < s.length) {
     if (s[i] === ESC) {
       const m = /^\x1b\[[0-9;?]*[a-zA-Z]/.exec(s.slice(i))
@@ -1198,7 +1181,7 @@ export function tintRange(row, col0, col1, amount = 1) {
         // the hover codes themselves, which would otherwise stack on every pass.
         // The blend is recomputed per run because `cur` changed: each chunk fades
         // from its OWN colour toward the hover colour, not from black.
-        if (tinting) { hover = blendFor(); hoverBg = bgBlend(); out += hoverBg + hover; }
+        if (tinting) { hover = blendFor(); out += hover; }
         i += seq.length;
         continue;
       }
@@ -1207,7 +1190,7 @@ export function tintRange(row, col0, col1, amount = 1) {
     const ch = String.fromCodePoint(cp);
     const cw = visualWidth(ch);
     const want = col >= col0 && col < col1;
-    if (want && !tinting) { hover = blendFor(); hoverBg = bgBlend(); out += hoverBg + hover; tinting = true; }
+    if (want && !tinting) { hover = blendFor(); out += hover; tinting = true; }
     else if (!want && tinting) { out += C.reset + cur; tinting = false; }
     out += ch;
     col += cw;
