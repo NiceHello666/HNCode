@@ -1737,12 +1737,18 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
   // stay plain so their text is never mangled. Assistant text should be WHITE by default.
   const useMd = msg.role === 'assistant';
   if (useMd) {
+    // THE VISIBLE TEXT ENDS AT THE HOLDBACK. `_heldFrom` marks an unterminated table the
+    // holdback is still streaming; those rows are withheld from the painted bubble until
+    // the flush releases them (see `holdbackTail`). Slicing BEFORE the incremental render
+    // means the cache keys describe the same text every frame of the hold.
+    const holdFrom = msg._heldFrom > 0 ? msg._heldFrom : 0;
+    const visible = holdFrom ? String(msg.text || '').slice(0, holdFrom - 1) : String(msg.text || '');
     // Split into the STABLE head (already-complete blocks) and the growing tail.
     // The head's wrapped lines are cached on the message, so a streaming frame only
     // wraps the tail block instead of the entire reply. Without this the whole
     // accumulated text was re-wrapped every frame (measured ~10ms at 40 KB, which
     // stalls the 80ms animation tick).
-    const { headRows, tailRows, headCut } = renderMdIncremental(msg, String(msg.text || ''), bodyW, fg, codeFg);
+    const { headRows, tailRows, headCut } = renderMdIncremental(msg, visible, bodyW, fg, codeFg);
     const c = msg._mdCache;
     let headWrapped = c && c.headWrapped;
     if (!headWrapped || c.headWrappedCut !== headCut || c.headWrappedVersion !== MD_RENDER_VERSION) {
@@ -21588,16 +21594,16 @@ function wheelStep(state, family) {
     return out;
   }
 
-  /** Put every held-back table tail back into its bubble. Called only from flushStream. */
+  /** Release every held-back table tail. Called only from flushStream. */
   function releaseHoldback() {
     // Only the newest assistant bubble can carry a hold — walking all of `state.chat` measured
     // 290ms over 50 flushes on a 200k-row session for the same tail-only check as session-host.
     for (let i = state.chat.length - 1; i >= 0; i--) {
       const row = state.chat[i];
       if (!row || row.role !== 'assistant') continue;
-      if (row._held) {
-        row.text = (row.text || '') + (row.text ? '\n' : '') + row._held;
-        row._held = '';
+      if (row._heldFrom > 0) {
+        row._heldFrom = 0;
+        row._cache = null;   // the visible text grew: the row cache must re-render
       }
       break;
     }
@@ -21690,17 +21696,15 @@ function wheelStep(state, family) {
    * the turn's flush arrives.
    *
    * ONLY THE TAIL IS HELD. Rows before the table are stable and paint as they arrive, so a long
-   * reply pays the holdback only on the table it actually contains. The held text is APPENDED back
-   * by flushStream at turn end, so nothing is ever dropped — the buffer here is a delay, not a loss.
+   * reply pays the holdback only on the table it actually contains. The hold is released by
+   * flushStream at turn end, so nothing is ever dropped — the mark here is a delay, not a loss.
    */
   function appendAssistantRaw(text) {
     const t = String(text || '');
     const last = state.chat[state.chat.length - 1];
-    // THE HOLD IS APPLIED TO THE ROW THAT JUST RECEIVED THE TEXT. This passed `last` as it was
-    // read BEFORE the push, so when a new bubble was created the holdback ran against the previous
-    // row — moving that row's trailing table into `_held`, where only assistant rows are ever
-    // released from. The new bubble kept its own unterminated table on screen, and the row above
-    // lost its tail for good.
+    // THE HOLD IS AN OFFSET INTO THE TEXT. This passed `last` as it was read BEFORE the
+    // push, so when a new bubble was created the holdback ran against the previous row.
+    // See `holdbackTail` for why the hold is `_heldFrom` rather than a moved string.
     let row;
     if (last && last.role === 'assistant') {
       last.text += t;
@@ -21740,7 +21744,7 @@ function wheelStep(state, family) {
       if (nl < 0) break;
       lineEnd = nl;
     }
-    if (start < 0) { row._held = ''; return; }
+    if (start < 0) { row._heldFrom = 0; return; }
     const tailText = text.slice(start);
     const tail = tailText.split('\n');
     // A CONFIRMED table needs the delimiter pair. Without one, the run might be a single stray
@@ -21748,10 +21752,15 @@ function wheelStep(state, family) {
     // next chunk; the turn-end flush releases it if it never comes.
     const isTableSep = (l) => /^\s*\|?\s*:?-{2,}.*\|/.test(l) || /^\s*\|[-: ]+\|/.test(l);
     const confirmed = tail.some(isTableSep);
-    if (!confirmed && tail.length > 1) { row._held = ''; return; }
-    row._held = tailText;
-    // The newline before the held run belongs to it, so joining text + '\n' + held round-trips.
-    row.text = start > 0 ? text.slice(0, start - 1) : '';
+    if (!confirmed && tail.length > 1) { row._heldFrom = 0; return; }
+    // THE HOLD IS AN OFFSET, NOT A MOVED STRING. The old implementation cut the tail off
+    // `row.text` and parked it on `_held`, which made the NEXT chunk land in the wrong
+    // half: the chunk continued the held rows, but appending to `row.text` spliced it
+    // ahead of them, and the rescan then swept the prose ABOVE the table into the hold
+    // in their place — the data loss behind "the table streamed as raw pipes with rows
+    // missing". Keeping `row.text` the full stream and marking where the visible part
+    // ends has no moving parts: the offset just follows the scan on the same string.
+    row._heldFrom = start;
   }
 
 

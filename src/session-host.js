@@ -85,13 +85,13 @@ export class SessionHost {
     if (!Array.isArray(chat)) return;
     // ONLY THE TAIL IS LIVE. The holdback is applied to the streaming bubble, which is always at
     // the end of the transcript — walking all of `chat` measured 290ms over 50 flushes on a
-    // 200k-row session, and every older row was checked for a `_held` it could not have.
+    // 200k-row session, and every older row was checked for a `_heldFrom` it could not have.
     for (let i = chat.length - 1; i >= 0; i--) {
       const row = chat[i];
       if (!row || row.role !== 'assistant') continue;
-      if (row._held) {
-        row.text = (row.text || '') + (row.text ? '\n' : '') + row._held;
-        row._held = '';
+      if (row._heldFrom > 0) {
+        row._heldFrom = 0;
+        row._cache = null;   // the visible text grew: the row cache must re-render
       }
       // Only the newest assistant bubble can carry a hold.
       break;
