@@ -3424,11 +3424,11 @@ function dimRange(row, from, to, amount = 1) {
       //     unchanged, and the page is MOST of the backdrop. For these the fill moves
       //     toward a darkened page, the colour form of what the full dim's faint does.
       const fr = faded ? escRgb(faded) : null;
-      let dimFill = bg && fr ? bgRgb([
+      let dimFill = bg && fr ? bgRgb(
         Math.round(fr[0] * k + bg[0] * (1 - k)),
         Math.round(fr[1] * k + bg[1] * (1 - k)),
         Math.round(fr[2] * k + bg[2] * (1 - k)),
-      ]) : '';
+      ) : '';
       if (!dimFill && TRUECOLOR) {
         // The page-or-no-fill case. The current fill is the page colour (or nothing,
         // where the page shows through); the target is the page pulled darker by the
@@ -3441,11 +3441,11 @@ function dimRange(row, from, to, amount = 1) {
           const toward = 1 - (1 - DIM_BACKGROUND_SCALE) * 0.55;
           const end = [Math.round(base[0] * toward), Math.round(base[1] * toward), Math.round(base[2] * toward)];
           const cur = bg || base;
-          dimFill = bgRgb([
+          dimFill = bgRgb(
             Math.round(end[0] * k + cur[0] * (1 - k)),
             Math.round(end[1] * k + cur[1] * (1 - k)),
             Math.round(end[2] * k + cur[2] * (1 - k)),
-          ]);
+          );
         }
       }
       style = dimFill
@@ -6260,11 +6260,11 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       const base = [Number(pg[1]), Number(pg[2]), Number(pg[3])];
       const toward = 1 - (1 - DIM_BACKGROUND_SCALE) * 0.55;
       const k = pickerCard.opacity;
-      pageBase = bgRgb([
+      pageBase = bgRgb(
         Math.round((base[0] * toward) * k + base[0] * (1 - k)),
         Math.round((base[1] * toward) * k + base[1] * (1 - k)),
         Math.round((base[2] * toward) * k + base[2] * (1 - k)),
-      ]);
+      );
     }
   }
   let padded = lines.map((l) => {
