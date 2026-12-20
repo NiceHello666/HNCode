@@ -717,7 +717,8 @@ export function tweenValue(rec, now) {
   const dur = Math.max(1, Number(rec.dur) || 1);
   const x = Math.max(0, Math.min(1, (now - rec.at) / dur));
   let k;
-  if (rec.kind === 'in-cubic') k = x * x * x;
+  if (rec.kind === 'linear') k = x;
+  else if (rec.kind === 'in-cubic') k = x * x * x;
   else if (rec.kind === 'in-out-cubic') k = x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
   else k = 1 - Math.pow(1 - x, 3);   // out-cubic: quick start, soft settle
   return rec.from + (rec.to - rec.from) * k;

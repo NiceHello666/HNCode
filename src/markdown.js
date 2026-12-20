@@ -47,7 +47,7 @@ export async function texReady() {
 }
 import { encodeImageRow } from './image-row.js';
 import { terminalCaps } from './term-caps.js';
-import { col, visualCol, wrapWords, wrapStyled } from './text.js';
+import { col, expandTabs, visualCol, wrapWords, wrapStyled } from './text.js';
 import { hyperlinkText } from './osc8.js';
 
 /**
@@ -366,7 +366,12 @@ export function renderMdText(text, width, fg, codeFg) {
       // Fenced code block CONTENT is plain body text — the default terminal colour, not the theme's cyan. The cyan is
       // reserved for UI chrome and the language label; a large code block in cyan reads as "everything is the theme
       // colour".
-      for (const cl of buf) out.push(col(cl.slice(0, width), C.white));
+      // TABS ARE EXPANDED TO SPACES BEFORE THE ROW IS CUT. A fenced Go block arrives
+      // tab-indented, and a raw `\t` counts as 4 columns in our width maths while the
+      // terminal advances to its next 8-column stop: the painted row is narrower than
+      // the terminal draws it, the terminal wraps, and every row below shifts — the
+      // residue that only showed up on tab-indented languages like Go.
+      for (const cl of buf) out.push(col(expandTabs(cl).slice(0, width), C.white));
       // Closing rule, matching the opening one.
       out.push(rule('─'.repeat(Math.max(1, width))));
       continue;

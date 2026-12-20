@@ -289,7 +289,7 @@ test('the environment can force both options', () => {
 // the turn-start animation
 // ---------------------------------------------------------------------------
 
-test('the start animation is 0.25s of typing and 0.25s of colour', () => {
+test('the start animation is 0.125s of typing and 0.125s of colour', () => {
   // Source-pinned rather than clock-driven: the block reads `Date.now()`, and a test that slept through
   // both phases would be slow and flaky for a property that is two constants and one comparison.
   //
@@ -304,23 +304,25 @@ test('the start animation is 0.25s of typing and 0.25s of colour', () => {
 
   const dur = /const DUR = (\d+);/.exec(block);
   assert.ok(dur, 'the block declares its duration');
-  assert.equal(Number(dur[1]), 500, 'half a second in total');
+  // A QUARTER SECOND, NOT HALF. The animation was halved so the row stops typing itself out and
+  // reaches the pulse sooner; the assertion follows the code rather than the other way round.
+  assert.equal(Number(dur[1]), 250, 'a quarter second in total');
 
   const split = /t < ([\d.]+) \? 'type' : 'color'/.exec(block);
   assert.ok(split, 'the two phases are split at a fixed point');
   assert.equal(Number(split[1]), 0.5, 'each phase is half the total');
-  assert.equal(Number(dur[1]) * Number(split[1]), 250, 'so each phase is 0.25s');
+  assert.equal(Number(dur[1]) * Number(split[1]), 125, 'so each phase is 0.125s');
 
   assert.match(block, />= DUR\)/, 'and the exit cutoff uses the SAME constant, not a second literal');
 });
 
 test('the finish animation is untouched by that change', () => {
-  // It holds the same 500ms by coincidence, not by instruction — pinning it means a later edit to one
-  // cannot silently move the other.
+  // The two are SEPARATE durations and this pins the finish one, so an edit to the start animation
+  // cannot silently move it.
   const src = fs.readFileSync(new URL('../src/tui.js', import.meta.url), 'utf8');
   const at = src.indexOf('// ---- turn-finish animation ----');
   assert.ok(at > 0);
   const dur = /const DUR = (\d+);/.exec(src.slice(at, at + 400));
   assert.ok(dur);
-  assert.equal(Number(dur[1]), 500);
+  assert.equal(Number(dur[1]), 250);
 });

@@ -840,6 +840,10 @@ const b = baseUrl.replace(/\/+$/, '');
     // because the words cost nothing when unused — they are ordinary prose until one of them matches — and off is
     // for a reader who writes "ultrathink" in ordinary sentences.
     magicKeywords: !(root.magic_keywords === false || root.magic_keywords === 'false'),
+    // DESKTOP NOTIFICATIONS (`turn_notify`): a toast when a turn finishes. ON by default —
+    // a long turn runs while the reader is in another window, and the terminal bell it
+    // replaces cannot be silenced per application.
+    turnNotify: !(root.turn_notify === false || root.turn_notify === 'false'),
     // WEB SEARCH KEYS (`web_search_api_key`).
     //
     // Keyless mode is rate-limited BY IP, so a shared or busy address gets refusals that look like "search is

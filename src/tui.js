@@ -246,6 +246,7 @@ import { renderTaskOutputViewer, handleViewerKey, makeViewerState } from './task
 import { renderSwarmProgress } from './swarm-progress.js';
 import { sortedTasks, getTask, settleTask, STATUS_LABEL, backgroundTaskCard } from './agent-task.js';
 import { localVersion } from './version.js';
+import { notifyDesktop } from './notify.js';
 import { listSkills, readSkill, importSkill, installSkillFromGitHub, deleteSkill, skillPrompt, skillCompletions, normalizeSkillName, SKILL_PREFIX, skillsDir } from './skills.js';
 import { loadHooks, describeHooks, runShellHooks, HOOK_EVENTS } from './hooks.js';
 import { beginTurn, rewind as rewindFiles, describeRewind, listCheckpoints, restoreCheckpoint, describeCheckpoints, checkpointDelta } from './file-history.js';
@@ -1560,6 +1561,13 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
       // one the trailing newline produced (an intentionally blank last line survives
       // as long as the content does not end with a newline).
       if (lines.length > 1 && lines[lines.length - 1] === '' && /\n$/.test(head)) lines.pop();
+      // TABS ARE EXPANDED HERE TOO. A Go file is tab-indented, and a raw `\t` in a row is
+      // measured as 4 columns by `charWidth` while the TERMINAL advances it to the next
+      // 8-column stop — the row then paints narrower than the terminal draws it, the
+      // terminal wraps, and every row below shifts, leaving old glyphs behind as residue.
+      // The Read branch already expands its content; this preview did not, which is why
+      // only tab-indented languages (Go) showed the corruption.
+      for (let k = 0; k < lines.length; k++) lines[k] = expandTabs(lines[k]);
       // CTRL+O EXPANDS IT, like every other body in the transcript. This block was
       // the one place that hard-coded a preview and never consulted `expanded`, so
       // a 500-line file could only ever show its first 20 lines — the summary said
@@ -2077,22 +2085,53 @@ function fpArgs(args) {
  * `id` is the message identity rather than its index, so inserting or removing a message
  * (which compaction and /undo both do) does not shift every later key onto a different
  * entry. The row COUNT memo stays index-based on purpose — that is a different lifetime.
+ *
+ * THE KEY IS MEMOISED ON THE MESSAGE. Building it means concatenating six fields, hashing
+ * that string and joining eleven parts — for EVERY message on EVERY frame, which profiled
+ * as the largest single cost of a first paint on a long transcript. A settled message's
+ * inputs are all reference-stable, so the previous key is still correct and the whole
+ * build can be skipped. Every input is compared here (references for the content fields,
+ * values for the flags), so a message that did change rebuilds its key as before.
  */
 function lruKeyFor(m, rowWidth, expanded, spinKey, state) {
-  return makeRowKey({
+  const argsFp = m.toolArgs ? fpArgs(m.toolArgs) : '';
+  const edge = state.shimmerEdge || (state.cfg && state.cfg.shimmerEdge) || 0;
+  const theme = currentTheme();
+  const raw = !!state.rawMode;
+  const pending = !!m.pending;
+  const failed = !!m.failed;
+  const pluginExpanded = m.pluginLog ? !!m.expanded : null;
+  const prev = m._lruKey;
+  if (prev
+    && prev.text === m.text && prev.stream === m.streamContent && prev.live === m.liveOutput
+    && prev.diff === m.diff && prev.counts === m._diffCounts && prev.args === argsFp
+    && prev.w === rowWidth && prev.expanded === expanded && prev.spin === spinKey
+    && prev.edge === edge && prev.theme === theme && prev.raw === raw
+    && prev.pending === pending && prev.failed === failed
+    && prev.pluginExpanded === pluginExpanded) {
+    return prev.key;
+  }
+  const key = makeRowKey({
     id: `${m.role}:${m.toolName || ''}` + (m.toolCallId ? `:${m.toolCallId}` : ''),
-    text: [m.text, m.streamContent, m.liveOutput, m.diff, m._diffCounts,
-      m.toolArgs ? fpArgs(m.toolArgs) : ''].map((v) => String(v == null ? '' : v)).join('\u0000'),
+    text: [m.text, m.streamContent, m.liveOutput, m.diff, m._diffCounts, argsFp]
+      .map((v) => String(v == null ? '' : v)).join('\u0000'),
     w: rowWidth,
     fg: m.role,
-    codeFg: state.shimmerEdge || (state.cfg && state.cfg.shimmerEdge) || 0,
+    codeFg: edge,
     expanded: m.pluginLog ? !!m.expanded : expanded,
-    raw: !!state.rawMode,
-    pending: !!m.pending,
-    failed: !!m.failed,
-    theme: currentTheme(),
+    raw,
+    pending,
+    failed,
+    theme,
     spin: spinKey,
   });
+  m._lruKey = {
+    text: m.text, stream: m.streamContent, live: m.liveOutput,
+    diff: m.diff, counts: m._diffCounts, args: argsFp,
+    w: rowWidth, expanded, spin: spinKey, edge, theme, raw,
+    pending, failed, pluginExpanded, key,
+  };
+  return key;
 }
 
 export function renderChatLines(state, w, viewport) {
@@ -3351,7 +3390,24 @@ function cellBg(cells, c) {
   return null;
 }
 
-function dimRange(row, from, to, amount = 1) {
+// A CELL'S DIMMED STYLE DEPENDS ONLY ON ITS STYLE STRING AND `k` — NOT ON ITS COLUMN.
+//
+// The picker's backdrop dims every row of the screen each frame, and a row has FAR fewer
+// distinct styles than cells: the padding alone is one string repeated to the right edge,
+// and a transcript row is usually three or four. Every step of the computation below —
+// `cellBg`'s background scan, the fill strip, `atPage`, the foreground scan, `bgRgb` and
+// `fgRgb` — reads nothing but `cell.style` and `k`, so recomputing it for all 120 columns
+// was the same work twelve dozen times over: 18ms a frame on a 40-row screen. The memo
+// collapses that to one computation per distinct style.
+//
+// THE CACHE IS KEYED BY `k` AS WELL AS THE STYLE, because a fade moves `k` every frame and
+// an entry from a different opacity would paint the wrong shade. Changing `k` starts a new
+// generation rather than mixing the two, which also bounds the map: it is cleared whenever
+// the fade advances, so it can only ever hold one frame's styles.
+let dimCache = new Map();
+let dimCacheKey = null;
+
+export function dimRange(row, from, to, amount = 1) {
   if (to <= from) return row;
   const cells = parseCells(row);
   // A 0..1 amount drives a fade: at 1 it is the full backdrop dim; below it the cell's
@@ -3360,10 +3416,20 @@ function dimRange(row, from, to, amount = 1) {
   const k = Math.max(0, Math.min(1, amount));
   if (!(k > 0)) return row;
   const full = k >= 1;
+  // One generation per opacity. `Object.is` rather than `===` so NaN starts a generation
+  // instead of comparing equal to itself and serving nothing.
+  if (!Object.is(dimCacheKey, k)) { dimCache = new Map(); dimCacheKey = k; }
   for (let c = from; c < to && c < cells.length; c++) {
     // Prefix the cell's own style, so it keeps its colour and merely gains faint.
     const cell = cells[c];
     if (cell.style.includes(C.dim)) continue;
+    // A cell whose style has already been resolved under this opacity reuses the answer
+    // outright — no background scan, no fill strip, no colour maths.
+    const memo = dimCache.get(cell.style);
+    if (memo !== undefined) {
+      if (memo !== cell.style) cells[c] = { ...cell, style: memo };
+      continue;
+    }
     // `ESC[2m` fades the FOREGROUND only. A cell painted with a BACKGROUND — the context
     // bar's segments, the scrollbar thumb, any filled chip — therefore stayed at full
     // brightness while every glyph around it receded, so an open picker left the bar
@@ -3433,24 +3499,40 @@ function dimRange(row, from, to, amount = 1) {
     // dim is the same blend the partial fade applies, applied to the foreground —
     // and when the cell carries no truecolor fg to restate, the fill alone carries
     // the dim and NO faint is emitted at all.
+    // THE GLYPH DIMS BY BRIGHTNESS, NOT BY HUE. Blending the foreground toward the page
+    // colour shifted its HUE (white → blue-grey, orange → brown), which reads as "the text
+    // changed colour" rather than "the text receded". Scaling the channels instead keeps
+    // every glyph its own colour and only lowers its light, by the same fraction the fade
+    // has travelled — so k=1 lands on the full dim's colours and the fade never snaps.
+    // THE LAST FOREGROUND IS THE ONE THAT SHOWS. A cell's style string can carry
+    // several `38;2;…` runs — each `col()` chunk appends its own colour — and only the
+    // final one is in effect when the glyph is drawn. Reading the FIRST (an `exec`)
+    // dimmed the wrong colour: a cyan token sitting after a white run came out as the
+    // dimmed white, which is why highlighted text under the picker turned white.
+    const dimmedFgOf = (style, kk) => {
+      let fg = null;
+      if (TRUECOLOR) for (const h of style.matchAll(/38;2;(\d+);(\d+);(\d+)/g)) fg = h;
+      if (!fg) return '';
+      const f = 1 - (1 - DIM_BACKGROUND_SCALE) * kk;
+      return fgRgb(
+        Math.round(Number(fg[1]) * f),
+        Math.round(Number(fg[2]) * f),
+        Math.round(Number(fg[3]) * f),
+      );
+    };
+    const stripFg = (style) => style.replace(/\x1b\[38;2;(\d+);(\d+);(\d+)m/g, '');
     let style;
     if (full) {
       if (faded) {
         // The fill is already at its dimmed form. Restate a truecolor fg dimmed
         // alongside it; never add faint on top of a rewritten fill.
-        const fg = TRUECOLOR ? /38;2;(\d+);(\d+);(\d+)/.exec(cell.style) : null;
-        const rest = fg ? withoutFill.replace(/\x1b\[38;2;(\d+);(\d+);(\d+)m/g, '') : withoutFill;
-        const dimmedFg = fg ? (() => {
-          const page = pageRgb ? pageRgb.base : [0, 0, 0];
-          return fgRgb(
-            Math.round(page[0] + (Number(fg[1]) - page[0]) * (1 - DIM_BACKGROUND_SCALE)),
-            Math.round(page[1] + (Number(fg[2]) - page[1]) * (1 - DIM_BACKGROUND_SCALE)),
-            Math.round(page[2] + (Number(fg[3]) - page[2]) * (1 - DIM_BACKGROUND_SCALE)),
-          );
-        })() : '';
-        style = faded + (fg ? dimmedFg + rest : rest);
+        const dfg = dimmedFgOf(cell.style, 1);
+        const rest = dfg ? stripFg(withoutFill) : withoutFill;
+        style = faded + (dfg ? dfg + rest : rest);
       } else if (atPage && pageRgb) {
-        style = bgRgb(pageRgb.dimmed[0], pageRgb.dimmed[1], pageRgb.dimmed[2]) + withoutFill;
+        const dfg = dimmedFgOf(cell.style, 1);
+        const rest = dfg ? stripFg(withoutFill) : withoutFill;
+        style = bgRgb(pageRgb.dimmed[0], pageRgb.dimmed[1], pageRgb.dimmed[2]) + (dfg ? dfg + rest : rest);
       } else {
         style = cell.style + C.dim;
       }
@@ -3460,31 +3542,23 @@ function dimRange(row, from, to, amount = 1) {
       // two sudden colour snaps instead of a fade. What each cell shape needs:
       //
       //   * A fill that has somewhere to go: the fill blends toward its dimmed form and
-      //     the glyph stays put. Faint at a partial amount would dim the whole row, which
-      //     reads as the text vanishing rather than the backdrop receding.
+      //     the glyph blends by the same fraction — the fade reaches exactly the full
+      //     dim's colours at k=1.
       //   * The flat page (and cells with no fill at all): `dimmedBg` is a no-op there —
       //     the page colour has nowhere to go — so the branch above would leave the cell
       //     unchanged, and the page is MOST of the backdrop. For these the fill moves
       //     toward the page's own dimmed form, the colour the full dim also uses.
-      const fr = faded ? escRgb(faded) : null;
+      // `faded` is a BACKGROUND escape (`48;2;…`), so `escRgb` needs the bg channel
+      // prefix — its default only looks for `38;2;` and returned null on every filled
+      // cell, which silently routed the whole partial fade through the page branch and
+      // made every non-page fill (the context bar's segments, the selection highlight,
+      // a diff's wash) snap to the dimmed page on the first frame.
+      const fr = faded ? escRgb(faded, '48;2;') : null;
       let dimFill = bg && fr ? bgRgb(
         Math.round(fr[0] * k + bg[0] * (1 - k)),
         Math.round(fr[1] * k + bg[1] * (1 - k)),
         Math.round(fr[2] * k + bg[2] * (1 - k)),
       ) : '';
-      if (dimFill && TRUECOLOR) {
-        // The glyph dims WITH the fill, by the same blend the full dim applies —
-        // otherwise the fill reached its dimmed form at k=1 while the glyph stayed
-        // bright, and the frame where the tween ended jumped the text darker.
-        const fg = /38;2;(\d+);(\d+);(\d+)/.exec(cell.style);
-        if (fg) {
-          const page = pageRgb ? pageRgb.base : [0, 0, 0];
-          const g0 = Math.round(page[0] + (Number(fg[1]) - page[0]) * (1 - DIM_BACKGROUND_SCALE * k));
-          const g1 = Math.round(page[1] + (Number(fg[2]) - page[1]) * (1 - DIM_BACKGROUND_SCALE * k));
-          const g2 = Math.round(page[2] + (Number(fg[3]) - page[2]) * (1 - DIM_BACKGROUND_SCALE * k));
-          dimFill += fgRgb(g0, g1, g2);
-        }
-      }
       if (!dimFill && TRUECOLOR && pageRgb) {
         const end = pageRgb.dimmed;
         const cur = bg || pageRgb.base;
@@ -3493,23 +3567,19 @@ function dimRange(row, from, to, amount = 1) {
           Math.round(end[1] * k + cur[1] * (1 - k)),
           Math.round(end[2] * k + cur[2] * (1 - k)),
         );
-        // The glyph's own dim, stated as a colour: the same blend applied to the
-        // foreground, so k=1 lands on the same colours the full dim uses and no
-        // terminal's faint handling can move the endpoint.
-        const fg = /38;2;(\d+);(\d+);(\d+)/.exec(cell.style);
-        if (fg) {
-          const page = pageRgb.base;
-          const g0 = Math.round(page[0] + (Number(fg[1]) - page[0]) * (1 - DIM_BACKGROUND_SCALE));
-          const g1 = Math.round(page[1] + (Number(fg[2]) - page[1]) * (1 - DIM_BACKGROUND_SCALE));
-          const g2 = Math.round(page[2] + (Number(fg[3]) - page[2]) * (1 - DIM_BACKGROUND_SCALE));
-          dimFill += fgRgb(g0, g1, g2);
-        }
       }
-      style = dimFill
-        ? dimFill + withoutFill
-        : (faded ? faded + withoutFill : cell.style);
+      if (dimFill) {
+        const dfg = dimmedFgOf(cell.style, k);
+        style = dimFill + (dfg ? dfg + stripFg(withoutFill) : withoutFill);
+      } else {
+        style = faded ? faded + withoutFill : cell.style;
+      }
     }
-    cells[c] = { ...cell, style };
+    // Remember the answer for this style under this opacity, then paint the cell. The
+    // cell already carrying faint was skipped above, so a settled cell can never be
+    // stored under a key that claims it was dimmed.
+    dimCache.set(cell.style, style);
+    if (style !== cell.style) cells[c] = { ...cell, style };
   }
   return renderCells(cells);
 }
@@ -3900,13 +3970,23 @@ function noticeTyped(state) {
 const BOOT_TYPEWRITER_MS = 250;
 const BOOT_EXIT_MS = 250;
 function bootReveal(padded, state, skipRange) {
+  // THE STAMP IS TAKEN HERE, NOT AT STARTUP. Building the first frame of a long
+  // restored transcript can itself take longer than the fade window, so by the time
+  // `bootReveal` read the clock the elapsed time was already past 250ms and the
+  // first pixel was drawn at full brightness — `--continue` had no fade-in at all,
+  // while the exit fade (stamped later, once everything was warm) still played.
+  if (state && state._bootArm) { state._bootArm = false; state._bootAt = Date.now(); }
   const exitAt = Number(state && state._bootExitAt) || 0;
   const at = Number(state && state._bootAt) || 0;
   if (exitAt) {
-    // THE OUT: the same blend reversed from the point it was interrupted.
+    // THE OUT: the same blend reversed, LINEARLY — an eased curve front-loads the
+    // change so the screen looks unchanged and then snaps at the end.
     const left = BOOT_EXIT_MS - (Date.now() - exitAt);
-    if (left <= 0) { state._bootExitAt = 0; return padded; }
-    const k = easeOut(left, BOOT_EXIT_MS, 'out-cubic');
+    // THE FADE ENDS DARK. Returning the un-faded frame the moment the window closed drew
+    // one full-brightness frame just before the alternate screen was released — the flash
+    // at the end of the exit. While quitting, the screen stays faded until the process goes.
+    if (left <= 0 && !state._quitting) { state._bootExitAt = 0; return padded; }
+    const k = Math.max(0, Math.min(1, left / BOOT_EXIT_MS));
     const out = padded.slice();
     for (let i = 0; i < out.length; i++) {
       if (skipRange && i >= skipRange.from && i <= skipRange.to) continue;
@@ -3920,7 +4000,9 @@ function bootReveal(padded, state, skipRange) {
   if (!at || reducedMotionOn(state)) return padded;
   const elapsed = Date.now() - at;
   if (elapsed >= BOOT_TYPEWRITER_MS) return padded;
-  const k = easeOut(elapsed, BOOT_TYPEWRITER_MS, 'out-cubic');
+  // LINEAR: out-cubic put 74% of the fade in the first 90ms, which read as a snap
+  // rather than a 250ms fade.
+  const k = Math.max(0, Math.min(1, elapsed / BOOT_TYPEWRITER_MS));
   const out = padded.slice();
   for (let i = 0; i < out.length; i++) {
     // A CONTINUED/RESUMED SESSION leaves the composer untouched: only the transcript,
@@ -3974,7 +4056,7 @@ function pickerOpacity(state, live) {
   const now = Date.now();
   const done = now >= rec.at + Math.max(1, rec.dur);
   if (done) {
-    const landed = rec.to;
+    const landed = rec.to == null ? 0 : rec.to;
     state._pickerTween = null;
     if (!live) state._pickerGhost = null;
     return landed;
@@ -3984,12 +4066,20 @@ function pickerOpacity(state, live) {
 // TRUE WHILE A DISMISSED CARD IS STILL FADING. The ghost counts as an overlay (dimmed
 // backdrop, absorbed clicks) for exactly this window, so the dismissal never flashes
 // the composer live for a frame.
+//
+// THE WINDOW OUTLIVES THE TWEEN BY ONE TICK. The animation timer stops asking for frames
+// the moment `tweenLive` goes false — which is at `dur` exactly — while the frame that
+// SETTLES the tween (clears it and the ghost, paints the transcript) happens inside the
+// next composeFrame. Without the grace period the last painted frame still carried the
+// card at a sliver of opacity, and nothing ever repainted it: the dismissed area stayed
+// as blank cells until the pointer moved.
 function pickerFalling(state) {
   if (!state._pickerGhost) return false;
   if (reducedMotionOn(state)) return false;
   const rec = state._pickerTween;
   if (!rec) return false;
-  return rec.to == null || tweenLive(rec, Date.now());
+  if (rec.to == null) return true;   // a fade-out settles inside the next frame
+  return tweenLive(rec, Date.now());
 }
 
 // A chrome surface that has just opened (the `/` menu, the `@` list, a panel) ANIMATES ITS ROWS
@@ -4533,6 +4623,13 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // THE GHOST CARD: a dismissed picker is captured under `state._pickerGhost` so it can drop
   // off the bottom edge while the transcript behind it comes back. It renders from the capture
   // — the same body the live picker would draw — and its exit progress is `_pickerClosedAt`.
+  //
+  // THE TWEEN SETTLES BEFORE THE BODY DECISION. `pickerOpacity` clears the tween and the
+  // ghost when the fade-out lands; letting that happen at the opacity read (further down)
+  // left THIS frame drawing the card at its final (invisible) opacity while the NEXT tick
+  // saw no tween and never repainted — the cleared area stayed as blank cells until the
+  // pointer moved. Settling here makes the landing frame the transcript itself.
+  if (!state.picker && state._pickerGhost) pickerOpacity(state, false);
   const pickerBody = state.picker
     ? state.picker
     : (pickerFalling(state) ? state._pickerGhost : null);
@@ -5624,6 +5721,13 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     let todoPanel = todoLive;
     if (todoLive.length) state._todoLastRows = todoLive.slice();
     else if (state._todoLastRows && state._todoLastRows.length) todoPanel = state._todoLastRows.slice(0, todoH);
+    // THE DRAWN PANEL MUST FILL ITS RESERVED ROWS. The layout budget above already took
+    // `todoH` rows out of the body, and while a resize tween shrinks the panel the drawn
+    // rows come from the NEW target (smaller) while `todoH` is still the tween's in-between
+    // value — so the frame came out shorter than the terminal and `topPad` pushed blank rows
+    // above the title band: dragging the boundary down visibly dragged the title down with
+    // it. Padding to `todoH` keeps the total exact.
+    while (todoPanel.length < todoH) todoPanel.push(' '.repeat(w));
     // The rule and the `  Todo` line are the grab area; the item rows below are not.
     // A dialog floats over these rows. Keeping the drag hitbox live let the todo rule
     // "pass through" the dialog and swallow clicks on the picker/menu item above it —
@@ -5646,6 +5750,9 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     let queuePanel = queueLive;
     if (queueLive.length) state._queueLastRows = queueLive.slice();
     else if (state._queueLastRows && state._queueLastRows.length) queuePanel = state._queueLastRows.slice(0, queueH);
+    // Same padding rule as the todo panel: a shrinking resize tween must not leave the
+    // frame shorter than the terminal, or the title band moves down with the drag.
+    while (queuePanel.length < queueH) queuePanel.push(' '.repeat(w));
     for (let r = 0; r < Math.min(2, queuePanel.length) && !dialog; r++) {
       addHit(queueTopRow + r, 0, w - 1, { kind: 'queueResize' });
     }
@@ -6078,11 +6185,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // one thing on screen that must not be missed, and a slot already exists: the left of the
   // tip row. Giving it a row of its own pushed the bar up and moved the notice out of the
   // place the eye already looks for it.
+  const noticeText = noticeH ? col(noticeTyped(state), noticeFade(state)) : '';
   const leftText = state.confirmExit
     ? col(fitAnsi('Press Ctrl+C again to exit', w - visualCol(tipText) - 2), C.yellow)
     : (segCaption
       ? col(segCaption, C.white)
-      : (noticeH ? col(noticeTyped(state), noticeFade(state)) : ''));
+      : noticeText);
   lines.push(justify(leftText, tipText, w));
 
 
@@ -6314,15 +6422,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const base = fitAnsi(l, w).replace(/\x1b\[0m/g, `\x1b[0m${pageBase}`);
     return pageBase + base;
   });
-  // THE BOOT TYPEWRITER. A NEW session types its whole frame. A CONTINUED/RESUMED
-  // session types ONLY the bottom status block (status line + context bar + tip row):
-  // its transcript is history the user already knows, so revealing it again is noise.
-  // `range` selects which rows type; null = every row.
-  const statusTop = Math.max(0, lines.length - (STATUS_H + CTX_H));
-  const bootRange = state._bootSkipComposer && !takeover
-    ? { from: statusTop, to: lines.length - 1 }
-    : null;
-  padded = bootReveal(padded, state, bootRange);
+  // THE BOOT REVEAL RUNS ON EVERY ROW, FOR A NEW SESSION AND A CONTINUED ONE ALIKE.
+  // It used to skip the bottom status block on a continued/resumed session (the note
+  // above claimed the opposite, but the code excluded those rows from the fade) — so
+  // `--continue` opened with a hard-cut status line and a fading transcript, and the
+  // fade-out on interruption inherited the same split. One window, every row.
+  padded = bootReveal(padded, state, null);
   // Mixin seam: beforeRender - plugins may rewrite the painted lines. Runs before the
   // ANSI string is built so the change actually reaches the screen.
   try { const out = runPatchSync('beforeRender', { lines: padded, state, cols: w, rows: h }, (c) => c); if (out && Array.isArray(out.lines)) padded = out.lines; } catch (e) {}
@@ -7327,15 +7432,21 @@ function buildArgMenu(entry, rest, dynamicFor) {
   const partial = trailingSpace ? '' : (tokens[tokens.length - 1] || '');
   const priorTokens = trailingSpace ? tokens : tokens.slice(0, -1);
 
-  // Only the first positional slot is completed. A command like
+  // ONLY THE FIRST POSITIONAL SLOT IS COMPLETED. A command like
   // `/auto-trim threshold 50%` has a value after the sub-word, and guessing at
   // every later slot would offer words that do not belong there.
+  //
+  // THE CHECK HAS TO COME BEFORE THE MATCHING, not after it. Dropping the words already
+  // used left the OTHER alternatives on offer, so `/checkpoints list ` completed to
+  // `restore` and `diff` — subcommands that take a number and cannot follow `list` at
+  // all. One positional word is one decision; once it is there the menu has nothing left
+  // to say.
   const words = argCompletionsFor(entry.name, dynamicFor);
   if (!words.length) return [];
+  if (priorTokens.length) return [];
 
   const matches = words.filter((w) => w.startsWith(partial.toLowerCase()));
-  // Already used earlier in this same command line: do not offer it twice.
-  const fresh = matches.filter((w) => !priorTokens.includes(w));
+  const fresh = matches;
 
   const items = fresh.map((w) => ({
     name: partial ? w.slice(partial.length) : w,
@@ -7617,6 +7728,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (key === 'auto_update') cfg.autoUpdate = v;
       if (key === 'title_display') cfg.titleDisplay = v;
       if (key === 'auto_title') cfg.autoTitle = v;
+      if (key === 'turn_notify') cfg.turnNotify = v;
       // `swarm_mode` is deliberately absent: swarm is a per-session switch toggled with /swarm,
       // not a saved preference. A stale value in an old config.toml is ignored rather than
       // silently turning every future session into one that decomposes its work.
@@ -15224,6 +15336,21 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       // hands it over to a real transcript entry.
       viewCur.addChat({ role: 'system', text: `[turn took ${elapsedTail(turnMs, state.turnOutputTokens)}]` });
     }
+    // THE DESKTOP CUE. A long turn runs while the reader is in another window, so the
+    // finished row on a terminal nobody is looking at was the only signal — and the
+    // audible bell it replaced cannot be silenced per application. Fire and forget: the
+    // helper runs detached and nothing here waits on it.
+    if (cfg.turnNotify !== false && !state._userInterrupted && !state._turnFailed) {
+      try {
+        const name = (session && session.title) || '';
+        notifyDesktop({
+          title: tr('tui.notify.title', 'hncode: turn finished'),
+          body: name
+            ? tr('tui.notify.body', '{title} — {time}', { title: name, time: elapsedTail(turnMs, state.turnOutputTokens) })
+            : tr('tui.notify.bodyPlain', 'Finished in {time}', { time: elapsedTail(turnMs, state.turnOutputTokens) }),
+        });
+      } catch { /* a notification must never fail a turn */ }
+    }
     viewCur.render();
     if (state.queued.length) {
       // Anything still queued was never injected (the turn ended first), so it
@@ -15967,15 +16094,24 @@ export async function startTUI(opts) {
   }
 
   /**
-   * Take the notice row down early.
+   * Take the notice row down early — by FADING it, not by erasing it.
    *
    * `notice` leaves it up for four seconds, which is right for a message about something that HAPPENED.
    * A hint tied to where the POINTER is has to go when the pointer moves away, or it stays up describing
    * a chip the pointer has left — and its timer would then blank a notice the user raised meanwhile.
+   *
+   * Clearing `state.notice` outright cut the row off mid-fade, so a hint was erased in one frame while
+   * every other notice receded over 250ms. Backdating the stamp to the start of the exit window leaves
+   * the text on screen and lets the normal fade-out carry it away.
    */
   function clearNotice() {
     if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
-    if (state.notice) { state.notice = ''; state._noticeAt = 0; }
+    if (!state.notice) return;
+    const exitStart = Date.now() - (NOTICE_LIFE_MS - NOTICE_OUT_MS);
+    if (!state._noticeAt || state._noticeAt > exitStart) state._noticeAt = exitStart;
+    renderFrame();
+    if (noticeTimer) clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { state.notice = ''; state._noticeAt = 0; renderFrame(); }, NOTICE_OUT_MS);
   }
 
   function dims() {
@@ -16262,6 +16398,7 @@ export async function startTUI(opts) {
         to: 1,
         at: now,
         dur: PICKER_RISE_MS,
+        kind: 'linear',
       };
     }
     // A NEW PICKER CANCELS ANY GHOST STILL FALLING FROM THE LAST ONE, so the two cards never
@@ -17838,10 +17975,13 @@ export async function startTUI(opts) {
   // before renderFrame() with a blocking spawnSync git, which added ~330ms to
   // startup; now the frame draws at once and the badge appears when git answers.
   refreshGitInfo(state, { force: true });
-  // THE BOOT TYPEWRITER STARTS HERE: the first paint stamps `_bootAt`, and for the next
-  // second every row is revealed from the top down — for a fresh session AND for one
-  // continued/resumed from disk, which also opens through this first paint.
-  state._bootAt = Date.now();
+  // THE BOOT FADE STARTS AT THE FIRST FRAME THAT CAN SHOW IT. `_bootAt` used to be
+  // stamped here, before `renderFrame()` built the frame — and building the first frame
+  // of a long restored transcript takes longer than the whole 250ms window, so the fade
+  // was already over before its first pixel reached the terminal: `--continue` showed
+  // no fade-in while the exit fade still worked. `bootReveal` stamps `_bootAt` itself
+  // on the first frame it is handed, which is the first one the reader can see.
+  state._bootArm = true;
   renderFrame();
 
   // MCP: connect in the BACKGROUND, now that the UI is on screen. Each server
@@ -18015,6 +18155,13 @@ export async function startTUI(opts) {
         || live(state._bootAt, BOOT_TYPEWRITER_MS)
         || live(state._bootExitAt, BOOT_EXIT_MS)
         || tweensLive(state, now)
+        // THE GHOST COUNTS, NOT ONLY THE TWEEN. `tweenLive` goes false the instant the
+        // fade-out reaches `dur`, and the frame that SETTLES the tween — clears it, drops
+        // the ghost and paints the transcript in its place — is composed by the next
+        // `renderSoon`. Asking for frames only while the tween is live meant the last
+        // painted frame still carried the card at a sliver of opacity, and nothing ever
+        // repainted it: the dismissed area stayed as blank cells until the pointer moved.
+        || (state._pickerGhost && !state.picker)
         || tweenLive(state._pickerTween, now)) renderSoon();
   }, FRAME_MS);
   if (chromeAnimTimer.unref) chromeAnimTimer.unref();
@@ -18303,7 +18450,7 @@ export async function startTUI(opts) {
       const now = Date.now();
       const cur = state._pickerTween;
       const at = cur ? Math.max(0, Math.min(1, tweenValue(cur, now))) : 1;
-      state._pickerTween = { from: at, to: null, at: now, dur: PICKER_FALL_MS };
+      state._pickerTween = { from: at, to: null, at: now, dur: PICKER_FALL_MS, kind: 'linear' };
     }
     state.picker = null;
     state.pickerQuery = '';
@@ -19415,10 +19562,13 @@ export async function startTUI(opts) {
     // CLOSED state whose life is BOOT_EXIT_MS: the reveal reverses over that window (the
     // same glyph count shrinking to zero), so quitting during the reveal erases instead
     // of snapping the remaining glyphs on. After it the state is simply cleared.
-    if (state._bootAt) {
-      const left = BOOT_TYPEWRITER_MS - (Date.now() - state._bootAt);
-      if (left > 0) { state._bootExitAt = Date.now() - (BOOT_EXIT_MS - left); }
+    if (state._bootAt || state._bootArm) {
+      if (state._bootAt) {
+        const left = BOOT_TYPEWRITER_MS - (Date.now() - state._bootAt);
+        if (left > 0) { state._bootExitAt = Date.now() - (BOOT_EXIT_MS - left); }
+      }
       state._bootAt = 0;
+      state._bootArm = false;
     }
     // HOLDING A KEY REPEATS IT AT A FIXED RATE, WHICHEVER ROW IT LANDS ON.
     //
@@ -22043,19 +22193,35 @@ function quit() {
   try { sess.flushSaves(); } catch { /* a failed flush must not block the exit */ }
   // Let plugins clean up (close files, flush logs, cancel timers) before we exit.
   try { runHooks('onShutdown'); } catch (e) {}
-  stop();
   let done = false;
   const bye = () => { if (!done) { done = true; process.exit(0); } };
-  try {
-    const workspace = process.cwd();
-    const { hooks } = loadHooks(workspace);
-    if (hooks && hooks.SessionEnd && hooks.SessionEnd.length) {
-      setTimeout(bye, 5000).unref?.();
-      Promise.resolve(runShellHooks({ hooks }, 'SessionEnd', {}, workspace)).then(bye, bye);
-      return;
-    }
-  } catch { /* fall through to a plain exit */ }
-  bye();
+  const finish = () => {
+    stop();
+    try {
+      const workspace = process.cwd();
+      const { hooks } = loadHooks(workspace);
+      if (hooks && hooks.SessionEnd && hooks.SessionEnd.length) {
+        setTimeout(bye, 5000).unref?.();
+        Promise.resolve(runShellHooks({ hooks }, 'SessionEnd', {}, workspace)).then(bye, bye);
+        return;
+      }
+    } catch { /* fall through to a plain exit */ }
+    bye();
+  };
+  // THE EXIT FADES THE WHOLE SCREEN OUT over BOOT_EXIT_MS before the alternate screen is
+  // released — the same 250ms blend the boot reveal uses, reversed. The reveal already
+  // owns this window (`_bootExitAt`), and the chrome ticker repaints until it expires, so
+  // nothing else has to drive the frames. A second quit during the fade (Ctrl+C twice)
+  // skips straight to the exit.
+  if (!state._quitting && !reducedMotionOn(state) && process.stdout.isTTY) {
+    state._quitting = true;
+    state._bootArm = false;
+    state._bootExitAt = Date.now();
+    renderFrame();
+    setTimeout(finish, BOOT_EXIT_MS + 30);
+    return;
+  }
+  finish();
 }
   process.on('SIGWINCH', () => renderFrame());
   // Windows never delivers SIGWINCH — Node reports tty resizes there (and on

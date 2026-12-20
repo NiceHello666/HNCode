@@ -579,6 +579,12 @@ export const MESSAGES = {
   'tui.state.stopped': { zh: '已停止', en: 'stopped' },
   'tui.state.done': { zh: '完成', en: 'done' },
   'tui.state.failed': { zh: '失败', en: 'failed' },
+  // The desktop toast a finished turn raises. `{title}` is the session name and `{time}`
+  // the duration the Working row settled on, so the notification says the same thing the
+  // screen does.
+  'tui.notify.title': { zh: 'hncode：任务已完成', en: 'hncode: turn finished' },
+  'tui.notify.body': { zh: '{title} — 用时 {time}', en: '{title} — {time}' },
+  'tui.notify.bodyPlain': { zh: '用时 {time}', en: 'Finished in {time}' },
 
   // ---- command descriptions ------------------------------------------------
   //

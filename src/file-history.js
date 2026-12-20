@@ -432,3 +432,37 @@ export function describeCheckpoints(sessionId, workspace) {
   lines.push('Files over the per-file limit are listed as "too big" and have no copy to restore.');
   return lines;
 }
+
+/**
+ * Every session directory that holds checkpoints, newest activity first.
+ *
+ * WHY THIS IS SEPARATE FROM `listCheckpoints`
+ * -------------------------------------------
+ * That one is scoped to a session because /undo and /checkpoints are about THIS conversation.
+ * A damaged file is a different question: the version worth having may have been captured by
+ * an earlier session, and a reader who does not know the id needs to find it. Each entry
+ * reports the id so a caller can pass it straight back to `listCheckpoints`.
+ *
+ * @returns {Array<{sessionId: string, dir: string, turns: number, files: number, at: number}>}
+ */
+export function listSessionStores() {
+  const root = storeRoot();
+  let entries = [];
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return []; }
+  const out = [];
+  for (const ent of entries) {
+    if (!ent.isDirectory()) continue;
+    const sessionId = ent.name;
+    const doc = readIndex(sessionId);
+    if (!doc.turns.length) continue;
+    let files = 0;
+    let at = 0;
+    for (const t of doc.turns) {
+      files += t.files.length;
+      if (t.at > at) at = t.at;
+    }
+    out.push({ sessionId, dir: path.join(root, sessionId), turns: doc.turns.length, files, at });
+  }
+  out.sort((a, b) => b.at - a.at);
+  return out;
+}
