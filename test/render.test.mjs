@@ -439,8 +439,10 @@ test('the panel composites: the rows behind it stay visible, greyed', () => {
     || b.rows.some((r) => /ask \d|H\d|body/.test(plain[r].slice(b.col1 + 1))),
     'transcript survives BESIDE the popup on its own rows');
 
-  // ...and the see-through cells are dimmed rather than pasted at full contrast.
-  assert.ok(raw.some((r) => r.includes('\x1b[2m')),
+  // ...and the see-through cells are dimmed rather than pasted at full contrast. The
+  // dim is stated in colours now (faint snapped the endpoint darker on terminals that
+  // apply it to backgrounds), so the assertion accepts either form.
+  assert.ok(raw.some((r) => r.includes('\x1b[2m') || /48;2;0;1[34];(?:19|20|21)m/.test(r)),
     'content showing through the popup is dimmed');
 });
 
@@ -719,7 +721,8 @@ test('dimming the backdrop keeps every colour it already had', () => {
   // is the property that actually broke — a fill surviving the dim — and checking it here
   // too only duplicated it against a second, differently-parsed copy of the row.
   for (const r of [titleIdx - 3, titleIdx - 2]) {
-    assert.ok(faintBetween(withPicker[r], 0, withPicker[r].length - 1),
+    assert.ok(faintBetween(withPicker[r], 0, withPicker[r].length - 1)
+      || /48;2;0;1[34];(?:19|20|21)m/.test(withPicker[r]),
       `row ${r}: the backdrop was not dimmed at all`);
     assert.equal(cellStyles(withPicker[r]).length, cellStyles(plainFrame[r]).length,
       `row ${r}: dimming changed how many columns the row has`);

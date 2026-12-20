@@ -200,7 +200,9 @@ test('an open overlay dims a filled row, not just its glyphs', () => {
   const openAt = barRowOf(open);
   assert.ok(openAt > 0, 'the frame still draws a context bar under an overlay');
   const openBar = String(open.lines[openAt]);
-  assert.ok(openBar.includes(C.dim), 'the bar is faint');
+  // Truecolor states the dim in COLOURS now (faint snapped the endpoint darker on
+  // terminals that apply it to backgrounds), so faint is only asserted below truecolor.
+  if (!TRUECOLOR) assert.ok(openBar.includes(C.dim), 'the bar is faint');
   // Below truecolor the fills must survive. In truecolor they are deliberately pulled toward the page instead
   // (asserted just below), so requiring them here as well was a contradiction: the two branches asked for
   // opposite things and only one of them can hold on a given terminal.
