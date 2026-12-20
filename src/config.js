@@ -677,6 +677,24 @@ const b = baseUrl.replace(/\/+$/, '');
     // "use the session's model", which is the safe default: a model choice the user
     // never made should not be invented from a model list.
     secondaryModel: process.env.HNCODE_SECONDARY_MODEL || root.secondary_model || '',
+    // JUDGE MODEL (/settings → Judge model): resolve its own provider and protocol so `effort = "auto"`
+    // can classify a request without changing the session model. Empty means use the active model.
+    judgeModel: process.env.HNCODE_JUDGE_MODEL || root.judge_model || '',
+    judgeCfg: (() => {
+      const selector = String(process.env.HNCODE_JUDGE_MODEL || root.judge_model || '').trim();
+      if (!selector) return null;
+      try {
+        const current = {
+          raw: { providers, models }, provider: providerName, model, innerModel, baseUrl: b, endpoint, apiKey, protocol,
+          maxContextTokens: maxContext, maxOutputTokens: maxOutput, workspace: process.cwd(), allowExternal: false,
+        };
+        const resolved = resolveModelArg(current, selector);
+        return { ...resolved, reasoning: false, effort: '', temperature: undefined, topP: undefined, presencePenalty: undefined, maxOutputTokens: 64, maxRetries: 1, promptCache: false };
+      } catch (e) {
+        console.error(`hncode: judge_model "${selector}" could not be resolved: ${e.message}`);
+        return null;
+      }
+    })(),
     // PREWALK (/prewalk): plan on the current model, then hand the implementation phase to a cheaper
     // model. `prewalkInto` names that model (a model key in `models`); empty uses `secondaryModel`, and
     // with neither set the feature is simply off. `prewalk` arms it per session.

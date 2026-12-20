@@ -132,6 +132,8 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'model', group: 'Provider', label: 'Default model', hint: 'Used when a session does not name one' } },
   { key: 'secondary_model', ...str(''),
     ui: { tab: 'model', group: 'Delegation', label: 'Secondary model', hint: 'For side tasks: titles, compaction summaries' } },
+  { key: 'judge_model', ...str(''),
+    ui: { tab: 'model', group: 'Thinking', label: 'judgeModel', hint: 'judgeModelHint' } },
   { key: 'subagent_model', ...str(''),
     ui: { tab: 'model', group: 'Delegation', label: 'Subagent model', hint: 'What the Agent tool uses; empty means the main model' } },
   { key: 'prewalk_into', ...str(''),

@@ -7629,6 +7629,12 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (key === 'model') { cfg.model = raw; state.modelLabel = raw; }
       if (key === 'effort') { cfg.effort = raw; state.effort = raw; }
       if (key === 'secondary_model') cfg.secondaryModel = raw;
+      if (key === 'judge_model') {
+        cfg.judgeModel = raw;
+        try {
+          cfg.judgeCfg = raw ? { ...resolveModelArg(cfg, raw), reasoning: false, effort: '', temperature: undefined, topP: undefined, presencePenalty: undefined, maxOutputTokens: 64, maxRetries: 1, promptCache: false } : null;
+        } catch (e) { cfg.judgeCfg = null; appErr(`Judge model could not be resolved: ${e.message}`); }
+      }
       if (key === 'subagent_model') cfg.subagentModel = raw;
       if (key === 'prewalk_into') cfg.prewalkInto = raw;
       if (key === 'prewalk') cfg.prewalk = raw === true || raw === 'true';
@@ -14789,6 +14795,10 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // here: the reply below already schedules one, and the async git result asks for a repaint
           // of its own when it lands.
           refreshGitInfo(state, { force: true });
+        } else if (e.type === 'judge_fallback') {
+          // The auxiliary classifier failed; the main request continues with the local auto grade.
+          viewCur.addChat({ role: 'system', text: uiText('settings.judgeFallback', { model: e.model || 'unresolved' }) });
+          viewCur.renderSoon();
         } else if (e.type === 'error') {
           // REMEMBER THAT THIS TURN FAILED, so the goal loop below does not restart it.
           //
@@ -20638,11 +20648,19 @@ export async function startTUI(opts) {
           // second decision on the same screen, and Tab is taken by the category tabs — so the
           // only way a keyboard reader could reach it was nothing. Down from the last row enters
           // the footer; Up from the footer returns to the list.
+          //
+          // DOWN AT THE LAST ROW STOPS THERE. Entering the footer needs a SECOND down: a held
+          // key fires every REPEAT frame, and "sel >= n-1" is true on each of them, so a long
+          // hold walked straight into the thinking row and moved the caret there without the
+          // reader ever choosing to. The wrap guard is only about staying in the list; the
+          // footer is a deliberate stop, not part of the wrap.
           if (t.key === 'down' && !foot.focused && n > 0 && state.picker.sel >= n - 1) {
-            foot.focused = true;
+            foot.focused = state.picker._footerArmed === true;
+            state.picker._footerArmed = !state.picker._footerArmed;
             renderFrame();
             return;
           }
+          if (!foot.focused) state.picker._footerArmed = false;
           if (t.key === 'up' && foot.focused) {
             foot.focused = false;
             renderFrame();
