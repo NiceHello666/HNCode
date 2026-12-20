@@ -3848,98 +3848,45 @@ function noticeTyped(state) {
   return text;
 }
 
-// THE BOOT TYPEWRITER: every text row types itself out within this many milliseconds of
-// the first paint, EACH ROW ON ITS OWN — all rows run in parallel from the same stamp,
-// each over its own glyph count, so the screen fills as writing everywhere at once
-// rather than sweeping row by row. The background is laid down IN FULL on the first
-// frame: only the glyphs past a row's cut point are blanked, each keeping its own cell
-// style, so the background never repaints when the text arrives.
+// THE BOOT REVEAL: every text row fades IN over this many milliseconds of the first
+// paint, ALL ROWS IN PARALLEL from the same stamp — each cell's glyph and fill blend
+// from the page toward their own colour (the same operation the picker's card layer
+// uses), so the screen brightens as one surface rather than typing anywhere. The
+// background itself is laid down IN FULL on the first frame and never repaints.
 //
-// A WIDE GLYPH (CJK) IS ONE GLYPH AND TWO COLUMNS: the count is per glyph, not per
-// column, so a Chinese character types as one unit and never splits mid-character.
+// A WIDE GLYPH (CJK) is one glyph and two columns; a per-CELL blend never splits it.
 const BOOT_TYPEWRITER_MS = 250;
 const BOOT_EXIT_MS = 250;
 function bootReveal(padded, state, skipRange) {
   const exitAt = Number(state && state._bootExitAt) || 0;
+  const at = Number(state && state._bootAt) || 0;
   if (exitAt) {
-    // THE OUT: the same reveal reversed. The stamp is pre-aged so the glyphs already
-    // shown at interrupt time survive their fraction of the exit window.
+    // THE OUT: the same blend reversed from the point it was interrupted.
     const left = BOOT_EXIT_MS - (Date.now() - exitAt);
     if (left <= 0) { state._bootExitAt = 0; return padded; }
-    const done = easeOut(left, BOOT_EXIT_MS, 'out-cubic');
+    const k = easeOut(left, BOOT_EXIT_MS, 'out-cubic');
     const out = padded.slice();
     for (let i = 0; i < out.length; i++) {
       if (skipRange && i >= skipRange.from && i <= skipRange.to) continue;
       const row = out[i];
       if (isImageRow(row)) continue;
-      const cells = parseCells(row);
-      let glyphs = 0;
-      for (const c of cells) if (!c.cont && c.ch !== ' ') glyphs++;
-      if (!glyphs) continue;
-      const show = Math.floor(done * glyphs);
-      if (show >= glyphs) continue;
-      let n = 0;
-      let hiddenWide = false;
-      for (let k = 0; k < cells.length; k++) {
-        const c = cells[k];
-        if (c.cont) {
-          if (hiddenWide) cells[k] = { ...c, ch: ' ', cont: false };
-          continue;
-        }
-        if (c.ch === ' ') { hiddenWide = false; continue; }
-        n++;
-        hiddenWide = n > show;
-        if (hiddenWide) cells[k] = { ...c, ch: ' ' };
-      }
+      const cells = parseCells(row).map((c) => fadeCell(c, k));
       out[i] = renderCells(cells);
     }
     return out;
   }
-  const at = Number(state && state._bootAt) || 0;
   if (!at || reducedMotionOn(state)) return padded;
   const elapsed = Date.now() - at;
   if (elapsed >= BOOT_TYPEWRITER_MS) return padded;
-  const done = easeOut(elapsed, BOOT_TYPEWRITER_MS, 'out-cubic');
+  const k = easeOut(elapsed, BOOT_TYPEWRITER_MS, 'out-cubic');
   const out = padded.slice();
   for (let i = 0; i < out.length; i++) {
     // A CONTINUED/RESUMED SESSION leaves the composer untouched: only the transcript,
-    // title and statusline type out; the input block stays fully drawn from frame 0.
+    // title and statusline fade in; the input block stays fully drawn from frame 0.
     if (skipRange && i >= skipRange.from && i <= skipRange.to) continue;
     const row = out[i];
     if (isImageRow(row)) continue;
-    const cells = parseCells(row);
-    // Trailing padding spaces are not text: this row types only its own glyphs.
-    let glyphs = 0;
-    for (const c of cells) if (!c.cont && c.ch !== ' ') glyphs++;
-    if (!glyphs) continue;
-    const show = Math.floor(done * glyphs);
-    if (show >= glyphs) continue;
-    if (show <= 0) {
-      // Frame 0: background only. Every glyph cell becomes a space keeping its own
-      // style (which carries the background), so nothing but the page colour shows.
-      for (let k = 0; k < cells.length; k++) {
-        const c = cells[k];
-        if (c.cont) cells[k] = { ...c, ch: ' ', cont: false };
-        else if (c.ch !== ' ') cells[k] = { ...c, ch: ' ' };
-      }
-      out[i] = renderCells(cells);
-      continue;
-    }
-    let n = 0;
-    let hiddenWide = false;
-    for (let k = 0; k < cells.length; k++) {
-      const c = cells[k];
-      if (c.cont) {
-        // A wide glyph's second column is blanked with it (and stops being a
-        // continuation so the blank actually occupies its column).
-        if (hiddenWide) cells[k] = { ...c, ch: ' ', cont: false };
-        continue;
-      }
-      if (c.ch === ' ') { hiddenWide = false; continue; }
-      n++;
-      hiddenWide = n > show;
-      if (hiddenWide) cells[k] = { ...c, ch: ' ' };
-    }
+    const cells = parseCells(row).map((c) => fadeCell(c, k));
     out[i] = renderCells(cells);
   }
   return out;
