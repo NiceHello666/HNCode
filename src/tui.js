@@ -20644,28 +20644,13 @@ export async function startTUI(opts) {
       if (t.key === 'up' || t.key === 'down') {
         const n = list.length;
         if (foot && foot.options && foot.options.length) {
-          // THE FOOTER IS PART OF THE SAME VERTICAL LIST. In /model the thinking grade is the
-          // second decision on the same screen, and Tab is taken by the category tabs — so the
-          // only way a keyboard reader could reach it was nothing. Down from the last row enters
-          // the footer; Up from the footer returns to the list.
-          //
-          // DOWN AT THE LAST ROW STOPS THERE. Entering the footer needs a SECOND down: a held
-          // key fires every REPEAT frame, and "sel >= n-1" is true on each of them, so a long
-          // hold walked straight into the thinking row and moved the caret there without the
-          // reader ever choosing to. The wrap guard is only about staying in the list; the
-          // footer is a deliberate stop, not part of the wrap.
-          if (t.key === 'down' && !foot.focused && n > 0 && state.picker.sel >= n - 1) {
-            foot.focused = state.picker._footerArmed === true;
-            state.picker._footerArmed = !state.picker._footerArmed;
-            renderFrame();
-            return;
-          }
-          if (!foot.focused) state.picker._footerArmed = false;
-          if (t.key === 'up' && foot.focused) {
-            foot.focused = false;
-            renderFrame();
-            return;
-          }
+          // THE FOOTER IS NOT ON THE VERTICAL PATH. In /model the thinking grade sits on the
+          // same screen and Left/Right reaches it whenever the pointer (or a click) put it
+          // there — so Down must never enter it, and Down at the last row must not swallow
+          // the press either: a hold at the bottom used to walk the caret into the thinking
+          // row by firing the enter-footer condition on every repeat frame. Up only leaves
+          // the footer when it is focused.
+          if (foot.focused && t.key === 'up') { foot.focused = false; renderFrame(); return; }
           if (foot.focused) return;   // Left/Right already changed the grade above.
         }
         if (!n) return;
