@@ -3472,6 +3472,19 @@ function dimRange(row, from, to, amount = 1) {
         Math.round(fr[1] * k + bg[1] * (1 - k)),
         Math.round(fr[2] * k + bg[2] * (1 - k)),
       ) : '';
+      if (dimFill && TRUECOLOR) {
+        // The glyph dims WITH the fill, by the same blend the full dim applies —
+        // otherwise the fill reached its dimmed form at k=1 while the glyph stayed
+        // bright, and the frame where the tween ended jumped the text darker.
+        const fg = /38;2;(\d+);(\d+);(\d+)/.exec(cell.style);
+        if (fg) {
+          const page = pageRgb ? pageRgb.base : [0, 0, 0];
+          const g0 = Math.round(page[0] + (Number(fg[1]) - page[0]) * (1 - DIM_BACKGROUND_SCALE * k));
+          const g1 = Math.round(page[1] + (Number(fg[2]) - page[1]) * (1 - DIM_BACKGROUND_SCALE * k));
+          const g2 = Math.round(page[2] + (Number(fg[3]) - page[2]) * (1 - DIM_BACKGROUND_SCALE * k));
+          dimFill += fgRgb(g0, g1, g2);
+        }
+      }
       if (!dimFill && TRUECOLOR && pageRgb) {
         const end = pageRgb.dimmed;
         const cur = bg || pageRgb.base;
