@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import cp from 'node:child_process';
 import {
-  C, TRUECOLOR, blockCursor, showCursor, hideCursor, alternateScreen, clearScreen, clearAndSetBg, setTheme, setLightBackground, currentTheme, THEME_NAMES, THEME_LABELS, isLightTheme, hasTheme, lerpColor, bgRgb,
+  C, TRUECOLOR, blockCursor, showCursor, hideCursor, alternateScreen, clearScreen, clearAndSetBg, setTheme, setLightBackground, currentTheme, THEME_NAMES, THEME_LABELS, isLightTheme, hasTheme, lerpColor, bgRgb, fgRgb,
 } from './colors.js';
 import { copyText, readText, warmClipboard, readClipboardContentAsync, readClipboardTextOnly, imageUrlFromClipboardText, cleanupPastedImages, stopClipboardHelper, copyViaOsc52 } from './clipboard.js';
 import { Dictation } from './voice.js';
@@ -3424,15 +3424,35 @@ function dimRange(row, from, to, amount = 1) {
       };
     })();
     const atPage = pageRgb && (!bg || (bg[0] === pageRgb.base[0] && bg[1] === pageRgb.base[1] && bg[2] === pageRgb.base[2]));
+    // THE FULL DIM IS STATED IN COLOURS, NOT IN FAINT. A terminal that applies
+    // `ESC[2m` to the background as well (Windows Terminal does) darkens a rewritten
+    // fill a second time, so the frame where k hit 1 jumped darker than every fade
+    // frame before it — the tail-end snap. The glyph's own dim is the same blend the
+    // partial fade applies to fills, applied to the foreground, so full and partial
+    // end on identical colours on every terminal. Faint stays ONLY on the fallback
+    // branch (a cell with no truecolor fg to restate).
+    const dimFg = (() => {
+      const fg = /38;2;(\d+);(\d+);(\d+)/.exec(cell.style);
+      if (!fg || !TRUECOLOR) return null;
+      const cur = [Number(fg[1]), Number(fg[2]), Number(fg[3])];
+      const page = pageRgb ? pageRgb.base : [0, 0, 0];
+      const target = [
+        Math.round(page[0] + (cur[0] - page[0]) * (1 - DIM_BACKGROUND_SCALE)),
+        Math.round(page[1] + (cur[1] - page[1]) * (1 - DIM_BACKGROUND_SCALE)),
+        Math.round(page[2] + (cur[2] - page[2]) * (1 - DIM_BACKGROUND_SCALE)),
+      ];
+      return fgRgb(target[0], target[1], target[2]);
+    })();
+    const fgDimSuffix = dimFg
+      ? cell.style.replace(/\x1b\[38;2;(\d+);(\d+);(\d+)m/g, '') + dimFg
+      : null;
     let style;
     if (full) {
       if (faded) {
-        style = faded + C.dim + withoutFill;
+        style = faded + (fgDimSuffix || C.dim) + withoutFill;
       } else if (atPage && pageRgb) {
-        // The page (or a page-coloured cell): the same darker step the partial fade
-        // reaches, so the last frame of the fade and the first frame of the full dim are
-        // the same colour.
-        style = bgRgb(pageRgb.dimmed[0], pageRgb.dimmed[1], pageRgb.dimmed[2]) + C.dim + withoutFill;
+        style = bgRgb(pageRgb.dimmed[0], pageRgb.dimmed[1], pageRgb.dimmed[2])
+          + (fgDimSuffix || '') + withoutFill;
       } else {
         style = cell.style + C.dim;
       }
@@ -3462,6 +3482,17 @@ function dimRange(row, from, to, amount = 1) {
           Math.round(end[1] * k + cur[1] * (1 - k)),
           Math.round(end[2] * k + cur[2] * (1 - k)),
         );
+        // The glyph's own dim, stated as a colour: the same blend applied to the
+        // foreground, so k=1 lands on the same colours the full dim uses and no
+        // terminal's faint handling can move the endpoint.
+        const fg = /38;2;(\d+);(\d+);(\d+)/.exec(cell.style);
+        if (fg) {
+          const page = pageRgb.base;
+          const g0 = Math.round(page[0] + (Number(fg[1]) - page[0]) * (1 - DIM_BACKGROUND_SCALE));
+          const g1 = Math.round(page[1] + (Number(fg[2]) - page[1]) * (1 - DIM_BACKGROUND_SCALE));
+          const g2 = Math.round(page[2] + (Number(fg[3]) - page[2]) * (1 - DIM_BACKGROUND_SCALE));
+          dimFill += fgRgb(g0, g1, g2);
+        }
       }
       style = dimFill
         ? dimFill + withoutFill

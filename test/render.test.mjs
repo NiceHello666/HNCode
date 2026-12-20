@@ -36,6 +36,12 @@ const strip = (lines) => lines.map((l) => String(l).replace(/\x1b\[[0-9;]*m/g, '
 
 const FAINT = '\x1b[2m';
 const ESC = '\x1b';
+// THE BACKDROP'S DIMMED FILL. The dim is stated in COLOURS now (the fade's endpoint,
+// the page pulled darker), not in faint — a terminal that applies faint to the
+// background as well made the last fade frame snap darker. `fillOf` extracts the
+// background fill a row carries.
+const DIMMED_PAGE = [0, 14, 20];   // dark theme: bg [0,18,26] toward = 0.7525
+const isDimmedFill = (row) => /48;2;0;1[34];(?:19|20|21)m/.test(String(row));
 
 // The glyph at a given VISUAL column. Indexing the string directly is wrong once the
 // row contains CJK: a 2-column glyph makes string index and column part ways.
@@ -473,12 +479,12 @@ test('every row behind the panel is greyed, and the panel keeps its own colours'
   assert.ok(filledBelow.length > 0, 'the composer surface is on screen');
   const composerIdx = filledBelow[0].i;
   assert.ok(composerIdx > b.row0, 'the composer is below the panel');
-  assert.ok(raw[composerIdx].includes(FAINT), 'the composer is dimmed too');
+  assert.ok(isDimmedFill(raw[composerIdx]) || raw[composerIdx].includes(FAINT), 'the composer is dimmed too');
   // THE STATUS LINE IS FOUND, NOT ASSUMED TO BE LAST. It used to be the final row; the context bar now sits
   // under it, and the title band sits above everything, so "the last row" names neither.
   const statusIdx = plain.findIndex((r) => /\bturns?\b.*\bsteps?\b/.test(r));
   assert.ok(statusIdx >= 0, 'the status line is on screen');
-  assert.ok(raw[statusIdx].includes(FAINT), 'the status line is dimmed too');
+  assert.ok(isDimmedFill(raw[statusIdx]) || raw[statusIdx].includes(FAINT), 'the status line is dimmed too');
 
   // (2) Nothing inside the panel carries faint. Its bounds come from the hitbox, not
   // from glyphs: there is no border to measure any more.
@@ -500,12 +506,13 @@ test('every row behind the panel is greyed, and the panel keeps its own colours'
   const FG = /(?:\x1b\[(?:38;[25];[0-9;]+|9[0-7])m)/;
   const withText = raw.findIndex((r, i) => (i < b.row0 || i > b.row1) && FG.test(r));
   assert.ok(withText >= 0, 'some backdrop row outside the panel carries text');
-  assert.ok(raw[withText].includes(FAINT), 'that backdrop row is dimmed');
+  assert.ok(isDimmedFill(raw[withText]) || raw[withText].includes(FAINT), 'that backdrop row is dimmed');
   // The escapes between the dim and the foreground are allowed for: a cell can carry bold (`\x1b[1m`) as well, and
   // the title band at the top of the frame is exactly such a cell — dim, then bold, then its colour.
   const FGSRC = '\\x1b\\[(?:38;[25];[0-9;]+|9[0-7])m';
   assert.ok(new RegExp(`\\x1b\\[2m(?:\\x1b\\[[0-9;]*m)*${FGSRC}`).test(raw[withText])
-    || new RegExp(`${FGSRC}(?:\\x1b\\[[0-9;]*m)*\\x1b\\[2m`).test(raw[withText]),
+    || new RegExp(`${FGSRC}(?:\\x1b\\[[0-9;]*m)*\\x1b\\[2m`).test(raw[withText])
+    || isDimmedFill(raw[withText]),
     'the dimmed backdrop still carries its own foreground colour');
 });
 
@@ -737,8 +744,9 @@ test('the panel itself is NOT dimmed, and the backdrop around it is', () => {
   // against the panel is the GUTTER — a deliberate blank — so the dimming is asserted
   // one column further out, which is real backdrop.
   const styles = cellStyles(titleRow);
-  assert.ok(styles[b.col0 - 2].includes('E[2m'), 'the backdrop left of the panel must be dimmed');
-  assert.ok(styles[b.col1 + 2].includes('E[2m'), 'the backdrop right of the panel must be dimmed');
+  const dimmedStyle = (s) => s.includes('E[2m') || /48;2;0;1[34];(?:19|20|21)m/.test(s);
+  assert.ok(dimmedStyle(styles[b.col0 - 2]), 'the backdrop left of the panel must be dimmed');
+  assert.ok(dimmedStyle(styles[b.col1 + 2]), 'the backdrop right of the panel must be dimmed');
   // The gutter itself is blank, not dimmed text: a faint glyph there would be the very
   // "text pressed against the panel" the gutter exists to remove.
   const chars = cellChars(titleRow);
@@ -768,7 +776,7 @@ test('the backdrop is dimmed on EVERY row, including a fresh session\'s blank fi
       assert.ok(styles.length === 90,
         `messages=${messages.length} row ${r}: ${styles.length} columns, want 90`);
       for (const c of [0, 1, 45, 88]) {
-        assert.ok(styles[c].includes('E[2m'),
+        assert.ok(styles[c].includes('E[2m') || /48;2;0;1[34];(?:19|20|21)m/.test(styles[c]),
           `messages=${messages.length} row ${r} col ${c}: the backdrop must be dimmed`);
       }
     }

@@ -55,6 +55,7 @@ function ansi256(r, g, b) {
 // the untouched fills use. Emitting `48;2;…` unconditionally loses the fill entirely on a
 // 256-colour terminal, which silently ignores what it does not implement.
 export const bgRgb = brgb;
+export const fgRgb = rgb;
 
 export const TEAL = rgb(0, 184, 219);
 export const CYAN = rgb(0, 215, 255);
