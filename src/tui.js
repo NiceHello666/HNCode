@@ -3858,7 +3858,43 @@ function noticeTyped(state) {
 // A WIDE GLYPH (CJK) IS ONE GLYPH AND TWO COLUMNS: the count is per glyph, not per
 // column, so a Chinese character types as one unit and never splits mid-character.
 const BOOT_TYPEWRITER_MS = 250;
+const BOOT_EXIT_MS = 250;
 function bootReveal(padded, state, skipRange) {
+  const exitAt = Number(state && state._bootExitAt) || 0;
+  if (exitAt) {
+    // THE OUT: the same reveal reversed. The stamp is pre-aged so the glyphs already
+    // shown at interrupt time survive their fraction of the exit window.
+    const left = BOOT_EXIT_MS - (Date.now() - exitAt);
+    if (left <= 0) { state._bootExitAt = 0; return padded; }
+    const done = easeOut(left, BOOT_EXIT_MS, 'out-cubic');
+    const out = padded.slice();
+    for (let i = 0; i < out.length; i++) {
+      if (skipRange && i >= skipRange.from && i <= skipRange.to) continue;
+      const row = out[i];
+      if (isImageRow(row)) continue;
+      const cells = parseCells(row);
+      let glyphs = 0;
+      for (const c of cells) if (!c.cont && c.ch !== ' ') glyphs++;
+      if (!glyphs) continue;
+      const show = Math.floor(done * glyphs);
+      if (show >= glyphs) continue;
+      let n = 0;
+      let hiddenWide = false;
+      for (let k = 0; k < cells.length; k++) {
+        const c = cells[k];
+        if (c.cont) {
+          if (hiddenWide) cells[k] = { ...c, ch: ' ', cont: false };
+          continue;
+        }
+        if (c.ch === ' ') { hiddenWide = false; continue; }
+        n++;
+        hiddenWide = n > show;
+        if (hiddenWide) cells[k] = { ...c, ch: ' ' };
+      }
+      out[i] = renderCells(cells);
+    }
+    return out;
+  }
   const at = Number(state && state._bootAt) || 0;
   if (!at || reducedMotionOn(state)) return padded;
   const elapsed = Date.now() - at;
@@ -17988,6 +18024,7 @@ export async function startTUI(opts) {
         || live(state._todoOpenAt, 250)
         || live(state._queueOpenAt, 250)
         || live(state._bootAt, BOOT_TYPEWRITER_MS)
+        || live(state._bootExitAt, BOOT_EXIT_MS)
         || tweensLive(state, now)
         || tweenLive(state._pickerTween, now)) renderSoon();
   }, FRAME_MS);
@@ -19385,10 +19422,15 @@ export async function startTUI(opts) {
     // composer; there is nothing to act on yet, because a failed upload is handled by placing the formula as
     // text next time rather than by retrying mid-frame.
     if (t && t.kittyReply !== undefined) return;
-    // THE BOOT TYPEWRITER ENDS AT THE FIRST KEYSTROKE: the first second after the first
-    // paint types the startup screen in, and once the user starts interacting it must not
-    // keep blanking the tail of rows that appear now (a streamed reply or a tool row).
-    if (state._bootAt) state._bootAt = 0;
+    // THE BOOT TYPEWRITER ENDS AT THE FIRST KEYSTROKE, WITH AN OUT. The stamp moves to a
+    // CLOSED state whose life is BOOT_EXIT_MS: the reveal reverses over that window (the
+    // same glyph count shrinking to zero), so quitting during the reveal erases instead
+    // of snapping the remaining glyphs on. After it the state is simply cleared.
+    if (state._bootAt) {
+      const left = BOOT_TYPEWRITER_MS - (Date.now() - state._bootAt);
+      if (left > 0) { state._bootExitAt = Date.now() - (BOOT_EXIT_MS - left); }
+      state._bootAt = 0;
+    }
     // HOLDING A KEY REPEATS IT AT A FIXED RATE, WHICHEVER ROW IT LANDS ON.
     //
     // The wheel already accelerates: `wheelStep` widens the jump as notches arrive faster, so a fast scroll
