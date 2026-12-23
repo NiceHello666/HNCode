@@ -40,10 +40,13 @@ test('expandPastes replaces every marker with its payload, text or image', () =>
     'see "C:\\tmp\\shot.png" and a\nb');
 });
 
-test('expandPastes leaves an unknown marker alone', () => {
-  // A marker whose entry was cleared (e.g. after an edit) must not vanish or throw.
+test('expandPastes drops a marker whose entry is gone', () => {
+  // A marker whose entry is missing means the chip's text was removed by hand (a
+  // select-delete or an edit through the middle) — `state.pastes.delete` runs only on the
+  // atomic chip-delete path, so a live chip always has its entry. An orphan left literal
+  // would send `[paste #9 +2 lines]` to the model as text.
   const pastes = new Map();
-  assert.equal(expandPastes(pasteMarker(9, 2), pastes), '[paste #9 +2 lines]');
+  assert.equal(expandPastes(pasteMarker(9, 2), pastes), '');
 });
 
 test('expandPastes is a no-op when there is no marker', () => {

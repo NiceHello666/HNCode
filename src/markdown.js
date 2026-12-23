@@ -105,7 +105,37 @@ function loadMermaid() {
 export const MD_RENDER_VERSION = 7;   // 7: an image row carries the TeX that produced it
 
 /**
+ * Strip the unfinished link destination of a trailing `[label](partial-url` for the live
+ * preview only. While `)` has not arrived the raw URL wraps as literal text, then collapses
+ * to `label` on close; returning `label` keeps its width close to the final render. Fenced
+ * code, quotes and tables are left alone.
+ */
+export function holdUnfinishedLinkTail(src) {
+  const s = String(src == null ? '' : src);
+  if (!s.includes('[')) return s;
+  // Do not touch anything while a code fence is open.
+  const fenceOpen = (s.match(/^\s*(?:```+|~~~+)/gm) || []).length % 2 === 1;
+  if (fenceOpen) return s;
+  const lines = s.split('\n');
+  const last = lines.length - 1;
+  const line = lines[last];
+  if (/^\s*(\||>)/.test(line)) return s;
+  const open = line.lastIndexOf('[');
+  if (open < 0) return s;
+  const close = line.indexOf(']', open + 1);
+  if (close < 0 || line[close + 1] !== '(') return s;
+  const afterParen = line.slice(close + 2);
+  if (afterParen.includes(')')) return s;
+  const label = line.slice(open + 1, close);
+  if (!label || label.includes('[')) return s;
+  lines[last] = line.slice(0, open) + label;
+  return lines.join('\n');
+}
+
+/**
  * Render a growing markdown text, re-rendering only the last block.
+ * `opts.streaming` (default true) withholds an unfinished link destination from the live
+ * tail; pass `false` when finalizing so the canonical text is what renders.
  *
  * @param {object} msg   carries `_mdCache` between calls
  * @param {string} text
@@ -114,12 +144,11 @@ export const MD_RENDER_VERSION = 7;   // 7: an image row carries the TeX that pr
  * @param {string} codeFg inline-code colour
  * @returns {{headRows: string[], tailRows: string[], headCut: number}}
  */
-export function renderMdIncremental(msg, text, width, fg, codeFg) {
+export function renderMdIncremental(msg, text, width, fg, codeFg, opts = {}) {
   const src = text.replace(/\r\n/g, '\n');
+  const live = opts.streaming !== false;
   let c = msg._mdCache;
-  // Layout identity: same width/colours and the same text. Comparing the text (not just its length) is required — a
-  // same-length replacement must re-render.
-  if (c && c.v === MD_RENDER_VERSION && c.width === width && c.fg === fg && c.codeFg === codeFg && c.text === src) {
+  if (c && c.v === MD_RENDER_VERSION && c.width === width && c.fg === fg && c.codeFg === codeFg && c.text === src && c.live === live) {
     return { headRows: c.headRows, tailRows: c.tailRows, headCut: c.headCut };
   }
   if (!c || c.v !== MD_RENDER_VERSION || c.width !== width || c.fg !== fg || c.codeFg !== codeFg) {
@@ -129,10 +158,6 @@ export function renderMdIncremental(msg, text, width, fg, codeFg) {
   const parts = splitBlocks(src);
   // A block is final once a LATER block exists; the last one is still growing.
   const headCount = Math.max(0, parts.length - 1);
-  // THE CACHED BLOCKS BELONG TO A VERSION OF THE RENDERER. Without that check a request for the same text, width and
-  // colours reuses rows produced by an OLDER renderer: the fast path above rejects them on `c.v`, but it leaves `c`
-  // untouched (its width and colours still match), and this reuse test then finds the block texts identical and hands
-  // back the old rows.
   const canReuse = c.v === MD_RENDER_VERSION
     && Array.isArray(c.blocks)
     && Array.isArray(c.blockTexts)
@@ -143,12 +168,15 @@ export function renderMdIncremental(msg, text, width, fg, codeFg) {
   const blocks = canReuse ? c.blocks.slice(0, headCount) : parts.slice(0, headCount).map((b) => renderMdText(b, width, fg, codeFg));
   const headRows = [];
   for (const b of blocks) for (const r of b) headRows.push(r);
-  const tailRows = renderMdText(parts.length ? parts[parts.length - 1] : '', width, fg, codeFg);
+  const tailSrc = parts.length
+    ? (live ? holdUnfinishedLinkTail(parts[parts.length - 1]) : parts[parts.length - 1])
+    : '';
+  const tailRows = renderMdText(tailSrc, width, fg, codeFg);
   const headCut = parts.length > 1 ? parts.slice(0, headCount).join('\n').length : 0;
 
   msg._mdCache = {
     v: MD_RENDER_VERSION,
-    text: src, width, fg, codeFg,
+    text: src, live, width, fg, codeFg,
     blocks, blockTexts: parts.slice(0, headCount),
     headRows, tailRows, headCut,
   };

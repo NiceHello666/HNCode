@@ -585,6 +585,13 @@ export const MESSAGES = {
   'tui.notify.title': { zh: 'hncode：任务已完成', en: 'hncode: turn finished' },
   'tui.notify.body': { zh: '{title} — 用时 {time}', en: '{title} — {time}' },
   'tui.notify.bodyPlain': { zh: '用时 {time}', en: 'Finished in {time}' },
+  // The toast raised when a turn blocks on an AskUserQuestion: the reader may be in
+  // another window, and the dialog alone never reaches them.
+  'tui.notify.question.title': { zh: 'hncode：等待你的选择', en: 'hncode: waiting for your answer' },
+  'tui.notify.question.body': { zh: '有一个问题需要你选择，回合已暂停。', en: 'A question needs your choice before the turn can continue.' },
+  // The placeholder shown inside an empty composer (see composeFrame).
+  'tui.placeholder.tasks': { zh: 'Ctrl+T 或 /tasks 查看正在运行的 {n} 个任务', en: 'Ctrl+T or /tasks to view {n} running task(s)' },
+  'tui.placeholder.start': { zh: '/help 查看命令 · @ 引用文件', en: '/help for commands · @ to mention a file' },
 
   // ---- command descriptions ------------------------------------------------
   //
@@ -650,6 +657,7 @@ export const MESSAGES = {
   'cmd.schedule': { zh: '在运行中的会话上排定的定时提示' },
   'cmd.teleport': { zh: '导出或导入本会话，用于另一台机器或另一份代码' },
   'cmd.search': { zh: '搜索项目并把命中插入输入框' },
+  'cmd.find': { zh: '在当前对话内查找文本（Ctrl+F）' },
   'cmd.mcp': { zh: '显示 MCP 服务状态' },
   'cmd.mcp-config': { zh: '管理 MCP 服务（交互式，或列出/添加/删除）' },
   'cmd.statusline': { zh: '配置状态行显示哪些项目' },
@@ -1171,6 +1179,9 @@ export const NOTICE_ZH = {
   "background task finished": "后台任务已完成",
   "… +{n} more · ↑ to edit · ctrl-s to steer immediately · drag top rule to resize": "… 还有 {n} 条 · ↑ 编辑 · ctrl-s 立即注入 · 拖动顶部横线调整大小",
   "… +{n} more · ↑ to edit · will send now · drag top rule to resize": "… 还有 {n} 条 · ↑ 编辑 · 本回合结束后发送 · 拖动顶部横线调整大小",
+  "↑ to edit": "↑ 编辑",
+  "↑ to edit · ctrl-s to steer now": "↑ 编辑 · ctrl-s 立即注入",
+  "ctrl+s to steer now": "ctrl+s 立即注入",
   "↑ to edit · ctrl-s to steer immediately": "↑ 编辑 · ctrl-s 立即注入",
   "↑ to edit · will send now": "↑ 编辑 · 本回合结束后发送",
   "… +{n} more (done: {n}) · ctrl+t to expand · drag the top rule to resize": "… 还有 {n} 条（已完成 {n}）· ctrl+t 展开 · 拖动顶部横线调整大小",
@@ -1178,6 +1189,7 @@ export const NOTICE_ZH = {
   "… +{n} more (pending: {n}) · ctrl+t to expand · drag the top rule to resize": "… 还有 {n} 条（待处理 {n}）· ctrl+t 展开 · 拖动顶部横线调整大小",
   "… +{n} more · ctrl+t to expand · drag the top rule to resize": "… 还有 {n} 条 · ctrl+t 展开 · 拖动顶部横线调整大小",
   "· ctrl+t to expand · drag the top rule to resize": "· ctrl+t 展开 · 拖动顶部横线调整大小",
+  "… +{n} more · ctrl+t to expand": "… 还有 {n} 条 · ctrl+t 展开",
   "… +{n} more": "… 还有 {n} 条",
   "drag top rule to resize": "拖动顶部横线调整大小",
   "Files matching {s} — {n} file(s)": "匹配 {s} 的文件 — {n} 个文件",

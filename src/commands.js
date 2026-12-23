@@ -79,6 +79,7 @@ export const COMMANDS = [
   { name: 'schedule', desc: 'Recurring prompts queued on a running session', priority: 45, argumentHint: '[list | run <id>]' },
   { name: 'teleport', desc: 'Export or import this session for another machine or checkout', priority: 45, argumentHint: '[export [path] | import <file>]' },
   { name: 'search', aliases: ['grep'], desc: 'Search the project and insert the hit into the composer', priority: 60, argumentHint: '[query]' },
+  { name: 'find', aliases: ['find-in-chat'], desc: 'Search inside this conversation (Ctrl+F)', priority: 60, argumentHint: '[query]' },
   { name: 'mcp', desc: 'Show MCP server status', priority: 60, argumentHint: '[tools]' },
   { name: 'mcp-config', desc: 'Manage MCP servers (interactive, or list / add / remove)', priority: 60, argumentHint: '[list] | add <name> <command|url> [args…] | remove <name>' },
   { name: 'statusline', desc: 'Configure which items appear in the status line', priority: 60 },

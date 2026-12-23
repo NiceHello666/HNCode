@@ -214,6 +214,7 @@ export const PATCH_TARGETS = [
   "colors.js#eraseLine",
   "colors.js#eraseScreen",
   "colors.js#FG",
+  "colors.js#fgRgb",
   "colors.js#hasTheme",
   "colors.js#hideCursor",
   "colors.js#isLightTheme",
@@ -331,6 +332,7 @@ export const PATCH_TARGETS = [
   "file-history.js#describeRewind",
   "file-history.js#historyDir",
   "file-history.js#listCheckpoints",
+  "file-history.js#listSessionStores",
   "file-history.js#recordAfterChange",
   "file-history.js#recordBeforeWrite",
   "file-history.js#restoreCheckpoint",
@@ -585,6 +587,8 @@ export const PATCH_TARGETS = [
   "notebook.js#saveNotebook",
   "notebook.js#serializeNotebook",
   "notebook.js#toSourceLines",
+  "notify.js#notifyDesktop",
+  "notify.js#notifyIconPath",
   "osc8.js#hyperlinkText",
   "osc8.js#urlSpans",
   "output-styles.js#findStyle",
@@ -1068,6 +1072,7 @@ export const PATCH_TARGETS = [
   "tui.js#ctrlLetter",
   "tui.js#deleteHistory",
   "tui.js#diffFrame",
+  "tui.js#dimRange",
   "tui.js#dispatch",
   "tui.js#extractJsonString",
   "tui.js#extractPlan",
@@ -1187,4 +1192,4 @@ export const PATCH_TARGET_SET = new Set(PATCH_TARGETS);
 /** True when `target` names a real, patchable symbol. */
 export function isPatchTarget(target) { return PATCH_TARGET_SET.has(String(target)); }
 
-export const GENERATED_FROM = "hncode src/ (118 files, 1174 symbols)";
+export const GENERATED_FROM = "hncode src/ (119 files, 1179 symbols)";

@@ -67,6 +67,7 @@ export {
 export {
   composerInput, pasteMarker, PASTE_MARKER_RE, expandPastes, highlightPasteMarkers,
   pasteMarkerIdAt, expandPasteMarkerAt, highlightSelection, adjacentPasteMarker,
+  stripDamagedMarkers,
 } from './composer.js';
 export {
   SPINNER, REDUCED_MOTION_DOT, REDUCED_MOTION_CYCLE_MS, SPIN_PLACEHOLDER,
@@ -108,7 +109,7 @@ const {
   TODO_MAX_VISIBLE, QUEUE_MAX_VISIBLE, selectVisibleTodos, todoRow, todosAllComplete,
   todoListFinished, todoRowCount, todoPanelHeight, renderTodoPanel,
   queueRowCount, queuePanelHeight, renderQueuePanel,
-  renderTitleBar, titleRowsNeeded, titleRowCount,
+  renderTitleBar, titleRowsNeeded, titleRowCount, todoCompactLine,
 } = panelMod;
 
 export {
@@ -1761,7 +1762,7 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
     // wraps the tail block instead of the entire reply. Without this the whole
     // accumulated text was re-wrapped every frame (measured ~10ms at 40 KB, which
     // stalls the 80ms animation tick).
-    const { headRows, tailRows, headCut } = renderMdIncremental(msg, visible, bodyW, fg, codeFg);
+    const { headRows, tailRows, headCut } = renderMdIncremental(msg, visible, bodyW, fg, codeFg, { streaming: !!msg.pending });
     const c = msg._mdCache;
     let headWrapped = c && c.headWrapped;
     if (!headWrapped || c.headWrappedCut !== headCut || c.headWrappedVersion !== MD_RENDER_VERSION) {
@@ -2246,8 +2247,6 @@ export function renderChatLines(state, w, viewport) {
     // their text uses the full inner width — leaving them in `border` narrowed it by two columns and this pass's row
     // count drifted from what the layout actually paints.
     const border = m.role === 'queued';
-    const ww = border ? Math.max(1, Math.min(1, innerW - 4)) : innerW; // placeholder
-    void ww;
     rowStart[mi] = cursor;
     // THE RULES BELONG TO THE FRAME, and only `queued` still draws one: a user message and a shell echo are a
     // filled surface now. Counting two rules for them made this pass's row count disagree with what the layout
@@ -2853,6 +2852,83 @@ export function chatRowTotal(state, w) {
 // where the user is looking.
 function dropScrollPin(state) {
   state._anchorPin = null;
+}
+
+/**
+ * Open the incremental transcript search bar (Ctrl+F or `/find`). Saves the current scroll
+ * so Esc restores the reading position; typing a query matches message text immediately.
+ */
+export function openTranscriptFind(state, initialQuery = '') {
+  state.transcriptFind = {
+    query: String(initialQuery || ''),
+    matches: [],
+    cur: -1,
+    savedScroll: state.scroll || 0,
+  };
+  if (initialQuery) runTranscriptFind(state);
+}
+
+/** Close the find bar. `commit` keeps the current match position; `false` restores the saved scroll. */
+export function closeTranscriptFind(state, commit = true) {
+  const tf = state.transcriptFind;
+  if (!tf) return;
+  if (!commit) {
+    state.scroll = tf.savedScroll;
+    dropScrollPin(state);
+  }
+  state.transcriptFind = null;
+}
+
+/** Recompute matches across the whole chat text and jump to the first one. */
+export function runTranscriptFind(state) {
+  const tf = state.transcriptFind;
+  if (!tf) return;
+  const q = String(tf.query || '').toLowerCase();
+  tf.matches = [];
+  tf.cur = -1;
+  if (!q) return;
+  const chat = Array.isArray(state.chat) ? state.chat : [];
+  for (let i = 0; i < chat.length; i++) {
+    const text = String((chat[i] && (chat[i].text != null ? chat[i].text : chat[i].content)) || '');
+    const at = text.toLowerCase().indexOf(q);
+    if (at >= 0) tf.matches.push(i);
+  }
+  if (tf.matches.length) {
+    // Jump to the NEWEST match first (a reader searches for what just happened), then steps
+    // walk back toward older messages.
+    tf.cur = tf.matches.length - 1;
+    scrollToMessageIndex(state, tf.matches[tf.cur]);
+  }
+}
+
+function stepTranscriptFind(state, dir) {
+  const tf = state && state.transcriptFind;
+  if (!tf || !tf.matches.length) return;
+  tf.cur = (tf.cur + dir + tf.matches.length) % tf.matches.length;
+  scrollToMessageIndex(state, tf.matches[tf.cur]);
+}
+
+/** Position `scroll` so chat message `mi`'s rows are near the top of the visible body. */
+function scrollToMessageIndex(state, mi) {
+  dropScrollPin(state);
+  const metrics = state._metrics;
+  const total = state._chatTotal || 0;
+  const bodyH = state._bodyH || 10;
+  const cols = state.cols || process.stdout.columns || 80;
+  const colWidth = Math.max(20, cols - 2);
+  if (metrics && metrics.rowStart && metrics.msgLen && mi < metrics.msgLen.length) {
+    const endRow = metrics.rowStart[mi] + (metrics.msgLen[mi] || 1);
+    state.scroll = Math.max(0, Math.min(Math.max(0, total - bodyH), total - endRow + Math.min(bodyH - 1, 3)));
+    return;
+  }
+  // No metrics yet (first frame before a paint): estimate by lines above message `mi`.
+  const chat = state.chat || [];
+  let rowsAbove = 0;
+  for (let i = 0; i < mi && i < chat.length; i++) {
+    rowsAbove += Math.max(1, wrapWords(String((chat[i] && chat[i].text) || ''), colWidth).length + 1);
+  }
+  const approxTotal = Math.max(rowsAbove + 4, total);
+  state.scroll = Math.max(0, approxTotal - rowsAbove - 3);
 }
 
 
@@ -4166,6 +4242,12 @@ export function startupChat(width, opts = {}) {
   const dir = opts.workspace || cfg.workspace || '';
   if (dir) rows.push(line(C.gray + dir + C.reset));
   rows.push('');
+  // One tip on the welcome card: nothing else is on screen yet and the user has not
+  // typed, so it gets read here before it joins the rotating status-row tips.
+  if (TIPS.length) {
+    const i = Math.floor(Math.random() * TIPS.length);
+    rows.push(C.gray + uiText(stripTipPrefix(TIPS[i])) + C.reset);
+  }
   return [{ role: 'rich', text: rows.join('\n') }];
 }
 
@@ -4304,11 +4386,20 @@ const takeover = state.editor || state.panel || null;
 
   // ---- geometry ----
   const composer = composerLayout(state, insideW);
-  // ONE ROW PER INPUT ROW. It used to be `rows.length + 2` for the top and bottom rules; the composer is now a
-  // filled surface with no frame, so reserving those two rows would leave a gap above and below it.
-  // One row per input row, PLUS the separator rule above the composer.
-  // One row per input row, PLUS a rule above and below the composer.
-  const composerBoxH = takeover ? 0 : composer.rows.length + 2;
+  // Cap the input box height so a long paste cannot push the transcript off screen; scroll
+  // the window to keep the caret's row inside it.
+  const COMPOSER_MAX_ROWS = 8;
+  state._composerScroll = Math.max(
+    0,
+    Math.min(Math.max(0, composer.rows.length - COMPOSER_MAX_ROWS), state._composerScroll || 0),
+  );
+  if (composer.caretRow < (state._composerScroll || 0)) state._composerScroll = composer.caretRow;
+  else if (composer.caretRow >= (state._composerScroll || 0) + COMPOSER_MAX_ROWS) {
+    state._composerScroll = composer.caretRow - COMPOSER_MAX_ROWS + 1;
+  }
+  const composerShown = Math.min(composer.rows.length, COMPOSER_MAX_ROWS);
+  // +2 for the two separator rules bounding the input.
+  const composerBoxH = takeover ? 0 : composerShown + 2;
   // A CLOSED LIST STILL OCCUPIES ROWS WHILE ITS GHOST SLIDES DOWN; the same count has
   // to drive the layout budget, the drawer and the caret, so the three cannot disagree.
   // THE GHOST IS A RETAINED TWEEN TOO (`_listTween.<key>Ghost`): a list reopened mid-slide
@@ -4351,7 +4442,8 @@ const noticeH = state.notice ? 1 : 0;
   // The todo and queue panels sit directly above the composer, so they stay visible
 // under a picker for the same reason the composer does — a popup covers the
 // transcript, not the controls.
-const todoH = takeover ? 0 : todoPanelHeight(state);
+const todoCompact = !takeover && h < 18 && !!(state.todos && state.todos.length);
+const todoH = takeover || todoCompact ? 0 : todoPanelHeight(state);
 const queueH = takeover ? 0 : queuePanelHeight(state);
   // The side-thread box takes its rows OUT of the transcript, the same way the queue
   // panel does — otherwise it would overlap the chat.
@@ -4646,10 +4738,24 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const RULE = { __rule: true };
     const titleSuffix = pick.searchable === false ? '' : ` (${tr('tui.hint.typeToSearch', 'type to search')})`;
     const hintText = pick.hint || tr('tui.hint.navSelect', '↑↓ navigate · Enter select · Esc cancel');
+    // A long hint is one string row, and the card sizes itself to its widest row — a hint
+    // of six chords would set the card's width. Split at the `·` separators into two
+    // rows so the list items, not the hint, decide the card width.
+    const hintRows = (() => {
+      const segs = hintText.split('·').map((s) => s.trim()).filter(Boolean);
+      if (segs.length < 4) return [hintText];
+      const mid = Math.ceil(segs.length / 2);
+      const l = segs.slice(0, mid).join(' · ');
+      const r = segs.slice(mid).join(' · ');
+      // Only when splitting actually narrows the widest row: a 3+2 split of six short
+      // chords helps; a 2+1 split of three long phrases may not.
+      if (Math.max(visualCol(l), visualCol(r)) >= visualCol(hintText) - 4) return [hintText];
+      return [l, r];
+    })();
     const body = [
       col(pick.title || '', C.cyan + C.bold) + col(titleSuffix, C.gray),
       RULE,
-      col(hintText, C.gray),
+      ...hintRows.map((hr) => col(hr, C.gray)),
       '',
     ];
     // The caret stays BODY-RELATIVE here; the overlay step converts it to an
@@ -5744,7 +5850,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // Queued (not yet sent) messages, directly above the composer: these are what
   // Ctrl-S steers into the running turn. See renderQueuePanel.
   if (!takeover && queueH > 0) {
-    // Same rule as the todo panel: the header is the handle, not every row.
+    // Only the TOP RULE is the drag handle, never the header or the first message.
     const queueTopRow = lines.length;
     const queueLive = renderQueuePanel(state, w, hAmt('queueRule', state.queueResizeHover), state.queueResizeDrag);
     let queuePanel = queueLive;
@@ -5753,8 +5859,8 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // Same padding rule as the todo panel: a shrinking resize tween must not leave the
     // frame shorter than the terminal, or the title band moves down with the drag.
     while (queuePanel.length < queueH) queuePanel.push(' '.repeat(w));
-    for (let r = 0; r < Math.min(2, queuePanel.length) && !dialog; r++) {
-      addHit(queueTopRow + r, 0, w - 1, { kind: 'queueResize' });
+    if (queuePanel.length > 0 && !dialog) {
+      addHit(queueTopRow, 0, w - 1, { kind: 'queueResize' });
     }
     for (const l of queuePanel) lines.push(l);
     if (queuePanel.length <= 1) state._queueLastRows = null;
@@ -5862,7 +5968,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // NO FILLED SURFACE. The input is separated from the transcript by the rule above it and from the status
     // line by the rule below; a grey block on top of that was a second, heavier boundary saying the same
     // thing. The prompt glyph and the text colours carry the rest.
-    for (let ri = 0; ri < composer.rows.length; ri++) {
+    // Only COMPOSER_MAX_ROWS rows are drawn; `rowIdx` keeps its full layout index so click-to-caret
+    // and selection offsets stay absolute.
+    const winStart = state._composerScroll || 0;
+    const winEnd = Math.min(composer.rows.length, winStart + COMPOSER_MAX_ROWS);
+    const hiddenAbove = winStart;
+    for (let ri = winStart; ri < winEnd; ri++) {
       addHit(lines.length, 0, cInner, { kind: 'composerRow', rowIdx: ri });
       // Colour the prompt glyph like the transcript's user marker and keep the typed TEXT white. The prefix is the
       // first `> ` of the row (the continuation rows are padded with spaces instead).
@@ -5905,7 +6016,33 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
           : textPart;
         rowAnsi = ' ' + indent + C.white + fitAnsi(highlighted, Math.max(1, textW - contWidth)) + ' ';
       }
+      if (ri === winStart && hiddenAbove > 0) {
+        const tag = ` +${hiddenAbove} above `;
+        const room = insideW + 2 - visualCol(rowAnsi) - 2;
+        if (visualCol(tag) <= room) {
+          rowAnsi = fitAnsi(rowAnsi, insideW + 2 - visualCol(tag)) + col(tag, C.gray);
+        }
+      }
       lines.push(fitAnsi(rowAnsi, insideW + 2));
+    }
+    // A placeholder drawn INSIDE the empty composer row would overlap the caret, which sits
+    // right after the prompt glyph, so it is offset past it and drawn only when the input
+    // is empty and no completion menu covers the row.
+    if (!(state.input || '') && !state.menuOpen && !state.mentionOpen) {
+      let hint = '';
+      const runningCount = (state.tasks && typeof state.tasks === 'object')
+        ? Object.values(state.tasks).filter((t) => t && t.status === 'running').length
+        : 0;
+      if (runningCount > 0) {
+        hint = tr('tui.placeholder.tasks', 'Ctrl+T or /tasks to view {n} running task(s)', { n: runningCount });
+      } else if (!(state.chat || []).some((m) => m && m.role === 'user')) {
+        hint = tr('tui.placeholder.start', '/help for commands · @ to mention a file');
+      }
+      if (hint) {
+        const idx = lines.length - 1;
+        // Offset past the caret cell so the block caret does not cover the first letter.
+        lines[idx] = fitAnsi(' ' + col(composerInput(state).prefix, C.cyan) + '  ' + col(hint, C.gray), insideW + 2);
+      }
     }
     // AND THE RULE UNDER IT, mirroring the one above: the input is bounded by two faint rules, so it reads as a
     // field between the conversation and the status line rather than as a block touching both.
@@ -6132,7 +6269,10 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     }),
     C.white,
   );
-  const statusRight = countsRight;
+  let statusRight = countsRight;
+  if (todoCompact && !state.picker && !state.form) {
+    statusRight = todoCompactLine(state.todos, Math.max(20, Math.floor(w * 0.45)));
+  }
   // Plugin TUI widgets render into the status bar's right side.
   try { const wid = renderWidgets(); if (wid) statusRight && (statusRight += '   '); if (wid) statusRight = (statusRight || '') + wid; } catch {}
   lines.push(justify(statusLeft, statusRight, w));
@@ -6191,7 +6331,16 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     : (segCaption
       ? col(segCaption, C.white)
       : noticeText);
-  lines.push(justify(leftText, tipText, w));
+  if (state.transcriptFind) {
+    const tf = state.transcriptFind;
+    const label = `${uiText('Find: ')}${tf.query}  `;
+    const countText = tf.query
+      ? (tf.matches.length ? `${tf.cur + 1}/${tf.matches.length}` : uiText('no matches'))
+      : uiText('Enter next · ↑ prev · Esc close');
+    lines.push(fitAnsi(col('  ' + label, C.cyan) + col(countText, tf.matches.length || !tf.query ? C.gray : C.red), w));
+  } else {
+    lines.push(justify(leftText, tipText, w));
+  }
 
 
   // Normalize EVERY row to exactly `w` columns BEFORE anything composites onto it.
@@ -6387,6 +6536,34 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
         lines[f.row] = tintRange(lines[f.row], f.col0, f.col1 + 1, amt);
       } else {
         state._hoverFade = null;
+      }
+    }
+  }
+
+  // Back-to-bottom chip at the bottom-right of the chat area, shown only while scrolled
+  // up. A filled chip rather than box-drawing glyphs: `╭ ╰` and `↓` are ambiguous-width.
+  {
+    const total = state._chatTotal || 0;
+    const bodyTop = state._bodyScreenTop;
+    const bodyH = state._bodyH || 0;
+    const scrolledUp = (state.scroll || 0) > 0;
+    const bodyClear = !pickerCard && !dialog;
+    if (scrolledUp && total > bodyH && bodyClear && bodyTop != null && bodyH > 0) {
+      const last = bodyTop + bodyH - 1;
+      const btn = ' ↓ ';
+      const bw = visualCol(btn);
+      const col0 = w - 2 - bw;                    // one column in from the scrollbar rail
+      if (col0 > 1 && last < lines.length) {
+        // BG FIRST, then the fg: the scrollbar test reads a rail cell as `fg-escape
+        // bg-escape glyph`, and a chip written fg-first would match that pattern and be
+        // mistaken for the thumb. The order carries no meaning to the terminal.
+        const m = state._lastMouse;
+        const hovered = !!m && ((m.row || 1) - 1) === last
+          && (m.col || 1) - 1 >= col0 && (m.col || 1) - 1 < col0 + bw;
+        const fill = hovered ? C.selBg : C.bgPanel;
+        lines[last] = drawFrameBuffer(lines[last] == null ? ' '.repeat(w) : lines[last], parseCells(col(btn, fill + C.cyan)), col0);
+        // Push into `hitboxes` directly: `hits` was already copied into it before this overlay.
+        hitboxes.push({ row: last, col0, col1: col0 + bw - 1, kind: 'backToBottom' });
       }
     }
   }
@@ -10899,6 +11076,12 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       sayRich(lines.join('\n'));
       return;
     }
+    case 'find':
+    case 'find-in-chat': {
+      openTranscriptFind(state, raw || '');
+      h.render();
+      return;
+    }
     case 'search': {
       // Interactive project search: type to search (ripgrep via the Grep tool),
       // Enter inserts the hit as `path:line: text` into the composer.
@@ -14253,6 +14436,18 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         state.question.editingText = '';
         state.question.editingCaret = 0;
       }
+    }
+    // THE READER IS ELSEWHERE. A question blocks the turn until a person answers, and in
+    // yolo/ask mode it can surface while they are in another window — the dialog on a
+    // terminal nobody is watching was the only cue. Same desktop cue the finished turn
+    // raises, so an open question is never silently waited on.
+    if (cfg.turnNotify !== false) {
+      try {
+        notifyDesktop({
+          title: tr('tui.notify.question.title', 'hncode: waiting for your answer'),
+          body: tr('tui.notify.question.body', 'A question needs your choice before the turn can continue.'),
+        });
+      } catch { /* a notification must never fail a turn */ }
     }
       // An aborted turn must not leave the dialog stranded on screen.
       const sig = ctx && ctx.signal;
@@ -18168,16 +18363,19 @@ export async function startTUI(opts) {
 
   const TOK_WINDOW_MS = 1000;
   const tokTimer = setInterval(() => {
-    // FROZEN MEANS FROZEN. The figure was settled at the instant the turn ended and the only thing that changes it
-    // now is a new turn. Without this the window kept draining behind a finished turn and the row fell to
-    // `0 tok/s` a second after the work was done — which reads as "nothing happened", not "that was the speed".
+    // FROZEN MEANS FROZEN — AND ONLY AFTER THE TURN ENDS. A turn's last window count is
+    // settled once in the turn-end block (`_tokFrozen = true`) and held there, so a finished
+    // turn still reads what it achieved. WHILE THE TURN IS RUNNING `_tokFrozen` is false and
+    // this timer reflects the live one-second window EXACTLY: tokens that age out lower the
+    // number, and a pause with nothing arriving brings it to 0.
+    //
+    // THE `!times.length` branch used to restore `_lastTokRate` — written for the turn-end
+    // case before `_tokFrozen` existed. It made a pause during a turn snap back to the last
+    // non-zero rate and stick there forever instead of falling to zero.
     if (state._tokFrozen) return;
     const times = state._tokTimes;
     if (!times || !times.length) {
-      // THE LAST MEASUREMENT SURVIVES THE TURN. The window is a second wide, so a turn that
-      // ended emptied it — and the row dropped to `0 tok/s`, which reads as "nothing happened"
-      // rather than "that was how fast it went". The next turn replaces it.
-      if (state._lastTokRate) { state.tokRate = state._lastTokRate; renderSoon(); }
+      if (state.tokRate !== 0) { state.tokRate = 0; renderSoon(); }
       return;
     }
     const cutoff = Date.now() - TOK_WINDOW_MS;
@@ -18751,6 +18949,15 @@ export async function startTUI(opts) {
         // Single-select: choose and advance to the next question, like Enter.
         qs.answers[cur.question] = options[hb.index] && options[hb.index].label;
         advanceQuestion(qs);
+        renderFrame();
+        return true;
+      }
+      case 'backToBottom': {
+        // The tip-row control that appears once the reader has scrolled up. Jump to the
+        // tail the same way the End key does: scroll 0 IS the tail, and dropping the pin
+        // makes the next paint take this value instead of re-anchoring to the old row.
+        state.scroll = 0;
+        dropScrollPin(state);
         renderFrame();
         return true;
       }
@@ -19371,7 +19578,7 @@ export async function startTUI(opts) {
     // verbatim sent the marker to the model and printed it in the transcript. Same expansion the composer does.
     const items = (state.queued || []).slice();
     const rawDraft = String(state.input || '');
-    const draft = rawDraft.trim() ? expandPastes(rawDraft, state.pastes).trim() : '';
+    const draft = rawDraft.trim() ? comp.stripDamagedMarkers(expandPastes(rawDraft, state.pastes).trim()) : '';
     if (draft) items.push(draft);
     if (!items.length) {
       notice(uiText('Nothing queued to steer'), 'error');
@@ -20035,6 +20242,18 @@ export async function startTUI(opts) {
       }
     }
 
+    // Esc returns to the tail ONLY when the reader is scrolled up. At the tail, Esc keeps
+    // its other jobs below (interrupting a turn, dismissing overlays), so the branch must
+    // not swallow it in the normal case.
+    if (t.key === 'escape' && (state.scroll || 0) > 0
+      && !state.picker && !state.form && !state.panel && !state.editor
+      && !state.question && !state.menuOpen && !state.mentionOpen && !state.approvalPending) {
+      state.scroll = 0;
+      dropScrollPin(state);
+      renderFrame();
+      return;
+    }
+
     // Ctrl+L — expand / collapse the plugin log block(s). The last one is the
     // useful target (it is the most recent), but every pluginLog message is toggled
     // so a session with several reloads behaves predictably.
@@ -20381,6 +20600,20 @@ export async function startTUI(opts) {
         ? `Todo panel expanded (${after} of ${total})`
         : `Todo panel collapsed (${after} of ${total})`, 'info');
       renderFrame();
+      return;
+    }
+
+    if (t.key === 'c-f' && !state.editor) {
+      openTranscriptFind(state, '');
+      return;
+    }
+    if (state.transcriptFind) {
+      const tf = state.transcriptFind;
+      if (t.key === 'escape') { closeTranscriptFind(state, false); renderFrame(); return; }
+      if (t.key === 'enter' || t.key === 'down') { stepTranscriptFind(state, 1); renderFrame(); return; }
+      if (t.key === 's-enter' || t.key === 'up') { stepTranscriptFind(state, -1); renderFrame(); return; }
+      if (t.key === 'backspace') { tf.query = tf.query.slice(0, -1); runTranscriptFind(state); renderFrame(); return; }
+      if (t.ch) { tf.query += t.ch; runTranscriptFind(state); renderFrame(); return; }
       return;
     }
 
@@ -21295,7 +21528,8 @@ export async function startTUI(opts) {
           if (mk) {
             state.input = state.input.slice(0, mk.start) + state.input.slice(mk.end);
             state.caret = mk.start;
-            state.pastes.delete(mk.id);
+            // `id` is null for a DAMAGED fragment — there is no paste behind it.
+            if (mk.id != null) state.pastes.delete(mk.id);
           } else {
             state.input = state.input.slice(0, state.caret - 1) + state.input.slice(state.caret);
             state.caret--;
@@ -21308,6 +21542,11 @@ export async function startTUI(opts) {
       // inline list is refreshed the same way as on a printable key.
       refreshMention();
       if (!state.mentionOpen) refreshMenu(state);
+      // AN EMPTY COMPOSER RESETS THE COUNTER. The numbers exist to distinguish chips
+      // from each other while several are present; with none left, starting over at #1
+      // is what a reader expects — deleting #1 and pasting again shows [paste #1], not
+      // a number that climbed for a chip that no longer exists.
+      if (!(state.input || '').includes('[paste #')) { state.pasteCounter = 0; state.pastes.clear(); }
       renderFrame(); state.composerSel = null; return;
     }
     if (t.key === 'delete') {
@@ -21324,7 +21563,8 @@ export async function startTUI(opts) {
           const mk = adjacentPasteMarker(state.input, state.caret, 1);
           if (mk) {
             state.input = state.input.slice(0, mk.start) + state.input.slice(mk.end);
-            state.pastes.delete(mk.id);
+            // `id` is null for a DAMAGED fragment — there is no paste behind it.
+            if (mk.id != null) state.pastes.delete(mk.id);
           } else if (state.caret < state.input.length) {
             state.input = state.input.slice(0, state.caret) + state.input.slice(state.caret + 1);
           } else {
@@ -21332,6 +21572,8 @@ export async function startTUI(opts) {
           }
         }
       }
+      // Same counter reset as backspace: no chips left means numbering starts over.
+      if (!(state.input || '').includes('[paste #')) { state.pasteCounter = 0; state.pastes.clear(); }
       refreshMenu(state); renderFrame(); state.composerSel = null; return;
     }
     if (t.paste !== undefined) {
@@ -21572,6 +21814,9 @@ function wheelStep(state, family) {
     const fromComposer = forceText === undefined;
     const raw = fromComposer ? state.input : forceText;
     let text = expandPastes(raw, state.pastes).trim();
+    // A mid-chip edit leaves a `[paste #…` FRAGMENT `expandPastes` cannot match. Strip it
+    // (and orphaned whole markers) rather than sending the placeholder literally.
+    text = comp.stripDamagedMarkers(text);
     // TASK MENTIONS EXPAND INTO THE MODEL'S COPY ONLY. `@task:<id>` becomes a quoted block carrying
     // the task's output, so the model reads the result without a tool call. The mention text stays
     // in what the transcript shows — the same split the paste markers already make.
