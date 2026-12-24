@@ -124,47 +124,86 @@ export function titleRowCount(state) {
 /** How many todo rows the panel shows when nothing has been dragged. */
 export const TODO_MAX_VISIBLE = 5;
 
-/**
- * The first `max` entries, in the order they were written.
- *
- * This used to RANK: in-progress first, then one done item, then pending. On a status change the panel therefore
- * reshuffled — the item being worked on jumped to the top and a finished one followed it — and the list stopped
- * describing the order the work was planned in. A task list is a sequence; a view that reorders it is showing something
- * other than what was written.
- */
-export function selectVisibleTodos(todos, max = TODO_MAX_VISIBLE) {
-  const list = Array.isArray(todos) ? todos : [];
-  const limit = Number.isFinite(max) ? Math.max(0, Math.round(max)) : TODO_MAX_VISIBLE;
-  if (list.length <= limit) return { rows: list, hidden: 0, counts: {} };
-  const rows = list.slice(0, limit);
-  const counts = { done: 0, in_progress: 0, pending: 0 };
-  for (let i = limit; i < list.length; i++) {
-    const s = list[i] && list[i].status;
-    counts[s] = (counts[s] || 0) + 1;
-  }
-  return { rows, hidden: list.length - rows.length, counts };
+/** Flatten a todo tree in reading order, tagging each entry with its depth and parent index. */
+export function flattenTodos(todos) {
+  const out = [];
+  const walk = (list, depth, parentIndex, parentLast) => {
+    if (!Array.isArray(list)) return;
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      if (!item) continue;
+      const kids = Array.isArray(item.children) ? item.children : (Array.isArray(item.subtasks) ? item.subtasks : []);
+      const last = i === list.length - 1;
+      const index = out.length;
+      out.push({ todo: item, depth, last, kids: kids.length, parentIndex, parentLast });
+      if (kids.length) walk(kids, depth + 1, index, last);
+    }
+  };
+  walk(todos, 0, -1, false);
+  return out;
 }
 
-const STRIKE = '\x1b[9m';
-const END_STRIKE = '\x1b[29m';
+/** Count completed vs total entries across all depths. */
+export function countTodosTree(todos) {
+  let total = 0;
+  let done = 0;
+  for (const entry of flattenTodos(todos)) {
+    total++;
+    const s = entry.todo.status;
+    if (s === 'done' || s === 'completed') done++;
+  }
+  return { done, total };
+}
+
+/**
+ * First `max` flattened rows in creation order. Each row carries `{ todo, depth, last,
+ * hasKids, isLastAmongSiblings }` so the renderer can draw a branch per level.
+ */
+export function selectVisibleTodos(todos, max = TODO_MAX_VISIBLE) {
+  const flat = flattenTodos(todos);
+  const limit = Number.isFinite(max) ? Math.max(0, Math.round(max)) : TODO_MAX_VISIBLE;
+  if (flat.length <= limit) {
+    const rows = flat.map((e, i) => ({ todo: e.todo, depth: e.depth, last: e.last, entryIndex: i, lastAtDepth: isLastAtDepth(flat, i) }));
+    return { rows, hidden: 0, counts: {} };
+  }
+  const rows = flat.slice(0, limit).map((e, i) => ({ todo: e.todo, depth: e.depth, last: e.last, entryIndex: i, lastAtDepth: isLastAtDepth(flat, i) }));
+  const counts = { done: 0, in_progress: 0, pending: 0 };
+  for (let i = limit; i < flat.length; i++) {
+    const s = flat[i] && flat[i].todo && flat[i].todo.status;
+    counts[s] = (counts[s] || 0) + 1;
+  }
+  return { rows, hidden: flat.length - rows.length, counts };
+}
+
+function isLastAtDepth(flat, i) {
+  // A row's connector branch closes (`└─`) when no later sibling or child follows it on the
+  // same parent's line — i.e. it is the last entry in its parent's subtree.
+  const cur = flat[i];
+  if (!cur.last) return false;
+  for (let k = i + 1; k < flat.length; k++) {
+    if (flat[k].depth <= cur.depth) break;
+  }
+  return true;
+}
 
 function todoLineBody(todo, state) {
   const done = todo.status === 'done' || todo.status === 'completed';
   const dropped = todo.status === 'abandoned' || todo.status === 'cancelled' || todo.status === 'dropped';
   const active = todo.status === 'in_progress';
-  if (done) return col(`✓ ${todo.title}`, C.green + STRIKE) + END_STRIKE;
-  if (dropped) return col(`○ ${todo.title}`, C.red + STRIKE) + END_STRIKE;
+  if (done) return col(`✓ ${todo.title}`, C.green);
+  if (dropped) return col('○', C.red) + ' ' + col(todo.title, C.gray);
   if (active) {
     const pulse = state && state.running && !reducedMotionOn(state)
       ? breathePair(C.cyan + C.bold, rgbEsc(TODO_PULSE_PEAK) + C.bold, Date.now(), 1800, false)
       : C.cyan + C.bold;
-    return col('●', pulse) + ' ' + col(todo.title, C.cyan + C.bold);
+    return col('●', pulse) + ' ' + col(todo.title, C.white + C.bold);
   }
   return col('○', C.gray) + ' ' + col(todo.title, C.gray);
 }
 
-export function todoRow(todo, w, state) {
-  return '  ' + col('├─', C.gray) + ' ' + fitAnsi(todoLineBody(todo, state), Math.max(1, w - visualCol('├─') - 3));
+export function todoRow(todo, w, state, depth = 0, branch = '├─') {
+  const indent = '  ' + '  '.repeat(depth) + branch + ' ';
+  return fitAnsi(col(indent, C.gray) + todoLineBody(todo, state), Math.max(1, w - 3));
 }
 
 /** `Todo 2/5 · ○ next task`: the one-line summary for short terminals. */
@@ -208,78 +247,84 @@ export function todoRowCount(state) {
   if (!todos.length) return 0;
   // A finished list has no rows: see `todoListFinished`.
   if (todoListFinished(state)) return 0;
+  const totalRows = flattenTodos(todos).length;
   const manual = state.todoRows;
   let rows;
   if (typeof manual === 'number' && Number.isFinite(manual)) {
     rows = Math.round(manual);
   } else {
-    rows = state.todosExpanded ? todos.length : selectVisibleTodos(todos).rows.length;
+    rows = state.todosExpanded ? totalRows : selectVisibleTodos(todos).rows.length;
   }
-  return Math.max(1, Math.min(todos.length, rows));
+  return Math.max(1, Math.min(totalRows, rows));
 }
 
-/**
- * Height (in rows) the todo panel will occupy, for layout math.
- *
- * The height is a RETAINED TWEEN: opening unfolds the panel in, a finished list folds it
- * away, and Ctrl+T mid-flight retargets from the height on screen. The visible rows stay
- * lazy (first call per state shows the settled height) and clamp to what the state has now.
- */
 export function todoPanelHeight(state) {
   const todos = state.todos || [];
   const finished = todoListFinished(state);
   const want = finished ? 0 : todoRowCount(state);
-  const extra = (todos.length > want ? 1 : 0) * (finished ? 0 : 1);
-  // top divider + title + task rows (and hidden-more row) + closing elbow.
-  const target = todos.length && !finished ? 3 + want + extra : 0;
+  const extra = (todos.length > 0 && flattenTodos(todos).length > want ? 1 : 0) * (finished ? 0 : 1);
+  const target = todos.length && !finished ? 2 + want + extra : 0;
   return panelRows(state, 'todo', target, true, state._todoOpenAt);
 }
 
-const TODO_TAIL_CELLS = 6;
+/** A horizontal bar: `━━` filled prefix on a dim `──` track. */
+function horizontalProgressBar(done, total, cells, colour) {
+  const n = Math.max(2, cells | 0);
+  const filled = total > 0 ? Math.max(0, Math.min(n, Math.round((done / total) * n))) : 0;
+  return col('━'.repeat(filled), colour) + col('─'.repeat(Math.max(0, n - filled)), C.gray);
+}
+
+function toNode(item) {
+  const kids = Array.isArray(item.children) ? item.children : (Array.isArray(item.subtasks) ? item.subtasks : []);
+  return { item, kids: kids.map(toNode) };
+}
+
+/** Flatten once with `{ todo, depth, last, ancestorsOpen }` per row. */
+function visibleTreeRows(todos) {
+  const out = [];
+  const walk = (nodes, depth, ancestorsOpen) => {
+    nodes.forEach((node, i) => {
+      const last = i === nodes.length - 1;
+      out.push({ todo: node.item, depth, last, ancestorsOpen });
+      if (node.kids.length) walk(node.kids, depth + 1, [...ancestorsOpen, !last]);
+    });
+  };
+  walk(todos.map(toNode), 0, []);
+  return out;
+}
 
 export function renderTodoPanel(state, w, hoverTop, dragTop) {
   const todos = state.todos || [];
   const finished = todoListFinished(state);
   const want = finished ? 0 : todoRowCount(state);
-  const extra = (todos.length > want ? 1 : 0) * (finished ? 0 : 1);
-  const full = todos.length && !finished ? 3 + want + extra : 0;
+  const flatLen = flattenTodos(todos).length;
+  const extra = (flatLen > want ? 1 : 0) * (finished ? 0 : 1);
+  const full = todos.length && !finished ? 2 + want + extra : 0;
   if (full <= 0) return [];
   const cap = panelRows(state, 'todo', full, true, state._todoOpenAt);
   if (cap <= 0) return [];
   const out = [];
   const ruleColor = dragTop ? C.scrollThumbActive : hoverFade(hoverTop, C.border, C.hover);
   out.push(col('─'.repeat(w), ruleColor));
-  out.push(col(uiText('  Todo'), C.cyan + C.bold));
 
-  // The closing elbow fills by completion ratio; branches follow each task's status.
-  const isDone = (t) => t && (t.status === 'done' || t.status === 'completed');
-  const closed = todos.filter(isDone).length;
-  const total = Math.max(1, todos.length);
-  const horizCount = Math.max(1, Math.floor((TODO_TAIL_CELLS - 2) / Math.max(1, visualCol('─'))));
-  const litHoriz = closed >= total
-    ? horizCount
-    : Math.min(horizCount - 1, Math.max(closed > 0 ? 1 : 0, Math.round((closed / total) * horizCount)));
+  const { done: doneCount, total } = countTodosTree(todos);
+  const bar = horizontalProgressBar(doneCount, total, 10, C.cyan);
+  out.push(col(uiText('  Todo'), C.cyan + C.bold) + '  ' + bar + col(` ${doneCount}/${total}`, C.gray));
 
-  const rows = todos.slice(0, want);
-  const hidden = todos.length - rows.length;
-  for (let i = 0; i < rows.length; i++) {
-    const branch = col('├─', isDone(rows[i]) ? C.cyan : C.gray);
-    const leadW = visualCol('├─');
-    const bodyW = Math.max(1, w - leadW - 3);
-    out.push('  ' + branch + ' ' + fitAnsi(todoLineBody(rows[i], state), bodyW));
+  const visible = visibleTreeRows(todos).slice(0, want);
+  for (let i = 0; i < visible.length; i++) {
+    const r = visible[i];
+    let spine = '';
+    for (let a = 0; a < r.depth; a++) spine += r.ancestorsOpen[a] ? '│  ' : '   ';
+    const branch = r.last ? '└─' : '├─';
+    const prefix = '  ' + spine + branch + ' ';
+    out.push(fitAnsi(col(prefix, C.gray) + todoLineBody(r.todo, state), Math.max(1, w - 2)));
   }
   if (extra) {
-    // Whole-sentence lookup so NOTICE_ZH's `{n}` placeholder fills in the count.
+    const hidden = Math.max(0, flatLen - want);
     const dist = uiText(`… +${hidden} more · ctrl+t to expand`);
-    out.push('  ' + col('├─', C.gray) + ' ' + col(fitAnsi(dist, Math.max(1, w - 6)), C.gray));
+    out.push(fitAnsi('  ' + col('└─ ', C.gray) + col(dist, C.gray), Math.max(1, w - 2)));
   }
-  // Closing elbow `└────`: its fill continues the completion proportion (`litHoriz` of
-  // `horizCount`), so a half-done list shows a half-lit tail.
-  out.push(
-    '  ' + col('└', litHoriz > 0 || closed > 0 ? C.cyan : C.gray)
-    + col('─'.repeat(litHoriz), C.cyan)
-    + col('─'.repeat(Math.max(0, horizCount - litHoriz)), C.gray),
-  );
   return out.slice(0, cap);
 }
 
