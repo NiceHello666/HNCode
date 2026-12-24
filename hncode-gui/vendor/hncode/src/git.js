@@ -14,6 +14,7 @@
 import cp from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
+import { stripAnsi } from './text.js';
 
 // Force UTF-8 for git's OWN output regardless of the console codepage, and stop
 // it octal-escaping non-ASCII filenames. Without these, on a Windows console
@@ -492,7 +493,12 @@ export function runGitAsync(args, cwd, opts = {}) {
     if (child.stdout) child.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
     if (child.stderr) child.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
     child.on('error', (e) => finish({ ok: false, stdout: '', stderr: '', code: null, error: e.message }));
-    child.on('close', (code) => finish({ ok: code === 0, stdout, stderr, code, error: null }));
+    // THE OUTPUT IS SANITISED BEFORE IT LEAVES. A git wrapper or pager can emit ANSI even when
+    // the caller passed `--no-color`; the transcript paints it verbatim, where an escape sequence
+    // fights the frame painter. One strip here covers every caller of this helper.
+    child.on('close', (code) => finish({
+      ok: code === 0, stdout: stripAnsi(stdout), stderr: stripAnsi(stderr), code, error: null,
+    }));
   });
 }
 

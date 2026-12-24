@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { localVersion } from './version.js';
+import { stripAnsi } from './text.js';
 
 const PKG_NAME = '@hncode/hncode';
 // Spawn npm portably. On Windows npm is a `.cmd` shim, and Node refuses to spawn
@@ -22,8 +23,12 @@ const PKG_NAME = '@hncode/hncode';
 // `cmd.exe /c npm ...` keeps that behaviour while avoiding `shell: true`, which
 // Node warns about (with a shell, args are concatenated rather than escaped).
 function spawnNpm(args, opts) {
-  if (process.platform === 'win32') return spawn('cmd.exe', ['/c', 'npm', ...args], opts);
-  return spawn('npm', args, opts);
+  // `windowsHide` ON BOTH: on Windows `cmd.exe /c npm` otherwise flashes a console over the
+  // TUI every time the auto-check or an install runs, and the background install is the one
+  // place nobody is watching a terminal.
+  const o = { windowsHide: true, ...opts };
+  if (process.platform === 'win32') return spawn('cmd.exe', ['/c', 'npm', ...args], o);
+  return spawn('npm', args, o);
 }
 // How often the auto-check runs once we are past the startup check.
 export const AUTO_UPDATE_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
@@ -53,7 +58,10 @@ export function remoteVersion(timeoutMs = 10000) {
     const timer = setTimeout(() => { try { child.kill(); } catch {} finish(''); }, timeoutMs);
     if (child.stdout) child.stdout.on('data', (d) => { out += d.toString(); });
     child.on('error', () => finish(''));
-    child.on('close', () => finish((out || '').trim()));
+    // NPM CAN PAINT ITS OUTPUT. A registry warning or a deprecation notice arrives with ANSI
+    // colour codes, and this string is compared against a version and may be shown to the
+    // reader; stripping keeps an escape sequence out of the TUI.
+    child.on('close', () => finish(stripAnsi((out || '').trim())));
   });
 }
 
@@ -206,7 +214,10 @@ function writeUpdateStamp(obj) {
 //
 // stderr is CAPTURED rather than ignored. `stdio: 'ignore'` is what made every failure
 // silent: an npm that could not write the global prefix said so to nobody.
-export function updateBackground(version = '') {
+//
+// `onSettled` fires IN THIS PROCESS when npm exits, so a TUI that is still running can say
+// the update landed right away instead of waiting for the next launch to read the stamp.
+export function updateBackground(version = '', onSettled = null) {
   return new Promise((resolve) => {
     // ONE install at a time, across processes. The lock is the only thing that stops the
     // startup check, the interval and /update from each spawning their own npm — the
@@ -264,6 +275,7 @@ export function updateBackground(version = '') {
       releaseInstallLock();
       if (logFd != null) { try { fs.closeSync(logFd); } catch { /* already gone */ } }
       writeUpdateStamp({ status: 'error', version, error: (e && e.message) || String(e) });
+      try { if (typeof onSettled === 'function') onSettled({ ok: false, version }); } catch { /* a listener must not break the install */ }
     });
     child.on('close', (code) => {
       releaseInstallLock();
@@ -275,9 +287,12 @@ export function updateBackground(version = '') {
         writeUpdateStamp({ status: 'installed', version });
       } else {
         const raw = logFd != null ? tailOfFile(logFile) : stderr;
-        const tail = raw.trim().split(/\r?\n/).slice(-6).join('\n');
+        // NPM PAINTS ITS ERRORS. The tail goes into a stamp that /update prints verbatim, so
+        // an escape sequence from npm's own colouring would land in the transcript.
+        const tail = stripAnsi(raw).trim().split(/\r?\n/).slice(-6).join('\n');
         writeUpdateStamp({ status: 'error', version, code, error: tail || `npm exited ${code}` });
       }
+      try { if (typeof onSettled === 'function') onSettled({ ok: code === 0, version }); } catch { /* a listener must not break the install */ }
     });
 
     // Detached so the install outlives this process; the stamp file is how its result
@@ -297,14 +312,14 @@ export function updateBackground(version = '') {
 // whether the files were actually replaced is only knowable from the stamp file afterwards.
 // The old `updated` claimed a result nothing here could observe, which is how a failed
 // install was reported to the user as a success.
-export async function checkAndUpdate() {
+export async function checkAndUpdate(opts = {}) {
   const local = localVersion();
   if (!local) return { status: 'none', message: "can't read local version" };
   const remote = await remoteVersion();
   if (!remote) return { status: 'none', message: 'npm registry unreachable' };
 
   if (isNewer(remote, local)) {
-    const r = await updateBackground(remote);
+    const r = await updateBackground(remote, opts.onSettled || null);
     return {
       // `busy` is not `error`: another install is already running and will write the
       // stamp itself. Reporting a failure would send the user looking for a problem

@@ -215,6 +215,26 @@ export function wrapStyled(str, width) {
   return out;
 }
 
+// THE WORD AND CHARACTER WIDTHS ARE MEASURED INLINE, NOT VIA `visualCol`.
+//
+// `visualCol` is a general-purpose helper: it allows for escapes, non-ASCII and control
+// characters, and every one of those allowances costs a branch per character. A wrapped
+// paragraph calls it once per WORD plus once per CHARACTER of every over-long word, which
+// profiled as the single hottest function during a first paint of a long transcript. The
+// two loops below only ever measure text this function has already split and tab-expanded,
+// where printable ASCII is the overwhelmingly common case — so the fast path returns
+// `length` without a call, and anything else falls back to `visualCol`.
+const ASCII_ONLY = /^[\x20-\x7e]*$/;
+const widthOf = (s) => {
+  // The per-CHARACTER loop below is the hotter of the two, so a single character is
+  // checked with a char code rather than the regex engine.
+  if (s.length === 1) {
+    const c = s.charCodeAt(0);
+    return c >= 0x20 && c <= 0x7e ? 1 : visualCol(s);
+  }
+  return ASCII_ONLY.test(s) ? s.length : visualCol(s);
+};
+
 export function wrapWords(str, width) {
   width = Math.max(1, width | 0);
   const out = [];
@@ -224,13 +244,13 @@ export function wrapWords(str, width) {
   // made the row wider than computed and wrapped it onto the following line.
   const words = expandTabs(str).split(' ');
   for (const w of words) {
-    const wW = visualCol(w);
+    const wW = widthOf(w);
     if (wW > width) {
       if (line) { out.push(line); line = ''; lineW = 0; }
       let chunk = '';
       let cw = 0;
       for (const ch of w) {
-        const chw = visualCol(ch);
+        const chw = widthOf(ch);
         if (cw + chw > width) { out.push(chunk); chunk = ''; cw = 0; }
         chunk += ch; cw += chw;
       }

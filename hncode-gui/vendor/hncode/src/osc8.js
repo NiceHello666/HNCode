@@ -56,6 +56,9 @@ export function urlSpans(text) {
 export function hyperlinkText(s) {
   const str = String(s || '');
   if (!str) return str;
+  // A ROW WITH NO `://` CANNOT HOLD A URL-SHAPED TOKEN, so the whole scan is skipped. Most
+  // rows are prose, and the regex over every row was measurable in a streaming profile.
+  if (str.indexOf('://') < 0) return str;
   if (!supportsHyperlinks()) return str;
   const spans = urlSpans(str);
   if (!spans.length) return str;

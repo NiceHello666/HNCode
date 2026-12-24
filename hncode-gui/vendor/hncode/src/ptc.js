@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 
 /**
- * Tools that code may call, all registered ones except PTC itself — and except a SHELL.
+ * Tools that code may call: EVERY registered tool except PTC itself — and except a SHELL.
  *
  * `Bash` IS DELIBERATELY ABSENT. PTC exists so the model can orchestrate tools inside one turn
  * instead of paying a round trip per call; a shell inside the same handler removes the reason the

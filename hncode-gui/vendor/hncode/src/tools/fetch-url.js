@@ -1,10 +1,20 @@
 // FetchURL tool — fetch a web page's main text content (Node built-in fetch, no deps).
 
 import os from 'node:os';
-import http from 'node:http';
-import https from 'node:https';
 
 const MAX_BYTES = 200 * 1024; // generous cap for large pages
+
+// `node:http` IS LOADED ON DEMAND. Importing it alone measured 42 ms, and the ordinary path never
+// touches it — `fetch` handles every verified request. Only the `insecure` path (which needs
+// `rejectUnauthorized: false`) and a redirect through it need this transport.
+let httpModsPromise = null;
+function loadHttpMods() {
+  if (!httpModsPromise) {
+    httpModsPromise = Promise.all([import('node:http'), import('node:https')])
+      .then(([h, s]) => ({ http: h.default || h, https: s.default || s }));
+  }
+  return httpModsPromise;
+}
 
 // Strip HTML tags and collapse whitespace into readable plain text.
 export function htmlToText(html) {
@@ -93,8 +103,8 @@ export async function fetchWithRetry(url, signal, insecure = false) {
  * buffered up to MAX_BYTES and handed back as an object with `.ok`, `.status`, `.headers.get()` and
  * `.arrayBuffer()`, so the rest of `execute` does not know which transport ran.
  */
-export function httpsRequest(url, signal, insecure) {
-  return new Promise((resolve, reject) => {
+export async function httpsRequest(url, signal, insecure) {
+  return loadHttpMods().then(({ http, https }) => new Promise((resolve, reject) => {
     let u;
     try { u = new URL(url); } catch (e) { reject(e); return; }
     const mod = u.protocol === 'http:' ? http : https;
@@ -135,7 +145,7 @@ export function httpsRequest(url, signal, insecure) {
     req.on('error', reject);
     if (signal) signal.addEventListener('abort', () => req.destroy(new Error('interrupted')), { once: true });
     req.end();
-  });
+  }));
 }
 
 export const spec = {
@@ -194,7 +204,9 @@ export const spec = {
       if (isHtml) {
         text = htmlToText(body.toString('utf8'));
       } else if (contentType.includes('json')) {
-        text = 'The returned content is the full response body, returned verbatim:\n\n' + body.toString('utf8');
+        // NO PREFIX HERE. The generic one below (line ~207) already says what the content is; a
+        // second copy put the same sentence twice at the top of every JSON response.
+        text = body.toString('utf8');
       } else if (contentType.includes('text/')) {
         text = body.toString('utf8');
       } else {

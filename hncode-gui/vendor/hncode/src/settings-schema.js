@@ -108,6 +108,12 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'appearance', group: 'Display', label: 'Cost currency', hint: 'Which unit /cost reports in' } },
   { key: 'cny_per_usd', ...int(0, 0, 100000),
     ui: { tab: 'appearance', group: 'Display', label: 'CNY per USD', hint: 'Exchange rate used when reporting cost in CNY; 0 means fetch it' } },
+  // DESKTOP NOTIFICATIONS (`turn_notify`): a toast when a turn finishes, so a reader in
+  // another window learns the agent is done without watching the terminal. On by default —
+  // the alternative is the audible terminal bell this replaces, which cannot be turned off
+  // per application and fires whether or not anyone is waiting.
+  { key: 'turn_notify', ...bool(true),
+    ui: { tab: 'appearance', group: 'Display', label: 'Turn notifications', hint: 'Show a desktop notification when a turn finishes. Linux needs notify-send; the terminal bell is never used' } },
 
   // ---- prompt -------------------------------------------------------------
   // A text setting rather than a command: the system prompt is the largest thing a user
@@ -132,8 +138,20 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'model', group: 'Provider', label: 'Default model', hint: 'Used when a session does not name one' } },
   { key: 'secondary_model', ...str(''),
     ui: { tab: 'model', group: 'Delegation', label: 'Secondary model', hint: 'For side tasks: titles, compaction summaries' } },
+  { key: 'judge_model', ...str(''),
+    ui: { tab: 'model', group: 'Thinking', label: 'judgeModel', hint: 'judgeModelHint' } },
   { key: 'subagent_model', ...str(''),
     ui: { tab: 'model', group: 'Delegation', label: 'Subagent model', hint: 'What the Agent tool uses; empty means the main model' } },
+  { key: 'prewalk_into', ...str(''),
+    ui: { tab: 'model', group: 'Delegation', label: 'Prewalk model', hint: 'Implementation model for /prewalk; empty uses the secondary model' } },
+  { key: 'prewalk', ...bool(false),
+    ui: { tab: 'model', group: 'Delegation', label: 'Prewalk', hint: 'Plan on this model, then hand implementation to prewalk_into' } },
+  { key: 'autolearn', ...bool(false),
+    ui: { tab: 'model', group: 'Delegation', label: 'Auto-Learn', hint: 'After a substantive turn, nudge the model to save skills and memory notes' } },
+  { key: 'autolearn_auto_continue', ...bool(false),
+    ui: { tab: 'model', group: 'Delegation', label: 'Auto-Learn capture turn', hint: 'Run one hidden capture turn at a substantive stop (uses extra tokens)' } },
+  { key: 'autolearn_min_tool_calls', ...int(5, 0, 200),
+    ui: { tab: 'model', group: 'Delegation', label: 'Auto-Learn threshold', hint: 'Tool calls a turn must make to count as substantive' } },
   // FALLBACK CHAIN. A comma-separated list of model names, tried in order when the primary hits a quota
   // wall (429 / 402 / 529). Empty means no fallback. The chain lives as a TOML array in config.toml; a
   // string setting is what the schema can coerce, so it is split here.
@@ -143,8 +161,6 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'model', group: 'Thinking', label: 'Thinking effort', hint: 'Only the levels the current model declares are offered' } },
   { key: 'max_context_tokens', ...int(0, 0, 10000000),
     ui: { tab: 'model', group: 'Thinking', label: 'Context window', hint: 'Override the model window when the catalog is wrong; 0 means use it' } },
-  { key: 'prompt_cache', ...bool(true),
-    ui: { tab: 'model', group: 'Provider', label: 'Prompt caching', hint: 'Ask the provider to cache the request prefix' } },
   // THE CLOCK IN THE PROMPT. On by default — a model has no clock, so "yesterday" and "at nine" are
   // unanswerable without one — but it also tells the provider which zone the machine is in, so it is a
   // switch rather than a fixed behaviour. `config.js` has read `inject_time` all along; without this entry

@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import cp from 'node:child_process';
 import {
-  C, TRUECOLOR, blockCursor, showCursor, hideCursor, alternateScreen, clearScreen, clearAndSetBg, setTheme, setLightBackground, currentTheme, THEME_NAMES, THEME_LABELS, isLightTheme, hasTheme, lerpColor, bgRgb,
+  C, TRUECOLOR, blockCursor, showCursor, hideCursor, alternateScreen, clearScreen, clearAndSetBg, setTheme, setLightBackground, currentTheme, THEME_NAMES, THEME_LABELS, isLightTheme, hasTheme, lerpColor, bgRgb, fgRgb,
 } from './colors.js';
 import { copyText, readText, warmClipboard, readClipboardContentAsync, readClipboardTextOnly, imageUrlFromClipboardText, cleanupPastedImages, stopClipboardHelper, copyViaOsc52 } from './clipboard.js';
 import { Dictation } from './voice.js';
@@ -43,7 +43,9 @@ const {
   LIGHT_FRACTION, SPIN_TICK_MS, lightWidth, TAIL_CHARS, ANIM_FPS, FRAME_MS,
   STEP_MS, TOOL_STEP_MS, ENTRY_EXIT_CHARS, lightMargin, crossMs, REST_MS, cycleMs,
   lightOrigin, lightAt, shimmerText, glintFor, STEP_CHARS, SWEEP_TICKS, SWEEP_TRAVEL_PAD, bandCharsFor, framesPerChar,
-  breatheColour,
+  breatheColour, fadeIn01, fadeOut01, fadeEsc, breath01, easeOut, openRows,
+  TYPEWRITER_MS, typewriterCount, typewriterSlice,
+  mixEsc, tweenTo, tweenValue, tweenLive, hoverAmount, tweensLive, escRgb,
 } = anim;
 const {
   composerInput, pasteMarker, PASTE_MARKER_RE, expandPastes, highlightPasteMarkers,
@@ -65,6 +67,7 @@ export {
 export {
   composerInput, pasteMarker, PASTE_MARKER_RE, expandPastes, highlightPasteMarkers,
   pasteMarkerIdAt, expandPasteMarkerAt, highlightSelection, adjacentPasteMarker,
+  stripDamagedMarkers,
 } from './composer.js';
 export {
   SPINNER, REDUCED_MOTION_DOT, REDUCED_MOTION_CYCLE_MS, SPIN_PLACEHOLDER,
@@ -106,7 +109,7 @@ const {
   TODO_MAX_VISIBLE, QUEUE_MAX_VISIBLE, selectVisibleTodos, todoRow, todosAllComplete,
   todoListFinished, todoRowCount, todoPanelHeight, renderTodoPanel,
   queueRowCount, queuePanelHeight, renderQueuePanel,
-  renderTitleBar, titleRowsNeeded, titleRowCount,
+  renderTitleBar, titleRowsNeeded, titleRowCount, todoCompactLine,
 } = panelMod;
 
 export {
@@ -210,6 +213,7 @@ import { listStyles, findStyle, styleReminder, writeStyleTemplate, styleDirs, na
 import { EXPERIMENTS, experimentState, enabledExperiments, mergeExperiments, pruneUnknown, describeExperiments, isExperiment } from './experiments.js';
 import { forkMessages, SideThread, recapMessages, digestStats, SIDE_RO_TOOLS, SIDE_TOOL_REFUSAL, sideToolAllowed } from './side-thread.js';
 import { matchKeywords, keywordInstructions } from './magic-keywords.js';
+import { makeExperiment, iterationPrompt, segmentRuns } from './autoresearch.js';
 import { listSchedules, dueSchedules, markRun, describeSchedules, validateEntry, dueWithHistory, readHistory as readScheduleHistory, writeHistory as writeScheduleHistory } from './schedule.js';
 import { packSession, serializeTeleport, parseTeleport, unpackInto, teleportFileName, describeTeleport } from './teleport.js';
 import { buildSteps, renderStep, replaySummary, stateAtStep } from './rollout.js';
@@ -218,6 +222,8 @@ import { FAMILIES, TASKS, buildPreset, presetLabel } from './prompt-presets.js';
 import { tuiView } from './session-view.js';
 import { SessionCore } from './session-core.js';
 import { SessionHost } from './session-host.js';
+import { CollabHost } from './collab-host.js';
+import { transcriptRows } from './transcript-rows.js';
 import * as teamMod from './team/team.js';
 import * as protocolMod from './team/protocol.js';
 import { stopTeammate } from './team/spawn.js';
@@ -228,6 +234,9 @@ import { markAllRead } from './team/mailbox.js';
 import { answerPermission, asPermissionRequest } from './team/permission.js';
 import { leadTeam, setLeadTeam, clearLeadTeam } from './session-core.js';
 import * as upd from './update.js';
+import { prewalkTarget, prewalkArmed, isImplementationTool } from './prewalk.js';
+import { createTtsr, loadRules, rulesDir } from './ttsr.js';
+import { AUTOLEARN_NUDGE, autolearnGuidance, shouldCapture } from './autolearn.js';
 import { renderTasksBrowser, handleTasksBrowserKey, visibleTasks } from './tasks-browser.js';
 import { renderRegistryBrowser, handleRegistryBrowserKey } from './registry-browser.js';
 import {
@@ -238,6 +247,7 @@ import { renderTaskOutputViewer, handleViewerKey, makeViewerState } from './task
 import { renderSwarmProgress } from './swarm-progress.js';
 import { sortedTasks, getTask, settleTask, STATUS_LABEL, backgroundTaskCard } from './agent-task.js';
 import { localVersion } from './version.js';
+import { notifyDesktop } from './notify.js';
 import { listSkills, readSkill, importSkill, installSkillFromGitHub, deleteSkill, skillPrompt, skillCompletions, normalizeSkillName, SKILL_PREFIX, skillsDir } from './skills.js';
 import { loadHooks, describeHooks, runShellHooks, HOOK_EVENTS } from './hooks.js';
 import { beginTurn, rewind as rewindFiles, describeRewind, listCheckpoints, restoreCheckpoint, describeCheckpoints, checkpointDelta } from './file-history.js';
@@ -505,6 +515,24 @@ export const SWARM_MODE_INSTRUCTION =
   + '- This mode IS the explicit permission to delegate: the rule against spawning\n'
   + '  subagents unprompted still applies everywhere else.\n'
   + '- If after exploring you conclude no subagent is needed, say why and stop.';
+
+// Appended to the system prompt while VIBE MODE is on (/vibe): the top-level session is a DIRECTOR.
+//
+// The tool filter beside this instruction drops the write tools (Write, Edit, Bash, ...): the
+// director keeps Read, Grep, Glob, TodoList and the worker-control tools, and delegates all
+// searching and editing to persistent background workers. The director verifies claims by
+// reading touched files; the workers do the work.
+export const VIBE_MODE_INSTRUCTION =
+  'VIBE MODE is ON — you are the DIRECTOR of persistent background workers, not an editor.\n'
+  + '- You do NOT edit or run commands yourself: those tools are not available.\n'
+  + '- Split the request into independent workstreams and start one persistent worker per stream with\n'
+  + '  the Agent tool (run_in_background: true). Give each a self-contained brief: files, constraints,\n'
+  + '  and observable acceptance criteria. A worker never sees this conversation.\n'
+  + '- Keep directing other workers while turns are in flight. Reach a running worker with AgentMessage\n'
+  + '  (a mid-turn steer) and stop one with AgentInterrupt or AgentClose; AgentList shows the live roster.\n'
+  + '- When a result arrives, READ the touched files yourself (Read, Grep) before accepting the claim —\n'
+  + '  worker completion means the turn settled, not that its work is correct.\n'
+  + '- Use TodoList to reconcile verified work; you own the final outcome.';
 
 
 // Sent back to the model once the user approves a plan. Plan mode is off by then,
@@ -1096,15 +1124,50 @@ function wrapWithOffsets(text, width) {
 // a bare BOLD a few characters into the row — so only the first chunk of a row
 // ever appeared to light up. When the span ends, the row's own style is put
 // back by replaying the SGR codes seen so far.
-export function tintRange(row, col0, col1) {
+export function tintRange(row, col0, col1, amount = 1) {
   const s = String(row);
   if (col1 <= col0) return s;
-  const hover = C.hover;
+  // The hover layer fades in and out. `amount` 1 is the full highlight; anything below
+  // it must blend from the ROW'S OWN colour toward the hover colour — NOT from black.
+  // Blending from black made a fade-out darken the text first (grey → bright), a
+  // two-step that read as a flash. The blend colour is recomputed per run of text from
+  // whatever style that run carries, so every part of the row fades from ITS colour.
+  const amt = Math.max(0, Math.min(1, amount));
+  if (!(amt > 0)) return s;
+  const full = amt >= 1;
   let out = '';
   let cur = ''; // the row's own SGR state so far (replayed after the span)
   let col = 0;
   let i = 0;
   let tinting = false;
+  let hover = '';
+  // The named-16 colours the theme itself sets (`C.gray`, `C.red`, …) as their
+  // truecolor triples, so a run drawn in one of them blends from THAT colour rather
+  // than falling back to the full tint. Everything the theme exposes as a truecolor
+  // escape appears here; anything else (a bare `\x1b[90m` written by hand) falls back
+  // to the full tint, which is still never darker than the row.
+  const NAMED_RGB = () => [
+    ['gray', C.gray], ['marker', C.marker], ['comment', C.comment],
+    ['cyan', C.cyan], ['teal', C.teal], ['fg', C.fg], ['border', C.border],
+    ['white', C.white], ['heading', C.heading], ['branch', C.branch],
+    ['shellMode', C.shellMode], ['orange', C.orange], ['spring', C.spring],
+    ['red', C.red], ['green', C.green], ['yellow', C.yellow], ['magenta', C.magenta],
+  ];
+  const blendFor = () => {
+    if (full) return C.hover;
+    // Prefer the truecolor foreground inside the run; fall back to a theme colour with
+    // the same escape text; the last resort is the full tint, never darker than the row.
+    if (escRgb(cur)) return mixEsc(cur, C.hover, amt);
+    for (const [, esc] of NAMED_RGB()) {
+      if (esc && cur.includes(esc)) return mixEsc(esc, C.hover, amt);
+    }
+    return C.hover;
+  };
+  // THE HOVER IS A COLOUR, NOT A BOLD. `C.hover` carries a BOLD, and on the status line —
+  // a plain white model name — the weight was the only visible difference, and a bold
+  // white on a dark page read as a jump rather than a fade. Strip it: the tint is the
+  // colour alone.
+  const hoverColour = () => String(blendFor()).replace(/\x1b\[1m/g, '');
   while (i < s.length) {
     if (s[i] === ESC) {
       const m = /^\x1b\[[0-9;?]*[a-zA-Z]/.exec(s.slice(i))
@@ -1123,7 +1186,9 @@ export function tintRange(row, col0, col1) {
         // `\x1b[90m` (grey) came after the hover and overrode its colour, so the
         // dim half of every `KEY label` pair stayed grey. The re-apply is skipped for
         // the hover codes themselves, which would otherwise stack on every pass.
-        if (tinting) out += hover;
+        // The blend is recomputed per run because `cur` changed: each chunk fades
+        // from its OWN colour toward the hover colour, not from black.
+        if (tinting) { hover = hoverColour(); out += hover; }
         i += seq.length;
         continue;
       }
@@ -1132,7 +1197,7 @@ export function tintRange(row, col0, col1) {
     const ch = String.fromCodePoint(cp);
     const cw = visualWidth(ch);
     const want = col >= col0 && col < col1;
-    if (want && !tinting) { out += hover; tinting = true; }
+    if (want && !tinting) { hover = hoverColour(); out += hover; tinting = true; }
     else if (!want && tinting) { out += C.reset + cur; tinting = false; }
     out += ch;
     col += cw;
@@ -1497,6 +1562,13 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
       // one the trailing newline produced (an intentionally blank last line survives
       // as long as the content does not end with a newline).
       if (lines.length > 1 && lines[lines.length - 1] === '' && /\n$/.test(head)) lines.pop();
+      // TABS ARE EXPANDED HERE TOO. A Go file is tab-indented, and a raw `\t` in a row is
+      // measured as 4 columns by `charWidth` while the TERMINAL advances it to the next
+      // 8-column stop — the row then paints narrower than the terminal draws it, the
+      // terminal wraps, and every row below shifts, leaving old glyphs behind as residue.
+      // The Read branch already expands its content; this preview did not, which is why
+      // only tab-indented languages (Go) showed the corruption.
+      for (let k = 0; k < lines.length; k++) lines[k] = expandTabs(lines[k]);
       // CTRL+O EXPANDS IT, like every other body in the transcript. This block was
       // the one place that hard-coded a preview and never consulted `expanded`, so
       // a 500-line file could only ever show its first 20 lines — the summary said
@@ -1679,12 +1751,18 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
   // stay plain so their text is never mangled. Assistant text should be WHITE by default.
   const useMd = msg.role === 'assistant';
   if (useMd) {
+    // THE VISIBLE TEXT ENDS AT THE HOLDBACK. `_heldFrom` marks an unterminated table the
+    // holdback is still streaming; those rows are withheld from the painted bubble until
+    // the flush releases them (see `holdbackTail`). Slicing BEFORE the incremental render
+    // means the cache keys describe the same text every frame of the hold.
+    const holdFrom = msg._heldFrom > 0 ? msg._heldFrom : 0;
+    const visible = holdFrom ? String(msg.text || '').slice(0, holdFrom - 1) : String(msg.text || '');
     // Split into the STABLE head (already-complete blocks) and the growing tail.
     // The head's wrapped lines are cached on the message, so a streaming frame only
     // wraps the tail block instead of the entire reply. Without this the whole
     // accumulated text was re-wrapped every frame (measured ~10ms at 40 KB, which
     // stalls the 80ms animation tick).
-    const { headRows, tailRows, headCut } = renderMdIncremental(msg, String(msg.text || ''), bodyW, fg, codeFg);
+    const { headRows, tailRows, headCut } = renderMdIncremental(msg, visible, bodyW, fg, codeFg, { streaming: !!msg.pending });
     const c = msg._mdCache;
     let headWrapped = c && c.headWrapped;
     if (!headWrapped || c.headWrappedCut !== headCut || c.headWrappedVersion !== MD_RENDER_VERSION) {
@@ -2008,22 +2086,53 @@ function fpArgs(args) {
  * `id` is the message identity rather than its index, so inserting or removing a message
  * (which compaction and /undo both do) does not shift every later key onto a different
  * entry. The row COUNT memo stays index-based on purpose — that is a different lifetime.
+ *
+ * THE KEY IS MEMOISED ON THE MESSAGE. Building it means concatenating six fields, hashing
+ * that string and joining eleven parts — for EVERY message on EVERY frame, which profiled
+ * as the largest single cost of a first paint on a long transcript. A settled message's
+ * inputs are all reference-stable, so the previous key is still correct and the whole
+ * build can be skipped. Every input is compared here (references for the content fields,
+ * values for the flags), so a message that did change rebuilds its key as before.
  */
 function lruKeyFor(m, rowWidth, expanded, spinKey, state) {
-  return makeRowKey({
+  const argsFp = m.toolArgs ? fpArgs(m.toolArgs) : '';
+  const edge = state.shimmerEdge || (state.cfg && state.cfg.shimmerEdge) || 0;
+  const theme = currentTheme();
+  const raw = !!state.rawMode;
+  const pending = !!m.pending;
+  const failed = !!m.failed;
+  const pluginExpanded = m.pluginLog ? !!m.expanded : null;
+  const prev = m._lruKey;
+  if (prev
+    && prev.text === m.text && prev.stream === m.streamContent && prev.live === m.liveOutput
+    && prev.diff === m.diff && prev.counts === m._diffCounts && prev.args === argsFp
+    && prev.w === rowWidth && prev.expanded === expanded && prev.spin === spinKey
+    && prev.edge === edge && prev.theme === theme && prev.raw === raw
+    && prev.pending === pending && prev.failed === failed
+    && prev.pluginExpanded === pluginExpanded) {
+    return prev.key;
+  }
+  const key = makeRowKey({
     id: `${m.role}:${m.toolName || ''}` + (m.toolCallId ? `:${m.toolCallId}` : ''),
-    text: [m.text, m.streamContent, m.liveOutput, m.diff, m._diffCounts,
-      m.toolArgs ? fpArgs(m.toolArgs) : ''].map((v) => String(v == null ? '' : v)).join('\u0000'),
+    text: [m.text, m.streamContent, m.liveOutput, m.diff, m._diffCounts, argsFp]
+      .map((v) => String(v == null ? '' : v)).join('\u0000'),
     w: rowWidth,
     fg: m.role,
-    codeFg: state.shimmerEdge || (state.cfg && state.cfg.shimmerEdge) || 0,
+    codeFg: edge,
     expanded: m.pluginLog ? !!m.expanded : expanded,
-    raw: !!state.rawMode,
-    pending: !!m.pending,
-    failed: !!m.failed,
-    theme: currentTheme(),
+    raw,
+    pending,
+    failed,
+    theme,
     spin: spinKey,
   });
+  m._lruKey = {
+    text: m.text, stream: m.streamContent, live: m.liveOutput,
+    diff: m.diff, counts: m._diffCounts, args: argsFp,
+    w: rowWidth, expanded, spin: spinKey, edge, theme, raw,
+    pending, failed, pluginExpanded, key,
+  };
+  return key;
 }
 
 export function renderChatLines(state, w, viewport) {
@@ -2138,8 +2247,6 @@ export function renderChatLines(state, w, viewport) {
     // their text uses the full inner width — leaving them in `border` narrowed it by two columns and this pass's row
     // count drifted from what the layout actually paints.
     const border = m.role === 'queued';
-    const ww = border ? Math.max(1, Math.min(1, innerW - 4)) : innerW; // placeholder
-    void ww;
     rowStart[mi] = cursor;
     // THE RULES BELONG TO THE FRAME, and only `queued` still draws one: a user message and a shell echo are a
     // filled surface now. Counting two rules for them made this pass's row count disagree with what the layout
@@ -2747,6 +2854,83 @@ function dropScrollPin(state) {
   state._anchorPin = null;
 }
 
+/**
+ * Open the incremental transcript search bar (Ctrl+F or `/find`). Saves the current scroll
+ * so Esc restores the reading position; typing a query matches message text immediately.
+ */
+export function openTranscriptFind(state, initialQuery = '') {
+  state.transcriptFind = {
+    query: String(initialQuery || ''),
+    matches: [],
+    cur: -1,
+    savedScroll: state.scroll || 0,
+  };
+  if (initialQuery) runTranscriptFind(state);
+}
+
+/** Close the find bar. `commit` keeps the current match position; `false` restores the saved scroll. */
+export function closeTranscriptFind(state, commit = true) {
+  const tf = state.transcriptFind;
+  if (!tf) return;
+  if (!commit) {
+    state.scroll = tf.savedScroll;
+    dropScrollPin(state);
+  }
+  state.transcriptFind = null;
+}
+
+/** Recompute matches across the whole chat text and jump to the first one. */
+export function runTranscriptFind(state) {
+  const tf = state.transcriptFind;
+  if (!tf) return;
+  const q = String(tf.query || '').toLowerCase();
+  tf.matches = [];
+  tf.cur = -1;
+  if (!q) return;
+  const chat = Array.isArray(state.chat) ? state.chat : [];
+  for (let i = 0; i < chat.length; i++) {
+    const text = String((chat[i] && (chat[i].text != null ? chat[i].text : chat[i].content)) || '');
+    const at = text.toLowerCase().indexOf(q);
+    if (at >= 0) tf.matches.push(i);
+  }
+  if (tf.matches.length) {
+    // Jump to the NEWEST match first (a reader searches for what just happened), then steps
+    // walk back toward older messages.
+    tf.cur = tf.matches.length - 1;
+    scrollToMessageIndex(state, tf.matches[tf.cur]);
+  }
+}
+
+function stepTranscriptFind(state, dir) {
+  const tf = state && state.transcriptFind;
+  if (!tf || !tf.matches.length) return;
+  tf.cur = (tf.cur + dir + tf.matches.length) % tf.matches.length;
+  scrollToMessageIndex(state, tf.matches[tf.cur]);
+}
+
+/** Position `scroll` so chat message `mi`'s rows are near the top of the visible body. */
+function scrollToMessageIndex(state, mi) {
+  dropScrollPin(state);
+  const metrics = state._metrics;
+  const total = state._chatTotal || 0;
+  const bodyH = state._bodyH || 10;
+  const cols = state.cols || process.stdout.columns || 80;
+  const colWidth = Math.max(20, cols - 2);
+  if (metrics && metrics.rowStart && metrics.msgLen && mi < metrics.msgLen.length) {
+    const endRow = metrics.rowStart[mi] + (metrics.msgLen[mi] || 1);
+    state.scroll = Math.max(0, Math.min(Math.max(0, total - bodyH), total - endRow + Math.min(bodyH - 1, 3)));
+    return;
+  }
+  // No metrics yet (first frame before a paint): estimate by lines above message `mi`.
+  const chat = state.chat || [];
+  let rowsAbove = 0;
+  for (let i = 0; i < mi && i < chat.length; i++) {
+    rowsAbove += Math.max(1, wrapWords(String((chat[i] && chat[i].text) || ''), colWidth).length + 1);
+  }
+  const approxTotal = Math.max(rowsAbove + 4, total);
+  state.scroll = Math.max(0, approxTotal - rowsAbove - 3);
+}
+
 
 
 // Serialise a Line (array of spans) to an ANSI string.
@@ -3282,13 +3466,46 @@ function cellBg(cells, c) {
   return null;
 }
 
-function dimRange(row, from, to) {
+// A CELL'S DIMMED STYLE DEPENDS ONLY ON ITS STYLE STRING AND `k` — NOT ON ITS COLUMN.
+//
+// The picker's backdrop dims every row of the screen each frame, and a row has FAR fewer
+// distinct styles than cells: the padding alone is one string repeated to the right edge,
+// and a transcript row is usually three or four. Every step of the computation below —
+// `cellBg`'s background scan, the fill strip, `atPage`, the foreground scan, `bgRgb` and
+// `fgRgb` — reads nothing but `cell.style` and `k`, so recomputing it for all 120 columns
+// was the same work twelve dozen times over: 18ms a frame on a 40-row screen. The memo
+// collapses that to one computation per distinct style.
+//
+// THE CACHE IS KEYED BY `k` AS WELL AS THE STYLE, because a fade moves `k` every frame and
+// an entry from a different opacity would paint the wrong shade. Changing `k` starts a new
+// generation rather than mixing the two, which also bounds the map: it is cleared whenever
+// the fade advances, so it can only ever hold one frame's styles.
+let dimCache = new Map();
+let dimCacheKey = null;
+
+export function dimRange(row, from, to, amount = 1) {
   if (to <= from) return row;
   const cells = parseCells(row);
+  // A 0..1 amount drives a fade: at 1 it is the full backdrop dim; below it the cell's
+  // own style is blended toward the dimmed form, so an OPENING or CLOSING picker fades
+  // the backdrop in and out instead of snapping it on and off.
+  const k = Math.max(0, Math.min(1, amount));
+  if (!(k > 0)) return row;
+  const full = k >= 1;
+  // One generation per opacity. `Object.is` rather than `===` so NaN starts a generation
+  // instead of comparing equal to itself and serving nothing.
+  if (!Object.is(dimCacheKey, k)) { dimCache = new Map(); dimCacheKey = k; }
   for (let c = from; c < to && c < cells.length; c++) {
     // Prefix the cell's own style, so it keeps its colour and merely gains faint.
     const cell = cells[c];
     if (cell.style.includes(C.dim)) continue;
+    // A cell whose style has already been resolved under this opacity reuses the answer
+    // outright — no background scan, no fill strip, no colour maths.
+    const memo = dimCache.get(cell.style);
+    if (memo !== undefined) {
+      if (memo !== cell.style) cells[c] = { ...cell, style: memo };
+      continue;
+    }
     // `ESC[2m` fades the FOREGROUND only. A cell painted with a BACKGROUND — the context
     // bar's segments, the scrollbar thumb, any filled chip — therefore stayed at full
     // brightness while every glyph around it receded, so an open picker left the bar
@@ -3333,10 +3550,139 @@ function dimRange(row, from, to) {
     // it cancelled the faded fill that had just been emitted and every attribute before
     // it, so on a truecolor terminal the bar came out with no background at all.
     const withoutFill = cell.style.replace(/\x1b\[48;(?:5;\d+|2;\d+;\d+;\d+)m/g, '');
-    const style = faded ? faded + C.dim + withoutFill : cell.style + C.dim;
-    cells[c] = { ...cell, style };
+    // THE PAGE'S DIMMED FORM. The page colour is MOST of the backdrop, and `dimmedBg`
+    // returns '' for it (a fill already at the page has nowhere to go), so both the full
+    // dim and the partial fade need the page's own darker step — computed once here and
+    // used by BOTH, or the fade lands on one colour and the full dim then snaps to
+    // another, which is the tail-end jump the partial blend produced.
+    const pageRgb = (() => {
+      const pg = /48;2;(\d+);(\d+);(\d+)/.exec(C.bg);
+      if (!pg) return null;
+      const base = [Number(pg[1]), Number(pg[2]), Number(pg[3])];
+      const toward = 1 - (1 - DIM_BACKGROUND_SCALE) * 0.55;
+      return {
+        base,
+        dimmed: [Math.round(base[0] * toward), Math.round(base[1] * toward), Math.round(base[2] * toward)],
+      };
+    })();
+    const atPage = pageRgb && (!bg || (bg[0] === pageRgb.base[0] && bg[1] === pageRgb.base[1] && bg[2] === pageRgb.base[2]));
+    // THE FULL DIM IS STATED IN COLOURS, NOT IN FAINT. A terminal that applies
+    // `ESC[2m` to the background as well (Windows Terminal does) darkens a rewritten
+    // fill a second time, so the frame where k hit 1 jumped darker than every fade
+    // frame before it — and on the context bar's segments, the selection highlight and
+    // a diff's +/- rows (cells whose style is a FILL and little else) that second
+    // darkening pushed them so close to the page they read as gone. The glyph's own
+    // dim is the same blend the partial fade applies, applied to the foreground —
+    // and when the cell carries no truecolor fg to restate, the fill alone carries
+    // the dim and NO faint is emitted at all.
+    // THE GLYPH DIMS BY BRIGHTNESS, NOT BY HUE. Blending the foreground toward the page
+    // colour shifted its HUE (white → blue-grey, orange → brown), which reads as "the text
+    // changed colour" rather than "the text receded". Scaling the channels instead keeps
+    // every glyph its own colour and only lowers its light, by the same fraction the fade
+    // has travelled — so k=1 lands on the full dim's colours and the fade never snaps.
+    // THE LAST FOREGROUND IS THE ONE THAT SHOWS. A cell's style string can carry
+    // several `38;2;…` runs — each `col()` chunk appends its own colour — and only the
+    // final one is in effect when the glyph is drawn. Reading the FIRST (an `exec`)
+    // dimmed the wrong colour: a cyan token sitting after a white run came out as the
+    // dimmed white, which is why highlighted text under the picker turned white.
+    const dimmedFgOf = (style, kk) => {
+      let fg = null;
+      if (TRUECOLOR) for (const h of style.matchAll(/38;2;(\d+);(\d+);(\d+)/g)) fg = h;
+      if (!fg) return '';
+      const f = 1 - (1 - DIM_BACKGROUND_SCALE) * kk;
+      return fgRgb(
+        Math.round(Number(fg[1]) * f),
+        Math.round(Number(fg[2]) * f),
+        Math.round(Number(fg[3]) * f),
+      );
+    };
+    const stripFg = (style) => style.replace(/\x1b\[38;2;(\d+);(\d+);(\d+)m/g, '');
+    let style;
+    if (full) {
+      if (faded) {
+        // The fill is already at its dimmed form. Restate a truecolor fg dimmed
+        // alongside it; never add faint on top of a rewritten fill.
+        const dfg = dimmedFgOf(cell.style, 1);
+        const rest = dfg ? stripFg(withoutFill) : withoutFill;
+        style = faded + (dfg ? dfg + rest : rest);
+      } else if (atPage && pageRgb) {
+        const dfg = dimmedFgOf(cell.style, 1);
+        const rest = dfg ? stripFg(withoutFill) : withoutFill;
+        style = bgRgb(pageRgb.dimmed[0], pageRgb.dimmed[1], pageRgb.dimmed[2]) + (dfg ? dfg + rest : rest);
+      } else {
+        style = cell.style + C.dim;
+      }
+    } else {
+      // A partial fade must CHANGE the cell, or the backdrop only has two states —
+      // undimmed, then fully dimmed the moment `k` hits 1 — and the open/close reads as
+      // two sudden colour snaps instead of a fade. What each cell shape needs:
+      //
+      //   * A fill that has somewhere to go: the fill blends toward its dimmed form and
+      //     the glyph blends by the same fraction — the fade reaches exactly the full
+      //     dim's colours at k=1.
+      //   * The flat page (and cells with no fill at all): `dimmedBg` is a no-op there —
+      //     the page colour has nowhere to go — so the branch above would leave the cell
+      //     unchanged, and the page is MOST of the backdrop. For these the fill moves
+      //     toward the page's own dimmed form, the colour the full dim also uses.
+      // `faded` is a BACKGROUND escape (`48;2;…`), so `escRgb` needs the bg channel
+      // prefix — its default only looks for `38;2;` and returned null on every filled
+      // cell, which silently routed the whole partial fade through the page branch and
+      // made every non-page fill (the context bar's segments, the selection highlight,
+      // a diff's wash) snap to the dimmed page on the first frame.
+      const fr = faded ? escRgb(faded, '48;2;') : null;
+      let dimFill = bg && fr ? bgRgb(
+        Math.round(fr[0] * k + bg[0] * (1 - k)),
+        Math.round(fr[1] * k + bg[1] * (1 - k)),
+        Math.round(fr[2] * k + bg[2] * (1 - k)),
+      ) : '';
+      if (!dimFill && TRUECOLOR && pageRgb) {
+        const end = pageRgb.dimmed;
+        const cur = bg || pageRgb.base;
+        dimFill = bgRgb(
+          Math.round(end[0] * k + cur[0] * (1 - k)),
+          Math.round(end[1] * k + cur[1] * (1 - k)),
+          Math.round(end[2] * k + cur[2] * (1 - k)),
+        );
+      }
+      if (dimFill) {
+        const dfg = dimmedFgOf(cell.style, k);
+        style = dimFill + (dfg ? dfg + stripFg(withoutFill) : withoutFill);
+      } else {
+        style = faded ? faded + withoutFill : cell.style;
+      }
+    }
+    // Remember the answer for this style under this opacity, then paint the cell. The
+    // cell already carrying faint was skipped above, so a settled cell can never be
+    // stored under a key that claims it was dimmed.
+    dimCache.set(cell.style, style);
+    if (style !== cell.style) cells[c] = { ...cell, style };
   }
   return renderCells(cells);
+}
+
+/**
+ * Fade ONE cell toward the page colour by `opacity` (1 = fully opaque, 0 = invisible).
+ *
+ * The picker card's own pixels: its background fill and glyph colour are both blended
+ * toward the page, which is the closest a terminal gets to transparency — at low
+ * opacity the text behind the card shows through the card's own fading fill.
+ */
+function fadeCell(cell, opacity) {
+  const k = Math.max(0, Math.min(1, opacity));
+  if (k >= 1) return cell;
+  const page = /48;2;(\d+);(\d+);(\d+)/.exec(C.bg);
+  const pageBg = page ? [Number(page[1]), Number(page[2]), Number(page[3])] : [0, 0, 0];
+  const mix = (a, b) => Math.round(a * k + b * (1 - k));
+  let style = cell.style.replace(/\x1b\[48;2;(\d+);(\d+);(\d+)m/g, (m, r, g, b) =>
+    TRUECOLOR ? bgRgb(mix(Number(r), pageBg[0]), mix(Number(g), pageBg[1]), mix(Number(b), pageBg[2])) : m);
+  style = style.replace(/\x1b\[38;2;(\d+);(\d+);(\d+)m/g, (m, r, g, b) => {
+    if (!TRUECOLOR) return m;
+    const rr = mix(Number(r), pageBg[0]);
+    const gg = mix(Number(g), pageBg[1]);
+    const bb = mix(Number(b), pageBg[2]);
+    return `\x1b[38;2;${rr};${gg};${bb}m`;
+  });
+  return { ...cell, style };
 }
 
 /** How far a background is pulled toward the page when the page dims.
@@ -3644,6 +3990,201 @@ function editorSelectionOnLine(ed, idx) {
 }
 
 /**
+ * The last row in `chat` that satisfies `pred`, or undefined.
+ *
+ * `[...chat].reverse().find(pred)` copies and reverses the WHOLE array on every call — on a long
+ * session that is tens of thousands of rows for a lookup that stops at the first match from the
+ * tail. This walks backward in place instead; 50 lookups on 200k rows measured 108 ms vs 0 ms.
+ */
+function findLastIn(chat, pred) {
+  for (let i = chat.length - 1; i >= 0; i--) if (pred(chat[i])) return chat[i];
+  return undefined;
+}
+
+/**
+ * The colour a notice is drawn in: its own kind colour, flat. The entrance/exit motion
+ * is the TYPEWRITER (see noticeTyped); a colour fade on top of it would double the
+ * effect, so only the colour itself is decided here.
+ */
+const NOTICE_LIFE_MS = 4000;
+const NOTICE_OUT_MS = 250;
+function noticeFade(state) {
+  return state.noticeKind === 'error' ? C.red : C.gray;
+}
+
+/**
+ * The notice text as far as it has typed out: the same 1000ms typewriter reveal the
+ * boot screen uses, restarted whenever a notice is raised (`_noticeAt`).
+ */
+function noticeTyped(state) {
+  const text = state.notice || '';
+  const at = Number(state._noticeAt) || 0;
+  if (!at) return text;
+  const elapsed = Date.now() - at;
+  if (elapsed < 0 || reducedMotionOn(state)) return text;
+  const n = text.length;
+  if (!n) return text;
+  // Entrance: the boot typewriter's 1000ms reveal, left to right.
+  if (elapsed < TYPEWRITER_MS) return text.slice(0, typewriterCount(elapsed, n, TYPEWRITER_MS, false));
+  // Exit: the REVERSE typewriter. As the last NOTICE_OUT_MS of the life elapses the
+  // remaining glyph count shrinks 1→0, so the notice erases from its last character
+  // backward instead of fading.
+  const left = NOTICE_LIFE_MS - elapsed;
+  if (left < NOTICE_OUT_MS) {
+    return text.slice(0, typewriterCount(Math.max(0, left), n, NOTICE_OUT_MS, false));
+  }
+  return text;
+}
+
+// THE BOOT REVEAL: every text row fades IN over this many milliseconds of the first
+// paint, ALL ROWS IN PARALLEL from the same stamp — each cell's glyph and fill blend
+// from the page toward their own colour (the same operation the picker's card layer
+// uses), so the screen brightens as one surface rather than typing anywhere. The
+// background itself is laid down IN FULL on the first frame and never repaints.
+//
+// A WIDE GLYPH (CJK) is one glyph and two columns; a per-CELL blend never splits it.
+const BOOT_TYPEWRITER_MS = 250;
+const BOOT_EXIT_MS = 250;
+function bootReveal(padded, state, skipRange) {
+  // THE STAMP IS TAKEN HERE, NOT AT STARTUP. Building the first frame of a long
+  // restored transcript can itself take longer than the fade window, so by the time
+  // `bootReveal` read the clock the elapsed time was already past 250ms and the
+  // first pixel was drawn at full brightness — `--continue` had no fade-in at all,
+  // while the exit fade (stamped later, once everything was warm) still played.
+  if (state && state._bootArm) { state._bootArm = false; state._bootAt = Date.now(); }
+  const exitAt = Number(state && state._bootExitAt) || 0;
+  const at = Number(state && state._bootAt) || 0;
+  if (exitAt) {
+    // THE OUT: the same blend reversed, LINEARLY — an eased curve front-loads the
+    // change so the screen looks unchanged and then snaps at the end.
+    const left = BOOT_EXIT_MS - (Date.now() - exitAt);
+    // THE FADE ENDS DARK. Returning the un-faded frame the moment the window closed drew
+    // one full-brightness frame just before the alternate screen was released — the flash
+    // at the end of the exit. While quitting, the screen stays faded until the process goes.
+    if (left <= 0 && !state._quitting) { state._bootExitAt = 0; return padded; }
+    const k = Math.max(0, Math.min(1, left / BOOT_EXIT_MS));
+    const out = padded.slice();
+    for (let i = 0; i < out.length; i++) {
+      if (skipRange && i >= skipRange.from && i <= skipRange.to) continue;
+      const row = out[i];
+      if (isImageRow(row)) continue;
+      const cells = parseCells(row).map((c) => fadeCell(c, k));
+      out[i] = renderCells(cells);
+    }
+    return out;
+  }
+  if (!at || reducedMotionOn(state)) return padded;
+  const elapsed = Date.now() - at;
+  if (elapsed >= BOOT_TYPEWRITER_MS) return padded;
+  // LINEAR: out-cubic put 74% of the fade in the first 90ms, which read as a snap
+  // rather than a 250ms fade.
+  const k = Math.max(0, Math.min(1, elapsed / BOOT_TYPEWRITER_MS));
+  const out = padded.slice();
+  for (let i = 0; i < out.length; i++) {
+    // A CONTINUED/RESUMED SESSION leaves the composer untouched: only the transcript,
+    // title and statusline fade in; the input block stays fully drawn from frame 0.
+    if (skipRange && i >= skipRange.from && i <= skipRange.to) continue;
+    const row = out[i];
+    if (isImageRow(row)) continue;
+    const cells = parseCells(row).map((c) => fadeCell(c, k));
+    out[i] = renderCells(cells);
+  }
+  return out;
+}
+
+// A chrome surface that has just appeared (the `/` menu, the `@` list) slides into
+// place over this many milliseconds instead of popping in at its final coordinates. The distance
+// is an INTEGER number of rows so the frame's geometry never lands on a half row.
+const ENTER_SLIDE_MS = 250;
+const ENTER_SLIDE_ROWS = 2;
+/**
+ * Rows to offset a chrome surface that has just opened.
+ *
+ * @param {number} stamp  `state._xOpenAt`, stamped where that surface is created (0 = no motion).
+ * @param {object} state  for `reducedMotionOn`.
+ * @returns {number} rows still to slide (0 once settled, positive = sits lower and rises in).
+ */
+function enterSlide(stamp, state) {
+  const at = Number(stamp) || 0;
+  if (!at || reducedMotionOn(state)) return 0;
+  const elapsed = Date.now() - at;
+  if (elapsed < 0 || elapsed >= ENTER_SLIDE_MS) return 0;
+  return Math.max(0, Math.round((1 - easeOut(elapsed, ENTER_SLIDE_MS, 'out-cubic')) * ENTER_SLIDE_ROWS));
+}
+
+// THE PICKER CARD FADES, IT DOES NOT SLIDE. A 0..1 opacity tween retained on the state:
+// a fresh open fades the card in from 0, a dismissal fades it out to 0, and reopening
+// mid-fade reverses from the opacity on screen right now. The backdrop dim rides the
+// SAME amount, so card and page breathe together instead of snapping separately.
+const PICKER_RISE_MS = 250;
+const PICKER_FALL_MS = 250;
+function pickerOpacity(state, live) {
+  if (reducedMotionOn(state)) return live ? 1 : 0;
+  const rec = state._pickerTween;
+  // NO TWEEN = SETTLED. A live card the user is reading sits at full opacity; a ghost
+  // whose fade-out completed was already cleared (see `done` below) and must stay gone.
+  // Returning 0 here kept a card invisible for the rest of its life: the tween cleared
+  // itself on completion, then every later frame read the empty record as "0% shown" —
+  // the fade-in played to full brightness and then the card vanished again.
+  if (!rec) return live ? 1 : 0;
+  if (rec.from == null) rec.from = live ? 0 : 1;
+  if (rec.to == null) rec.to = live ? 1 : 0;
+  const now = Date.now();
+  const done = now >= rec.at + Math.max(1, rec.dur);
+  if (done) {
+    const landed = rec.to == null ? 0 : rec.to;
+    state._pickerTween = null;
+    if (!live) state._pickerGhost = null;
+    return landed;
+  }
+  return Math.max(0, Math.min(1, tweenValue(rec, now)));
+}
+// TRUE WHILE A DISMISSED CARD IS STILL FADING. The ghost counts as an overlay (dimmed
+// backdrop, absorbed clicks) for exactly this window, so the dismissal never flashes
+// the composer live for a frame.
+//
+// THE WINDOW OUTLIVES THE TWEEN BY ONE TICK. The animation timer stops asking for frames
+// the moment `tweenLive` goes false — which is at `dur` exactly — while the frame that
+// SETTLES the tween (clears it and the ghost, paints the transcript) happens inside the
+// next composeFrame. Without the grace period the last painted frame still carried the
+// card at a sliver of opacity, and nothing ever repainted it: the dismissed area stayed
+// as blank cells until the pointer moved.
+function pickerFalling(state) {
+  if (!state._pickerGhost) return false;
+  if (reducedMotionOn(state)) return false;
+  const rec = state._pickerTween;
+  if (!rec) return false;
+  if (rec.to == null) return true;   // a fade-out settles inside the next frame
+  return tweenLive(rec, Date.now());
+}
+
+// A chrome surface that has just opened (the `/` menu, the `@` list, a panel) ANIMATES ITS ROWS
+// IN over this many milliseconds: the layout budget and the renderer both ask for the same count,
+// so the reserved rows and the drawn rows cannot disagree. The count is a RETAINED TWEEN per list,
+// so a search that changes the candidate count mid-open retargets from the rows on screen.
+const LIST_OPEN_MS = 250;
+function listOpenCap(state, full, stamp, key = 'list') {
+  const n = Math.max(0, Math.round(full) || 0);
+  if (!n || reducedMotionOn(state)) return n;
+  const bag = state._listTween || (state._listTween = {});
+  const now = Date.now();
+  const at = Number(stamp) || 0;
+  let rec = bag[key];
+  // THE STAMP IS THE CLOCK, NOT THE TWEEN. `refreshMenu` re-stamps `_menuOpenAt` every
+  // time the list goes closed → open, and each new stamp must restart the unfold: the
+  // old record's `at` described the PREVIOUS opening, so reusing it (when `to === n`
+  // matched and no retarget fired) skipped the animation entirely — the first open
+  // animated, every later open snapped straight to full height.
+  if (!rec || rec.to !== n || at && Math.abs(rec.openStamp - at) > 1) {
+    rec = at && now - at < LIST_OPEN_MS
+      ? { from: 0, to: n, at, dur: LIST_OPEN_MS, openStamp: at }
+      : { from: n, to: n, at: now - LIST_OPEN_MS, dur: LIST_OPEN_MS, openStamp: at };
+  }
+  bag[key] = rec;
+  return Math.max(0, Math.min(n, Math.floor(tweenValue(rec, now))));
+}
+
+/**
  * The transcript a NEW session opens with.
  *
  * THE MARK GOES FIRST, as an ordinary entry. It could have been drawn by the frame composer on the condition
@@ -3701,12 +4242,59 @@ export function startupChat(width, opts = {}) {
   const dir = opts.workspace || cfg.workspace || '';
   if (dir) rows.push(line(C.gray + dir + C.reset));
   rows.push('');
+  // One tip on the welcome card: nothing else is on screen yet and the user has not
+  // typed, so it gets read here before it joins the rotating status-row tips.
+  if (TIPS.length) {
+    const i = Math.floor(Math.random() * TIPS.length);
+    rows.push(C.gray + uiText(stripTipPrefix(TIPS[i])) + C.reset);
+  }
   return [{ role: 'rich', text: rows.join('\n') }];
 }
 
 export function composeFrame(state, cols, rows) {
   const w = Math.max(20, cols | 0);
   const h = Math.max(12, rows | 0);
+  // HOVER FADES: every hover highlight is an amount 0..1 eased per target; the ticker
+  // keeps repainting while one is still moving (see `tweensLive` in startTUI).
+  const reduced = reducedMotionOn(state);
+  const hAmt = (key, on) => (reduced ? (on ? 1 : 0) : hoverAmount(state, key, on));
+  // THE LIST SLIDES DOWN ON DISMISS: clearing `menuOpen`/`mentionOpen` used to drop the
+  // list rows in one frame, so the composer and every chrome below it TELEPORTED up.
+  // A GHOST keeps the last drawn window for LIST_OPEN_MS after the close stamp and the
+  // render path shrinks it row by row, the mirror image of the unfold that opened it.
+  // Opening a list again discards its ghost at once.
+  const syncGhost = (key, open, items, sel, offset, extra) => {
+    const ghostKey = '_' + key + 'Ghost';
+    const closeKey = '_' + key + 'CloseAt';
+    const snapKey = '_' + key + 'Snap';
+    const g = state[ghostKey];
+    if (open && items && items.length) {
+      // settled list: remember the window a later dismissal has to slide away
+      state[snapKey] = { items: items.slice(), sel, offset, ...extra };
+      state[ghostKey] = null;
+      state[closeKey] = 0;
+      return null;
+    }
+    if (!open) {
+      if (!g && state[snapKey]) {
+        state[ghostKey] = state[snapKey];
+        state[closeKey] = Date.now();
+      }
+      if (state[ghostKey]) {
+        const at = Number(state[closeKey]) || 0;
+        if (Date.now() - at >= LIST_OPEN_MS) {
+          state[ghostKey] = null;
+          state[closeKey] = 0;
+          state[snapKey] = null;
+          return null;
+        }
+        return { snap: state[ghostKey], closeAt: at };
+      }
+    }
+    return null;
+  };
+  const menuGhost = syncGhost('menu', state.menuOpen, state.menuList, state.menuSel || 0, state.menuOffset || 0, {});
+  const mentionGhost = syncGhost('mention', state.mentionOpen, state.mentionList, state.mentionSel || 0, state.mentionOffset || 0, {});
   // NOTE: no git call here. The render path only READS state._gitInfo; refreshing
   // it is driven by a 15s timer and by turn-end (see refreshGitInfo).
   // A full-screen takeover (kimi's screen-takeover) owns the ENTIRE screen: no
@@ -3723,7 +4311,8 @@ export function composeFrame(state, cols, rows) {
     // null when there is no pointer data, so an untouched screen stays plain.
     const hv = resolveHoverHit(state, hbs);
     if (hv && hv.row >= 0 && hv.row < lines.length) {
-      lines[hv.row] = tintRange(lines[hv.row], hv.col0, hv.col1 + 1);
+      const amt = reducedMotionOn(state) ? 1 : hoverAmount(state, 'hover', true);
+      lines[hv.row] = tintRange(lines[hv.row], hv.col0, hv.col1 + 1, amt);
     }
     return { ansi: '', lines, cursor: { row: 0, col: 0 }, cursorVisible: false,
              width: w, height: h, cursorRow: 0, cursorCol: 0, cursorShape: hideCursor(),
@@ -3774,7 +4363,12 @@ export function composeFrame(state, cols, rows) {
   // straight over it, so /personal and /set-system-prompt showed only a caret.
   // The question prompt is deliberately NOT a dialog: it is a box above the
   // composer, so the transcript stays visible (see the `state.question` block).
-  const dialog = state.editor || state.picker || state.form || state.panel || null;
+  // A GHOST PICKER (a dismissed picker still falling) still counts as an overlay
+  // for its 180ms exit: the backdrop stays dimmed and clicks stay absorbed until it
+  // has left the screen, so the dismissal does not flash the composer live.
+  const ghostPicker = pickerFalling(state);
+  const dialog = state.editor || state.picker || state.form || state.panel
+    || (ghostPicker ? {} : null);
 
 // TRUE TAKEOVER: an overlay that owns the whole body and REPLACES the composer.
 // The picker is deliberately excluded — it is a floating popup composited over the
@@ -3792,14 +4386,51 @@ const takeover = state.editor || state.panel || null;
 
   // ---- geometry ----
   const composer = composerLayout(state, insideW);
-  // ONE ROW PER INPUT ROW. It used to be `rows.length + 2` for the top and bottom rules; the composer is now a
-  // filled surface with no frame, so reserving those two rows would leave a gap above and below it.
-  // One row per input row, PLUS the separator rule above the composer.
-  // One row per input row, PLUS a rule above and below the composer.
-  const composerBoxH = takeover ? 0 : composer.rows.length + 2;
-  const menuItems = (state.menuOpen && state.menuList.length && !takeover)
-    ? Math.min(state.menuList.length, MAX_MENU) + 1
-    : 0;
+  // Cap the input box height so a long paste cannot push the transcript off screen; scroll
+  // the window to keep the caret's row inside it.
+  const COMPOSER_MAX_ROWS = 8;
+  state._composerScroll = Math.max(
+    0,
+    Math.min(Math.max(0, composer.rows.length - COMPOSER_MAX_ROWS), state._composerScroll || 0),
+  );
+  if (composer.caretRow < (state._composerScroll || 0)) state._composerScroll = composer.caretRow;
+  else if (composer.caretRow >= (state._composerScroll || 0) + COMPOSER_MAX_ROWS) {
+    state._composerScroll = composer.caretRow - COMPOSER_MAX_ROWS + 1;
+  }
+  const composerShown = Math.min(composer.rows.length, COMPOSER_MAX_ROWS);
+  // +2 for the two separator rules bounding the input.
+  const composerBoxH = takeover ? 0 : composerShown + 2;
+  // A CLOSED LIST STILL OCCUPIES ROWS WHILE ITS GHOST SLIDES DOWN; the same count has
+  // to drive the layout budget, the drawer and the caret, so the three cannot disagree.
+  // THE GHOST IS A RETAINED TWEEN TOO (`_listTween.<key>Ghost`): a list reopened mid-slide
+  // reverses from the rows still on screen rather than snapping back to full height.
+  const ghostRows = (g, key) => {
+    if (!g || !g.snap || !g.snap.items || !g.snap.items.length) return 0;
+    const n = Math.min(g.snap.items.length, MAX_MENU) + 1;
+    const bag = state._listTween || (state._listTween = {});
+    const now = Date.now();
+    const gk = key + 'Ghost';
+    let rec = bag[gk];
+    const expiry = Number(g.closeAt) + LIST_OPEN_MS;
+    // THE CLOSE STAMP IS THE CLOCK. `syncGhost` re-stamps `_menuCloseAt` on every
+    // closed → still-closed frame, and a NEW stamp must restart the descent: reusing
+    // the old record (its `at` described the FIRST close) meant a second dismissal
+    // showed no motion at all — the same class of bug the open path had.
+    const fresh = !rec || Math.abs((rec.closeStamp || 0) - Number(g.closeAt)) > 1;
+    if (fresh) {
+      const remain = Math.max(0, 1 - (now - Number(g.closeAt)) / LIST_OPEN_MS);
+      rec = { from: Math.ceil(n * remain), to: 0, at: now, dur: Math.max(1, expiry - now), kind: 'in-cubic', closeStamp: Number(g.closeAt) };
+    } else if (rec.to !== 0) {
+      rec = tweenTo(rec, 0, now, Math.max(1, expiry - now), 'in-cubic');
+      rec.closeStamp = Number(g.closeAt);
+    }
+    bag[gk] = rec;
+    return Math.max(0, Math.min(n, Math.round(tweenValue(rec, now))));
+  };
+  const menuItems = takeover ? 0
+    : (state.menuOpen && state.menuList.length)
+      ? listOpenCap(state, Math.min(state.menuList.length, MAX_MENU) + 1, state._menuOpenAt, 'menu')
+      : ghostRows(menuGhost, 'menu');
   // The notice no longer reserves a row: it is drawn ON the context row (see the
   // bottom of this function), so `noticeH` only selects the colour there.
 const noticeH = state.notice ? 1 : 0;
@@ -3811,7 +4442,8 @@ const noticeH = state.notice ? 1 : 0;
   // The todo and queue panels sit directly above the composer, so they stay visible
 // under a picker for the same reason the composer does — a popup covers the
 // transcript, not the controls.
-const todoH = takeover ? 0 : todoPanelHeight(state);
+const todoCompact = !takeover && h < 18 && !!(state.todos && state.todos.length);
+const todoH = takeover || todoCompact ? 0 : todoPanelHeight(state);
 const queueH = takeover ? 0 : queuePanelHeight(state);
   // The side-thread box takes its rows OUT of the transcript, the same way the queue
   // panel does — otherwise it would overlap the chat.
@@ -3829,9 +4461,10 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // The `@file` list occupies the same rows as the `/` menu, so it counts against
   // the same budget — otherwise the frame overflows and the top trim eats the
   // transcript. Only one of the two can be open at a time (see refreshMention).
-  const mentionItems = (state.mentionOpen && state.mentionList.length && !takeover)
-    ? Math.min(state.mentionList.length, MAX_MENU) + 1
-    : 0;
+  const mentionItems = takeover ? 0
+    : (state.mentionOpen && state.mentionList.length)
+      ? listOpenCap(state, Math.min(state.mentionList.length, MAX_MENU) + 1, state._mentionOpenAt, 'mention')
+      : ghostRows(mentionGhost, 'mention');
   const chromeH = todoH + queueH + btwH + workingH + composerBoxH + menuItems + mentionItems + STATUS_H + CTX_H;
   // NOTE the extra `- 1`: `bodyH` below is clamped to a MINIMUM of 1 row, so that
   // row has to be reserved here too. Without it the total came out one over and
@@ -3875,7 +4508,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // the opposite of what the rule is for. A name that wraps makes the name SEVERAL rows, so the rule is the LAST
   // row rather than row 1.
   if (topH && !state.editor && !state.panel) {
-    const band = renderTitleBar(state, w, state.titleHover, topH - 1);
+    const band = renderTitleBar(state, w, hAmt('title', state.titleHover), topH - 1);
     const titleTop = lines.length;
     for (let r = 0; r < band.length - 1; r++) addHit(titleTop + r, 0, w - 1, { kind: 'titleBar' });
     addHit(titleTop + band.length - 1, 0, w - 1, { kind: 'titleResize' });
@@ -4047,7 +4680,13 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       const types = (f.types && f.types.length) ? f.types : PROTOCOL_TYPES;
       const typeActive = f.fieldIdx === fields.length;
       const labelW = visualCol(`${f.typeLabel}:`.padEnd(f.labelW + 1));
-      let colCursor = labelW;
+      // THE OPTIONS START AFTER THE LABEL. `typeLabel` renders `padEnd(f.labelW + 1)` —
+      // the label, its colon, and one separating space — so the first option opens at
+      // column `labelW + 1`, not `labelW`. Starting the cursor a column early shifted
+      // every hitbox one left, and the last character of each option fell outside its
+      // own hover tint (the trailing `s` of "OpenAI Responses" stayed grey under the
+      // pointer).
+      let colCursor = labelW + 1;
       typeOpts = types.map((t) => {
         const brick = (t === f.type && typeActive ? '> ' : '') + t;
         const cw = visualCol(brick);
@@ -4073,10 +4712,25 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // the field hitboxes stay BODY-relative until then.
     popupCard = { body, fieldBodyRows, typeBodyRow, typeOpts, anchor: null };
   }
-  if (state.picker) {
-    const pick = state.picker;
-    const query = state.pickerQuery || '';
-    const list = pickerFiltered(state);
+  // THE GHOST CARD: a dismissed picker is captured under `state._pickerGhost` so it can drop
+  // off the bottom edge while the transcript behind it comes back. It renders from the capture
+  // — the same body the live picker would draw — and its exit progress is `_pickerClosedAt`.
+  //
+  // THE TWEEN SETTLES BEFORE THE BODY DECISION. `pickerOpacity` clears the tween and the
+  // ghost when the fade-out lands; letting that happen at the opacity read (further down)
+  // left THIS frame drawing the card at its final (invisible) opacity while the NEXT tick
+  // saw no tween and never repainted — the cleared area stayed as blank cells until the
+  // pointer moved. Settling here makes the landing frame the transcript itself.
+  if (!state.picker && state._pickerGhost) pickerOpacity(state, false);
+  const pickerBody = state.picker
+    ? state.picker
+    : (pickerFalling(state) ? state._pickerGhost : null);
+  if (pickerBody) {
+    const pick = pickerBody;
+    const query = state.picker ? (state.pickerQuery || '') : (pick._query || '');
+    const list = state.picker
+      ? pickerFiltered(state)
+      : (pick._items || []);
     const selIdx = Math.max(0, Math.min(list.length - 1, pick.sel || 0));
     // A rule row starts as a SENTINEL: the popup box is narrower than the
     // terminal, so a full-width rule computed here would not fit. The overlay
@@ -4084,10 +4738,24 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const RULE = { __rule: true };
     const titleSuffix = pick.searchable === false ? '' : ` (${tr('tui.hint.typeToSearch', 'type to search')})`;
     const hintText = pick.hint || tr('tui.hint.navSelect', '↑↓ navigate · Enter select · Esc cancel');
+    // A long hint is one string row, and the card sizes itself to its widest row — a hint
+    // of six chords would set the card's width. Split at the `·` separators into two
+    // rows so the list items, not the hint, decide the card width.
+    const hintRows = (() => {
+      const segs = hintText.split('·').map((s) => s.trim()).filter(Boolean);
+      if (segs.length < 4) return [hintText];
+      const mid = Math.ceil(segs.length / 2);
+      const l = segs.slice(0, mid).join(' · ');
+      const r = segs.slice(mid).join(' · ');
+      // Only when splitting actually narrows the widest row: a 3+2 split of six short
+      // chords helps; a 2+1 split of three long phrases may not.
+      if (Math.max(visualCol(l), visualCol(r)) >= visualCol(hintText) - 4) return [hintText];
+      return [l, r];
+    })();
     const body = [
       col(pick.title || '', C.cyan + C.bold) + col(titleSuffix, C.gray),
       RULE,
-      col(hintText, C.gray),
+      ...hintRows.map((hr) => col(hr, C.gray)),
       '',
     ];
     // The caret stays BODY-RELATIVE here; the overlay step converts it to an
@@ -4111,12 +4779,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     let catBodyRow = -1;
     const catTabs = [];
     if (pick.categories && pick.categories.length > 1) {
-      const allItems = state.picker.items || [];
+      const allItems = pick.items || [];
       const cats = pick.categories;
       catBodyRow = body.length;
       body.push({
         __categories: true,
-        active: state.pickerCategory || cats[0],
+        active: (state.picker ? state.pickerCategory : pick._category) || cats[0],
         segments: cats.map((name, ci) => ({
           label: name,
           // Item count, so a tab says how much is behind it.
@@ -4344,8 +5012,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
         let fg;
         if (onThumb) {
           if (state.sbDrag) fg = C.scrollThumbActiveFg;
-          else if (state.sbHover) fg = C.scrollThumbHoverFg;
-          else fg = C.scrollThumbFg;
+          else {
+            // Hover fades between the resting thumb colour and the hover shade instead of
+            // flipping in one frame.
+            const a = hAmt('sb', state.sbHover);
+            fg = a <= 0 ? C.scrollThumbFg : a >= 1 ? C.scrollThumbHoverFg : mixEsc(C.scrollThumbFg, C.scrollThumbHoverFg, a);
+          }
         } else {
           fg = C.scrollTrackFg;
         }
@@ -4556,6 +5228,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // clamping to it pulled the card upwards on any frame with a short transcript,
     // which is exactly the tall-terminal case it was supposed to centre on.
     const at = Math.max(0, Math.min(h - fit.length, top));
+    // THE CARD FADES ON ONE RETAINED TWEEN: a fresh open fades the layer in, a dismissal
+    // fades it out, and a card reopened mid-fade reverses from the opacity on screen.
+    // The layer stays at its resting row the whole time; only its transparency moves.
+    const exiting = !state.picker && !!state._pickerGhost;
+    const opacity = pickerOpacity(state, !exiting);
+    const atDraw = at;
     // The card is a floating LAYER, composited cell-by-cell onto the row.
     //
     // It used to be `lines[r] = fit[i]`, a whole-string replacement, which also erased
@@ -4571,22 +5249,23 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       const cells = parseCells(row);
       for (let i = 0; i < cells.length; i++) {
         cells[i] = { ...cells[i], style: PANEL_BG + cells[i].style };
+        if (opacity < 1) cells[i] = fadeCell(cells[i], opacity);
       }
       return cells;
     });
-    pickerCard = { at, padLeft, boxW, height: fit.length, layer };
+    pickerCard = { at: atDraw, padLeft, boxW, height: fit.length, layer, opacity };
     // The card's rows, BODY-relative here and corrected with the same topPad/topTrim
     // as every other hitbox below. Recorded so the hitbox assembly step can drop the
     // controls UNDERNEATH the card: an overlay is modal, so a pointer inside it must
     // not tint or operate the transcript/composer behind it.
-    overlayCardRows = [at, at + fit.length - 1];
+    overlayCardRows = [atDraw, atDraw + fit.length - 1];
     // Panel-relative row/column of the CONTENT. `body` index 0 is the panel's blank
     // top pad row, and the rows are `' ' + text + ' '`, so the text starts one column in:
     //   row   at + 1 + bodyRow   (the +1 skips the blank pad row pushed above)
     //   col   padLeft + 1        (the +1 skips the leading pad space)
     // There is no border any more, so the old `+2` for the wall glyph is gone: using it
     // would have shifted every hover tint and click one column to the right.
-    const rowOf = (bodyRow) => at + 1 + bodyRow;
+    const rowOf = (bodyRow) => atDraw + 1 + bodyRow;
     const col0 = padLeft;
     const col1 = padLeft + boxW - 1;
     const contentCol0 = padLeft + 1;
@@ -4601,7 +5280,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // Everything registered BEFORE this point belongs to the transcript behind the
     // card; those hits are dropped once every row is known (see the hitbox assembly
     // step at the end of this function, which is where `overlayTop` is applied).
-    for (let i = 0; i < fit.length; i++) addHit(at + i, col0, col1, { kind: 'pickerBody' });
+    for (let i = 0; i < fit.length; i++) addHit(atDraw + i, col0, col1, { kind: 'pickerBody' });
     // Row-wide box hit FIRST: a click on the title/hint/border is INSIDE the
     // dialog (absorbed, no action) — only a click outside the box dismisses.
     // Both hitAt and resolveHoverHit iterate BACKWARD (last registered wins),
@@ -4612,7 +5291,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // Everything registered BEFORE this point belongs to the transcript behind the
     // card; those hits are dropped once every row is known (see the hitbox assembly
     // step at the end of this function, which is where `overlayTop` is applied).
-    for (let i = 0; i < fit.length; i++) addHit(at + i, col0, col1, { kind: 'pickerBody' });
+    for (let i = 0; i < fit.length; i++) addHit(atDraw + i, col0, col1, { kind: 'pickerBody' });
     if (ov.itemBodyRows) {
       ov.itemBodyRows.forEach((bi, j) => addHit(rowOf(bi), contentCol0, contentCol1, { kind: 'pickerItem', index: ov.first + j }));
     }
@@ -4892,11 +5571,14 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       // Keep the stamp for one fade so the return to orange is smooth too.
       if (Date.now() - state.compactingSince > COMPACT_FADE_MS) state.compactingSince = null;
     }
-    const compactT = state.compactingSince
+    const compactRaw = state.compactingSince
       ? (state.compacting
         ? Math.min(1, (Date.now() - state.compactingSince) / COMPACT_FADE_MS)
         : Math.max(0, 1 - (Date.now() - state.compactingSince) / COMPACT_FADE_MS))
       : (state.compacting ? 1 : 0);
+    // Nonlinear: smoothstep eases both ends and is nearly flat at zero, so the very first
+    // frame is still exactly orange (a cubic ease-out crosses a rounding step immediately).
+    const compactT = compactRaw <= 0 ? 0 : compactRaw >= 1 ? 1 : compactRaw * compactRaw * (3 - 2 * compactRaw);
     const mixRgb = (a, b, t) => [
       Math.round(a[0] + (b[0] - a[0]) * t),
       Math.round(a[1] + (b[1] - a[1]) * t),
@@ -4954,7 +5636,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       // Halved from 0.5s each. A full second of the row still typing itself out delayed the point
       // where the user could tell the turn had started, and the swaths of time are what the pulse
       // below is for — the entry animation only has to get the phrase on screen.
-      const DUR = 500;
+      const DUR = 250;
       const t = Math.min(1, (Date.now() - state.startAnim.start) / DUR);
       const phase = t < 0.5 ? 'type' : 'color';
       const phaseT = t < 0.5 ? t * 2 : (t - 0.5) * 2; // 0→1 within each phase
@@ -5026,7 +5708,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // phrase one character at a time; once the phrase is fully covered, the
     // rest of the final text is simply appended. The whole row fades to grey.
     else if (state.finishAnim) {
-      const DUR = 500;
+      const DUR = 250;
       const t = Math.min(1, (Date.now() - state.finishAnim.start) / DUR);
       const wordFrom = state.finishAnim.wordFrom || '';
       const wordTo = state.finishAnim.wordTo || 'turn took';
@@ -5129,7 +5811,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     }
   }
 
-  if (!takeover && state.todos && state.todos.length) {
+  if (!takeover && todoH > 0) {
     // ONLY THE HEADER IS THE DRAG HANDLE, not the whole panel.
     //
     // This registered `addHit(todoTopRow, 0, w - 1)` — the entire width of the panel's first row — and the
@@ -5137,7 +5819,21 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // every control that happened to land on it: a slash-menu item, a picker row, a status segment. "It clicks
     // into the queue instead" is exactly that. The handle is the rule and its title line.
     const todoTopRow = lines.length;
-    const todoPanel = renderTodoPanel(state, w, state.todoResizeHover, state.todoResizeDrag);
+    // Hover fades in and out on the rule. The rows drawn come from the live list, or —
+    // while the panel is FOLDING away after its list emptied or finished — from the LAST
+    // drawn snapshot, sliced to the height the retained tween still reserves. Without
+    // the snapshot the panel vanished in one frame because its state was already empty.
+    const todoLive = renderTodoPanel(state, w, hAmt('todoRule', state.todoResizeHover), state.todoResizeDrag);
+    let todoPanel = todoLive;
+    if (todoLive.length) state._todoLastRows = todoLive.slice();
+    else if (state._todoLastRows && state._todoLastRows.length) todoPanel = state._todoLastRows.slice(0, todoH);
+    // THE DRAWN PANEL MUST FILL ITS RESERVED ROWS. The layout budget above already took
+    // `todoH` rows out of the body, and while a resize tween shrinks the panel the drawn
+    // rows come from the NEW target (smaller) while `todoH` is still the tween's in-between
+    // value — so the frame came out shorter than the terminal and `topPad` pushed blank rows
+    // above the title band: dragging the boundary down visibly dragged the title down with
+    // it. Padding to `todoH` keeps the total exact.
+    while (todoPanel.length < todoH) todoPanel.push(' '.repeat(w));
     // The rule and the `  Todo` line are the grab area; the item rows below are not.
     // A dialog floats over these rows. Keeping the drag hitbox live let the todo rule
     // "pass through" the dialog and swallow clicks on the picker/menu item above it —
@@ -5148,18 +5844,26 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       addHit(todoTopRow + r, 0, w - 1, { kind: 'todoResize' });
     }
     for (const l of todoPanel) lines.push(l);
+    if (todoPanel.length <= 1) state._todoLastRows = null;
   }
 
   // Queued (not yet sent) messages, directly above the composer: these are what
   // Ctrl-S steers into the running turn. See renderQueuePanel.
-  if (!takeover && state.queued && state.queued.length) {
-    // Same rule as the todo panel: the header is the handle, not every row.
+  if (!takeover && queueH > 0) {
+    // Only the TOP RULE is the drag handle, never the header or the first message.
     const queueTopRow = lines.length;
-    const queuePanel = renderQueuePanel(state, w, state.queueResizeHover, state.queueResizeDrag);
-    for (let r = 0; r < Math.min(2, queuePanel.length) && !dialog; r++) {
-      addHit(queueTopRow + r, 0, w - 1, { kind: 'queueResize' });
+    const queueLive = renderQueuePanel(state, w, hAmt('queueRule', state.queueResizeHover), state.queueResizeDrag);
+    let queuePanel = queueLive;
+    if (queueLive.length) state._queueLastRows = queueLive.slice();
+    else if (state._queueLastRows && state._queueLastRows.length) queuePanel = state._queueLastRows.slice(0, queueH);
+    // Same padding rule as the todo panel: a shrinking resize tween must not leave the
+    // frame shorter than the terminal, or the title band moves down with the drag.
+    while (queuePanel.length < queueH) queuePanel.push(' '.repeat(w));
+    if (queuePanel.length > 0 && !dialog) {
+      addHit(queueTopRow, 0, w - 1, { kind: 'queueResize' });
     }
     for (const l of queuePanel) lines.push(l);
+    if (queuePanel.length <= 1) state._queueLastRows = null;
   }
 
 
@@ -5264,15 +5968,21 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // NO FILLED SURFACE. The input is separated from the transcript by the rule above it and from the status
     // line by the rule below; a grey block on top of that was a second, heavier boundary saying the same
     // thing. The prompt glyph and the text colours carry the rest.
-    for (let ri = 0; ri < composer.rows.length; ri++) {
+    // Only COMPOSER_MAX_ROWS rows are drawn; `rowIdx` keeps its full layout index so click-to-caret
+    // and selection offsets stay absolute.
+    const winStart = state._composerScroll || 0;
+    const winEnd = Math.min(composer.rows.length, winStart + COMPOSER_MAX_ROWS);
+    const hiddenAbove = winStart;
+    for (let ri = winStart; ri < winEnd; ri++) {
       addHit(lines.length, 0, cInner, { kind: 'composerRow', rowIdx: ri });
       // Colour the prompt glyph like the transcript's user marker and keep the typed TEXT white. The prefix is the
       // first `> ` of the row (the continuation rows are padded with spaces instead).
       const rawRow = composer.rows[ri];
       // Which chip the pointer is over, if any. `state.pasteHover` is the paste NUMBER, set by the mousehover
       // handler from the same index maths the expand gesture uses, so the highlight and the click can never
-      // disagree about which chip they mean.
-      const styledRow = highlightCommandName(highlightPasteMarkers(rawRow, state.pasteHover));
+      // disagree about which chip they mean. The accent fades in and out over 140ms (hoverAmount).
+      const pasteAmt = state.pasteHover == null ? 0 : hAmt(`paste:${state.pasteHover}`, true);
+      const styledRow = highlightCommandName(highlightPasteMarkers(rawRow, state.pasteHover, C.bg, pasteAmt));
       const pre = composerInput(state).prefix;
       const textW = Math.max(1, cInner - 2);
       // Apply composer text selection highlight if a selection is active.
@@ -5306,7 +6016,33 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
           : textPart;
         rowAnsi = ' ' + indent + C.white + fitAnsi(highlighted, Math.max(1, textW - contWidth)) + ' ';
       }
+      if (ri === winStart && hiddenAbove > 0) {
+        const tag = ` +${hiddenAbove} above `;
+        const room = insideW + 2 - visualCol(rowAnsi) - 2;
+        if (visualCol(tag) <= room) {
+          rowAnsi = fitAnsi(rowAnsi, insideW + 2 - visualCol(tag)) + col(tag, C.gray);
+        }
+      }
       lines.push(fitAnsi(rowAnsi, insideW + 2));
+    }
+    // A placeholder drawn INSIDE the empty composer row would overlap the caret, which sits
+    // right after the prompt glyph, so it is offset past it and drawn only when the input
+    // is empty and no completion menu covers the row.
+    if (!(state.input || '') && !state.menuOpen && !state.mentionOpen) {
+      let hint = '';
+      const runningCount = (state.tasks && typeof state.tasks === 'object')
+        ? Object.values(state.tasks).filter((t) => t && t.status === 'running').length
+        : 0;
+      if (runningCount > 0) {
+        hint = tr('tui.placeholder.tasks', 'Ctrl+T or /tasks to view {n} running task(s)', { n: runningCount });
+      } else if (!(state.chat || []).some((m) => m && m.role === 'user')) {
+        hint = tr('tui.placeholder.start', '/help for commands · @ to mention a file');
+      }
+      if (hint) {
+        const idx = lines.length - 1;
+        // Offset past the caret cell so the block caret does not cover the first letter.
+        lines[idx] = fitAnsi(' ' + col(composerInput(state).prefix, C.cyan) + '  ' + col(hint, C.gray), insideW + 2);
+      }
     }
     // AND THE RULE UNDER IT, mirroring the one above: the input is bounded by two faint rules, so it reads as a
     // field between the conversation and the status line rather than as a block touching both.
@@ -5319,18 +6055,31 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // The row is `│ content │`, and `insideW` is `w - 2`, so the content gets two columns less.
   const mInner = Math.max(1, insideW - 2);
   const menuRow = (content) => MPAD + col('│', C.border) + ' ' + fitAnsi(content, mInner) + ' ' + col('│', C.border);
-  if (state.menuOpen && state.menuList.length && !takeover) {
-    const totalMatches = state.menuList.length;
-    const sel = state.menuSel + 1;
-    const off = state.menuOffset || 0;
-    const shown = state.menuList.slice(off, off + MAX_MENU);
+  // THE LIST UNFOLDS IN: on the frames right after it opens, only the rows that have reached
+  // their place are drawn, and the layout budget (menuItems) reserves the same count.
+  // A GHOST after dismissal draws the snapshot's first rows with the SAME cap, shrinking as
+  // the composer descends — the closed list slides down instead of vanishing.
+  const menuLive = state.menuOpen && state.menuList && state.menuList.length;
+  const menuSrc = menuLive ? state.menuList : (menuGhost && menuGhost.snap ? menuGhost.snap.items : null);
+  const menuCap = menuLive
+    ? listOpenCap(state, Math.min(menuSrc.length, MAX_MENU) + 1, state._menuOpenAt, 'menu')
+    : ghostRows(menuGhost, 'menu');
+  if (menuSrc && menuSrc.length && !takeover && menuCap > 0) {
+    const menuSel = menuLive ? state.menuSel : (menuGhost.snap.sel || 0);
+    const menuOff = menuLive ? (state.menuOffset || 0) : (menuGhost.snap.offset || 0);
+    const menuTop = lines.length;
+    const totalMatches = menuSrc.length;
+    const sel = menuSel + 1;
+    const off = menuOff;
+    const shown = menuSrc.slice(off, off + MAX_MENU);
     // The second level lists ARGUMENT words, whose `name` is only the completion
     // SUFFIX. Showing "reshold" for `/auto-trim th` would be nonsense, so the row
     // displays the WHOLE word (prefix + suffix) while still inserting just the
     // suffix. `_argWord` marks which level a row belongs to.
     const isArgLevel = shown.some((c) => c._argWord);
     shown.forEach((cmd, j) => {
-      const selected = off + j === state.menuSel;
+      if (lines.length - menuTop >= menuCap - 1) return;
+      const selected = off + j === menuSel;
       const mark = selected ? col('> ', C.cyan) : '  ';
       const label = isArgLevel && cmd._argWord
         ? (cmd._argPrefix || '') + cmd.name
@@ -5349,30 +6098,41 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       // `description` for a skill completion, `desc` for a command: both spellings exist, so accept either.
       const descText = cmd.desc || cmd.description || '';
       const desc = highlightMatches(descText, typed, selected);
-      addHit(lines.length, 2, mInner, { kind: 'menuItem', index: off + j });
+      if (menuLive) addHit(lines.length, 2, mInner, { kind: 'menuItem', index: off + j });
       lines.push(menuRow(mark + nameField + hint + ' '.repeat(pad) + desc));
     });
     const footer = isArgLevel
       ? `(${sel}/${totalMatches})  ${tr('tui.hint.insertDismiss', 'Enter or Tab to insert · Esc to dismiss')}`
       : `(${sel}/${totalMatches})`;
-    lines.push(menuRow(col(footer, C.gray)));
+    if (lines.length - menuTop < menuCap) lines.push(menuRow(col(footer, C.gray)));
   }
 
   // Inline `@file` candidate list — the same widget as the `/` menu above, so the
   // two read as one mechanism. Shows the path, dims the directory prefix of a
   // nested entry so the BASENAME is what your eye lands on.
-  if (state.mentionOpen && state.mentionList.length && !takeover && !state.menuOpen) {
-    const totalMatches = state.mentionList.length;
-    const sel = state.mentionSel + 1;
+  const mentionLive = state.mentionOpen && state.mentionList && state.mentionList.length
+    && !(state.menuOpen && state.menuList && state.menuList.length);
+  const mentionSrc = mentionLive ? state.mentionList : (mentionGhost && mentionGhost.snap ? mentionGhost.snap.items : null);
+  const mentionCap = mentionLive
+    ? listOpenCap(state, Math.min(mentionSrc.length, MAX_MENU) + 1, state._mentionOpenAt, 'mention')
+    : ghostRows(mentionGhost, 'mention');
+  if (mentionSrc && mentionSrc.length && !takeover && mentionCap > 0) {
+    const mentionSel = mentionLive ? state.mentionSel : (mentionGhost.snap.sel || 0);
+    const mentionTop = lines.length;
+    const totalMatches = mentionSrc.length;
+    const sel = mentionSel + 1;
     // Render the VISIBLE WINDOW, but decide "is this row the selected one" by the
     // entry's GLOBAL index. The window start is re-derived here from the selection
     // rather than trusted from state: whatever offset the caller left behind, the
     // selected row is inside the slice, so it is always the one that highlights.
-    const off = windowOffset(state.mentionSel, state.mentionOffset, totalMatches);
-    const shown = state.mentionList.slice(off, off + MAX_MENU);
+    const off = mentionLive
+      ? windowOffset(mentionSel, state.mentionOffset, totalMatches)
+      : (mentionGhost.snap.offset || 0);
+    const shown = mentionSrc.slice(off, off + MAX_MENU);
     shown.forEach((it, j) => {
+      if (lines.length - mentionTop >= mentionCap - 1) return;
       const globalIndex = off + j;
-      const selected = globalIndex === state.mentionSel;
+      const selected = globalIndex === mentionSel;
       const mark = selected ? col('> ', C.cyan) : '  ';
       const rel = String(it.rel || it.label || '');
       const isDir = !!it.isDir;
@@ -5384,10 +6144,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       // longer a split, so the row reads as one selected (or unselected) item.
       const label = col(rel, selected ? (C.cyan + C.bold) : C.gray);
       const pad = Math.max(2, 40 - visualCol(rel));
-      addHit(lines.length, 2, mInner, { kind: 'mentionItem', index: globalIndex });
+      if (mentionLive) addHit(lines.length, 2, mInner, { kind: 'mentionItem', index: globalIndex });
       lines.push(menuRow(mark + label + ' '.repeat(pad)));
     });
-    lines.push(menuRow(col(`(${sel}/${totalMatches})  ${tr('tui.hint.insertDismiss', 'Enter or Tab to insert · Esc to dismiss')}`, C.gray)));
+    if (lines.length - mentionTop < mentionCap) {
+      lines.push(menuRow(col(`(${sel}/${totalMatches})  ${tr('tui.hint.insertDismiss', 'Enter or Tab to insert · Esc to dismiss')}`, C.gray)));
+    }
   }
 
   const cwd = state.cwd || '';
@@ -5405,6 +6167,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // Plan's cyan. PTC comes first: it narrows the toolset harder than any of the others, and a user who turned it on
   // needs to see that from the status line alone.
   const modeBadge = state.ptcMode ? col('PTC', C.orange + C.bold)
+    : state.vibe ? col('Vibe', C.spring + C.bold)
     : state.plan ? col('Plan', C.cyan + C.bold)
     : state.focus ? col('Focus', C.blue + C.bold)
     : state.swarm ? col('Swarm', C.spring + C.bold)
@@ -5506,7 +6269,10 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     }),
     C.white,
   );
-  const statusRight = countsRight;
+  let statusRight = countsRight;
+  if (todoCompact && !state.picker && !state.form) {
+    statusRight = todoCompactLine(state.todos, Math.max(20, Math.floor(w * 0.45)));
+  }
   // Plugin TUI widgets render into the status bar's right side.
   try { const wid = renderWidgets(); if (wid) statusRight && (statusRight += '   '); if (wid) statusRight = (statusRight || '') + wid; } catch {}
   lines.push(justify(statusLeft, statusRight, w));
@@ -5559,12 +6325,22 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   // one thing on screen that must not be missed, and a slot already exists: the left of the
   // tip row. Giving it a row of its own pushed the bar up and moved the notice out of the
   // place the eye already looks for it.
+  const noticeText = noticeH ? col(noticeTyped(state), noticeFade(state)) : '';
   const leftText = state.confirmExit
     ? col(fitAnsi('Press Ctrl+C again to exit', w - visualCol(tipText) - 2), C.yellow)
     : (segCaption
       ? col(segCaption, C.white)
-      : (noticeH ? col(state.notice, state.noticeKind === 'error' ? C.red : C.gray) : ''));
-  lines.push(justify(leftText, tipText, w));
+      : noticeText);
+  if (state.transcriptFind) {
+    const tf = state.transcriptFind;
+    const label = `${uiText('Find: ')}${tf.query}  `;
+    const countText = tf.query
+      ? (tf.matches.length ? `${tf.cur + 1}/${tf.matches.length}` : uiText('no matches'))
+      : uiText('Enter next · ↑ prev · Esc close');
+    lines.push(fitAnsi(col('  ' + label, C.cyan) + col(countText, tf.matches.length || !tf.query ? C.gray : C.red), w));
+  } else {
+    lines.push(justify(leftText, tipText, w));
+  }
 
 
   // Normalize EVERY row to exactly `w` columns BEFORE anything composites onto it.
@@ -5654,7 +6430,8 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     cursorVisible = false;
   } else {
     const menuH = (state.menuOpen && state.menuList.length && !dialog)
-      ? Math.min(state.menuList.length, MAX_MENU) + 1 : 0;
+      ? listOpenCap(state, Math.min(state.menuList.length, MAX_MENU) + 1, state._menuOpenAt, 'menu')
+      : ghostRows(menuGhost, 'menu');
     // The `@file` list occupies the same rows as the `/` menu, and it pushes the
     // composer UP by exactly that many. This formula derives the caret's screen row
     // from the chrome BELOW the composer, so leaving the list out of `bottomChrome`
@@ -5662,7 +6439,8 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // several rows below the text it was editing. Must mirror `mentionItems` in the
     // layout budget above.
     const mentionH = (state.mentionOpen && state.mentionList.length && !dialog)
-      ? Math.min(state.mentionList.length, MAX_MENU) + 1 : 0;
+      ? listOpenCap(state, Math.min(state.mentionList.length, MAX_MENU) + 1, state._mentionOpenAt, 'mention')
+      : ghostRows(mentionGhost, 'mention');
     // The confirm prompt is NOT a term here: it shares the tip row, which is already inside
     // STATUS_H, so counting it made the caret jump up a line every time Ctrl+C was pressed.
     const bottomChrome = STATUS_H + CTX_H + menuH + mentionH;
@@ -5696,13 +6474,14 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     // surface is meant to look: the text stops, then the panel starts.
     const gutterL = pickerCard.padLeft - 1;
     const gutterR = pickerCard.padLeft + pickerCard.boxW;
-    // Pass 1 — recede the backdrop. The card's own cells are left alone; only the
-    // columns AROUND it are dimmed, so it reads as a hole punched in a dimmed screen.
+    // Pass 1 — recede the backdrop by the SAME opacity the card carries, so opening
+    // fades the whole scene in and dismissal fades it out together.
+    const backDim = pickerCard.opacity != null ? pickerCard.opacity : 1;
     for (let r = 0; r < lines.length; r++) {
       if (lines[r] == null) continue;
       const inCard = r >= at && r < at + pickerCard.height;
-      if (!inCard) { lines[r] = dimRange(lines[r], 0, w); continue; }
-      lines[r] = dimRange(dimRange(lines[r], 0, pickerCard.padLeft), pickerCard.padLeft + pickerCard.boxW, w);
+      if (!inCard) { lines[r] = dimRange(lines[r], 0, w, backDim); continue; }
+      lines[r] = dimRange(dimRange(lines[r], 0, pickerCard.padLeft, backDim), pickerCard.padLeft + pickerCard.boxW, w, backDim);
       // The gutters are cleared AFTER the dimming, never before: blanking resets a
       // cell's style, so a blank written first would simply be dimmed again.
       if (gutterL >= 0) lines[r] = blankRange(lines[r], gutterL, gutterL + 1);
@@ -5718,34 +6497,114 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     }
   }
 
-  if (state.hoverHit) {
-    // The hover target is a SCREEN ROW captured when the mouse last moved, and it is
-    // only updated by the next mouse event — so a repaint that moves content under a
-    // stationary pointer left the highlight on whatever text slid into that row
-    // (hover a line, let a streamed reply or an interrupt notice arrive, and unrelated
-    // text kept the tint). Resolve against the LAST POINTER POSITION using THIS frame's
-    // hitboxes instead, and when there is no pointer data to resolve with, DROP the
-    // highlight: a stale screen row is never a safe thing to draw from.
+  {
+    // Hover tint, resolved EVERY frame from the current pointer against this frame's
+    // hitboxes (a repaint that moves content under a stationary pointer must move the
+    // highlight with it). It runs after the picker layer on purpose: the card is opaque,
+    // so tinting first and painting the card over it hid the highlight completely.
     //
-    // It runs after the picker layer on purpose: the card is opaque, so tinting first
-    // and painting the card over it hid the highlight completely.
+    // HOVER FADES: a 0..1 amount is retained per target and EASED, so entering blends in
+    // and LEAVING fades out on the row it last occupied instead of cutting in one frame.
+    // The fade-out is driven here even when the pointer has already left (hoverHit null):
+    // the last span lives in `state._hoverFade` until its amount reaches 0.
     const hv = resolveHoverHit(state, hitboxes);
+    const reduced = reducedMotionOn(state);
     if (hv && hv.row >= 0 && hv.row < lines.length) {
+      const key = `${hv.row}:${hv.col0}:${hv.col1}`;
+      // A DIFFERENT TARGET THAN THE LAST ONE FADES THE OLD ONE OUT. The pointer moving
+      // from one hitbox to another must reverse the previous span (hoverAmount with on
+      // false) at the same time as the new one fades in — otherwise the old highlight
+      // stays fully lit for the rest of its life, because nothing ever retargets its
+      // tween. The dying span is drawn only while it is still visible.
+      if (state._hoverFade && state._hoverFade.key !== key) {
+        const dying = state._hoverFade;
+        const outAmt = reduced ? 0 : hoverAmount(state, dying.key, false);
+        if (outAmt > 0 && dying.row >= 0 && dying.row < lines.length && dying.row !== hv.row) {
+          lines[dying.row] = tintRange(lines[dying.row], dying.col0, dying.col1 + 1, outAmt);
+        }
+      }
+      const amt = reduced ? 1 : hoverAmount(state, key, true);
       // `col1` is the LAST included column (see hitAt), but tintRange takes a
       // half-open [col0, col1) range — without the +1 the final column of every
       // hover target stayed un-tinted.
-      lines[hv.row] = tintRange(lines[hv.row], hv.col0, hv.col1 + 1);
+      lines[hv.row] = tintRange(lines[hv.row], hv.col0, hv.col1 + 1, amt);
+      state._hoverFade = { row: hv.row, col0: hv.col0, col1: hv.col1, key };
+    } else if (state._hoverFade) {
+      const f = state._hoverFade;
+      const amt = reduced ? 0 : hoverAmount(state, f.key, false);
+      if (amt > 0 && f.row >= 0 && f.row < lines.length) {
+        lines[f.row] = tintRange(lines[f.row], f.col0, f.col1 + 1, amt);
+      } else {
+        state._hoverFade = null;
+      }
+    }
+  }
+
+  // Back-to-bottom chip at the bottom-right of the chat area, shown only while scrolled
+  // up. A filled chip rather than box-drawing glyphs: `╭ ╰` and `↓` are ambiguous-width.
+  {
+    const total = state._chatTotal || 0;
+    const bodyTop = state._bodyScreenTop;
+    const bodyH = state._bodyH || 0;
+    const scrolledUp = (state.scroll || 0) > 0;
+    const bodyClear = !pickerCard && !dialog;
+    if (scrolledUp && total > bodyH && bodyClear && bodyTop != null && bodyH > 0) {
+      const last = bodyTop + bodyH - 1;
+      const btn = ' ↓ ';
+      const bw = visualCol(btn);
+      const col0 = w - 2 - bw;                    // one column in from the scrollbar rail
+      if (col0 > 1 && last < lines.length) {
+        // BG FIRST, then the fg: the scrollbar test reads a rail cell as `fg-escape
+        // bg-escape glyph`, and a chip written fg-first would match that pattern and be
+        // mistaken for the thumb. The order carries no meaning to the terminal.
+        const m = state._lastMouse;
+        const hovered = !!m && ((m.row || 1) - 1) === last
+          && (m.col || 1) - 1 >= col0 && (m.col || 1) - 1 < col0 + bw;
+        const fill = hovered ? C.selBg : C.bgPanel;
+        lines[last] = drawFrameBuffer(lines[last] == null ? ' '.repeat(w) : lines[last], parseCells(col(btn, fill + C.cyan)), col0);
+        // Push into `hitboxes` directly: `hits` was already copied into it before this overlay.
+        hitboxes.push({ row: last, col0, col1: col0 + bw - 1, kind: 'backToBottom' });
+      }
     }
   }
 
   // THE PAGE COLOUR IS THE BASE OF EVERY ROW, and it is re-asserted after every reset the row embeds: an
   // `ESC[0m` ends an inline span but also clears the background, so seeding only the front left most of the row
   // unpainted. A cell with its own background keeps it — that escape comes later and overrides this.
+  //
+  // WHILE A PICKER IS FADING, the base is the card's OPACITY-BLENDED page colour, not `C.bg` itself.
+  // The backdrop dim (pass 1 above) already rewrote each cell's fill toward the dimmed page; seeding
+  // `C.bg` here — and re-seeding it after every reset — painted the RAW page back over the blend, so a
+  // partial fade changed nothing and the open/close snapped between two colours. The blend here must
+  // match what `dimRange` computes for a page-coloured cell: the page pulled darker by the dim's
+  // fraction, then blended with the raw page by the card's opacity.
+  let pageBase = C.bg;
+  if (pickerCard && pickerCard.opacity != null && TRUECOLOR) {
+    const pg = /48;2;(\d+);(\d+);(\d+)/.exec(C.bg);
+    if (pg) {
+      const base = [Number(pg[1]), Number(pg[2]), Number(pg[3])];
+      const toward = 1 - (1 - DIM_BACKGROUND_SCALE) * 0.55;
+      const k = Math.max(0, Math.min(1, pickerCard.opacity));
+      // k=1 lands on the SAME dimmed page the full dim uses, so the blank columns a row
+      // carries past its text don't snap back to the raw page on the last fade frame.
+      pageBase = bgRgb(
+        Math.round((base[0] * toward) * k + base[0] * (1 - k)),
+        Math.round((base[1] * toward) * k + base[1] * (1 - k)),
+        Math.round((base[2] * toward) * k + base[2] * (1 - k)),
+      );
+    }
+  }
   let padded = lines.map((l) => {
     if (isImageRow(l)) return l;   // a bitmap payload is not text; a trailing background would corrupt it
-    const base = fitAnsi(l, w).replace(/\x1b\[0m/g, `\x1b[0m${C.bg}`);
-    return C.bg + base;
+    const base = fitAnsi(l, w).replace(/\x1b\[0m/g, `\x1b[0m${pageBase}`);
+    return pageBase + base;
   });
+  // THE BOOT REVEAL RUNS ON EVERY ROW, FOR A NEW SESSION AND A CONTINUED ONE ALIKE.
+  // It used to skip the bottom status block on a continued/resumed session (the note
+  // above claimed the opposite, but the code excluded those rows from the fade) — so
+  // `--continue` opened with a hard-cut status line and a fading transcript, and the
+  // fade-out on interruption inherited the same split. One window, every row.
+  padded = bootReveal(padded, state, null);
   // Mixin seam: beforeRender - plugins may rewrite the painted lines. Runs before the
   // ANSI string is built so the change actually reaches the screen.
   try { const out = runPatchSync('beforeRender', { lines: padded, state, cols: w, rows: h }, (c) => c); if (out && Array.isArray(out.lines)) padded = out.lines; } catch (e) {}
@@ -6416,6 +7275,15 @@ export function makeState({ cfg, session, opts }) {
     // PTC mode is per-SESSION for the same reason as focus: it changes which tools the model is even offered, so a
     // resume that forgot it would quietly hand the model a different toolset than the one it was working with.
     ptcMode: !!(session && session.ptcMode),
+    // PREWALK (/prewalk): plan on this session's model, then hand implementation to a cheaper model.
+    // Armed per session; `prewalkUsed` makes the handoff one-shot per arm, so the planning model is
+    // not brought back on every turn.
+    prewalk: !!(session && session.prewalk),
+    prewalkUsed: !!(session && session.prewalkUsed),
+    prewalkFrom: (session && session.prewalkFrom) || '',
+    prewalkInto: (session && session.prewalkInto) || '',
+    // AUTORESEARCH (/autoresearch): the experiment record for the optimization loop. Null when off.
+    autoresearch: (session && session.autoresearch) || null,
     // Swarm mode is per-SESSION (like plan/focus), not just per-config: it is
     // restored here and written by persistState(). Reading only config.toml left
     // it off after /sessions resume, /fork and a plain restart.
@@ -6448,6 +7316,9 @@ export function makeState({ cfg, session, opts }) {
     // Swarm mode (/swarm): when on, the prompt tells the model to decompose work
     // across parallel subagents via AgentSwarm.
     swarm: false,
+    // VIBE MODE (/vibe): per-SESSION like swarm and focus. The director keeps only read tools and
+    // worker-control tools; the write tools are filtered out (see the toolFilter block in runTurn).
+    vibe: !!(session && session.vibe),
     panel: null,
     notice: '',
     noticeKind: 'info',
@@ -6738,15 +7609,21 @@ function buildArgMenu(entry, rest, dynamicFor) {
   const partial = trailingSpace ? '' : (tokens[tokens.length - 1] || '');
   const priorTokens = trailingSpace ? tokens : tokens.slice(0, -1);
 
-  // Only the first positional slot is completed. A command like
+  // ONLY THE FIRST POSITIONAL SLOT IS COMPLETED. A command like
   // `/auto-trim threshold 50%` has a value after the sub-word, and guessing at
   // every later slot would offer words that do not belong there.
+  //
+  // THE CHECK HAS TO COME BEFORE THE MATCHING, not after it. Dropping the words already
+  // used left the OTHER alternatives on offer, so `/checkpoints list ` completed to
+  // `restore` and `diff` — subcommands that take a number and cannot follow `list` at
+  // all. One positional word is one decision; once it is there the menu has nothing left
+  // to say.
   const words = argCompletionsFor(entry.name, dynamicFor);
   if (!words.length) return [];
+  if (priorTokens.length) return [];
 
   const matches = words.filter((w) => w.startsWith(partial.toLowerCase()));
-  // Already used earlier in this same command line: do not offer it twice.
-  const fresh = matches.filter((w) => !priorTokens.includes(w));
+  const fresh = matches;
 
   const items = fresh.map((w) => ({
     name: partial ? w.slice(partial.length) : w,
@@ -6798,6 +7675,8 @@ let argCompletionProvider = null;
 export function setArgCompletionProvider(fn) { argCompletionProvider = typeof fn === 'function' ? fn : null; }
 
 export function refreshMenu(state) {
+  const wasOpen = state.menuOpen === true;
+  const noteOpen = () => { if (!wasOpen && state.menuOpen) state._menuOpenAt = Date.now(); };
   const val = state.input || '';
   if (val === '' || !val.startsWith('/')) {
     state.menuOpen = false;
@@ -6819,6 +7698,7 @@ export function refreshMenu(state) {
     state.menuList = argMenu;
     state.menuSel = Math.min(state.menuSel, Math.max(0, state.menuList.length - 1));
     state.menuOpen = state.menuList.length > 0;
+    noteOpen();
     ensureMenuVisible(state);
     return;
   }
@@ -6835,6 +7715,7 @@ export function refreshMenu(state) {
     }));
     state.menuSel = Math.min(state.menuSel, Math.max(0, state.menuList.length - 1));
     state.menuOpen = state.menuList.length > 0;
+    noteOpen();
     ensureMenuVisible(state);
     return;
   }
@@ -6868,6 +7749,7 @@ export function refreshMenu(state) {
   state.menuList = [...cmdList, ...filteredSkills];
   state.menuSel = Math.min(state.menuSel, Math.max(0, state.menuList.length - 1));
   state.menuOpen = state.menuList.length > 0;
+  noteOpen();
   ensureMenuVisible(state);
 }
 
@@ -7023,6 +7905,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (key === 'auto_update') cfg.autoUpdate = v;
       if (key === 'title_display') cfg.titleDisplay = v;
       if (key === 'auto_title') cfg.autoTitle = v;
+      if (key === 'turn_notify') cfg.turnNotify = v;
       // `swarm_mode` is deliberately absent: swarm is a per-session switch toggled with /swarm,
       // not a saved preference. A stale value in an old config.toml is ignored rather than
       // silently turning every future session into one that decomposes its work.
@@ -7060,7 +7943,18 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (key === 'model') { cfg.model = raw; state.modelLabel = raw; }
       if (key === 'effort') { cfg.effort = raw; state.effort = raw; }
       if (key === 'secondary_model') cfg.secondaryModel = raw;
+      if (key === 'judge_model') {
+        cfg.judgeModel = raw;
+        try {
+          cfg.judgeCfg = raw ? { ...resolveModelArg(cfg, raw), reasoning: false, effort: '', temperature: undefined, topP: undefined, presencePenalty: undefined, maxOutputTokens: 64, maxRetries: 1, promptCache: false } : null;
+        } catch (e) { cfg.judgeCfg = null; appErr(`Judge model could not be resolved: ${e.message}`); }
+      }
       if (key === 'subagent_model') cfg.subagentModel = raw;
+      if (key === 'prewalk_into') cfg.prewalkInto = raw;
+      if (key === 'prewalk') cfg.prewalk = raw === true || raw === 'true';
+      if (key === 'autolearn') cfg.autolearn = raw === true || raw === 'true';
+      if (key === 'autolearn_auto_continue') cfg.autolearnAutoContinue = raw === true || raw === 'true';
+      if (key === 'autolearn_min_tool_calls') cfg.autolearnMinToolCalls = Number(raw) || 5;
       if (key === 'tool_result_max_bytes') cfg.toolResultMaxBytes = Number(raw);
       if (key === 'tool_result_preview_bytes') cfg.toolResultPreviewBytes = Number(raw);
       if (key === 'probe_timeout_ms') cfg.probeTimeoutMs = Number(raw);
@@ -7585,7 +8479,13 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       }
       openPicker({
         title: 'Select thinking effort',
-        items: opts.map((o) => ({ label: o, sub: o === 'off' ? 'no reasoning tokens' : `${o} reasoning budget`, current: (state.effort || 'off') === o })),
+        items: opts.map((o) => ({
+          label: o,
+          sub: o === 'off' ? 'no reasoning tokens'
+            : o === 'auto' ? 'picked per request from the prompt'
+            : `${o} reasoning budget`,
+          current: (state.effort || 'off') === o,
+        })),
         sel: Math.max(0, opts.indexOf(state.effort || 'off')),
         searchable: false,
         onPick: (it) => { setEffort(state, cfg, it.label); persist(); app(`Thinking effort → ${it.label}`); return true; },
@@ -8446,6 +9346,219 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         : 'Auto title: OFF — the name comes only from /title.');
       return;
     }
+    case 'autolearn': {
+      // AUTOLEARN: after a substantive turn, run one hidden capture turn so the model can save a
+      // skill or a Memory note. The mode lives on config.toml (`autolearn`) and the capture toggle on
+      // `autolearn_auto_continue`; the standing guidance is injected whenever the mode is armed.
+      const a = String(raw || '').trim().toLowerCase();
+      const statusLine = () => (cfg.autolearn
+        ? `Auto-learn: on${cfg.autolearnAutoContinue ? ' (capture turn on)' : ' (guidance only — /autolearn capture on for the hidden turn)'}; threshold ${cfg.autolearnMinToolCalls} tool call(s).`
+        : 'Auto-learn: off. /autolearn on|off');
+      if (a === '' || a === 'status') { app(statusLine()); return; }
+      if (a === 'on' || a === 'off') {
+        cfg.autolearn = a === 'on';
+        state.autolearn = cfg.autolearn;
+        try { setConfigBool('autolearn', cfg.autolearn); } catch { /* read-only config: the value still holds for this session */ }
+        app(statusLine());
+        return;
+      }
+      if (a === 'capture on' || a === 'capture off') {
+        cfg.autolearnAutoContinue = a.endsWith('on');
+        try { setConfigBool('autolearn_auto_continue', cfg.autolearnAutoContinue); } catch { /* session-only */ }
+        app(statusLine());
+        return;
+      }
+      appErr(uiText('Usage: /autolearn [on|off|capture on|capture off]'));
+      return;
+    }
+    case 'retry': {
+      // RETRY THE LAST PROMPT. The turn it ran in failed (an error event) or was interrupted, so
+      // the request never produced a usable answer. The transcript already holds the user line, so
+      // this replays to the model WITHOUT adding a second bubble and WITHOUT re-queuing history:
+      // `_replay` tells runTurn not to record the prompt again.
+      if (state.running) { appErr(uiText('A turn is already running — stop it first.')); return; }
+      const last = state._lastPrompt;
+      if (!last || !last.text) { app(uiText('Nothing to retry — no prompt has been sent yet.')); return; }
+      try { sessHost.runAgent(last.text, { _replay: true }); }
+      catch (e) { appErr(`Could not retry: ${(e && e.message) || e}`); return; }
+      app(`Retrying: ${last.text.length > 60 ? last.text.slice(0, 57) + '…' : last.text}`);
+      return;
+    }
+    case 'ttsr': {
+      // TTSR STREAM RULES: `/ttsr` lists the loaded rules, `/ttsr reload` re-reads them from disk,
+      // `/ttsr off|on` disables/enables matching without deleting files.
+      //
+      // Rules live in `.hncode/rules/*.md` (workspace) and `~/.hncode/rules/*.md`. Each has a
+      // `condition` regex in its frontmatter; when the model's stream matches it, the partial
+      // reply is discarded and retried with the rule content as a harness note.
+      const sub = String(raw || '').trim().toLowerCase();
+      const ensure = () => {
+        if (!state.ttsr) state.ttsr = createTtsr(state.workspace || cfg.workspace || process.cwd());
+        return state.ttsr;
+      };
+      if (sub === 'reload') {
+        state.ttsr = createTtsr(state.workspace || cfg.workspace || process.cwd());
+        app(`TTSR: ${state.ttsr.rules.length} rule(s) loaded from ${rulesDir(state.workspace || cfg.workspace)}.`);
+        return;
+      }
+      if (sub === 'off' || sub === 'on') {
+        ensure().enabled = sub === 'on';
+        app(sub === 'on' ? 'TTSR on.' : 'TTSR off.');
+        return;
+      }
+      const m = ensure();
+      if (!m.rules.length) {
+        app(`TTSR: no rules found. Add Markdown files with a \`condition\` regex under ${rulesDir(state.workspace || cfg.workspace)}.`);
+        return;
+      }
+      const lines = [`TTSR: ${m.enabled ? 'on' : 'off'}, ${m.rules.length} rule(s):`];
+      for (const r of m.rules) lines.push(`  ${r.name} — /${(r.conditions || []).join('/')}/`);
+      sayPanel(lines.join('\n'));
+      return;
+    }
+    case 'vibe': {
+      // VIBE MODE: the session becomes a DIRECTOR over persistent background workers instead of
+      // editing itself. `/vibe` toggles; `/vibe on|off` forces; `/vibe <prompt>` enters and submits
+      // the prompt as the first directive.
+      //
+      // Mutually exclusive with PTC (both narrow the toolset to a different promise); plan and
+      // swarm are off while directing, and focus is off too.
+      const a = raw.trim();
+      const low = a.toLowerCase();
+      let want;
+      if (low === 'on') want = true;
+      else if (low === 'off') want = false;
+      else if (low === '') want = !state.vibe;
+      else want = true; // a prompt enters vibe mode and becomes the first directive
+      state.vibe = want;
+      if (state.vibe) {
+        state.ptcMode = false; state.plan = false; state.swarm = false; state.focus = false;
+      }
+      persist();
+      app(state.vibe
+        ? uiText('Vibe mode: ON — you direct persistent workers; edits go through the Agent tool.')
+        : uiText('Vibe mode: OFF — direct tools are available again.'));
+      if (state.vibe && a && low !== 'on' && low !== 'off') void submit(a);
+      return;
+    }
+    case 'autoresearch': {
+      // AUTORESEARCH: an autonomous optimization loop. `/autoresearch <goal>` starts it,
+      // `/autoresearch off` stops it, `/autoresearch new` starts a fresh segment (re-baseline).
+      //
+      // The loop restarts the turn after every turn that called a tool (see the turn-end block in
+      // runTurn), and the Autoresearch tool does the benchmark/logging work. State lives on
+      // `state.autoresearch` and is persisted with the session.
+      const arg = String(raw || '').trim();
+      const sub = arg.toLowerCase();
+      const persistAr = () => {
+        if (!session) return;
+        session.autoresearch = state.autoresearch || null;
+        try { sess.saveSession(session); } catch { /* best-effort */ }
+      };
+      const statusAr = () => {
+        const ar = state.autoresearch;
+        if (!ar || !ar.active) return 'Autoresearch: off. /autoresearch <goal> to start.';
+        return `Autoresearch: on — goal: ${ar.goal || '(none)'}; metric ${ar.metric} (${ar.direction} is better); `
+          + `segment ${ar.segment}; ${segmentRuns(ar)} run(s)${ar.maxIterations ? ` of ${ar.maxIterations}` : ''}; `
+          + `baseline ${ar.baseline == null ? 'none' : ar.baseline}; best ${ar.best == null ? 'none' : ar.best}.`;
+      };
+      if (sub === 'off' || sub === 'stop' || sub === 'clear') {
+        if (!state.autoresearch) { app('Autoresearch: off.'); return; }
+        state.autoresearch.active = false;
+        state.autoresearch._armResume = false;
+        persistAr();
+        app(sub === 'clear' ? 'Autoresearch cleared.' : 'Autoresearch: off.');
+        return;
+      }
+      if (sub === 'status' || sub === '') {
+        if (sub === '') { app(statusAr()); return; }
+        app(statusAr());
+        return;
+      }
+      if (sub === 'new' || sub === 'new-segment' || sub === 'baseline') {
+        const ar = state.autoresearch;
+        if (!ar) { appErr(uiText('Autoresearch is not on. Start it with /autoresearch <goal>.')); return; }
+        ar.segment += 1;
+        ar.active = true;
+        ar._armResume = true;
+        ar.endedReason = '';
+        persistAr();
+        app(`Autoresearch: new segment ${ar.segment} — run a baseline next (Autoresearch tool action run, then log as baseline).`);
+        return;
+      }
+      // START: everything not a verb is the goal. The goal is also sent as the opening user
+      // message so the model starts planning the first experiment without waiting to be poked.
+      const prior = state.autoresearch;
+      state.autoresearch = makeExperiment({
+        goal: arg,
+        metric: (prior && prior.metric) || 'metric',
+        direction: (prior && prior.direction) || 'lower',
+        maxIterations: (prior && prior.maxIterations) || 0,
+      });
+      state.autoresearch._armResume = true;
+      persistAr();
+      app(statusAr());
+      if (arg) void submit(arg);
+      return;
+    }
+    case 'prewalk': {
+      // PREWALK: plan on this session's model, then hand implementation to the secondary model.
+      //
+      // `state.prewalk` arms it for this session; the handoff itself happens in runTurn's tool_start
+      // handler when the first implementation tool is about to run — that is the boundary between
+      // planning and implementation, and the one place the headless path shares.
+      const a = String(raw || '').trim().toLowerCase();
+      const into = prewalkTarget(cfg);
+      const mark = () => {
+        if (!session) return;
+        session.prewalk = !!state.prewalk;
+        session.prewalkUsed = !!state.prewalkUsed;
+        session.prewalkFrom = state.prewalkFrom || '';
+        session.prewalkInto = state.prewalkInto || '';
+        try { sess.saveSession(session); } catch { /* a preference; a save failure must not block the mode */ }
+      };
+      const statusLine = () => (state.prewalk
+        ? `Prewalk: on — plan on ${state.prewalkFrom || cfg.model || 'this model'}, implement on ${into || '(no secondary model configured)'}.`
+        : 'Prewalk: off. /prewalk on|off|restart');
+      if (a === '' || a === 'status') { app(statusLine()); return; }
+      if (a === 'on') {
+        if (!into) {
+          appErr(uiText('No secondary model configured. Set one with /secondary-model or prewalk_into in config.toml.'));
+          return;
+        }
+        state.prewalk = true;
+        state.prewalkUsed = false;
+        state.prewalkFrom = cfg.model || '';
+        state.prewalkInto = into;
+        mark();
+        app(statusLine());
+        return;
+      }
+      if (a === 'off') {
+        state.prewalk = false;
+        state.prewalkUsed = false;
+        mark();
+        app('Prewalk: off.');
+        return;
+      }
+      if (a === 'restart') {
+        // Go back to the planning model for the NEXT turn's planning phase. The current arm is reset so
+        // a new implementation tool hands off again after planning.
+        if (!into) { appErr(uiText('No secondary model configured. Set one with /secondary-model.')); return; }
+        const back = state.prewalkFrom || '';
+        if (back && back !== cfg.model) {
+          try { applyModel(state, cfg, resolveModelArg(cfg, back)); } catch { /* keep the current model */ }
+        }
+        state.prewalk = true;
+        state.prewalkUsed = false;
+        state.prewalkInto = into;
+        mark();
+        app(`Prewalk: restarted — planning on ${cfg.model || '(unset)'}, implementation on ${into}.`);
+        return;
+      }
+      appErr(uiText('Usage: /prewalk [on|off|restart]'));
+      return;
+    }
     case 'ptc': {
       // PTC MODE: the only tool the model is given is `PTC`, and every real tool call happens inside its sandbox.
       //
@@ -8481,11 +9594,16 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     case 'compact': {
       const msgs = session.messages || [];
       if (msgs.length <= 2) { app(uiText('Nothing to compact yet.')); return; }
-      const ratio = raw ? parseFloat(raw) : null; // optional slice ratio (0-1)
-      if (ratio !== null && !(ratio > 0 && ratio < 1)) {
+      // 0 AND 1 ARE VALID ENDS. The check was exclusive, so the hint's own range — `0-1` — was
+      // false at both ends and `/compact 1` (drop everything) was refused as invalid. 1 keeps the
+      // last two messages whatever it is asked, because a history with no tail cannot be continued.
+      const ratio = raw ? parseFloat(raw) : null;
+      if (ratio !== null && !(ratio >= 0 && ratio <= 1)) {
         app(uiText('Invalid ratio; use 0-1 (e.g., 0.2 to drop the oldest 20% of messages)'));
         return;
       }
+      // 0 DROPS NOTHING, so there is no work and no history to rewrite.
+      if (ratio === 0) { app(uiText('Nothing to compact yet.')); return; }
 
       // Summarising is a full model round-trip. Without this, a second /compact
       // (or a message typed while it works) would edit the same history at the
@@ -9958,6 +11076,12 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       sayRich(lines.join('\n'));
       return;
     }
+    case 'find':
+    case 'find-in-chat': {
+      openTranscriptFind(state, raw || '');
+      h.render();
+      return;
+    }
     case 'search': {
       // Interactive project search: type to search (ripgrep via the Grep tool),
       // Enter inserts the hit as `path:line: text` into the composer.
@@ -10228,6 +11352,42 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     }
     case 'version': app(`hncode v${VERSION}`); return;
+
+    case 'collab': {
+      // `/collab` starts sharing this live terminal session over TLS-PSK; `/collab off` stops it. The
+      // listener and wire protocol live in src/collab-host.js — the same handshake serve.js uses, but
+      // bound to THIS session (the one the person at the keyboard is running) rather than a server-owned
+      // one. Joining is done from another window (`/collab join <host:port:token>` is not wired into the
+      // terminal: the terminal has no second conversation view to receive a peer's events in).
+      const arg = String(raw || '').trim();
+      const sub = arg.toLowerCase();
+      if (sub === 'off' || sub === 'stop') {
+        const had = !!h.stopCollab && h.stopCollab();
+        app(had ? uiText('Collaboration stopped.') : uiText('Not sharing.'));
+        return;
+      }
+      if (sub.startsWith('join')) {
+        appErr(uiText('Joining is not available in the terminal — use the desktop window to join a shared session.'));
+        return;
+      }
+      if (!h.startCollab) { appErr(uiText('Collaboration is not available on this host.')); return; }
+      const r = await h.startCollab({ port: Number(arg) > 0 ? Number(arg) : 0 });
+      if (!r || r.error) { appErr(uiText('Could not start sharing: ') + ((r && r.error) || 'unknown error')); return; }
+      sayPanel([
+        uiText('Sharing this session'),
+        '',
+        `  port     ${r.port}`,
+        `  token    ${r.token}`,
+        `  host     ${r.host}`,
+        ...(r.addresses || []).map((a) => `  address  ${a}`),
+        ...(r.forward && r.forward.state === 'open'
+          ? [`  public   ${r.forward.via}: ${r.forward.external || r.port}`]
+          : []),
+        '',
+        uiText('Join from another hncode window with this port and token. /collab off stops sharing.'),
+      ].join('\n'));
+      return;
+    }
 
     case 'mcp': {
       // Show REAL connection state (from startup) alongside the configured
@@ -11014,7 +12174,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     }
     case 'copy': {
-      const last = [...state.chat].reverse().find((m) => m.role === 'assistant' && (m.text || '').trim());
+      const last = findLastIn(state.chat, (m) => m.role === 'assistant' && (m.text || '').trim());
       if (!last) { appErr(uiText('No assistant message to copy.')); return; }
       try {
         if (process.platform === 'win32') cp.execSync('clip', { input: last.text });
@@ -11039,7 +12199,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       let title = '';
       let bodyText = '';
       if (isReply) {
-        const last = [...state.chat].reverse().find((m) => m.role === 'assistant' && (m.text || '').trim());
+        const last = findLastIn(state.chat, (m) => m.role === 'assistant' && (m.text || '').trim());
         if (!last) { appErr(uiText('No assistant reply to annotate.')); return; }
         title = uiText('Annotate the last reply');
         bodyText = String(last.text).replace(/\r\n/g, '\n');
@@ -11620,20 +12780,13 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     }
     case 'cache': {
-      // Prompt caching: explicit cache breakpoints for the stable prefix (tools +
-      // system + conversation head). Saves input tokens on every turn after the
-      // first. Anthropic gets cache_control markers; OpenAI-compatible providers
-      // get a stable prompt_cache_key.
-      const a = String(raw || '').toLowerCase();
-      const want = a === 'on' ? true : a === 'off' ? false : !(cfg.promptCache !== false);
-      cfg.promptCache = want;
-      try { setConfigString('prompt_cache', want ? 'true' : 'false'); } catch { /* best-effort persist */ }
-      app(`${uiText('Prompt caching')}: ${want ? uiText('ON') : uiText('OFF')}`);
-      sayPanel(want
-        ? 'The stable prefix (tools + system + conversation head) is marked cacheable.\n'
-          + 'Providers bill cached input at a fraction of the normal rate. Effective\n'
-          + 'for: anthropic (cache_control), openai-compatible (prompt_cache_key).'
-        : uiText('Prompt caching disabled — every request sends the full prompt as fresh input.'));
+      // PROMPT CACHING IS ALWAYS ON, so this command no longer switches it. It stays as
+      // a command because "is the cache on?" is a question worth answering, and the
+      // answer explains what the cache actually covers.
+      app(`${uiText('Prompt caching')}: ${uiText('ON')}`);
+      sayPanel('The stable prefix (tools + system + conversation head) is marked cacheable.\n'
+        + 'Providers bill cached input at a fraction of the normal rate. Effective\n'
+        + 'for: anthropic (cache_control), openai-compatible (prompt_cache_key).');
       return;
     }
     case 'time': {
@@ -12193,6 +13346,8 @@ function applyModel(state, cfg, next) {
 function setEffort(state, cfg, value) {
   state.effort = value;
   state.reasoning = !!value && value !== 'off';
+  // `auto` is a GRADE, not a mode: it still asks the model to think, with a budget
+  // resolved per request. Only `off` clears the grade.
   cfg.effort = state.reasoning ? value : '';
   // WRITE IT DOWN, or the choice dies with the process.
   //
@@ -12755,6 +13910,12 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
     // empty string would show a blank `>` row under the card.
     const bubble = opts.bubbleText != null ? opts.bubbleText : text;
     if (!asSystem && String(bubble).trim()) viewCur.addChat({ role: 'user', text: bubble, _conv: true });
+    // REMEMBER THE LAST REAL PROMPT, so `/retry` can replay it after a failed or interrupted turn
+    // without the user typing it again. A `asSystem` turn (capture, goal continuation) is not one.
+    if (!asSystem && String(bubble).trim() && !opts._replay) {
+      state._lastPrompt = { text: String(bubble), at: Date.now() };
+      state._promptFailed = false;
+    }
     // Fresh buffer for this turn's plan-tag split (see appendAssistant).
     state._planBuf = '';
     // THE METER IS LIVE AGAIN. It is frozen when a turn ends, so that a figure the reader is still looking at does
@@ -12809,6 +13970,9 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
     // Zero here, plus one where it is displayed: the turn is visibly in its first step from the moment it starts, and the
     // number only advances when a new round actually begins.
     state._turnSteps = 0;
+    // AUTOLEARN counts this turn's tool calls; a fresh turn starts at zero so a below-threshold
+    // turn cannot accumulate into a later one.
+    state._turnToolCalls = 0;
     // Re-base the start animation to THIS instant and paint immediately.
     // submit() set startAnim before `running` was true, so nothing could render
     // yet; by the time a frame was actually drawn the 1s animation had already
@@ -12889,6 +14053,20 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
     if (state.focus && cfg.focusInstructions && String(cfg.focusInstructions).trim()) {
       sysText += '\n\n' + String(cfg.focusInstructions).trim();
     }
+    // VIBE MODE (/vibe): the top-level session becomes a DIRECTOR over persistent workers instead of
+    // editing itself. The tool filter beside this instruction drops the write tools, so this is what
+    // says how the remaining tools are meant to be used.
+    if (state.vibe) sysText += '\n\n' + VIBE_MODE_INSTRUCTION;
+    // AUTORESEARCH (/autoresearch): the experiment loop's protocol and current state, injected
+    // every turn while the mode is on. State (metric, baseline, best, runs, notes) is what lets
+    // the next iteration pick up without re-reading the transcript.
+    if (state.autoresearch && state.autoresearch.active) {
+      sysText += '\n\n' + iterationPrompt(state.autoresearch);
+    }
+    // AUTOLEARN: the standing guidance, present only while the mode is armed (config.toml
+    // `autolearn` or `/autolearn on`). It names the skills directory so a capture turn can write a
+    // skill file there without guessing the path.
+    if (cfg.autolearn && state.autolearn !== false) sysText += '\n\n' + autolearnGuidance();
     const personal = readPersonalPrompt(state.workspace || cfg.workspace);
     if (personal) {
       sysText += '\n\n' + personal;
@@ -13132,6 +14310,11 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     // whole machine and the guarantee evaporates.
     if (state.ptcMode) {
       cfg.toolFilter = ['PTC'];
+    } else if (state.vibe) {
+      // VIBE MODE: the director reads and verifies but does not edit. Worker-control tools plus the
+      // read set; Agent stays so a directory can start a persistent worker.
+      cfg.toolFilter = ['Read', 'Grep', 'Glob', 'FileLines', 'TodoList', 'Agent', 'AgentList',
+        'AgentMessage', 'AgentInterrupt', 'AgentClose', 'TaskList', 'TaskOutput', 'TaskStop', 'TaskWait'];
     } else if (state.plan) {
       cfg.toolFilter = ['Read', 'Grep', 'Glob'];
     } else if (state.focus) {
@@ -13254,6 +14437,18 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         state.question.editingCaret = 0;
       }
     }
+    // THE READER IS ELSEWHERE. A question blocks the turn until a person answers, and in
+    // yolo/ask mode it can surface while they are in another window — the dialog on a
+    // terminal nobody is watching was the only cue. Same desktop cue the finished turn
+    // raises, so an open question is never silently waited on.
+    if (cfg.turnNotify !== false) {
+      try {
+        notifyDesktop({
+          title: tr('tui.notify.question.title', 'hncode: waiting for your answer'),
+          body: tr('tui.notify.question.body', 'A question needs your choice before the turn can continue.'),
+        });
+      } catch { /* a notification must never fail a turn */ }
+    }
       // An aborted turn must not leave the dialog stranded on screen.
       const sig = ctx && ctx.signal;
       const onAbort = () => {
@@ -13299,6 +14494,12 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         // only when it is set, so an ordinary session keeps the plain id it has always had — a key that changed
         // for everyone would throw away every warm prefix on upgrade.
         sessionId: cacheSessionKey(session, cfg),
+        // THE EXPERIMENT RECORD rides into the tool ctx, which Agent builds by spreading cfg.
+        // Without it the Autoresearch tool sees no experiment and every action answers "mode off".
+        autoresearch: state.autoresearch || null,
+        // STREAM RULES: the Agent checks every text/thinking/tool delta against these before it
+        // reaches the transcript, so a reply that breaks a project rule is aborted mid-stream.
+        ttsr: state.ttsr || null,
       },
       messages, onApproval,
       // Shell hooks are re-read per turn so an edit to hooks.json (or a /hooks
@@ -13440,11 +14641,13 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           return;
         }
         if (e.type === 'compaction_cancelled') {
-          // The user interrupted an auto-compaction: nothing was trimmed, so the transcript says so
-          // and the turn resumes with its phrase intact.
+          // Nothing was trimmed. TWO paths land here and they need different words:
+          // the user interrupted (no reason field), and the summariser itself failed
+          // (network / 429 / capped-empty — `reason` carries it). Both show a card;
+          // a failure must not read as "you cancelled it" when nobody did.
           state.compacting = false;
           state.compactionMsg = null;
-          viewCur.addChat({ role: 'compaction', phase: 'cancelled' });
+          viewCur.addChat({ role: 'compaction', phase: 'cancelled', reason: e.reason || '' });
           viewCur.renderSoon();
           return;
         }
@@ -13588,6 +14791,18 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           sessHost.countOutputTokens(estimateTokensFloat(e.text));
           viewCur.renderSoon(); return;
         }
+        if (e.type === 'ttsr') {
+          // A STREAM RULE FIRED: the partial reply is being discarded and retried with the rule
+          // notice in front of the model. Say so in the transcript — the reader otherwise sees the
+          // answer cut off mid-word and the model silently start over.
+          sessHost.flushStream();
+          viewCur.addChat({
+            role: 'warn',
+            text: `rule "${e.rule}" matched${e.matched ? `: ${String(e.matched).slice(0, 80)}` : ''} — response discarded, retrying`,
+          });
+          viewCur.renderSoon();
+          return;
+        }
         if (e.type === 'aborted' || e.type === 'stopped') {
           // A TURN CAN STOP WITHOUT THE REQUEST BEING ABORTED.
           //
@@ -13596,7 +14811,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // running. The TUI handled only `aborted`, so killing a long command left the `Using Bash` row
           // pulsing and printed no notice: the interrupt worked and looked like it had not.
           sessHost.flushStream();
-          const t = [...state.chat].reverse().find((m) => m.role === 'thinking' && m.pending);
+          const t = findLastIn(state.chat, (m) => m.role === 'thinking' && m.pending);
           if (t) t.pending = false;
           // Settle any RUNNING tool rows too. A tool interrupted mid-flight never gets its result, so
           // `pending` stayed true and the name kept pulsing forever.
@@ -13610,8 +14825,8 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         }
         if (e.type === 'steer') {
           // The agent injected a steered message into the running turn.
-          const qm = [...state.chat].reverse().find((m) => m.role === 'queued' && m.text === e.text)
-            || [...state.chat].reverse().find((m) => m.role === 'queued');
+          const qm = findLastIn(state.chat, (m) => m.role === 'queued' && m.text === e.text)
+            || findLastIn(state.chat, (m) => m.role === 'queued');
           if (qm) qm.role = 'steer';
           const qi = state.queued.indexOf(e.text);
           if (qi >= 0) state.queued.splice(qi, 1);
@@ -13627,15 +14842,42 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // something is demonstrably happening.
           state.hasActiveTools = true;
           state.lastTokenAt = Date.now();
+          sessHost.flushStream();
+          sessHost.settleThinking();
+          // PREWALK HANDOFF: the first implementation tool is where planning ends. One switch per arm.
+          if (isImplementationTool(e.name) && prewalkArmed(state, cfg)) {
+            const fromModel = cfg.model || '';
+            const into = prewalkTarget(cfg);
+            const switched = typeof agent.switchModel === 'function' ? agent.switchModel(into) : null;
+            state.prewalkUsed = true;
+            if (switched) {
+              state.prewalkFrom = state.prewalkFrom || fromModel;
+              state.prewalkInto = into;
+              if (session) {
+                session.prewalkUsed = true;
+                session.prewalkFrom = state.prewalkFrom;
+                session.prewalkInto = into;
+                session.model = cfg.model;
+              }
+              state.model = cfg.model;
+              state.provider = cfg.provider;
+              state.modelLabel = modelLabel(cfg) || cfg.model || '';
+              if (switched.maxContextTokens) state.ctxMax = switched.maxContextTokens;
+              state.ctxPercent = usagePercent(state.ctxTokens, state.ctxMax || 1);
+              try { sessHost.persistState(); } catch { /* best-effort */ }
+              viewCur.addChat({
+                role: 'system',
+                text: `Prewalk — planning done on ${fromModel || 'this model'}; implementation continues on ${into}.`,
+              });
+            }
+          }
           // A tool call means the model finished this step's reasoning and is now
           // acting on it, so the turn's text has to be fully on screen first: the tool
           // row is drawn UNDER the reply, and text still trickling in afterwards would
-          // push it back down. Draining the buffer here is what keeps that from
+          // push it back down. Draining the buffer above is what keeps that from
           // happening, and it settles the pending thinking block as a side effect (the
           // close marker rides in the same ordered queue).
           // The NEXT `think` event opens a new block under the tool output.
-          sessHost.flushStream();
-          sessHost.settleThinking();
           const dup = state.chat.some((m) => m.role === 'tool' && m.pending && m.id === e.id);
           if (!dup) {
             state.chat.push({ role: 'tool', toolName: e.name, toolArgs: {}, pending: true, id: e.id, streamContent: '', startAt: Date.now(), _conv: true });
@@ -13650,7 +14892,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // deciding what to pass it.
           viewCur.renderSoon();
         } else if (e.type === 'tool_args') {
-          const entry = [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.id === e.id);
+          const entry = findLastIn(state.chat, (m) => m.role === 'tool' && m.pending && m.id === e.id);
           if (entry) {
             // Incremental scan: each chunk is parsed ONCE and the parse state
             // carries forward. Re-parsing the whole accumulated blob per chunk was
@@ -13672,8 +14914,8 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         } else if (e.type === 'tool_output') {
           // Live output from a running tool (Bash): append it to the matching
           // "Using …" row so the command's output is visible before it finishes.
-          const entry = [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.id === e.id)
-            || [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending);
+          const entry = findLastIn(state.chat, (m) => m.role === 'tool' && m.pending && m.id === e.id)
+            || findLastIn(state.chat, (m) => m.role === 'tool' && m.pending);
           if (entry) {
             // shipped over SSE on every patch, so leaving it unbounded grew the
             // chunk. Only the tail is ever displayed.
@@ -13717,8 +14959,8 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           }
           return;
         } else if (e.type === 'tool_use') {
-          const entry = [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.id === e.id)
-            || [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.toolName === e.name);
+          const entry = findLastIn(state.chat, (m) => m.role === 'tool' && m.pending && m.id === e.id)
+            || findLastIn(state.chat, (m) => m.role === 'tool' && m.pending && m.toolName === e.name);
           if (entry) {
             entry.toolArgs = { ...(entry.toolArgs || {}), ...(e.args || {}) };
             // AgentSwarm: turn the args into a live member list so the progress
@@ -13758,6 +15000,9 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // tool, not the tool's own duration.
           state.hasActiveTools = false;
           state.lastTokenAt = Date.now();
+          // AUTOLEARN: count tool results in this turn — a substantial turn is what earns a capture
+          // turn. `tool_result` is emitted exactly once per executed call.
+          state._turnToolCalls = (state._turnToolCalls || 0) + 1;
           // The command stdin mode pointed at has finished. Staying in it would swallow the next typed line into a
           // dead pipe.
           if (state.stdinMode) {
@@ -13765,8 +15010,8 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
             for (const m of state.chat || []) if (m._stdinMode) m._stdinMode = false;
             viewCur.note('Command finished — input goes to the model again');
           }
-          const entry = [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.id === e.id)
-            || [...state.chat].reverse().find((m) => m.role === 'tool' && m.pending && m.toolName === e.name);
+          const entry = findLastIn(state.chat, (m) => m.role === 'tool' && m.pending && m.id === e.id)
+            || findLastIn(state.chat, (m) => m.role === 'tool' && m.pending && m.toolName === e.name);
           // A failed run must be visible on the TOOL line too: the status bullet
           // turns red (see messageLines).
           const failedRun = isFailureResult(e.content, e.name);
@@ -13882,6 +15127,10 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // here: the reply below already schedules one, and the async git result asks for a repaint
           // of its own when it lands.
           refreshGitInfo(state, { force: true });
+        } else if (e.type === 'judge_fallback') {
+          // The auxiliary classifier failed; the main request continues with the local auto grade.
+          viewCur.addChat({ role: 'system', text: uiText('settings.judgeFallback', { model: e.model || 'unresolved' }) });
+          viewCur.renderSoon();
         } else if (e.type === 'error') {
           // REMEMBER THAT THIS TURN FAILED, so the goal loop below does not restart it.
           //
@@ -13889,6 +15138,8 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // ended because the request was refused (no credit, bad key, rate limit) restarting repeats the
           // same refusal, which spends whatever quota is left and buries the error under retries.
           state._turnFailed = true;
+          // MARK THE LAST PROMPT AS FAILED, so `/retry` can replay it without the user retyping.
+          if (!asSystem) state._promptFailed = true;
           viewCur.addChat({ role: 'tool_result', text: (e.error && e.error.message) || String(e.error) });
         }
         else if (e.type === 'truncation_recovery') {
@@ -13935,7 +15186,11 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           // that is already over. Emptying it here means every later reader sees "no todos", which is
           // the truth.
           const incoming = Array.isArray(e.todos) ? e.todos : [];
+          const hadTodos = Array.isArray(state.todos) && state.todos.length > 0;
           state.todos = todosAllComplete(incoming) ? [] : incoming;
+          // STAMPED WHEN THE PANEL OPENS so its rows unfold in over PANEL_OPEN_MS instead of
+          // appearing at full height; an update to an already-open list does not restart it.
+          if (!hadTodos && state.todos.length) state._todoOpenAt = Date.now();
           if (session) session.todos = state.todos;
           try { viewCur.pubStatusField('todos', [...state.todos]); } catch { /* best-effort */ }
         }
@@ -14021,7 +15276,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     if (agent.ctx && agent.ctx.tasks) state.tasks = agent.ctx.tasks;
     state.agent = null;
     try { viewCur.pubStatusField('tasks', Object.values(state.tasks || {}).map((t) => ({ id: t.id || t.taskId || '', kind: t.kind || 'bash', status: t.status || 'running', summary: t.summary || t.description || t.prompt || '', startedAt: t.startedAt || t.startAt || 0, agentId: t.agentId || '' }))); } catch { /* best-effort */ } 
-    const liveThink = [...state.chat].reverse().find((m) => m.role === 'thinking' && m.pending);
+    const liveThink = findLastIn(state.chat, (m) => m.role === 'thinking' && m.pending);
     if (liveThink) liveThink.pending = false;
     // The first turn also names the session. It runs HERE — after the answer is
     // complete — because the old code tried to parse a title out of the streamed
@@ -14063,10 +15318,10 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       // paced buffer can still be holding the tail of the reply (a burst drains over
       // seconds). Reading early summarised — and approved — a truncated plan.
       sessHost.flushStream();
-      const lastAssistant = [...state.chat].reverse().find((m) => m.role === 'assistant' && (m.text || '').trim());
+      const lastAssistant = findLastIn(state.chat, (m) => m.role === 'assistant' && (m.text || '').trim());
       // Prefer what arrived on the wire; fall back to scanning the prose for the
       // case where the tags were split across bubbles.
-      const streamedPlan = [...state.chat].reverse().find((m) => m.role === 'plan');
+      const streamedPlan = findLastIn(state.chat, (m) => m.role === 'plan');
       const planText = (streamedPlan && String(streamedPlan.text).trim())
         || extractPlan(lastAssistant ? lastAssistant.text : '');
       if (planText) {
@@ -14115,7 +15370,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           });
           if (edited) {
             // Keep the on-screen bubble in sync with the edited text.
-            const bubble = [...state.chat].reverse().find((m) => m.role === 'plan');
+            const bubble = findLastIn(state.chat, (m) => m.role === 'plan');
             if (bubble) { bubble.text = edited; bubble._cache = null; }
             approvedPlan = edited;
             outcome = 'approve';
@@ -14276,6 +15531,21 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       // hands it over to a real transcript entry.
       viewCur.addChat({ role: 'system', text: `[turn took ${elapsedTail(turnMs, state.turnOutputTokens)}]` });
     }
+    // THE DESKTOP CUE. A long turn runs while the reader is in another window, so the
+    // finished row on a terminal nobody is looking at was the only signal — and the
+    // audible bell it replaced cannot be silenced per application. Fire and forget: the
+    // helper runs detached and nothing here waits on it.
+    if (cfg.turnNotify !== false && !state._userInterrupted && !state._turnFailed) {
+      try {
+        const name = (session && session.title) || '';
+        notifyDesktop({
+          title: tr('tui.notify.title', 'hncode: turn finished'),
+          body: name
+            ? tr('tui.notify.body', '{title} — {time}', { title: name, time: elapsedTail(turnMs, state.turnOutputTokens) })
+            : tr('tui.notify.bodyPlain', 'Finished in {time}', { time: elapsedTail(turnMs, state.turnOutputTokens) }),
+        });
+      } catch { /* a notification must never fail a turn */ }
+    }
     viewCur.render();
     if (state.queued.length) {
       // Anything still queued was never injected (the turn ended first), so it
@@ -14372,6 +15642,66 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       state._userInterrupted = false;
       void sessHost.runAgent(continueText, { asSystem: true });
     }
+    // AUTORESEARCH RESTARTS THE TURN THE SAME WAY A GOAL DOES, with one extra condition:
+    // the loop only runs when an experiment is active and the previous turn armed a resume
+    // (a tool call to init/run/log did something). A turn that only reads code arms nothing
+    // and the loop goes quiet instead of spinning.
+    {
+      const ar = state.autoresearch;
+      if (ar && ar.active && ar._armResume && !state._turnFailed && !state._userInterrupted
+          && !approvedPlan && !state.queued.length) {
+        ar._armResume = false;
+        ar._iterations = (ar._iterations || 0) + 1;
+        viewCur.addChat({ role: 'system', text: `[autoresearch] continuing (iteration ${ar._iterations})` });
+        viewCur.render();
+        state._goalTurns = 0;
+        state._turnFailed = false;
+        state._userInterrupted = false;
+        try { sessHost.persistState(); } catch { /* best-effort */ }
+        void sessHost.runAgent(
+          'Continue the autoresearch loop. One iteration per turn: decide a change, run the benchmark with the Autoresearch tool (action run), then log the result honestly (action log). Keep the primary metric as the decision maker.',
+          { asSystem: true },
+        );
+      }
+    }
+    // AUTOLEARN: after a substantial turn, run ONE hidden capture turn so the model can save a
+    // skill or a Memory note. Guarded against the loops above — a goal continuation, an autoresearch
+    // iteration, an approved-plan execution, a queued message or a user interrupt all own what
+    // happens next, and the user interrupt must never trigger extra token spend.
+    const goalContinuing = !!(goalNow && !state.goalPaused
+      && !state._turnFailed && !state._userInterrupted && !approvedPlan && !state.queued.length);
+    const autoresearchContinuing = !!(state.autoresearch && state.autoresearch.active);
+    const captureTurn = shouldCapture({
+      enabled: !!cfg.autolearn && state.autolearn !== false,
+      autoContinue: !!cfg.autolearnAutoContinue,
+      toolCalls: state._turnToolCalls || 0,
+      minToolCalls: cfg.autolearnMinToolCalls,
+      turnFailed: !!state._turnFailed,
+      interrupted: !!state._userInterrupted,
+      planMode: !!state.plan,
+      goalActive: goalContinuing,
+      autoresearchActive: autoresearchContinuing,
+    });
+    if (captureTurn && !state._captureInFlight) {
+      state._captureInFlight = true;
+      // A HIDDEN TURN: the nudge rides as a system message (not a user bubble), and nothing about it
+      // is added to the transcript as something the person said.
+      state._goalTurns = 0;
+      state._turnFailed = false;
+      state._userInterrupted = false;
+      state._capturePending = false;
+      Promise.resolve(sessHost.runAgent(AUTOLEARN_NUDGE, { asSystem: true }))
+        .catch(() => { /* a capture failure must not break the session */ })
+        .finally(() => {
+          state._captureInFlight = false;
+          if (state._capturePending && cfg.autolearn && state.autolearn !== false) {
+            state._capturePending = false;
+            try { void sessHost.runAgent(AUTOLEARN_NUDGE, { asSystem: true }); } catch { /* best effort */ }
+          }
+        });
+    } else if (captureTurn && state._captureInFlight) {
+      state._capturePending = true;
+    }
     // Approved plan: Plan mode OFF (write tools come back), then re-enter the agent
     // with the plan as a SYSTEM message. Deliberately NOT via submit(): that path
     // posts a user bubble and re-runs the whole submit flow, which is what produced
@@ -14439,9 +15769,18 @@ export function sanitizeTitle(text) {
   return s || '';
 }
 
+function osc0(stdout, title) {
+  try { stdout.write(`\x1b]0;${title}\x07`); } catch { /* cosmetic */ }
+}
+
 export function writeWindowTitle(session, stdout) {
   const title = sanitizeTitle((session && session.title) || '');
-  try { stdout.write(`\x1b]0;${title || 'Untitled'}\x07`); } catch { /* cosmetic */ }
+  osc0(stdout, title || 'Untitled');
+}
+
+/** Clear the terminal title on exit, so the window falls back to its own default. */
+export function clearWindowTitle(stdout) {
+  osc0(stdout, '');
 }
 
 // ---- TUI entry point ----
@@ -14477,8 +15816,16 @@ export async function startTUI(opts) {
 
   // HOUSEKEEPING: drop prompt-history files whose session no longer exists. One file is written per
   // conversation and nothing else removes them, so without this the directory grows by a file per session with
-  // no ceiling. `listSessions` already reads the session store, which is the authority on what is still real.
-  try { pruneHistory(sess.listSessions().map((s) => s.id)); } catch { /* pruning is housekeeping */ }
+  // no ceiling.
+  //
+  // NOT A FULL LISTING. `sess.listSessions()` reads every session's metadata head to sort a list the
+  // caller throws away — 3000 files measured 2.2s of a 3-5s launch, on every start, for a prune
+  // that only needs to know WHICH FILES EXIST. The directory listing is the authority on that, and
+  // it is one readdir. Deferred past the first paint for the same reason: it deletes files nobody
+  // is waiting on.
+  setTimeout(() => {
+    try { pruneHistory(sess.listSessionIds()); } catch { /* pruning is housekeeping */ }
+  }, 0);
 
   /**
    * The one place the context gauge is set.
@@ -14525,8 +15872,17 @@ export async function startTUI(opts) {
   function noteCtxAfterShrink(tokens) {
     state.ctxReportedOnce = false;
     state.ctxSource = 'estimate';
-    if (session) session.ctxReportedOnce = false;
+    if (session) {
+      session.ctxReportedOnce = false;
+      // THE SHRUNK FIGURE GOES TO DISK WITH THE SESSION. Only `ctxReportedOnce` was reset
+      // here — the stale pre-compaction number stayed on the session object, and a restart
+      // (or `--continue`) read it back as if the compaction had never happened, showing the
+      // full 1M window again on the first frame.
+      session.ctxTokens = Math.max(0, Number(tokens) || 0);
+      session.ctxMax = state.ctxMax;
+    }
     setCtxTokens(Number(tokens) || 0, null, { fromEstimate: true });
+    try { sessHost.persistState(); } catch { /* best-effort */ }
   }
 
   // Set when the config has no model, so the interface can say so without blocking startup.
@@ -14546,6 +15902,8 @@ export async function startTUI(opts) {
   // Mirror the session on the state so `/move` can rebind ONE binding and have every
   // consumer follow (see `replaceSession`).
   state.session = session;
+  // TTSR: load the stream rules once at startup. `/ttsr reload` re-reads them.
+  state.ttsr = createTtsr(cfg.workspace || session.workspace || process.cwd());
 
   // SPEECH INPUT, BUILT ON FIRST USE. `Dictation` owns the microphone and the recogniser, so
   // the key handler only has to say "down" and "up". A session that never dictates pays
@@ -14635,11 +15993,15 @@ export async function startTUI(opts) {
   // The shellHistory test matters as much as the messages one: `!command` output
   // lives ONLY in shellHistory, so a session of nothing but shell commands has an
   // empty `messages` and was restored as a blank screen.
+  // A RESTORED CONVERSATION gets a narrower boot reveal: its transcript, title and
+  // statusline type in, the composer does not (see `bootSkip` in composeFrame).
   if (session && ((session.messages && session.messages.length) || (session.shellHistory || []).length)) {
     state.chat = reconstructChat(session);
+    state._bootSkipComposer = true;
   } else {
     // THE STARTUP MARK goes FIRST — see `startupChat`.
     state.chat = startupChat(undefined, { cfg, workspace: cfg.workspace });
+    state._bootSkipComposer = false;
   }
 
 
@@ -14918,21 +16280,33 @@ export async function startTUI(opts) {
     // half-substituted sentence reads worse than a correct English one.
     state.notice = noticeText(uiLang, String(text == null ? '' : text));
     state.noticeKind = kind;
+    // The paint path fades the notice in and out from this stamp; without it the text
+    // pops in and disappears abruptly.
+    state._noticeAt = Date.now();
     renderFrame();
     if (noticeTimer) clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => { state.notice = ''; renderFrame(); }, 4000);
+    noticeTimer = setTimeout(() => { state.notice = ''; state._noticeAt = 0; renderFrame(); }, 4000);
   }
 
   /**
-   * Take the notice row down early.
+   * Take the notice row down early — by FADING it, not by erasing it.
    *
    * `notice` leaves it up for four seconds, which is right for a message about something that HAPPENED.
    * A hint tied to where the POINTER is has to go when the pointer moves away, or it stays up describing
    * a chip the pointer has left — and its timer would then blank a notice the user raised meanwhile.
+   *
+   * Clearing `state.notice` outright cut the row off mid-fade, so a hint was erased in one frame while
+   * every other notice receded over 250ms. Backdating the stamp to the start of the exit window leaves
+   * the text on screen and lets the normal fade-out carry it away.
    */
   function clearNotice() {
     if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
-    if (state.notice) state.notice = '';
+    if (!state.notice) return;
+    const exitStart = Date.now() - (NOTICE_LIFE_MS - NOTICE_OUT_MS);
+    if (!state._noticeAt || state._noticeAt > exitStart) state._noticeAt = exitStart;
+    renderFrame();
+    if (noticeTimer) clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { state.notice = ''; state._noticeAt = 0; renderFrame(); }, NOTICE_OUT_MS);
   }
 
   function dims() {
@@ -15207,6 +16581,24 @@ export async function startTUI(opts) {
     state.pickerQuery = '';
     state.pickerCategory = (state.picker.categories && state.picker.categories.length)
       ? (p.category || state.picker.categories[0]) : null;
+    // THE CARD MOVES ON ONE RETAINED TWEEN (`_pickerTween`), shared by the open rise and
+    // the dismissal fall: retargeting it in place means reopening a picker mid-fall
+    // reverses from the offset on screen instead of snapping back below the terminal.
+    {
+      const now = Date.now();
+      const cur = state._pickerTween;
+      const at = cur ? Math.max(0, Math.min(1, tweenValue(cur, now))) : null;
+      state._pickerTween = {
+        from: at == null ? null : at,   // null = resolve at draw time (opacity 0)
+        to: 1,
+        at: now,
+        dur: PICKER_RISE_MS,
+        kind: 'linear',
+      };
+    }
+    // A NEW PICKER CANCELS ANY GHOST STILL FALLING FROM THE LAST ONE, so the two cards never
+    // draw over each other and the exit of the old one cannot swallow the open of the new.
+    state._pickerGhost = null;
     state.form = null;
     state.menuOpen = false; state.menuList = []; state.menuSel = 0;
     // The previous frame's hover described a DIFFERENT layout (the row the pointer
@@ -15316,7 +16708,9 @@ export async function startTUI(opts) {
         state.mentionList.push({ rel: label, isDir: false, isTask: true });
       }
     } catch { /* no task store: files only, as before */ }
+    const wasOpen = state.mentionOpen === true;
     state.mentionOpen = state.mentionList.length > 0;
+    if (!wasOpen && state.mentionOpen) state._mentionOpenAt = Date.now();
   }
 
   // Accept the highlighted candidate: replace the whole `@query` token.
@@ -15802,6 +17196,8 @@ export async function startTUI(opts) {
     // /model's footer recompute, reached from module-level dispatch through the host (see the note
     // on the call site — sessHost here is a ReferenceError).
     refreshPickerFooter: () => refreshPickerFooter(),
+    startCollab: (opts) => startCollab(opts),
+    stopCollab: () => stopCollab(),
   });
   // The session-naming implementation, reached by `runTurn` THROUGH the host.
   //
@@ -15973,6 +17369,135 @@ export async function startTUI(opts) {
     dispatch: (c, a, st, cf, se, host2) => dispatch(c, a, st, cf, se, host2 || commandHost, submit, stdout),
     quit: () => quit(),
   });
+
+  // ---- /collab: share THIS session with a peer ------------------------------
+  //
+  // The wire lives in CollabHost (the same handshake and sealed frames serve.js uses); what each op
+  // DOES is here, because this closure is the only code that knows the live session. A peer's
+  // `submit` runs a turn in the terminal (same `submit` a typed line goes through); `chat` is kept
+  // out of the transcript the model reads; `interrupt` stops the running agent.
+  //
+  // The events a peer sees come from core.onEvent — the same emit that already carries a turn's
+  // event to any subscriber. `tool_result` resolves its failure verdict here for the same reason
+  // serve.js does: the peer's window draws the same rows.
+  let collabHost = null;
+  let collabChat = [];
+  let collabPeople = [];
+  const collabEventFields = ['text', 'id', 'name', 'args', 'chunk', 'tokens', 'max', 'breakdown', 'usage',
+    'total', 'todos', 'error', 'reason', 'before', 'keep', 'dropped', 'elided', 'elidedBytes',
+    'attempt', 'goal', 'owner', 'round', 'waiting', 'editDiff'];
+  function collabPublishAgentEvent(e) {
+    if (!collabHost || !e || typeof e !== 'object') return;
+    const payload = {};
+    for (const f of collabEventFields) if (e[f] !== undefined) payload[f] = e[f];
+    if (e.type === 'tool_result') {
+      if (e.editDiff && payload.editDiff) { payload.diff = payload.editDiff; delete payload.editDiff; }
+      const text = e.content != null ? e.content : e.text;
+      payload.content = text;
+      payload.failed = isFailureResult(text, e.name);
+    }
+    if (e.type === 'done') return;
+    try { collabHost.publish(e.type, payload); } catch { /* an event the protocol does not know */ }
+  }
+  function collabInfo() {
+    const msgs = Array.isArray(session && session.messages) ? session.messages : [];
+    const page = transcriptRows(msgs, { limit: 400 });
+    return {
+      sessionId: (session && session.id) || '',
+      title: (session && session.title) || '',
+      workspace: (session && session.workspace) || cfg.workspace || '',
+      model: cfg.model || '',
+      effort: (state && state.effort) || '',
+      mode: (state && state.mode) || 'ask',
+      running: !!(state && state.running),
+      messages: page.rows,
+      totalMessages: page.total,
+      chat: collabChat.slice(-50),
+      people: collabPeople,
+    };
+  }
+  function collabOpenResult() {
+    const info = collabInfo();
+    return {
+      id: info.sessionId, title: info.title, workspace: info.workspace, model: info.model,
+      mode: info.mode, running: info.running, rounds: (state && state.rounds) || 0,
+      messages: info.messages, chat: info.chat, people: info.people,
+    };
+  }
+  async function startCollab(opts = {}) {
+    if (collabHost) return collabHost.info();
+    collabHost = new CollabHost({
+      initialInfo: () => collabInfo(),
+      onRequest: (msg, ctx) => {
+        switch (msg.op) {
+          case 'ping': ctx.reply(msg.id, true, 'pong'); return;
+          case 'open': ctx.reply(msg.id, true, collabOpenResult()); return;
+          case 'share_info': ctx.reply(msg.id, true, { ...collabInfo(), ...collabHost.info() }); return;
+          case 'set_name': {
+            if (ctx.peer) ctx.peer.name = String(msg.name || '').slice(0, 40);
+            collabPeople = [...collabHost.peers].map((p) => ({ name: p.name || '', at: Date.now() }));
+            ctx.reply(msg.id, true, true);
+            try { collabHost.publish('people', { people: collabPeople }); } catch { /* gone */ }
+            return;
+          }
+          case 'submit': {
+            ctx.reply(msg.id, true, null);
+            void submit(String(msg.text || ''));
+            return;
+          }
+          case 'chat': {
+            const text = String(msg.text || '').slice(0, 2000);
+            if (!text.trim()) { ctx.reply(msg.id, false, null, 'chat needs a text'); return; }
+            const line = {
+              id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+              from: String(msg.from || '').slice(0, 40) || 'someone', text, at: Date.now(), mentions: [],
+            };
+            collabChat.push(line);
+            if (collabChat.length > 50) collabChat.splice(0, collabChat.length - 50);
+            try { collabHost.publish('chat', line); } catch { /* gone */ }
+            ctx.reply(msg.id, true, line);
+            return;
+          }
+          case 'interrupt': {
+            let ok = false;
+            try { if (state.agent && typeof state.agent.interrupt === 'function') { state.agent.interrupt(); ok = true; } } catch { /* gone */ }
+            ctx.reply(msg.id, true, ok);
+            return;
+          }
+          case 'enqueue': {
+            const text = String(msg.text || '').trim();
+            if (text) (state.queued = state.queued || []).push(text);
+            ctx.reply(msg.id, true, !!text);
+            return;
+          }
+          case '_peer_left': {
+            collabPeople = [...collabHost.peers].map((p) => ({ name: p.name || '', at: Date.now() }));
+            try { collabHost.publish('people', { people: collabPeople }); } catch { /* gone */ }
+            return;
+          }
+          default:
+            ctx.reply(msg.id, false, null, `unsupported operation: ${msg.op}`);
+        }
+      },
+    });
+    try {
+      const info = await collabHost.listen({ port: Number(opts.port) || 0 });
+      return info;
+    } catch (e) {
+      try { collabHost.close(); } catch { /* gone */ }
+      collabHost = null;
+      return { error: (e && e.message) || String(e) };
+    }
+  }
+  function stopCollab() {
+    if (!collabHost) return false;
+    try { collabHost.close(); } catch { /* gone */ }
+    collabHost = null;
+    collabChat = [];
+    collabPeople = [];
+    return true;
+  }
+  core.onEvent((e) => collabPublishAgentEvent(e));
 
   // ---- /tasks panel (kimi's TASK BROWSER) ----------------------------------
   function refreshTasksPanel() {
@@ -16645,6 +18170,13 @@ export async function startTUI(opts) {
   // before renderFrame() with a blocking spawnSync git, which added ~330ms to
   // startup; now the frame draws at once and the badge appears when git answers.
   refreshGitInfo(state, { force: true });
+  // THE BOOT FADE STARTS AT THE FIRST FRAME THAT CAN SHOW IT. `_bootAt` used to be
+  // stamped here, before `renderFrame()` built the frame — and building the first frame
+  // of a long restored transcript takes longer than the whole 250ms window, so the fade
+  // was already over before its first pixel reached the terminal: `--continue` showed
+  // no fade-in while the exit fade still worked. `bootReveal` stamps `_bootAt` itself
+  // on the first frame it is handed, which is the first one the reader can see.
+  state._bootArm = true;
   renderFrame();
 
   // MCP: connect in the BACKGROUND, now that the UI is on screen. Each server
@@ -16791,18 +18323,59 @@ export async function startTUI(opts) {
   }, FRAME_MS);
   if (animTimer.unref) animTimer.unref();
 
+  // NOTICE MOTION ticker: animTimer only runs during a turn, so a notice raised while idle got its
+  // typewriter in/out drawn once and then never repainted. This ticks at the same frame rate,
+  // but only while a stamped notice is inside its 1s entrance or its exit erase window; the
+  // steady seconds in between cost nothing.
+  const noticeAnimTimer = setInterval(() => {
+    if (!state.notice || !state._noticeAt) return;
+    const elapsed = Date.now() - state._noticeAt;
+    const fadeOutFrom = NOTICE_LIFE_MS - NOTICE_OUT_MS;
+    if (elapsed < TYPEWRITER_MS || elapsed >= fadeOutFrom) renderSoon();
+  }, FRAME_MS);
+  if (noticeAnimTimer.unref) noticeAnimTimer.unref();
+
+  // CHROME MOTION ticker: the panels, the `/` menu, the `@` list and the picker card each
+  // animate for ~130-220 ms after they open, the picker's ghost falls for a further 180 ms,
+  // and the boot screen types out over its first second.
+  // animTimer only runs during a turn, so an idle session would otherwise draw the first frame
+  // of an unfold and never the rest of it. This ticks at frame rate and repaints only while
+  // some surface is still inside its window.
+  const chromeAnimTimer = setInterval(() => {
+    const now = Date.now();
+    const live = (stamp, ms) => { const at = Number(stamp) || 0; return at > 0 && now - at < ms; };
+    if (live(state._menuOpenAt, 250) || live(state._mentionOpenAt, 250)
+        || live(state._todoOpenAt, 250)
+        || live(state._queueOpenAt, 250)
+        || live(state._bootAt, BOOT_TYPEWRITER_MS)
+        || live(state._bootExitAt, BOOT_EXIT_MS)
+        || tweensLive(state, now)
+        // THE GHOST COUNTS, NOT ONLY THE TWEEN. `tweenLive` goes false the instant the
+        // fade-out reaches `dur`, and the frame that SETTLES the tween — clears it, drops
+        // the ghost and paints the transcript in its place — is composed by the next
+        // `renderSoon`. Asking for frames only while the tween is live meant the last
+        // painted frame still carried the card at a sliver of opacity, and nothing ever
+        // repainted it: the dismissed area stayed as blank cells until the pointer moved.
+        || (state._pickerGhost && !state.picker)
+        || tweenLive(state._pickerTween, now)) renderSoon();
+  }, FRAME_MS);
+  if (chromeAnimTimer.unref) chromeAnimTimer.unref();
+
   const TOK_WINDOW_MS = 1000;
   const tokTimer = setInterval(() => {
-    // FROZEN MEANS FROZEN. The figure was settled at the instant the turn ended and the only thing that changes it
-    // now is a new turn. Without this the window kept draining behind a finished turn and the row fell to
-    // `0 tok/s` a second after the work was done — which reads as "nothing happened", not "that was the speed".
+    // FROZEN MEANS FROZEN — AND ONLY AFTER THE TURN ENDS. A turn's last window count is
+    // settled once in the turn-end block (`_tokFrozen = true`) and held there, so a finished
+    // turn still reads what it achieved. WHILE THE TURN IS RUNNING `_tokFrozen` is false and
+    // this timer reflects the live one-second window EXACTLY: tokens that age out lower the
+    // number, and a pause with nothing arriving brings it to 0.
+    //
+    // THE `!times.length` branch used to restore `_lastTokRate` — written for the turn-end
+    // case before `_tokFrozen` existed. It made a pause during a turn snap back to the last
+    // non-zero rate and stick there forever instead of falling to zero.
     if (state._tokFrozen) return;
     const times = state._tokTimes;
     if (!times || !times.length) {
-      // THE LAST MEASUREMENT SURVIVES THE TURN. The window is a second wide, so a turn that
-      // ended emptied it — and the row dropped to `0 tok/s`, which reads as "nothing happened"
-      // rather than "that was how fast it went". The next turn replaces it.
-      if (state._lastTokRate) { state.tokRate = state._lastTokRate; renderSoon(); }
+      if (state.tokRate !== 0) { state.tokRate = 0; renderSoon(); }
       return;
     }
     const cutoff = Date.now() - TOK_WINDOW_MS;
@@ -16827,7 +18400,7 @@ export async function startTUI(opts) {
   {
     const stamp = upd.readUpdateStamp();
     if (stamp && stamp.status === 'installed') {
-      notice(`Updated to ${stamp.version || 'a newer version'} — restart hncode to use it`);
+      notice(uiText(`Updated to ${stamp.version || 'a newer version'} — restart hncode to use it`));
       upd.clearUpdateStamp();
     } else if (stamp && stamp.status === 'error') {
       // Left in place: /update reports it with the full npm output on demand, and the
@@ -16838,7 +18411,24 @@ export async function startTUI(opts) {
   const runAutoCheck = async () => {
     if (!cfg.autoUpdate || autoCheckInflight) return;
     autoCheckInflight = true;
-    try { await upd.checkAndUpdate(); } catch { /* silent */ }
+    try {
+      // SAY SO WHEN AN INSTALL STARTS. The check itself stays quiet (up to date, or the
+      // registry unreachable, is nobody's business), but an install that begins in the
+      // background is something the reader has to know about — the restart notice only
+      // appeared on the NEXT launch, so the update seemed to have come from nowhere.
+      //
+      // AND SAY SO AGAIN WHEN IT FINISHES. npm's close event lands in THIS process, so the
+      // reader does not have to quit and relaunch to find out whether it worked.
+      const r = await upd.checkAndUpdate({
+        onSettled: ({ ok, version }) => {
+          if (ok) notice(uiText(`Updated to ${version || 'a newer version'} — restart hncode to use it`), 'info');
+          else notice(uiText('The last background update failed. Run /update to see why.'), 'error');
+        },
+      });
+      if (r && r.status === 'installing') {
+        notice(uiText(`New version ${r.latest} — installing in background; restart when it finishes`), 'info');
+      }
+    } catch { /* silent */ }
     finally { autoCheckInflight = false; }
   };
   if (cfg.autoUpdate) {
@@ -17029,14 +18619,46 @@ export async function startTUI(opts) {
   // `hoverHit` is dropped too: it is a SCREEN row, and the overlay's rows are about
   // to be replaced by the transcript. Keeping it left whatever now occupies that row
   // tinted — the highlight visibly stuck to unrelated text until the pointer moved.
+  //
+  // A PICKER IS NOT ERASED — IT'S HANDED TO THE GHOST. Clearing `state.picker` and
+  // stamping `_pickerClosedAt` lets the composer keep drawing the card from the
+  // captured `_pickerGhost` while it falls to the bottom edge (`pickerFall`), so the
+  // dismissal reads as a motion rather than a cut. The capture holds a frozen copy of
+  // everything the card's body needs (items, title, categories, hint, query) so
+  // closing does not mutate what is still on screen during the 180ms fall.
+  function capturePickerGhost() {
+    const p = state.picker;
+    if (!p) return null;
+    return {
+      ...p,
+      _items: Array.isArray(p.items) ? p.items.slice() : [],
+      _query: state.pickerQuery || '',
+      _category: state.pickerCategory || null,
+    };
+  }
+  // Close the current picker, whether from a pick, a click-outside or Esc. ONE place does
+  // the ghost capture, so the three paths cannot drift: each used to clear `state.picker`
+  // on its own, and only `dismissOverlay` would have carried the exit animation.
+  function closePicker() {
+    const cb = state.picker && state.picker.onCancel;
+    state._pickerGhost = capturePickerGhost();
+    // THE FADE-OUT RETARGETS THE SAME TWEEN: from wherever the opacity is now (mid-rise
+    // or fully shown) down to 0. `to: null` resolves to 0 at draw time.
+    {
+      const now = Date.now();
+      const cur = state._pickerTween;
+      const at = cur ? Math.max(0, Math.min(1, tweenValue(cur, now))) : 1;
+      state._pickerTween = { from: at, to: null, at: now, dur: PICKER_FALL_MS, kind: 'linear' };
+    }
+    state.picker = null;
+    state.pickerQuery = '';
+    state.pickerCategory = null;
+    if (cb) cb();
+  }
   function dismissOverlay() {
     state.hoverHit = null;
     if (state.picker) {
-      const cb = state.picker.onCancel;
-      state.picker = null;
-      state.pickerQuery = '';
-      state.pickerCategory = null;
-      if (cb) cb();
+      closePicker();
       return true;
     }
     if (state.form) { state.form = null; return true; }
@@ -17195,7 +18817,7 @@ export async function startTUI(opts) {
           // ANOTHER picker (the "Add model…" row) has already replaced `state.picker`,
           // and that new one is not the one asking to stay open.
           if (state.picker === before && state.picker.clickKeepsOpen && state.picker.footer) { renderFrame(); return true; }
-          if (done && state.picker === before) { state.picker = null; state.pickerQuery = ''; state.pickerCategory = null; }
+          if (done && state.picker === before) closePicker();
           renderFrame();
         }
         return true;
@@ -17222,7 +18844,7 @@ export async function startTUI(opts) {
         if (state.picker.onFooterPick) {
           const before = state.picker;
           if (state.picker.onFooterPick(hb.option) && state.picker === before) {
-            state.picker = null; state.pickerQuery = ''; state.pickerCategory = null;
+            closePicker();
           }
         }
         renderFrame();
@@ -17327,6 +18949,15 @@ export async function startTUI(opts) {
         // Single-select: choose and advance to the next question, like Enter.
         qs.answers[cur.question] = options[hb.index] && options[hb.index].label;
         advanceQuestion(qs);
+        renderFrame();
+        return true;
+      }
+      case 'backToBottom': {
+        // The tip-row control that appears once the reader has scrolled up. Jump to the
+        // tail the same way the End key does: scroll 0 IS the tail, and dropping the pin
+        // makes the next paint take this value instead of re-anchoring to the old row.
+        state.scroll = 0;
+        dropScrollPin(state);
         renderFrame();
         return true;
       }
@@ -17947,7 +19578,7 @@ export async function startTUI(opts) {
     // verbatim sent the marker to the model and printed it in the transcript. Same expansion the composer does.
     const items = (state.queued || []).slice();
     const rawDraft = String(state.input || '');
-    const draft = rawDraft.trim() ? expandPastes(rawDraft, state.pastes).trim() : '';
+    const draft = rawDraft.trim() ? comp.stripDamagedMarkers(expandPastes(rawDraft, state.pastes).trim()) : '';
     if (draft) items.push(draft);
     if (!items.length) {
       notice(uiText('Nothing queued to steer'), 'error');
@@ -18080,7 +19711,7 @@ export async function startTUI(opts) {
           refreshMenu(state);
         }
         else if (it.action === 'copy-last') {
-          const last = [...state.chat].reverse().find((m) => m.role === 'assistant' && (m.text || '').trim());
+          const last = findLastIn(state.chat, (m) => m.role === 'assistant' && (m.text || '').trim());
           if (last) copyToClipboard(last.text); else notice(uiText('No assistant message to copy'), 'error');
         } else if (it.action === 'clear') { state.selection = null; }
         else if (it.action === 'clear-composer') { state.composerSel = null; }
@@ -18134,6 +19765,18 @@ export async function startTUI(opts) {
     // composer; there is nothing to act on yet, because a failed upload is handled by placing the formula as
     // text next time rather than by retrying mid-frame.
     if (t && t.kittyReply !== undefined) return;
+    // THE BOOT TYPEWRITER ENDS AT THE FIRST KEYSTROKE, WITH AN OUT. The stamp moves to a
+    // CLOSED state whose life is BOOT_EXIT_MS: the reveal reverses over that window (the
+    // same glyph count shrinking to zero), so quitting during the reveal erases instead
+    // of snapping the remaining glyphs on. After it the state is simply cleared.
+    if (state._bootAt || state._bootArm) {
+      if (state._bootAt) {
+        const left = BOOT_TYPEWRITER_MS - (Date.now() - state._bootAt);
+        if (left > 0) { state._bootExitAt = Date.now() - (BOOT_EXIT_MS - left); }
+      }
+      state._bootAt = 0;
+      state._bootArm = false;
+    }
     // HOLDING A KEY REPEATS IT AT A FIXED RATE, WHICHEVER ROW IT LANDS ON.
     //
     // The wheel already accelerates: `wheelStep` widens the jump as notches arrive faster, so a fast scroll
@@ -18599,6 +20242,18 @@ export async function startTUI(opts) {
       }
     }
 
+    // Esc returns to the tail ONLY when the reader is scrolled up. At the tail, Esc keeps
+    // its other jobs below (interrupting a turn, dismissing overlays), so the branch must
+    // not swallow it in the normal case.
+    if (t.key === 'escape' && (state.scroll || 0) > 0
+      && !state.picker && !state.form && !state.panel && !state.editor
+      && !state.question && !state.menuOpen && !state.mentionOpen && !state.approvalPending) {
+      state.scroll = 0;
+      dropScrollPin(state);
+      renderFrame();
+      return;
+    }
+
     // Ctrl+L — expand / collapse the plugin log block(s). The last one is the
     // useful target (it is the most recent), but every pluginLog message is toggled
     // so a session with several reloads behaves predictably.
@@ -18948,6 +20603,20 @@ export async function startTUI(opts) {
       return;
     }
 
+    if (t.key === 'c-f' && !state.editor) {
+      openTranscriptFind(state, '');
+      return;
+    }
+    if (state.transcriptFind) {
+      const tf = state.transcriptFind;
+      if (t.key === 'escape') { closeTranscriptFind(state, false); renderFrame(); return; }
+      if (t.key === 'enter' || t.key === 'down') { stepTranscriptFind(state, 1); renderFrame(); return; }
+      if (t.key === 's-enter' || t.key === 'up') { stepTranscriptFind(state, -1); renderFrame(); return; }
+      if (t.key === 'backspace') { tf.query = tf.query.slice(0, -1); runTranscriptFind(state); renderFrame(); return; }
+      if (t.ch) { tf.query += t.ch; runTranscriptFind(state); renderFrame(); return; }
+      return;
+    }
+
     if (t.key === 'c-o' && !state.editor) {
       state.expanded = !state.expanded;
       notice(state.expanded ? uiText('Expanded tool output') : uiText('Collapsed tool output'), 'info');
@@ -19004,7 +20673,7 @@ export async function startTUI(opts) {
       return;
     }
     if (t.key === 'c-y' && !state.editor && !overlayForKey) {
-      const target = [...state.chat].reverse().find((m) => m
+      const target = findLastIn(state.chat, (m) => m
         && (m.role === 'tool_result' || m.role === 'assistant')
         && String(m.text || '').trim());
       if (!target) { notice(uiText('Nothing to show yet'), 'info'); renderFrame(); return; }
@@ -19389,20 +21058,13 @@ export async function startTUI(opts) {
       if (t.key === 'up' || t.key === 'down') {
         const n = list.length;
         if (foot && foot.options && foot.options.length) {
-          // THE FOOTER IS PART OF THE SAME VERTICAL LIST. In /model the thinking grade is the
-          // second decision on the same screen, and Tab is taken by the category tabs — so the
-          // only way a keyboard reader could reach it was nothing. Down from the last row enters
-          // the footer; Up from the footer returns to the list.
-          if (t.key === 'down' && !foot.focused && n > 0 && state.picker.sel >= n - 1) {
-            foot.focused = true;
-            renderFrame();
-            return;
-          }
-          if (t.key === 'up' && foot.focused) {
-            foot.focused = false;
-            renderFrame();
-            return;
-          }
+          // THE FOOTER IS NOT ON THE VERTICAL PATH. In /model the thinking grade sits on the
+          // same screen and Left/Right reaches it whenever the pointer (or a click) put it
+          // there — so Down must never enter it, and Down at the last row must not swallow
+          // the press either: a hold at the bottom used to walk the caret into the thinking
+          // row by firing the enter-footer condition on every repeat frame. Up only leaves
+          // the footer when it is focused.
+          if (foot.focused && t.key === 'up') { foot.focused = false; renderFrame(); return; }
           if (foot.focused) return;   // Left/Right already changed the grade above.
         }
         if (!n) return;
@@ -19426,7 +21088,7 @@ export async function startTUI(opts) {
           state.picker.onFooterPick(foot.value);
         }
         const done = state.picker.onPick(item);
-        if (done && state.picker === pickerBefore) { state.picker = null; state.pickerQuery = ''; state.pickerCategory = null; }
+        if (done && state.picker === pickerBefore) closePicker();
         renderFrame();
         return;
       }
@@ -19467,15 +21129,11 @@ export async function startTUI(opts) {
         return;
       }
       if (t.key === 'escape') {
-        const cb = state.picker.onCancel;
-        state.picker = null;
-        state.pickerQuery = '';
-        state.pickerCategory = null;
         // Drop the hover highlight: its row numbering described the MENU, and the
         // transcript is about to take those rows back — leaving it tinted whatever
         // ended up there until the pointer moved again.
         state.hoverHit = null;
-        if (cb) cb();
+        closePicker();
         renderFrame();
         return;
       }
@@ -19870,7 +21528,8 @@ export async function startTUI(opts) {
           if (mk) {
             state.input = state.input.slice(0, mk.start) + state.input.slice(mk.end);
             state.caret = mk.start;
-            state.pastes.delete(mk.id);
+            // `id` is null for a DAMAGED fragment — there is no paste behind it.
+            if (mk.id != null) state.pastes.delete(mk.id);
           } else {
             state.input = state.input.slice(0, state.caret - 1) + state.input.slice(state.caret);
             state.caret--;
@@ -19883,6 +21542,11 @@ export async function startTUI(opts) {
       // inline list is refreshed the same way as on a printable key.
       refreshMention();
       if (!state.mentionOpen) refreshMenu(state);
+      // AN EMPTY COMPOSER RESETS THE COUNTER. The numbers exist to distinguish chips
+      // from each other while several are present; with none left, starting over at #1
+      // is what a reader expects — deleting #1 and pasting again shows [paste #1], not
+      // a number that climbed for a chip that no longer exists.
+      if (!(state.input || '').includes('[paste #')) { state.pasteCounter = 0; state.pastes.clear(); }
       renderFrame(); state.composerSel = null; return;
     }
     if (t.key === 'delete') {
@@ -19899,7 +21563,8 @@ export async function startTUI(opts) {
           const mk = adjacentPasteMarker(state.input, state.caret, 1);
           if (mk) {
             state.input = state.input.slice(0, mk.start) + state.input.slice(mk.end);
-            state.pastes.delete(mk.id);
+            // `id` is null for a DAMAGED fragment — there is no paste behind it.
+            if (mk.id != null) state.pastes.delete(mk.id);
           } else if (state.caret < state.input.length) {
             state.input = state.input.slice(0, state.caret) + state.input.slice(state.caret + 1);
           } else {
@@ -19907,6 +21572,8 @@ export async function startTUI(opts) {
           }
         }
       }
+      // Same counter reset as backspace: no chips left means numbering starts over.
+      if (!(state.input || '').includes('[paste #')) { state.pasteCounter = 0; state.pastes.clear(); }
       refreshMenu(state); renderFrame(); state.composerSel = null; return;
     }
     if (t.paste !== undefined) {
@@ -20147,6 +21814,9 @@ function wheelStep(state, family) {
     const fromComposer = forceText === undefined;
     const raw = fromComposer ? state.input : forceText;
     let text = expandPastes(raw, state.pastes).trim();
+    // A mid-chip edit leaves a `[paste #…` FRAGMENT `expandPastes` cannot match. Strip it
+    // (and orphaned whole markers) rather than sending the placeholder literally.
+    text = comp.stripDamagedMarkers(text);
     // TASK MENTIONS EXPAND INTO THE MODEL'S COPY ONLY. `@task:<id>` becomes a quoted block carrying
     // the task's output, so the model reads the result without a tool call. The mention text stays
     // in what the transcript shows — the same split the paste markers already make.
@@ -20255,7 +21925,11 @@ function wheelStep(state, family) {
     // `runAgent` and start a turn on top of the history being rewritten. It is queued for the same reason a
     // turn's message is: the work in flight owns the transcript until it finishes.
     if (state.running) {
+      const hadQueued = Array.isArray(state.queued) && state.queued.length > 0;
       state.queued.push(text);
+      // A QUEUE PANEL THAT JUST APPEARED UNFOLDS IN — stamped only on the transition from
+      // empty to non-empty, so queueing a second message does not restart the animation.
+      if (!hadQueued) state._queueOpenAt = Date.now();
       // QUEUED, not steered: the message waits and becomes its own turn once
       // this one finishes (the drain after agent.run()). It must NOT be handed
       // to the running turn — Ctrl-S is the explicit "inject it now" shortcut.
@@ -20427,13 +22101,18 @@ function wheelStep(state, family) {
     return out;
   }
 
-  /** Put every held-back table tail back into its bubble. Called only from flushStream. */
+  /** Release every held-back table tail. Called only from flushStream. */
   function releaseHoldback() {
-    for (const row of state.chat) {
-      if (row && row.role === 'assistant' && row._held) {
-        row.text = (row.text || '') + (row.text ? '\n' : '') + row._held;
-        row._held = '';
+    // Only the newest assistant bubble can carry a hold — walking all of `state.chat` measured
+    // 290ms over 50 flushes on a 200k-row session for the same tail-only check as session-host.
+    for (let i = state.chat.length - 1; i >= 0; i--) {
+      const row = state.chat[i];
+      if (!row || row.role !== 'assistant') continue;
+      if (row._heldFrom > 0) {
+        row._heldFrom = 0;
+        row._cache = null;   // the visible text grew: the row cache must re-render
       }
+      break;
     }
   }
 
@@ -20524,18 +22203,24 @@ function wheelStep(state, family) {
    * the turn's flush arrives.
    *
    * ONLY THE TAIL IS HELD. Rows before the table are stable and paint as they arrive, so a long
-   * reply pays the holdback only on the table it actually contains. The held text is APPENDED back
-   * by flushStream at turn end, so nothing is ever dropped — the buffer here is a delay, not a loss.
+   * reply pays the holdback only on the table it actually contains. The hold is released by
+   * flushStream at turn end, so nothing is ever dropped — the mark here is a delay, not a loss.
    */
   function appendAssistantRaw(text) {
-    const last = state.chat[state.chat.length - 1];
     const t = String(text || '');
+    const last = state.chat[state.chat.length - 1];
+    // THE HOLD IS AN OFFSET INTO THE TEXT. This passed `last` as it was read BEFORE the
+    // push, so when a new bubble was created the holdback ran against the previous row.
+    // See `holdbackTail` for why the hold is `_heldFrom` rather than a moved string.
+    let row;
     if (last && last.role === 'assistant') {
       last.text += t;
+      row = last;
     } else {
-      state.chat.push({ role: 'assistant', text: t, _conv: true });
+      row = { role: 'assistant', text: t, _conv: true };
+      state.chat.push(row);
     }
-    holdbackTail(last);
+    holdbackTail(row);
 
     anchorScroll();
   }
@@ -20549,27 +22234,40 @@ function wheelStep(state, family) {
    */
   function holdbackTail(row) {
     if (!row || typeof row.text !== 'string') return;
-    const lines = row.text.split('\n');
-    const isTableSep = (l) => /^\s*\|?\s*:?-{2,}.*\|/.test(l) || /^\s*\|[-: ]+\|/.test(l);
-    // Walk BACKWARD for the start of the trailing pipe-table run: a line with a pipe, walking up
-    // while every line above it also has one and there is no blank line between. A header is only
-    // CONFIRMED when a delimiter follows it; prose ending in a pipe character is left alone.
-    let start = lines.length;
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const l = lines[i];
+    const text = row.text;
+    // A TAIL SCAN WITHOUT SPLITTING THE WHOLE TEXT. `text.split('\n')` allocated an array of
+    // every line on EVERY streamed chunk — 123ms over one 40KB reply arriving in 12-char pieces,
+    // because each chunk re-split everything before it. Walk back to the last line break, then
+    // keep walking line by line only while the line has a pipe; prose ends it immediately.
+    let lineEnd = text.length;
+    let start = -1;
+    for (;;) {
+      const nl = text.lastIndexOf('\n', lineEnd - 1);
+      const from = nl + 1;
+      const l = text.slice(from, lineEnd);
       if (!l.trim()) break;                    // a blank line ends any run
       if (!l.includes('|')) break;             // non-table prose ends the run
-      start = i;
+      start = from;
+      if (nl < 0) break;
+      lineEnd = nl;
     }
-    if (start >= lines.length) { row._held = ''; return; }
-    const tail = lines.slice(start);
+    if (start < 0) { row._heldFrom = 0; return; }
+    const tailText = text.slice(start);
+    const tail = tailText.split('\n');
     // A CONFIRMED table needs the delimiter pair. Without one, the run might be a single stray
     // pipe line — hold it anyway while streaming (one line), because its delimiter may be the very
     // next chunk; the turn-end flush releases it if it never comes.
+    const isTableSep = (l) => /^\s*\|?\s*:?-{2,}.*\|/.test(l) || /^\s*\|[-: ]+\|/.test(l);
     const confirmed = tail.some(isTableSep);
-    if (!confirmed && tail.length > 1) { row._held = ''; return; }
-    row._held = tail.join('\n');
-    row.text = lines.slice(0, start).join('\n');
+    if (!confirmed && tail.length > 1) { row._heldFrom = 0; return; }
+    // THE HOLD IS AN OFFSET, NOT A MOVED STRING. The old implementation cut the tail off
+    // `row.text` and parked it on `_held`, which made the NEXT chunk land in the wrong
+    // half: the chunk continued the held rows, but appending to `row.text` spliced it
+    // ahead of them, and the rescan then swept the prose ABOVE the table into the hold
+    // in their place — the data loss behind "the table streamed as raw pipes with rows
+    // missing". Keeping `row.text` the full stream and marking where the visible part
+    // ends has no moving parts: the offset just follows the scan on the same string.
+    row._heldFrom = start;
   }
 
 
@@ -20697,6 +22395,8 @@ function titleFromPrompt(text) {
     if (gitTimer) clearInterval(gitTimer);
     if (scheduleTimer) clearInterval(scheduleTimer);
     if (animTimer) clearInterval(animTimer);
+    if (noticeAnimTimer) clearInterval(noticeAnimTimer);
+    if (chromeAnimTimer) clearInterval(chromeAnimTimer);
     if (autoCheckTimer) clearInterval(autoCheckTimer);
     if (noticeTimer) clearTimeout(noticeTimer);
     if (escTimer) clearTimeout(escTimer);
@@ -20713,7 +22413,7 @@ function titleFromPrompt(text) {
     // — a title that describes a conversation that is over. codex clears rather than restores: the
     // previous title is not portable to read back, but an empty set lets the terminal show its own
     // default again.
-    try { stdout.write('\x1b]0;\x07'); } catch { /* cosmetic */ }
+    try { clearWindowTitle(stdout); } catch { /* cosmetic */ }
     // The TUI no longer owns stdout, so plugin logging goes back to the console. Without this a later
     // load — a second /reload, or a command run after the screen is released — would be swallowed.
     try { setPluginLoggerTui(false); } catch { /* the logger is best-effort */ }
@@ -20738,19 +22438,35 @@ function quit() {
   try { sess.flushSaves(); } catch { /* a failed flush must not block the exit */ }
   // Let plugins clean up (close files, flush logs, cancel timers) before we exit.
   try { runHooks('onShutdown'); } catch (e) {}
-  stop();
   let done = false;
   const bye = () => { if (!done) { done = true; process.exit(0); } };
-  try {
-    const workspace = process.cwd();
-    const { hooks } = loadHooks(workspace);
-    if (hooks && hooks.SessionEnd && hooks.SessionEnd.length) {
-      setTimeout(bye, 5000).unref?.();
-      Promise.resolve(runShellHooks({ hooks }, 'SessionEnd', {}, workspace)).then(bye, bye);
-      return;
-    }
-  } catch { /* fall through to a plain exit */ }
-  bye();
+  const finish = () => {
+    stop();
+    try {
+      const workspace = process.cwd();
+      const { hooks } = loadHooks(workspace);
+      if (hooks && hooks.SessionEnd && hooks.SessionEnd.length) {
+        setTimeout(bye, 5000).unref?.();
+        Promise.resolve(runShellHooks({ hooks }, 'SessionEnd', {}, workspace)).then(bye, bye);
+        return;
+      }
+    } catch { /* fall through to a plain exit */ }
+    bye();
+  };
+  // THE EXIT FADES THE WHOLE SCREEN OUT over BOOT_EXIT_MS before the alternate screen is
+  // released — the same 250ms blend the boot reveal uses, reversed. The reveal already
+  // owns this window (`_bootExitAt`), and the chrome ticker repaints until it expires, so
+  // nothing else has to drive the frames. A second quit during the fade (Ctrl+C twice)
+  // skips straight to the exit.
+  if (!state._quitting && !reducedMotionOn(state) && process.stdout.isTTY) {
+    state._quitting = true;
+    state._bootArm = false;
+    state._bootExitAt = Date.now();
+    renderFrame();
+    setTimeout(finish, BOOT_EXIT_MS + 30);
+    return;
+  }
+  finish();
 }
   process.on('SIGWINCH', () => renderFrame());
   // Windows never delivers SIGWINCH — Node reports tty resizes there (and on

@@ -67,7 +67,35 @@ export class SessionHost {
   /** Drain whatever the stream buffer is holding. Idempotent. */
   flushStream() {
     const ops = this.streamBuf.flush();
-    return this.applyStreamOps(ops);
+    const applied = this.applyStreamOps(ops);
+    this.releaseHeldTables();
+    return applied;
+  }
+
+  /**
+   * Put back every table tail a streaming bubble is holding.
+   *
+   * THE HOLD IS A DELAY, NOT A LOSS, and it has to end wherever the buffer ends. The TUI's own
+   * wrapper does this, but the turn's event handlers call THIS method directly — so a tool
+   * starting mid-reply flushed the paced text and left the held rows behind, and the sentence
+   * before the tool stayed invisible until the turn was over.
+   */
+  releaseHeldTables() {
+    const chat = this.state && this.state.chat;
+    if (!Array.isArray(chat)) return;
+    // ONLY THE TAIL IS LIVE. The holdback is applied to the streaming bubble, which is always at
+    // the end of the transcript — walking all of `chat` measured 290ms over 50 flushes on a
+    // 200k-row session, and every older row was checked for a `_heldFrom` it could not have.
+    for (let i = chat.length - 1; i >= 0; i--) {
+      const row = chat[i];
+      if (!row || row.role !== 'assistant') continue;
+      if (row._heldFrom > 0) {
+        row._heldFrom = 0;
+        row._cache = null;   // the visible text grew: the row cache must re-render
+      }
+      // Only the newest assistant bubble can carry a hold.
+      break;
+    }
   }
 
   /**
@@ -184,6 +212,15 @@ export class SessionHost {
     // THE QUEUE TRAVELS WITH THE SESSION. A line typed while a turn ran was held in memory only, so a restart lost
     // it — the reader had already decided what to say next and had nothing to show for it.
     s.queued = Array.isArray(st.queued) ? st.queued.slice() : [];
+    // PREWALK is session state like focus/swarm: a resumed session keeps the arm and the handoff.
+    s.prewalk = !!st.prewalk;
+    s.prewalkUsed = !!st.prewalkUsed;
+    s.prewalkFrom = st.prewalkFrom || '';
+    s.prewalkInto = st.prewalkInto || '';
+    // AUTORESEARCH travels with the session so a resumed loop continues where it stopped.
+    s.autoresearch = st.autoresearch || null;
+    // VIBE MODE is per-SESSION like swarm: a resumed session comes back as the director.
+    s.vibe = !!st.vibe;
     return s;
   }
 

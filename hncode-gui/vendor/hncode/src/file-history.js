@@ -32,6 +32,27 @@ export function historyDir(sessionId) {
   return path.join(homeDir(), '.hncode', 'file-history', String(sessionId || 'unscoped'));
 }
 
+function storeRoot() {
+  return path.join(homeDir(), '.hncode', 'file-history');
+}
+
+// THE STORE HAS TO BE BOUNDED, NOT ONLY CORRECT.
+//
+// A checkpoint is a full copy of the file, and a build artefact rewritten every turn copies
+// itself whole each turn — a 150 MB file is 150 MB per turn, soon gigabytes on the system disk.
+// Two ceilings, both tunable by environment variable:
+//   * a single file above MAX_FILE_MB is recorded WITHOUT a copy (marked `oversized`) — it is
+//     still in the turn history, and /checkpoints says why it cannot be restored;
+//   * the whole file-history directory is capped at MAX_STORE_MB; oldest copies are evicted
+//     across ALL sessions, because the directory otherwise grows one folder per session forever.
+const MB = 1024 * 1024;
+function envMb(name, fallback) {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? n * MB : fallback * MB;
+}
+function maxFileBytes() { return envMb('HNCODE_FILE_HISTORY_MAX_FILE_MB', 10); }
+function maxStoreBytes() { return envMb('HNCODE_FILE_HISTORY_MAX_MB', 300); }
+
 function indexPath(sessionId) {
   return path.join(historyDir(sessionId), 'index.json');
 }
@@ -70,7 +91,14 @@ function writeIndex(sessionId, doc) {
 export function beginTurn(sessionId) {
   const doc = readIndex(sessionId);
   doc.turns.push({ at: Date.now(), files: [] });
-  if (doc.turns.length > 200) doc.turns.splice(0, doc.turns.length - 200);
+  if (doc.turns.length > 200) {
+    // THE DROPPED TURNS' COPIES GO WITH THEM. Splicing the entries alone left their `.bak`
+    // files on disk with nothing pointing at them — a folder that only ever grew.
+    const dropped = doc.turns.splice(0, doc.turns.length - 200);
+    for (const t of dropped) for (const f of t.files) {
+      if (f && f.backup) { try { fs.unlinkSync(f.backup); } catch { /* gone already */ } }
+    }
+  }
   writeIndex(sessionId, doc);
   return sessionId == null ? null : doc.turns.length - 1;
 }
@@ -100,6 +128,14 @@ export function recordBeforeWrite(sessionId, filePath) {
 
   let backup = '';
   if (existed) {
+    // A FILE BIGGER THAN THE CEILING IS RECORDED WITHOUT A COPY. Keeping the entry means the
+    // turn index still lines up with /undo and the reader still learns the file was touched;
+    // skipping only the COPY is what keeps a 150 MB build artefact from filling the disk.
+    if (content.length > maxFileBytes()) {
+      turn.files.push({ path: abs, existed: true, backup: '', oversized: content.length });
+      writeIndex(sessionId, doc);
+      return true;
+    }
     const dir = historyDir(sessionId);
     try {
       fs.mkdirSync(dir, { recursive: true });
@@ -117,7 +153,9 @@ export function recordBeforeWrite(sessionId, filePath) {
     }
   }
   turn.files.push({ path: abs, existed, backup });
-  return writeIndex(sessionId, doc);
+  const ok = writeIndex(sessionId, doc);
+  evictOldest();
+  return ok;
 }
 
 /**
@@ -148,6 +186,14 @@ export function recordAfterChange(sessionId, filePaths) {
     let content = null;
     try { content = fs.readFileSync(abs); } catch { continue; }   // gone: nothing to keep
 
+    // Same ceiling as recordBeforeWrite: an oversized file is listed but not copied.
+    if (content.length > maxFileBytes()) {
+      turn.files.push({ path: abs, existed: true, backup: '', after: true, oversized: content.length });
+      saved += 1;
+      writeIndex(sessionId, doc);
+      continue;
+    }
+
     const dir = historyDir(sessionId);
     let backup = '';
     try {
@@ -163,8 +209,50 @@ export function recordAfterChange(sessionId, filePaths) {
     turn.files.push({ path: abs, existed: true, backup, after: true });
     saved += 1;
     writeIndex(sessionId, doc);
+    evictOldest();
   }
   return saved;
+}
+
+/**
+ * Drop the oldest backup copies until the whole file-history store is under its ceiling.
+ *
+ * ACROSS EVERY SESSION, not just the current one: the directory grows one folder per session and
+ * nothing else removes an old one. Oldest is by the `.bak` file's mtime — the name is the file's
+ * own, so the only order available is when the copy was taken. The INDEX is not rewritten here:
+ * an entry whose copy was evicted reports "that checkpoint has no content copy" on restore, which
+ * is the same answer a missing file gives and is already handled.
+ */
+function evictOldest() {
+  try {
+    const root = storeRoot();
+    if (!fs.existsSync(root)) return;
+    const baks = [];
+    let total = 0;
+    const stack = [root];
+    while (stack.length) {
+      const dir = stack.pop();
+      let entries;
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+      for (const ent of entries) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) { stack.push(full); continue; }
+        if (!ent.isFile() || !ent.name.endsWith('.bak')) continue;
+        try {
+          const st = fs.statSync(full);
+          total += st.size;
+          baks.push({ full, size: st.size, mtime: st.mtimeMs });
+        } catch { /* vanished */ }
+      }
+    }
+    const cap = maxStoreBytes();
+    if (total <= cap) return;
+    baks.sort((a, b) => a.mtime - b.mtime);
+    for (const b of baks) {
+      if (total <= cap) break;
+      try { fs.unlinkSync(b.full); total -= b.size; } catch { /* locked or already gone */ }
+    }
+  } catch { /* eviction must never fail a write */ }
 }
 
 // How many turns are on record.
@@ -255,6 +343,7 @@ export function listCheckpoints(sessionId, opts = {}) {
       if (f.existed && f.backup) {
         try { size = fs.statSync(f.backup).size; } catch { size = null; }
       }
+      if (f.oversized) size = f.oversized;
       out.push({
         // `index` is 1-based over the whole list, newest first — the number the panel
         // prints and `restore <n>` accepts. Assigned here rather than derived from `turn`
@@ -265,6 +354,7 @@ export function listCheckpoints(sessionId, opts = {}) {
         path: f.path,
         existed: f.existed !== false,
         backup: f.backup || '',
+        oversized: f.oversized || 0,
         size,
         ageMs: Math.max(0, now - (turn.at || now)),
       });
@@ -333,9 +423,46 @@ export function describeCheckpoints(sessionId, workspace) {
     const rel = workspace && String(c.path).startsWith(workspace)
       ? path.relative(workspace, c.path).split(path.sep).join('/')
       : c.path;
-    const what = c.existed ? `${c.size == null ? '?' : c.size} B` : 'created here';
+    const what = c.existed
+      ? (c.oversized ? 'too big' : `${c.size == null ? '?' : c.size} B`)
+      : 'created here';
     lines.push(`  ${String(c.index).padStart(3)}  ${what.padEnd(12)} ${rel}`);
   }
   lines.push('', 'Restore one with /checkpoints restore <n>');
+  lines.push('Files over the per-file limit are listed as "too big" and have no copy to restore.');
   return lines;
+}
+
+/**
+ * Every session directory that holds checkpoints, newest activity first.
+ *
+ * WHY THIS IS SEPARATE FROM `listCheckpoints`
+ * -------------------------------------------
+ * That one is scoped to a session because /undo and /checkpoints are about THIS conversation.
+ * A damaged file is a different question: the version worth having may have been captured by
+ * an earlier session, and a reader who does not know the id needs to find it. Each entry
+ * reports the id so a caller can pass it straight back to `listCheckpoints`.
+ *
+ * @returns {Array<{sessionId: string, dir: string, turns: number, files: number, at: number}>}
+ */
+export function listSessionStores() {
+  const root = storeRoot();
+  let entries = [];
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return []; }
+  const out = [];
+  for (const ent of entries) {
+    if (!ent.isDirectory()) continue;
+    const sessionId = ent.name;
+    const doc = readIndex(sessionId);
+    if (!doc.turns.length) continue;
+    let files = 0;
+    let at = 0;
+    for (const t of doc.turns) {
+      files += t.files.length;
+      if (t.at > at) at = t.at;
+    }
+    out.push({ sessionId, dir: path.join(root, sessionId), turns: doc.turns.length, files, at });
+  }
+  out.sort((a, b) => b.at - a.at);
+  return out;
 }

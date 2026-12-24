@@ -5,6 +5,7 @@
 // other front end that wants them.
 
 import { C } from './colors.js';
+import { mixEsc } from './animate.js';
 
 /**
  * What the composer shows for this state: the buffer, the caret, and the prompt prefix.
@@ -43,20 +44,43 @@ export function pasteMarker(id, lineCount, kind = 'paste') {
 /** The tail of any collapsed-paste marker: `+L lines`, `L lines`, or `image`. */
 export const PASTE_MARKER_RE = /\[paste #(\d+) (?:\+\d+ lines|\d+ lines|image)\]/g;
 
-const MARKER_LEFT_RE = /\[paste #(\d+) (?:\+\d+ lines|\d+ lines|image)\]$/;
-const MARKER_RIGHT_RE = /^\[paste #(\d+) (?:\+\d+ lines|\d+ lines|image)\]/;
+const MARKER_LEFT_RE = /\[paste #(\d+) (?:\+\d+ lines|\d+ lines|image)\]$|\[paste #\d+ [^\]]*$/;
+const MARKER_RIGHT_RE = /^\[paste #(\d+) (?:\+\d+ lines|\d+ lines|image)\]|^\[paste #\d+ [^\]]*/;
+/** A DAMAGED marker: any `[paste #…` fragment — a digit deleted from the id, a truncated
+ *  tail, a missing `]`. Deleting through the middle of a chip leaves one behind, and
+ *  `expandPastes` no longer matches it, so the half-marker went to the model as a literal
+ *  `[paste # …` string. Ordinary prose never contains `[paste #`, so the loose form is safe. */
+const DAMAGED_MARKER_RE = /\[paste #[^\]]*\]?|\[paste #$/g;
 
-/** Expand every `[paste #N …]` marker in `text` back to its real content. */
+/**
+ * Expand every `[paste #N …]` marker in `text` back to its real content.
+ *
+ * A marker whose paste is GONE expands to nothing rather than staying literal: the entry
+ * is deleted only by the atomic chip-delete path, so a missing entry means the chip's
+ * text was removed by hand — a select-delete or an edit through the middle — and sending
+ * `[paste #3 +9 lines]` to the model would be sending a placeholder it cannot read.
+ */
 export function expandPastes(text, pastes) {
   if (!pastes || !text || !text.includes('[paste #')) return text;
   return text.replace(PASTE_MARKER_RE, (whole, id) => {
     const entry = pastes.get(Number(id));
-    if (!entry) return whole;
+    if (!entry) return '';
     // A PASTED FILE IS A QUOTED PATH. The window put it there; the user did not type it. Unquoted, a
     // path with a space splits into two words and a Windows path with a parenthesis breaks a command.
     if (entry.kind === 'image' || looksLikePath(entry.text)) return quotePath(entry.text);
     return entry.text;
   });
+}
+
+/**
+ * Strip DAMAGED markers — `[paste #N …` fragments a mid-chip edit left behind — and any
+ * whole marker whose paste entry is gone. Returns the text unchanged when it carries
+ * neither. Runs at submit, after `expandPastes`, as the last line of defence.
+ */
+export function stripDamagedMarkers(text) {
+  const s = String(text == null ? '' : text);
+  if (!s.includes('[paste #')) return s;
+  return s.replace(DAMAGED_MARKER_RE, '').replace(/ {2,}/g, ' ').trim();
 }
 
 /**
@@ -97,12 +121,16 @@ function quotePath(p) {
  * `hoverId` is the paste number the pointer is over, when it is over one; that chip keeps the hover accent.
  * `surface` is the background the caller is about to paint under this row, or '' when the row has none.
  */
-export function highlightPasteMarkers(row, hoverId = null, surface = C.bg) {
+export function highlightPasteMarkers(row, hoverId = null, surface = C.bg, hoverAmt = 1) {
   const s = String(row);
   if (!s.includes('[paste #')) return s;
+  // The hovered chip fades its foreground from the chip colour toward the hover accent
+  // (a number 0..1 from the frame composer; a plain hoverId still means fully lit).
+  const amt = typeof hoverAmt === 'number' ? Math.max(0, Math.min(1, hoverAmt)) : 1;
+  const lit = amt <= 0 ? C.white : amt >= 1 ? C.hover : mixEsc(C.white, C.hover, amt);
   return s.replace(PASTE_MARKER_RE, (m, id) => {
     const after = C.bgReset + surface;
-    if (Number(id) === hoverId) return C.hover + C.selBg + m + after;
+    if (Number(id) === hoverId && amt > 0) return lit + C.selBg + m + after;
     return C.selBg + m + after;
   });
 }
@@ -191,22 +219,23 @@ export function highlightSelection(text, textStart, selAnchor, selHead) {
  * The collapsed-paste marker adjacent to the caret, in the given direction.
  *
  * The composer treats a marker as ONE atomic unit: moving the caret across it jumps over the whole thing, and
- * deleting it removes the entire marker.
+ * deleting it removes the entire marker. A DAMAGED fragment (`[paste #1 +3 li` — an edit through a chip's middle)
+ * is atomic too: `id` is then null and the caller must not touch `state.pastes`.
  *
  * @param {string} text  the buffer
  * @param {number} caret character index
  * @param {number} dir   -1 looks left of the caret, +1 looks right
- * @returns {{start:number, end:number, id:number}|null}
+ * @returns {{start:number, end:number, id:number|null}|null}
  */
 export function adjacentPasteMarker(text, caret, dir) {
   const s = String(text || '');
   const c = Math.max(0, Math.min(s.length, caret));
   if (dir < 0) {
     const m = MARKER_LEFT_RE.exec(s.slice(0, c));
-    if (m) return { start: c - m[0].length, end: c, id: Number(m[1]) };
+    if (m) return { start: c - m[0].length, end: c, id: m[1] ? Number(m[1]) : null };
   } else {
     const m = MARKER_RIGHT_RE.exec(s.slice(c));
-    if (m) return { start: c, end: c + m[0].length, id: Number(m[1]) };
+    if (m) return { start: c, end: c + m[0].length, id: m[1] ? Number(m[1]) : null };
   }
   return null;
 }

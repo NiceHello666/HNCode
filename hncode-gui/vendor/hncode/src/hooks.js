@@ -199,6 +199,9 @@ export function runHookCommand(entry, event, payload, cwd) {
         cwd: cwd || process.cwd(),
         env: hookEnv(event, payload, cwd),
         stdio: ['pipe', 'pipe', 'pipe'],
+        // NO CONSOLE WINDOW. A hook is a hidden detail of the turn; a black cmd box appearing
+        // over the TUI on Windows is noise the reader did not ask for.
+        windowsHide: true,
       });
     } catch (e) {
       resolve({ ok: false, blocked: false, message: `could not start: ${e.message}`, exitCode: null });

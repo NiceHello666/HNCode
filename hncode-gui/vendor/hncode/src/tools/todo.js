@@ -10,6 +10,7 @@ Use it for work with several ordered steps, or a request asking for more than on
 - Exactly ONE item in_progress at a time.
 - Never pending -> done: set in_progress first. Do not tick several off in one update after the fact.
 - Update as each step starts and finishes, not in a batch at the end.
+- A task can carry children for its own sub-steps; they render as a nested branch under it.
 - If your understanding changes, replace the whole list and say why.
 - Finish with every item done, or say which you abandoned and why — never leave it stale.
 - Do not repeat the list back to the user; the UI already shows it.`,
@@ -23,6 +24,18 @@ Use it for work with several ordered steps, or a request asking for more than on
           properties: {
             title: { type: 'string', description: 'Short, actionable task title.' },
             status: { type: 'string', enum: ['pending', 'in_progress', 'done'], description: 'Current status.' },
+            children: {
+              type: 'array',
+              description: 'Optional sub-steps of this task, same { title, status } shape.',
+              items: {
+                type: 'object',
+                properties: {
+                  title: { type: 'string' },
+                  status: { type: 'string', enum: ['pending', 'in_progress', 'done'] },
+                },
+                required: ['title', 'status'],
+              },
+            },
           },
           required: ['title', 'status'],
         },
@@ -39,17 +52,36 @@ Use it for work with several ordered steps, or a request asking for more than on
       return 'Error: `todos` must be an array of { title, status }.';
     }
     const VALID = ['pending', 'in_progress', 'done'];
-    const badStatus = args.todos.find((t) => t && t.status != null && !VALID.includes(t.status));
+    const flatten = [];
+    const collect = (arr) => {
+      for (const t of arr) {
+        if (t) { flatten.push(t); if (Array.isArray(t.children)) collect(t.children); }
+      }
+    };
+    collect(args.todos);
+    const badStatus = flatten.find((t) => t.status != null && !VALID.includes(t.status));
     if (badStatus) {
       return `Error: invalid status ${JSON.stringify(badStatus.status)}; use one of ${VALID.join(' | ')}.`;
     }
-    const empty = args.todos.find((t) => !t || typeof t.title !== 'string' || !t.title.trim());
+    const empty = flatten.find((t) => typeof t.title !== 'string' || !t.title.trim());
     if (empty) return 'Error: every todo needs a non-empty `title`.';
-    ctx.todoState = args.todos.map((t) => ({ title: String(t.title).trim(), status: t.status || 'pending' }));
+    const clean = (t) => {
+      const node = { title: String(t.title).trim(), status: t.status || 'pending' };
+      const kids = Array.isArray(t.children) ? t.children.filter(Boolean) : [];
+      if (kids.length) node.children = kids.map(clean);
+      return node;
+    };
+    ctx.todoState = args.todos.filter(Boolean).map(clean);
     return render(ctx.todoState);
   },
 };
 
-export function render(list) {
-  return 'Todo list:\n' + (list || []).map((t) => `- [${t.status}] ${t.title}`).join('\n');
+export function render(list, indent = '') {
+  const lines = [];
+  for (const t of list || []) {
+    if (!t) continue;
+    lines.push(`${indent}- [${t.status}] ${t.title}`);
+    if (Array.isArray(t.children) && t.children.length) lines.push(render(t.children, indent + '  '));
+  }
+  return indent ? lines.join('\n') : 'Todo list:\n' + lines.join('\n');
 }

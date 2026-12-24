@@ -8,6 +8,7 @@ import { advisorNote, advisorMessage } from './advisor.js';
 import { tools, combinedTools, getTool, llmTools } from './tools/index.js';
 import { validateToolArgs } from './tools/validate-args.js';
 import { DELEGATION_TOOLS } from './subagent-types.js';
+import { ruleNotice } from './ttsr.js';
 import { estimateMessagesTokens, estimateRequestOverhead, estimateTokens, measureToolDefTokens, messageTokens, TokenLedger, forgetMessageTokens } from './term.js';
 import { contextBreakdown } from './context.js';
 import { runHooks, runPatch, runPatchSync } from './plugin.js';
@@ -646,6 +647,12 @@ export class Agent {
     this.messages = messages;
     this.onEvent = onEvent;
     this.maxSteps = maxSteps;
+    // TTSR: stream rules on `cfg.ttsr` (a TtsrManager from src/ttsr.js). When present, incoming
+    // `data`, `think` and `tool_args` deltas are checked; a match aborts the request, discards
+    // the partial reply, and injects the rule notice as a harness note before retrying the step.
+    this.ttsr = cfg && cfg.ttsr ? cfg.ttsr : null;
+    this._ttsrNotice = null;
+    this._ttsrRetries = 0;
     this.onToolStart = onToolStart; // (name, args) => void (for headless/TTY overlays)
     // Ensure the LLM client knows the bare tool specs (the client wraps them per-protocol).
     // A toolFilter (array of tool names) limits which tools are exposed — used
@@ -748,6 +755,8 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
     // constructed while a parent request was being built swapped the parent's tool
     // list mid-turn, silently stripping Edit/Bash from its next request.
     this.llm.setTools(filtered);
+    // Kept so a mid-turn model handoff can rebuild the LLM with the same tool list.
+    this._filteredTools = filtered;
     this.stopRequested = false;
     // Auto-compaction is allowed at most once per TURN (not per step). Reset here so
     // a caller that reuses one Agent across turns still gets a fresh allowance.
@@ -797,6 +806,29 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
   }
 
   /**
+   * Switch the model for the REST of this turn (prewalk handoff).
+   *
+   * Rebuilds the LLM against the same tool list rather than mutating the old client, and keeps the
+   * turn's conversation — the next step's request goes to the new model with everything that was
+   * already said. Returns the resolved cfg, or null when the name does not resolve.
+   */
+  switchModel(name) {
+    const want = String(name || '').trim();
+    if (!want) return null;
+    // `resolveModelArg` accepts ANY name on the current provider, so a typo would silently switch
+    // to a model id that does not exist. Validate against the configured models when there are any.
+    const models = (this.cfg && this.cfg.raw && this.cfg.raw.models) || {};
+    if (Object.keys(models).length && !models[want]) return null;
+    let next;
+    try { next = resolveModelArg(this.cfg, want); } catch { return null; }
+    if (!next || !next.model) return null;
+    Object.assign(this.cfg, next);
+    this.llm = new LLM(this.cfg);
+    if (this._filteredTools) this.llm.setTools(this._filteredTools);
+    return next;
+  }
+
+  /**
    * Hold the agent at the next safe boundary, and let it go again.
    *
    * A SAFE BOUNDARY IS A STEP START. In-flight tool calls and the in-flight request finish — killing those is
@@ -824,6 +856,27 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
     while (this.paused && !this.stopRequested) {
       await new Promise((r) => setTimeout(r, 200));
     }
+  }
+
+  /**
+   * Feed one streaming delta through the TTSR manager. Returns true when a rule matched and the
+   * in-flight request has been aborted (the caller must drop the rest of the delta).
+   *
+   * The abort is what stops the provider mid-stream; `_ttsrNotice` carries the matching rule and
+   * excerpt to the retry path, and `onEvent({ type: 'ttsr' })` lets the terminal print what
+   * happened instead of silently swallowing the partial answer.
+   */
+  _ttsrHit(source, delta, toolName = '') {
+    if (!this.ttsr || !this.ttsr.hasRules()) return false;
+    const hit = this.ttsr.checkDelta(String(delta == null ? '' : delta), source, { key: toolName ? `${source}:${toolName}` : source });
+    if (!hit) return false;
+    this.ttsr.markInjected(hit.rule.name);
+    this._ttsrNotice = { rule: hit.rule, matched: hit.matched };
+    this.onEvent({ type: 'ttsr', rule: hit.rule.name, matched: hit.matched, source });
+    // Kill the stream so the rest of the offending text never arrives: the same abort path Esc uses.
+    if (this.llm) { try { this.llm.abort(); } catch { /* already gone */ } }
+    this._ttsrAborted = true;
+    return true;
   }
 
   // What the NEXT request will carry: the messages (which already begin with the
@@ -954,6 +1007,12 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
     // compaction behind it.)
     this.stopRequested = false;
     this._compactedThisTurn = false;
+    // A FRESH TURN GETS A FRESH RULE BUDGET AND A CLEAN STREAM: the previous turn's partial
+    // output and any pending rule notice belong to it, not to this one.
+    this._ttsrNotice = null;
+    this._ttsrAborted = false;
+    this._ttsrRetries = 0;
+    if (this.ttsr) this.ttsr.resetBuffers();
     // Plugin lifecycle: `onTurnStart` fires here and `onTurnEnd` in the finally
     // block at the end of this method. Both are awaited and both swallow plugin
     // errors (see runHooks), so a broken plugin cannot abort a turn.
@@ -990,10 +1049,12 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
     const handle = async (e) => {
       switch (e.type) {
         case 'data':
+          if (this._ttsrHit('text', e.text)) return;
           text += e.text;
           this.onEvent({ type: 'data', text: e.text });
           break;
         case 'think':
+          if (this._ttsrHit('thinking', e.text)) return;
           // Reasoning tokens: forward verbatim so the TUI can render a live
           // "thinking…" block. They are NOT part of the assistant message.
           thought += e.text;
@@ -1039,6 +1100,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
           break;
         case 'tool_args': {
           const tc = toolCalls.find((t) => t.id === e.id);
+          if (this._ttsrHit('tool', e.chunk, tc ? tc.name : '')) { if (tc) tc.argsJson = ''; break; }
           if (tc) { tc.argsJson += e.chunk; }
           // Forward the raw argument chunk so the TUI can stream a Write's
           // content (or an Edit's old/new text) while the model is emitting it.
@@ -1076,8 +1138,13 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
           break;
         case 'aborted':
           // The request was aborted (Esc / Ctrl-C): surface it and stop the loop.
-          this.stopRequested = true;
-          this.onEvent({ type: 'aborted' });
+          // A TTSR abort is the harness's own: the retry path reads `_ttsrNotice` instead of
+          // treating this as a user interrupt, so `stopRequested` is only set for a real Esc —
+          // and the terminal gets the `ttsr` event, not "interrupted".
+          if (!this._ttsrAborted) {
+            this.stopRequested = true;
+            this.onEvent({ type: 'aborted' });
+          }
           break;
         case 'error':
           // AN ERROR CROSSES A PROCESS BOUNDARY AS JSON, and `JSON.stringify(new Error('…'))` is
@@ -1445,6 +1512,29 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
         continue;             // and the retry is the SAME step, on the new model
       }
       this._fallback = null;
+
+      // TTSR RETRY: the partial reply broke a stream rule, so it was aborted mid-word. Discard
+      // what streamed, put the rule notice in front of the model as a harness note (not a user
+      // message — /undo must not count it), and retry the SAME step. Bounded per turn so a rule
+      // the model cannot satisfy cannot loop forever.
+      if (this._ttsrAborted && this._ttsrNotice) {
+        const notice = this._ttsrNotice;
+        this._ttsrAborted = false;
+        this._ttsrNotice = null;
+        this.stopRequested = false;
+        this._ttsrRetries += 1;
+        this.messages.push({
+          role: 'user', _harness: true,
+          content: ruleNotice(notice.rule, notice.matched),
+        });
+        if (this._ttsrRetries > 4) {
+          this.onEvent({ type: 'error', error: new Error(`rule "${notice.rule.name}" kept matching after 4 retries — giving up on this turn`) });
+          break;
+        }
+        if (this.ttsr) this.ttsr.resetBuffers();
+        step--;
+        continue;
+      }
 
       // An abort ends the turn: keep whatever text arrived, then stop.
       if (this.stopRequested) {

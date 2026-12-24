@@ -397,8 +397,12 @@ export function lightAt(phaseMs, index, count, edge = 'cosine', stepMs = STEP_MS
  * Derived rather than fixed because the base is not fixed: the Working row turns blue while
  * a compaction runs. A single hard-coded warm glint stayed yellow over that blue base, which
  * is two colours fighting rather than one highlight.
+ *
+ * 0.35, NOT 0.26. Measured in the xterm-256 index: orange `[255,140,0]` quantises to 214 and its
+ * 0.26 glint `[255,170,66]` to 215 — one step, invisible in a 256-colour terminal. 0.35 lands on
+ * 221 (7 steps), which is the visible-but-still-a-sheen range.
  */
-export const GLINT_LIFT = 0.26;
+export const GLINT_LIFT = 0.35;
 export function glintFor(base) {
   const b = Array.isArray(base) ? base : [255, 140, 0];
   return [
@@ -529,14 +533,239 @@ export function framesPerChar(n, ticks = SWEEP_TICKS) {
  */
 export function breatheColour(rest, peak, phaseMs, cycleMs = 2400, reduced = false) {
   if (reduced || !peak) return rest;
-  // A triangle, not a sine: the two are indistinguishable at this speed and the triangle needs no trig per frame.
-  const half = cycleMs / 2;
+  // Cosine ease-in-out, not a triangle ramp: the brightness lingers near both ends and
+  // crosses the middle quickly, which reads as breathing rather than as a sawtooth.
   const at = ((phaseMs % cycleMs) + cycleMs) % cycleMs;
-  const t = at < half ? at / half : 1 - (at - half) / half;
+  const t = 0.5 - 0.5 * Math.cos((at / Math.max(1, cycleMs)) * Math.PI * 2);
   // The colours arrive as SGR runs, so the blend happens on the NUMBERS inside them rather than on the strings.
   const a = /38;2;(\d+);(\d+);(\d+)/.exec(rest);
   const b = /38;2;(\d+);(\d+);(\d+)/.exec(peak);
   if (!a || !b) return rest;   // a named colour, not truecolor: nothing to interpolate, so leave it alone
   const mix = (i) => Math.round(Number(a[i]) + (Number(b[i]) - Number(a[i])) * t);
   return `\x1b[38;2;${mix(1)};${mix(2)};${mix(3)}m`;
+}
+
+// ---- one-shot easing and surface helpers used by the chrome animations ----
+
+/** A smooth 0..1 ease-in-out over a cycle, so end frames meet without a seam. */
+export function breath01(phaseMs, cycleMs = 1800) {
+  const c = Math.max(1, cycleMs);
+  const at = ((phaseMs % c) + c) % c;
+  return 0.5 - 0.5 * Math.cos((at / c) * Math.PI * 2);
+}
+
+/** A one-shot fade-in: 0 at start, 1 at `dur` ms, clamped. */
+export function fadeIn01(elapsedMs, dur = 180) {
+  const t = Math.max(0, Math.min(1, elapsedMs / Math.max(1, dur)));
+  return 1 - (1 - t) * (1 - t);
+}
+
+/** A one-shot fade-out: 1 at 0, 0 at `dur` ms, clamped. */
+export function fadeOut01(elapsedMs, dur = 500) {
+  const t = Math.max(0, Math.min(1, elapsedMs / Math.max(1, dur)));
+  return 1 - t * t;
+}
+
+/**
+ * The typewriter reveal: how many CHARACTERS of `text` are visible `elapsedMs` into a
+ * `dur`-ms reveal, clamped to `text.length`.
+ *
+ * The default duration is 250ms: every animation in the program plays inside a quarter
+ * second, and the typewriter is no exception. Character count, not column count: a CJK
+ * glyph is one character and two columns, and the caller slices by character with
+ * `sliceAnsi`. Reduced motion returns the whole string at once.
+ */
+export const TYPEWRITER_MS = 250;
+export function typewriterCount(elapsedMs, totalChars, dur = TYPEWRITER_MS, reduced = false) {
+  const n = Math.max(0, Math.round(totalChars) || 0);
+  if (!n) return 0;
+  if (reduced) return n;
+  const d = Math.max(1, dur);
+  const t = Math.max(0, Math.min(1, elapsedMs / d));
+  // LINEAR, and deliberately so. The first attempt used out-cubic: on a 40-character
+  // notice 70% of the glyphs arrived in the first 300ms and the last 10 took the other
+  // 700 — the tail crawled one glyph every few frames and read as the text sticking,
+  // not as typing. A typewriter is a constant-rate machine: every glyph takes the same
+  // slice of the budget, so the reveal reads as even writing the whole way and still
+  // finishes inside the 1s ceiling.
+  return Math.min(n, Math.floor(t * n));
+}
+
+/**
+ * The same reveal for a single string: the leading `elapsedMs`/`dur` portion, ready to
+ * draw. Everything after the cut is the caller's padding, so a partially typed row never
+ * shifts the layout.
+ */
+export function typewriterSlice(text, elapsedMs, dur = TYPEWRITER_MS, reduced = false) {
+  const s = String(text == null ? '' : text);
+  const n = s.length;
+  if (!n || reduced) return s;
+  return s.slice(0, typewriterCount(elapsedMs, n, dur, false));
+}
+
+/** Extract the [r,g,b] of a truecolor SGR foreground escape, or null when it is a named/256 colour. */
+export function escRgb(esc, channelPrefix = '38;2;') {
+  const s = String(esc == null ? '' : esc);
+  const i = s.indexOf(channelPrefix);
+  if (i < 0) return null;
+  const m = /^(\d+);(\d+);(\d+)m/.exec(s.slice(i + channelPrefix.length));
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+/** A truecolor SGR foreground escape for an [r,g,b] triple. */
+export function rgbEsc(rgb) {
+  return `\x1b[38;2;${Math.round(rgb[0])};${Math.round(rgb[1])};${Math.round(rgb[2])}m`;
+}
+
+/**
+ * Blend two foreground SGR colours by `t` (0 = a, 1 = b), truecolor only.
+ * Falls back to `b` when either side is a named or 256-colour escape, so no row changes on such terminals.
+ */
+export function mixEsc(a, b, t) {
+  const ra = escRgb(a);
+  const rb = escRgb(b);
+  if (!ra || !rb) return t >= 1 ? b : a;
+  const k = Math.max(0, Math.min(1, t));
+  return rgbEsc([
+    ra[0] + (rb[0] - ra[0]) * k,
+    ra[1] + (rb[1] - ra[1]) * k,
+    ra[2] + (rb[2] - ra[2]) * k,
+  ]);
+}
+
+/**
+ * Mix a foreground colour toward a background SGR's RGB by `t` (0 = page colour, 1 = full foreground).
+ * Used to fade a notice in/out; non-truecolor falls back to the foreground.
+ */
+export function fadeEsc(fg, bg, t) {
+  const rf = escRgb(fg);
+  const rb = escRgb(bg, '48;2;');
+  if (!rf || !rb) return fg;
+  const k = Math.max(0, Math.min(1, t));
+  return rgbEsc([
+    rb[0] + (rf[0] - rb[0]) * k,
+    rb[1] + (rf[1] - rb[1]) * k,
+    rb[2] + (rf[2] - rb[2]) * k,
+  ]);
+}
+
+/**
+ * A slow breathing colour between two truecolor SGR foregrounds, by wall-clock phase.
+ *
+ * Used for chrome that should read as "alive" while work is in flight — the title rule, the
+ * active todo marker. Non-truecolor (or reduced motion) keeps `rest` unchanged.
+ */
+export function breathePair(rest, peak, phaseMs, cycleMs = 1800, reduced = false) {
+  const a = escRgb(rest);
+  const b = escRgb(peak);
+  if (reduced || !a || !b || !TRUECOLOR) return rest;
+  const k = 0.5 - 0.5 * Math.cos(((phaseMs % cycleMs) / Math.max(1, cycleMs)) * Math.PI * 2);
+  return rgbEsc([
+    a[0] + (b[0] - a[0]) * k,
+    a[1] + (b[1] - a[1]) * k,
+    a[2] + (b[2] - a[2]) * k,
+  ]);
+}
+
+/**
+ * One-shot positional easing for panel and overlay transitions.
+ *
+ * `kind` picks the curve: 'out-cubic' overshoots nothing and lands fast (the default for something
+ * entering), 'in-out-cubic' is symmetric (a panel that grows in H while its rows settle), 'out-back'
+ * goes slightly past 1 and comes back — a small spring, used for a card that pops in.
+ *
+ * Returns 0..1 eased for `elapsed` ms over `dur` ms, clamped at both ends. `reduced` collapses it to
+ * 1 immediately, so a caller that multiplies a distance by this gives a motionless UI.
+ */
+export function easeOut(elapsed, dur, kind = 'out-cubic', reduced = false) {
+  if (reduced) return 1;
+  const d = Math.max(1, dur);
+  const x = Math.max(0, Math.min(1, elapsed / d));
+  if (kind === 'linear') return x;
+  if (kind === 'in-out-cubic') return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  if (kind === 'out-back') {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  }
+  return 1 - Math.pow(1 - x, 3);
+}
+
+/**
+ * How many rows of a panel should be visible `elapsedMs` after it opened — the height animation
+ * that lets a list UNFOLD instead of appearing at full size.
+ *
+ * Rounded DOWN and clamped to [0, total]: a fractional row would make the layout arithmetic and the
+ * drawn rows disagree (the same class of bug the height/render pairs in panels.js exist to prevent),
+ * so the count is always an integer a caller can use for both.
+ */
+export function openRows(elapsedMs, total, dur = 120) {
+  const n = Math.max(0, Math.round(total) || 0);
+  if (!n) return 0;
+  return Math.max(0, Math.min(n, Math.floor(easeOut(elapsedMs, dur, 'out-cubic') * n)));
+}
+
+// ---- interruptible value tween -------------------------------------------
+// A tiny retained tween: one record per animated value, RETARGETED in place. When
+// the target changes mid-flight the new tween starts from the value the old one
+// has reached right now, so an animation can be interrupted and reversed without
+// snapping to either end. `at` is also what tells the render ticker to keep going.
+
+/** The value a tween record has reached at `now`. */
+export function tweenValue(rec, now) {
+  if (!rec) return 0;
+  const dur = Math.max(1, Number(rec.dur) || 1);
+  const x = Math.max(0, Math.min(1, (now - rec.at) / dur));
+  let k;
+  if (rec.kind === 'linear') k = x;
+  else if (rec.kind === 'in-cubic') k = x * x * x;
+  else if (rec.kind === 'in-out-cubic') k = x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  else k = 1 - Math.pow(1 - x, 3);   // out-cubic: quick start, soft settle
+  return rec.from + (rec.to - rec.from) * k;
+}
+
+/** Retarget a tween record, starting from wherever it currently is. */
+export function tweenTo(rec, target, now, dur, kind = 'out-cubic') {
+  const to = Number(target) || 0;
+  const d = Math.max(1, Number(dur) || 1);
+  if (!rec) return { from: to, to, at: now, dur: d, kind };
+  if (rec.to === to) return rec;
+  return { from: tweenValue(rec, now), to, at: now, dur: d, kind };
+}
+
+/** True while a tween record is still travelling toward its target. */
+export function tweenLive(rec, now) {
+  if (!rec) return false;
+  if (rec.from === rec.to) return false;
+  return now < rec.at + Math.max(1, Number(rec.dur) || 1);
+}
+
+/**
+ * A 0..1 hover amount for one target, animated and INTERRUPTIBLE.
+ *
+ * First sight fades IN from 0 when the pointer arrives on the target; a target that
+ * is off starts settled at 0. Every later change retargets from the value on screen,
+ * so leaving mid-fade reverses from where it was instead of snapping.
+ */
+export function hoverAmount(state, key, on, now = Date.now(), dur = 250) {
+  const bag = state._tweens || (state._tweens = {});
+  const target = on ? 1 : 0;
+  let rec = bag[key];
+  if (!rec) {
+    rec = { from: 0, to: target, at: now, dur };
+  } else if (rec.to !== target) {
+    rec = tweenTo(rec, target, now, dur, 'in-out-cubic');
+  }
+  bag[key] = rec;
+  return Math.max(0, Math.min(1, tweenValue(rec, now)));
+}
+
+/** True while any recorded tween on the state is still in flight. */
+export function tweensLive(state, now = Date.now()) {
+  if (!state) return false;
+  for (const bag of [state._tweens, state._panelRows, state._listTween]) {
+    if (!bag) continue;
+    for (const k in bag) if (tweenLive(bag[k], now)) return true;
+  }
+  return false;
 }

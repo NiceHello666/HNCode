@@ -26,6 +26,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
+// Quote one argument for cmd.exe, the same way the MCP transport does: with `shell: true` the
+// words are re-parsed by cmd, so an argument holding `&`/`|`/`<`/`>`/`^` would run a SECOND
+// command of its own.
+function cmdQuoteArg(a) {
+  const s = String(a);
+  if (s === '') return '""';
+  if (!/[\s&|<>()^"%!]/.test(s)) return s;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
 /** A server definition: how to start it and which files it handles. */
 export const SERVERS = [
   {
@@ -176,12 +186,16 @@ export async function startClient(server, root, opts = {}) {
   const log = opts.log || (() => {});
   let child;
   try {
-    child = cp.spawn(server.bin, server.args || [], {
+    // npm-installed servers are `.cmd` shims on Windows, and Node refuses to spawn a `.cmd`
+    // with `shell: false` (EINVAL). Same rule as the MCP transport: shell only for those.
+    const needsShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(server.bin || '');
+    child = cp.spawn(server.bin, needsShell ? (server.args || []).map(cmdQuoteArg) : (server.args || []), {
       cwd: root,
       stdio: ['pipe', 'pipe', 'pipe'],
-      // A shell is NOT used: the argv is already resolved, and a shell would let a path
-      // with a space in it split into two arguments.
-      shell: false,
+      // NO CONSOLE WINDOW. An LSP server is a background detail of the turn; on Windows an
+      // unhidden spawn flashes a console over the TUI.
+      windowsHide: true,
+      shell: needsShell,
     });
   } catch (e) {
     return { ok: false, error: `could not start ${server.command}: ${e.message}` };
