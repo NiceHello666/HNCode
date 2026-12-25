@@ -421,8 +421,7 @@ function checkTerminal(env, dims) {
   } else {
     out.push(check('TERM', 'ok', `${term}${env.COLORTERM ? ` / ${env.COLORTERM}` : ''}`));
   }
-  // Named distinctly from the TERM check: both used to be called "TERM", so a report with a
-  // small terminal showed the same name twice and read as a duplicated finding.
+// Named "terminal size" to stay distinct from the TERM check above.
   if (dims && (dims.cols < 60 || dims.rows < 15)) {
     out.push(check('terminal size', 'warn', `${dims.cols}x${dims.rows}`,
       'Below 60x15 the layout cannot fit; widen the window.'));

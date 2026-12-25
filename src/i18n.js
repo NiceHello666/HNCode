@@ -547,6 +547,7 @@ export const MESSAGES = {
   'tui.notify.question.body': { zh: '有一个问题需要你选择，回合已暂停。', en: 'A question needs your choice before the turn can continue.' },
   // The placeholder shown inside an empty composer (see composeFrame).
   'tui.placeholder.tasks': { zh: 'Ctrl+T 或 /tasks 查看正在运行的 {n} 个任务', en: 'Ctrl+T or /tasks to view {n} running task(s)' },
+  'tui.placeholder.advisor': { zh: '{text}', en: 'Advisor ({severity}): {text}' },
   'tui.placeholder.start': { zh: '/help 查看命令 · @ 引用文件', en: '/help for commands · @ to mention a file' },
 
 // ---- command descriptions ------------------------------------------------

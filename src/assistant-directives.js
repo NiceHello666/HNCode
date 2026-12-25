@@ -5,12 +5,9 @@
 //
 //   ::git-commit{cwd="D:/repos/x" message="fix the parse"}
 //
-// The name says WHAT the author meant; the attributes carry the parameters. A renderer that
-// recognises the name can offer the action as a button instead of prose the reader must retype.
-//
-// THE SHAPE FOLLOWS codex's assistant_directives: a name, an attribute map, and the EXACT source
-// span — because a consumer that rewrites the text (a button replacing the directive line) needs
-// to know what to remove, and a scanner that fails to parse must not eat the neighbouring text.
+// The name says what the author meant; the attributes carry the parameters. A renderer can offer
+// the action as a button. The shape carries the exact source span so a rewriting consumer knows
+// what to remove.
 
 /**
  * Parse one `::name{attrs}` directive from `s` at `at`.

@@ -24,10 +24,7 @@
 //     WinForms + Drawing there measured 3.8s idle and 11.5s on a busy machine —
 //     past the timeout, so `execSync` threw and the paste reported "unavailable"
 //     for a clipboard that was fine. `pwsh` does the same work in 1.9s.
-// The warm-up also used to spawn a THROWAWAY shell (`pwsh -Command exit`) through
-// `execSync` to decide which exe to use, blocking the TUI's startup path for ~1.9s
-// before its first paint. The exe is discovered from the spawn's own `error` event
-// now, so nothing blocks.
+// The exe is discovered from the spawn's own `error` event instead of a throwaway warm-up shell.
 
 import cp from 'node:child_process';
 import fs from 'node:fs';
@@ -139,10 +136,8 @@ export function copyText(text) {
     // one-shot — and the PowerShell route puts the text on its COMMAND LINE, which Windows caps near 32KB, so
     // a 20k-character copy failed outright with ENAMETOOLONG.
     //
-    // THE ENCODING IS NOT UTF-16. `clip.exe` decodes stdin with the console code page, which is 936 (GBK) on a
-    // Chinese Windows: UTF-16LE bytes came back byte-swapped (`你好` U+4F60 U+597D arrived as U+604F U+597D)
-    // and UTF-8 bytes without the matching code page came back as mojibake. `chcp 65001` on the child and UTF-8
-    // in the pipe is what round-trips — verified on ASCII, Chinese, emoji and 400k characters.
+// `clip.exe` decodes stdin with the console code page (936/GBK on Chinese Windows), so the child
+// runs `chcp 65001` and the pipe carries UTF-8; that is what round-trips CJK and emoji.
     //
     // Synchronous, because the caller announces "Copied" the moment this returns.
     const r = cp.spawnSync('cmd', ['/c', 'chcp 65001 >nul && clip'], {
@@ -312,21 +307,11 @@ function startHelper(exe) {
     }
   });
   helper.stdin.write('$ProgressPreference = "SilentlyContinue"\n');
-  // Pre-load the image assemblies ONCE, at warm time. Loading them lazily inside
-  // the probe cost ~3.6s on 5.1 — longer than the probe timeout — so the FIRST
-  // image paste always failed. Doing it up front moves that cost off the paste
-  // path entirely (the shell is warmed at TUI start, not on a keypress).
-  //
-  // This sentinel is QUEUED like every other command answer, and that is the whole
-  // point: written without a resolver it used to be claimed by whatever read pushed
-  // its resolver first, which handed that read THIS empty output and dropped the
-  // read's own answer — the first paste after startup reported "Clipboard empty or
-  // unavailable" for a clipboard that had content. The queued resolver here is what
-  // marks the shell as ready, so one sentinel still has exactly one owner.
-  helperQueue.push(() => { helperReady = true; });
-  // The sequence probe's P/Invoke declaration is compiled here too: the first `Add-Type` on a cold shell
-  // measured ~900ms, which is exactly the cost this warm-up exists to move off the paste path.
-  helper.stdin.write(
+// The warm sentinel is queued like every other command answer, so it has exactly one owner.
+// Pre-load the image assemblies ONCE, at warm time: lazily inside the probe cost ~3.6s on 5.1,
+// longer than the probe timeout, so the first image paste always failed.
+helperQueue.push(() => { helperReady = true; });
+helper.stdin.write(
     "try { Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing } catch {}\n"
     + "try { if(-not ('HnClip' -as [type])){Add-Type -Namespace '' -Name 'HnClip' -MemberDefinition '[DllImport(\"user32.dll\")] public static extern uint GetClipboardSequenceNumber();'} } catch {}\n"
     + "'" + SENT + "'\n",

@@ -10,8 +10,7 @@
 // already understand):
 //   text        — the assistant's reply, as before (default)
 //   json        — ONE object at the end: { ok, reply, toolCalls, files, error }
-//   stream-json — one JSON event per line as the run progresses (existing), now
-//                 terminated by a final `result` event so a reader can stop.
+//   stream-json — one JSON event per line, terminated by a final `result` event.
 //
 // Exit codes (see EXIT):
 //   0  the run completed and produced an answer

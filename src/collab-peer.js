@@ -189,9 +189,7 @@ export class PeerConn {
   _waitFor(pred, timeoutMs) {
     return new Promise((resolve, reject) => {
       const held = [];
-      // A SECOND HOOK holds the stream while this waits. Without it the messages that arrive during the
-      // handshake are consumed by the wait and never reach the window — a hole in the transcript at exactly the
-      // moment a reader is watching the peer connect.
+// Holds the stream while waiting, so handshake messages reach the window instead of being swallowed.
       const spy = { match: (m) => !pred(m), deliver: (m) => { held.push(m); } };
       let settled = false;
       const hook = {

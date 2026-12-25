@@ -13,8 +13,7 @@
 //
 // WHAT IT DOES NOT DO
 // -------------------
-// It does not hide how much traffic there is, or who connects. It assumes the token was shared over a channel
-// the reader trusts — pasting it into a window is fine, posting it in a group chat is not.
+// Assumes the token was shared over a trusted channel, not a group chat.
 import crypto from 'node:crypto';
 
 const NONCE_BYTES = 32;

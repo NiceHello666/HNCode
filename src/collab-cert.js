@@ -141,7 +141,7 @@ export function makeSelfSigned(label = 'hncode-peer') {
     name,
     certPem: pem(cert, 'CERTIFICATE'),
     keyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-    // The fingerprint a reader is shown TO COMPARE OUT OF BAND. It is what makes pinning meaningful.
+// The fingerprint shown for out-of-band comparison; it is what makes pinning meaningful.
     fingerprint: crypto.createHash('sha256').update(cert).digest('hex').match(/.{2}/g).join(':').toUpperCase(),
   };
 }

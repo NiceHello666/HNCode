@@ -210,9 +210,7 @@ function paintBar(cols, freeCols, _unused, values, readout, width) {
     hits.push({ col0: at, col1: at + n - 1, data: seg.key });
     at += n;
   }
-  // The free segment needs SPACES, not just its fill colour: a background colour on its own
-  // paints nothing, so the "how much room is left" band vanished the moment the readout moved
-  // out of it. It was only ever visible because the readout used to sit on those cells.
+// The free segment needs SPACES, not just its fill colour: a background colour on its own paints nothing.
   if (freeCols) { out += C.ctxFree + ' '.repeat(freeCols); at += freeCols; }
 
   // The readout goes AFTER the bar, on the page background, in the columns the caller
@@ -235,9 +233,7 @@ function paintBar(cols, freeCols, _unused, values, readout, width) {
 export function formatReadout(used, window, freeCols) {
   const pct = `${((used / window) * 100).toFixed(1)}%`;
   const full = `${compactTokens(used)}/${compactTokens(window)} ${pct}`;
-  // The thresholds match the renderer's own condition exactly (`freeCols >= length`). They
-  // used to ask for one more, which is how the bar came up a column short: the readout was
-  // accepted HERE and then not written THERE.
+// The thresholds match the renderer's own condition exactly (`freeCols >= length`).
   if (freeCols >= visualWidth(full)) return full;
   if (freeCols >= visualWidth(pct)) return pct;
   return '';
@@ -273,8 +269,7 @@ export function compactTokens(n) {
     // whole numbers above. Three formatters render token counts into one frame, so a single rule is
     // the only way `262k` cannot appear beside `262.1k` for the same quantity.
     const shown = scaleUnit(v / u.at);
-    // Rounding can reach the next unit (`999999` is `1000k`, which is `1m`), and showing `1000k`
-    // makes the reader convert a unit themselves.
+// Rounding can reach the next unit (`999999` is `1000k`, which is `1m`); keep the unit consistent.
     if (Number(shown) >= 1000 && i > 0) return `${scaleUnit(v / units[i - 1].at)}${units[i - 1].suffix}`;
     return `${shown}${u.suffix}`;
   }

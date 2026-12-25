@@ -9,10 +9,7 @@
 // Statuses match kimi exactly so the UI can share one vocabulary:
 //   running | completed | failed | timed_out | killed | lost
 //
-// Bash used to keep its own ad-hoc objects ('done'/'failed', `id`, `start`), which
-// is why the task panel could not show the same fields as kimi's. Everything now
-// goes through `createTask`, so a task always has the same shape no matter which
-// tool spawned it.
+// Every task goes through `createTask`, so the panel always sees the same shape.
 
 import { uiText } from './i18n.js';
 
@@ -78,8 +75,7 @@ function store(ctx) {
  */
 export function createTask(ctx, kind, options = {}) {
   const tasks = store(ctx);
-  // A teammate is its own kind rather than falling through to 'question': the id prefix is
-  // what a reader of a task list uses to tell at a glance what kind of work it is.
+// The id prefix names the kind of work at a glance.
   const PREFIX = { process: 'bash', agent: 'agent', teammate: 'mate' };
   const prefix = PREFIX[kind] || 'question';
   const task = {
@@ -324,11 +320,7 @@ function bgHeadline(status, kind) {
 
 function bgDetail(task) {
   const parts = [];
-  // THE TASK'S ID LEADS THE DETAIL. The headline says WHAT happened ("bash task
-  // completed in background") but not WHICH one — a session with several background
-  // tasks, or one the reader has lost track of, had no way to connect the card back
-  // to the `bg` id the transcript showed when it started. The id is the handle the
-  // TaskOutput tool and the task list both use.
+// The id leads the detail: it is the handle the TaskOutput tool and the task list both use.
   const id = String(task.taskId || '');
   if (id) parts.push(id);
   const description = bgTruncate(task.description);

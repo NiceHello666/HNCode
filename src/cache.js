@@ -51,11 +51,8 @@ export function stablePrefixEnd(messages, keepTail = 2) {
 }
 
 // Attach Anthropic `cache_control` breakpoints to a request body IN PLACE-safe
-// Total character length of the prefix's content. `.length` is O(1) per string,
-// so this is O(#messages) — versus the full-string join plus the per-character
-// token walk the decision below used to make on EVERY request (and on every
-// retry attempt): ~1 MB of building and ~1M loop iterations on a 200k-token
-// history.
+// O(#messages) via `.length`, versus the full-string join plus a per-character token walk
+// on every request.
 function prefixContentLength(messages, end) {
   let n = 0;
   for (let i = 0; i <= end; i++) {

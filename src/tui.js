@@ -4111,10 +4111,8 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     else if (state._todoLastRows && state._todoLastRows.length) todoPanel = state._todoLastRows.slice(0, todoH);
 // THE DRAWN PANEL MUST FILL ITS RESERVED ROWS. The layout budget above already took
     while (todoPanel.length < todoH) todoPanel.push(' '.repeat(w));
-// The rule and the ` Todo` line are the grab area; the item rows below are not.
-    for (let r = 0; r < Math.min(2, todoPanel.length) && !dialog; r++) {
-      addHit(todoTopRow + r, 0, w - 1, { kind: 'todoResize' });
-    }
+    // The top rule alone is the grab area; the `Todo` header is not.
+    if (!dialog) addHit(todoTopRow, 0, w - 1, { kind: 'todoResize' });
     for (const l of todoPanel) lines.push(l);
     if (todoPanel.length <= 1) state._todoLastRows = null;
   }
@@ -4259,13 +4257,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
 // A placeholder drawn INSIDE the empty composer row would overlap the caret, which sits
     if (!(state.input || '') && !state.menuOpen && !state.mentionOpen) {
       let hint = '';
-      const runningCount = (state.tasks && typeof state.tasks === 'object')
-        ? Object.values(state.tasks).filter((t) => t && t.status === 'running').length
-        : 0;
-      if (runningCount > 0) {
-        hint = tr('tui.placeholder.tasks', 'Ctrl+T or /tasks to view {n} running task(s)', { n: runningCount });
-      } else if (!(state.chat || []).some((m) => m && m.role === 'user')) {
-        hint = tr('tui.placeholder.start', '/help for commands · @ to mention a file');
+      if (state._lastAdvisorNote && !state.running && !(state.queued || []).length) {
+        // advisor note: the only thing the placeholder ever shows
+        hint = tr('tui.placeholder.advisor', 'Advisor ({severity}): {text}', {
+          severity: state._lastAdvisorNote.severity,
+          text: String(state._lastAdvisorNote.text || '').slice(0, 60),
+        });
       }
       if (hint) {
         const idx = lines.length - 1;
@@ -11576,13 +11573,14 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           });
         }
         else if (e.type === 'advisor_note') {
-// THE ADVISOR LEFT A NOTE. A blocker draws the warning colour — the same one an unfinished turn
+          const noteText = String(e.text || '').replace(/^(note|concern|blocker):\s*/i, '');
           viewCur.addChat({
-            role: e.severity === 'blocker' ? 'warn' : 'system',
-            text: `advisor ${e.severity}: ${String(e.text || '').replace(/^(note|concern|blocker):\s*/i, '')}`,
+            role: 'advisor',
+            text: noteText,
+            severity: e.severity,
           });
-        }
-        else if (e.type === 'results_trimmed') {
+          state._lastAdvisorNote = { severity: e.severity, text: noteText };
+        } else if (e.type === 'results_trimmed') {
 // Old tool result bodies were replaced by a pointer to disk to shrink the
           viewCur.addChat({ role: 'system', text: `Trimmed ${e.elided} old tool result(s) to free context (${fmtTokens(e.before)} → ${fmtTokens(e.after)}); the removed text is saved on disk. You can modify or disable this feature by using "/auto-trim"` });
 // THE GAUGE FOLLOWS THE TRIM. This event carries the size AFTER the pass, and the
@@ -11843,7 +11841,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       const next = state.queued.shift();
       if (next) { void sessHost.submit(next); }
       // Queue shrank: push the updated list to the web queue pane immediately.
-      try { viewCur.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ } 
+      try { viewCur.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ }
     }
     const goalNow = String(state.objective || '').trim();
 // A FAILED TURN IS NOT A FINISHED ONE, and it must not be restarted.

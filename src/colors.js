@@ -263,7 +263,7 @@ export const C = {
   // Selection highlight (mouse text selection) and the scrollbar gutter.
   // Selection uses a dark teal background so white text stays readable.
   selBg: TRUECOLOR ? brgb(0, 70, 84) : '\x1b[48;5;23m', // Original dark cyan background
-// Reset ONLY the background colour, keeping the current foreground. Used to end
+// Reset only the background colour, keeping the current foreground.
   bgReset: '\x1b[49m',
 // Scrollbar, styled after OpenTUI (what cline uses): a solid block thumb on a
   scrollTrackBg: TRUECOLOR ? brgb(0x25, 0x25, 0x27) : '\x1b[48;5;235m',

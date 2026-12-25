@@ -1,21 +1,7 @@
 // A minimal retained-mode cell layer, modelled on OpenTUI's OptimizedBuffer.
-//
-// WHY THIS EXISTS
-// ---------------
-// The picker used to be painted as a finished ANSI STRING assigned over a whole
-// frame row (`lines[row] = boxRow`). That is not an overlay, it is a replacement:
-// every column the card's padding happened to occupy was erased, so the transcript
-// beside the card disappeared — a row of `11111111111111` rendered as
-// `        |111111|`.
-//
-// OpenTUI gets this right because it never builds strings. It keeps a 2-D buffer of
-// cells, paints the dialog into its OWN buffer, and composites that buffer onto the
-// scene with `drawFrameBuffer`. The rule that makes it work is in `blendCells`:
-//
-//     const preserveChar = (charIsDefaultSpace and destNotZero and
-//                           destNotDefaultSpace and destWidthIsOne);
-//     const finalChar = if (preserveChar) destCell.char else overlayCell.char;
-//
+// A 2-D cell buffer for overlays: paint the overlay into its own buffer, then composite it
+// onto the frame with `drawFrameBuffer`. `blendCells` preserves the destination cell where
+// the overlay carries a default space, so the transcript beside a card survives.
 // An overlay cell that is a BLANK SPACE does not overwrite what is underneath — it
 // keeps the destination's character. That single rule is the difference between a
 // floating window and a full-screen takeover.

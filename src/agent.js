@@ -38,7 +38,7 @@ export function addUsage(total, u) {
   for (const key of ['input', 'output', 'cached', 'cacheWrite', 'reasoning']) {
     if (typeof u[key] === 'number' && Number.isFinite(u[key])) out[key] = (out[key] || 0) + u[key];
   }
-// How many REQUESTS contributed, so a reader can tell one big call from many
+// Count how many requests contributed.
   if (u.output !== undefined) out.calls = (out.calls || 0) + 1;
   return out;
 }
@@ -827,7 +827,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
       // compact_threshold); default 0.85.
       const trigger = (typeof this.cfg.compactThreshold === 'number' && this.cfg.compactThreshold > 0
         && this.cfg.compactThreshold < 1) ? this.cfg.compactThreshold : 0.85;
-// At most ONCE per turn. This used to run inside the step loop with no counter,
+// At most once per turn: `_compactedThisTurn` guards it.
       const shouldCompact = this.cfg.autoCompact !== false && maxCtx > 0
         && !this._compactedThisTurn
         // `triggerTokens`, not `usedNow`: the history WITHOUT the message that opened this turn.
@@ -1214,7 +1214,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
           });
           return;
         }
-// THE MODEL GETS THE TOOL'S OWN RESULT. It used to have the rendered DIFF appended as well, because an Edit
+// The model gets the tool's own result, without the rendered diff.
         const rawForModel = out.result;
         const shaped = toolResultLimitsEnabled()
           ? shapeToolResult(rawForModel, { sessionId: this.cfg.sessionId, toolCallId: tc.id })
