@@ -682,7 +682,6 @@ export const MESSAGES = {
   'cmd.personal': { zh: '编辑注入到每条提示里的个人偏好（全局或按项目）' },
   'cmd.permissions': { zh: '查看或编辑工具的常驻允许/询问/拒绝规则' },
   'cmd.external': { zh: '开关工作区外路径的访问权限（会持久化）' },
-  'cmd.web': { zh: '把这个会话提供给浏览器（需要令牌，默认只听回环）' },
   'cmd.collab': { zh: '把这个会话实时分享给另一个 hncode 窗口' },
   'cmd.affinity': { zh: '代理在任务之外主动多说的程度：eager / friendly / focused / calm / blunt' },
   'cmd.add-dir': { zh: '添加或列出额外的工作区目录' },

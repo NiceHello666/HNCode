@@ -19,8 +19,6 @@
   "scripts": {
     "preinstall": "node bin/preinstall.cjs",
     "install": "node bin/install.cjs",
-    "i18n": "node tools/sync-i18n.mjs",
-    "i18n:check": "node tools/sync-i18n.mjs --check",
     "test": "node --test \"test/**/*.test.mjs\""
   },
   "engines": {
