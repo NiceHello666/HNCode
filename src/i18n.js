@@ -1,15 +1,4 @@
 // UI strings for the web interface — the ONE place they are defined.
-//
-// Both sides read this file: the browser imports it as a plain script (see
-// web-public/i18n.js, which is generated from this module so the two can never
-// drift), and the server uses it for the few strings it returns to the client
-// (error messages, the login page).
-// drift), and the server uses it for the few strings it returns to the client
-// (error messages, the login page).
-//
-// Adding a language: add a key to every entry in `MESSAGES`. A missing key falls
-// back to English at lookup time rather than printing the key, so a partly
-// translated language degrades readably instead of showing `nav.chat`.
 
 export const LANGUAGES = [
   { id: 'zh', label: '中文' },
@@ -17,9 +6,6 @@ export const LANGUAGES = [
 ];
 
 // The WEB UI's default. The terminal never reads this file: TUI copy is English
-// by construction. A browser keeps its choice in localStorage (`hncode.lang`), so
-// this only decides the FIRST visit — and English is the safer default there,
-// since a link can be opened by anyone.
 export const DEFAULT_LANG = 'en';
 
 export const MESSAGES = {
@@ -62,9 +48,7 @@ export const MESSAGES = {
   'home.colRounds': { zh: '回合', en: 'Turns' },
   'home.sessionCount': { zh: '{n} 个会话', en: '{n} session(s)' },
   'home.loadFailed': { zh: '读取会话列表失败：', en: 'Could not load sessions: ' },
-  // Relative timestamps. They live in the table rather than as ternaries in the
-  // renderer so Chinese and English keep the same shape ("3 分钟前" / "3m ago"),
-  // and so both the landing page and the rail say it the same way.
+// Relative timestamps. They live in the table rather than as ternaries in the
   'home.justNow': { zh: '刚刚', en: 'just now' },
   'home.minutesAgo': { zh: '{n} 分钟前', en: '{n}m ago' },
   'home.hoursAgo': { zh: '{n} 小时前', en: '{n}h ago' },
@@ -242,16 +226,11 @@ export const MESSAGES = {
   'side.rounds': { zh: '轮次', en: 'Rounds' },
   'side.steps': { zh: '步骤', en: 'Steps' },
   'side.rate': { zh: '速度', en: 'Rate' },
-  // Unit suffixes for the values above. Chinese writes the unit straight after
-  // the number with no space (`3轮`), English needs one (`3 turns`) — so the
-  // separator belongs INSIDE the string rather than being concatenated at the
-  // call site. `tok/s` is a unit in both languages and is left as is.
+// Unit suffixes for the values above. Chinese writes the unit straight after
   'unit.rounds': { zh: '{n}轮', en: '{n} turns' },
   'unit.steps': { zh: '{n}步', en: '{n} steps' },
   'unit.rate': { zh: '{n} tok/s', en: '{n} tok/s' },
-  // The placeholder a card's field shows when it has no value at all. Distinct
-  // from `side.none` (「（无）」) which labels an EMPTY LIST in the rail; a field
-  // placeholder sits inline next to its label and is dimmed instead.
+// The placeholder a card's field shows when it has no value at all. Distinct
   'unit.none': { zh: '—', en: '—' },
   'side.todos': { zh: '待办', en: 'Todos' },
   'side.queue': { zh: '队列', en: 'Queue' },
@@ -260,16 +239,7 @@ export const MESSAGES = {
   'side.off': { zh: '关', en: 'off' },
 'side.none': { zh: '（无）', en: '(none)' },
 
-  // ---- queue pane ----------------------------------------------------------
-  // The terminal steers a queued message into the running turn with Ctrl-S; a
-  // browser cannot use that key, so each queued row carries its own button with
-  // the same effect.
-  // ---- copy / drawer / tool detail ------------------------------------------
-  // A copy button reports its own result in place: the label IS the feedback.
-  // ---- transcript markers ---------------------------------------------------
-  // The glyph the terminal prints in the gutter for each kind of row. They live
-  // here because the terminal and the browser must agree on them: a `>` in the
-  // terminal and a `>` in the browser are the same message.
+// ---- queue pane ----------------------------------------------------------
   'mark.user': { zh: '>', en: '>' },
   'mark.queued': { zh: '>', en: '>' },
   'mark.steer': { zh: '>', en: '>' },
@@ -298,10 +268,7 @@ export const MESSAGES = {
   'tool.noChanges': { zh: '没有改动', en: 'no changes' },
   'chat.shellMode': { zh: 'shell 模式，Enter 执行', en: 'shell mode, Enter runs it' },
 
-  // ---- status line ----------------------------------------------------------
-  // Same shape as the terminal's footer: `3 turns | 7 steps | 42 tok/s`. Kept in
-  // English on purpose — the terminal does not translate it either, and one
-  // person reading both screens should not see two different sentences.
+// ---- status line ----------------------------------------------------------
   'status.usage': {
     zh: '{turns} 轮 | {steps} 步 | {rate} tok/s',
     en: '{turns} turns | {steps} steps | {rate} tok/s',
@@ -342,13 +309,8 @@ export const MESSAGES = {
 
 
 
-  // NOTE: the bottom status line and context line are deliberately NOT translated.
-  // tui.js prints them as fixed English (`3 turns | 7 steps | 42 tok/s | context:
-  // 20% (…)`) with no i18n key, and these two rows exist to be the browser's copy
-  // of that readout. Translating one side would make the same person read two
-  // different sentences for the same state.
+// NOTE: the bottom status line and context line are deliberately NOT translated.
 
-  // ---- modal ---------------------------------------------------------------
   // ---- modal ---------------------------------------------------------------
   'modal.approve': { zh: '批准', en: 'Approve' },
   'modal.reject': { zh: '拒绝', en: 'Reject' },
@@ -368,9 +330,7 @@ export const MESSAGES = {
   'err.actionFailed': { zh: '操作失败', en: 'Action failed' },
   'err.unreachable': { zh: '连不上服务：', en: 'Cannot reach the server: ' },
   'err.unauthorized': { zh: '未授权', en: 'Unauthorized' },
-  // Plain-text responses from the server itself (a direct visit, a curl call) —
-  // these have no page to carry a client-side language choice, so the server
-  // negotiates from Accept-Language.
+// Plain-text responses from the server itself (a direct visit, a curl call) —
   'http.notFound': { zh: '找不到', en: 'not found' },
   'http.badMethod': { zh: '不支持该请求方法', en: 'method not allowed' },
   'http.unauthorized': { zh: '未授权', en: 'unauthorized' },
@@ -524,16 +484,7 @@ export const MESSAGES = {
   "setting.label.web_port": { zh: "Web 端口" },
   "setting.hint.web_port": { zh: "全局唯一守护进程的固定端口" },
 
-  // ---- terminal UI ---------------------------------------------------------
-  //
-  // The TUI used to be English by construction, and that is wrong: the person reading
-  // the screen is not always the person who wrote the code. Only what the USER reads is
-  // here — command descriptions, the help panel, menu hints. The system prompt and
-  // anything the model reads stay English, because they are instructions to the model,
-  // not text for a reader.
-  //
-  // Command names, tool names, `token`, `MCP`, `git` and friends are left untranslated:
-  // they are the words the user types, so translating them would make the help wrong.
+// ---- terminal UI ---------------------------------------------------------
   'tui.help.commands': { zh: 'hncode — 命令', en: 'hncode — commands' },
   'tui.help.matching': { zh: 'hncode — 匹配 “{filter}” 的命令', en: 'hncode — commands matching "{filter}"' },
   'tui.help.noMatch': { zh: '没有匹配 “{filter}” 的命令。', en: 'No command matches "{filter}".' },
@@ -586,9 +537,7 @@ export const MESSAGES = {
   'tui.state.stopped': { zh: '已停止', en: 'stopped' },
   'tui.state.done': { zh: '完成', en: 'done' },
   'tui.state.failed': { zh: '失败', en: 'failed' },
-  // The desktop toast a finished turn raises. `{title}` is the session name and `{time}`
-  // the duration the Working row settled on, so the notification says the same thing the
-  // screen does.
+// The desktop toast a finished turn raises. `{title}` is the session name and `{time}`
   'tui.notify.title': { zh: 'hncode：任务已完成', en: 'hncode: turn finished' },
   'tui.notify.body': { zh: '{title} — 用时 {time}', en: '{title} — {time}' },
   'tui.notify.bodyPlain': { zh: '用时 {time}', en: 'Finished in {time}' },
@@ -600,15 +549,7 @@ export const MESSAGES = {
   'tui.placeholder.tasks': { zh: 'Ctrl+T 或 /tasks 查看正在运行的 {n} 个任务', en: 'Ctrl+T or /tasks to view {n} running task(s)' },
   'tui.placeholder.start': { zh: '/help 查看命令 · @ 引用文件', en: '/help for commands · @ to mention a file' },
 
-  // ---- command descriptions ------------------------------------------------
-  //
-  // One key per slash command, `<cmd>.<name>`. These carry `zh` ONLY on purpose: the
-  // English text already lives beside the command in tui.js, and duplicating it here
-  // would create a second copy that drifts. A language with no entry falls back to that
-  // in-code description, so a partly translated command list still reads correctly
-  // instead of showing a key.
-  //
-  // Command NAMES are never translated — they are what the user types.
+// ---- command descriptions ------------------------------------------------
   'cmd.yolo': { zh: 'Yolo 模式：工作区内的改动、写入和命令都自动执行；工作区外的路径、危险命令、提问和计划仍会询问' },
   'cmd.permission': { zh: '选择权限模式' },
   'cmd.settings': { zh: '按区域浏览并修改所有设置' },
@@ -715,9 +656,7 @@ export const MESSAGES = {
   'cmd.version': { zh: '显示版本信息' },
   'cmd.exit': { zh: '退出应用' },
   'cmd.lang': { zh: '切换界面语言（zh / en）' },
-  // The five that were added after the table was written, so the command list showed English beside
-  // Chinese. A proper noun stays as it is: `advisor` names a role the reader configured, and `PTC`
-  // is an abbreviation — translating either would give the reader a second name for the same thing.
+// The five that were added after the table was written, so the command list showed English beside
   'cmd.archive': { zh: '归档本会话，或列出、恢复已归档的会话' },
   'cmd.fresh': { zh: '重置服务商的流状态，不动对话内容' },
   'cmd.advisor': { zh: '查看或设置 advisor 模型（第二步审查每一步的模型）' },
@@ -743,11 +682,7 @@ export const MESSAGES = {
 
 
 
-/**
- * Look up one key. `lang` is a language id; anything unknown falls back to the
- * default, then to English, then to the key itself (which makes a missing string
- * obvious in situ instead of rendering as `undefined`).
- */
+/** Look up one key. `lang` is a language id; anything unknown falls back to the */
 export function t(lang, key, vars) {
   const entry = MESSAGES[key];
   if (!entry) return key;
@@ -759,24 +694,9 @@ export function t(lang, key, vars) {
 }
 
 // ---- what a plugin added ----
-//
-// The entries a plugin registered, so unloading can take exactly those away. Kept apart from
-// MESSAGES rather than merged with a marker, because a plugin may legitimately register a key
-// that shadows nothing today and must not be left behind when it is disabled.
 const pluginEntries = new Map();   // key -> Set of owner ids
 
-/**
- * Add translations for a plugin's own keys.
- *
- * A plugin's copy has to travel with the plugin: its command descriptions, its panel titles and
- * its notices are written by the plugin, so hncode cannot translate them. This is where they go,
- * and the table is the SAME one both front ends read — a key registered here is translated in the
- * terminal and in the window without the plugin knowing which one is running.
- *
- * @param {string} owner - an id that identifies the plugin, used to undo the registration.
- * @param {object} table - `{ 'my.key': { zh: '…', en: '…' } }`, the shape MESSAGES uses.
- * @returns {() => void} an unregister function.
- */
+/** Add translations for a plugin's own keys. */
 export function registerPluginMessages(owner, table) {
   const id = String(owner || 'plugin');
   const keys = [];
@@ -802,18 +722,7 @@ export function registerPluginMessages(owner, table) {
 /** Every key a plugin registered, for /plugins and for tests. */
 export function pluginMessageKeys() { return [...pluginEntries.keys()]; }
 
-/**
- * Look up a string that may be TRANSLATED-OR-NOT, returning `fallback` when there is no
- * entry for this language.
- *
- * This is what the terminal UI uses. A command's English description lives beside the
- * command in tui.js, where it is read by whoever maintains the command — copying it into
- * MESSAGES as well would make two copies that drift. So the table holds only the
- * translations, and an untranslated string comes back from the code itself.
- *
- * `undefined` is returned only when there is nothing to say in either place, which lets a
- * caller distinguish "not translated" from "no text at all".
- */
+/** Look up a string that may be TRANSLATED-OR-NOT, returning `fallback` when there is no */
 export function tOr(lang, key, fallback) {
   const entry = MESSAGES[key];
   if (!entry || !entry[lang]) return fallback;
@@ -821,18 +730,6 @@ export function tOr(lang, key, fallback) {
 }
 
 // ---- exact-string translations ------------------------------------------------
-//
-// The terminal UI's notices are built at the call site, often from a template, so they
-// have no key to look up. Rather than rewrite two hundred call sites — which would put a
-// key between every message and the code that composes it — the FINAL string is matched
-// here.
-//
-// The key is the exact English text. A message that interpolates a value cannot match, and
-// is deliberately left English: a half-substituted sentence is worse than a correct one in
-// the wrong language. Templates that matter are translated at their call site with `tr()`.
-//
-// This is a MAP, not a table of entries: there is nothing to fall back to, because the
-// English is already the key.
 export const NOTICE_ZH = {
   "Create a file, or REPLACE a whole one.\n\nOVERWRITE IS DESTRUCTIVE: every byte in the target is replaced by `content`. Before calling\nthis with the default mode on a file that already exists:\n  1. Read it first. Never write over a file you have not read this turn.\n  2. Prefer Edit for changing part of a file. Edit leaves the rest alone and its diff is\n     reviewable; Write replaces the whole thing, which is how a file loses the parts nobody\n     asked about.\n  3. Stay inside the workspace. Do not write to config, credential, lock or history files\n     unless the user asked for exactly that file.\n\nWriting over an existing file from memory is the usual way this tool destroys work: the\nmodel is sure of the contents from earlier in the turn, the file has moved on, and the\nwrite says nothing about it.\n\nmode: overwrite (default) | append.": "创建文件，或整体替换一个文件。\n\n覆盖是破坏性的：目标文件的每一个字节都会被 content 替换。对一个已存在的文件使用默认模式之前：\n  1. 先读它。这一轮没读过的文件，不要写。\n  2. 改文件的一部分时优先用 Edit。Edit 只动该动的部分，diff 也能看；Write 是整个替换，文件就是这样丢掉没人提到的内容的。\n  3. 待在工作区内。不要在没被明确要求的情况下去写配置、凭据、锁或历史文件。\n\n凭记忆覆盖一个已存在的文件，是这个工具毁掉工作最常见的方式：模型以为内容还是这一轮早些时候的样子，文件已经变了，而写入什么都没说。\n\nmode: overwrite（默认）| append。",
   'Loading provider list…': '正在加载服务商列表…',
@@ -1529,8 +1426,6 @@ export const NOTICE_ZH = {
 };
 
 // The UI's active language, shared with the render modules (rows, panels, file tree)
-// that draw strings which are not notices and have no tui.js key at their call site.
-// tui.js's setUiLang updates this; a getter keeps every renderer on the same source.
 let uiLang = 'en';
 export function setUiLang(lang) { uiLang = lang === 'zh' ? 'zh' : 'en'; }
 export function getUiLang() { return uiLang; }
@@ -1541,9 +1436,7 @@ export function uiText(text) {
   if (uiLang !== 'zh') return s;
   // Direct hit first — the common case for fixed labels.
   if (NOTICE_ZH[s]) return NOTICE_ZH[s];
-  // Numbers and quoted values vary; normalise both to placeholders and look up the
-  // pattern. The translation carries the same placeholders, filled back with the
-  // originals in order.
+// Numbers and quoted values vary; normalise both to placeholders and look up the
   const vars = [];
   const key = s
     .replace(/"[^"]*"/g, (m) => { vars.push(m); return '{s}'; })

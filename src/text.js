@@ -1,7 +1,4 @@
 // Text measurement, colouring and wrapping.
-//
-// These are the leaves of the renderer: they take a string and some numbers and return a string. Nothing here knows
-// what a transcript is, so the same helpers serve a chat row, a popup and the composer.
 
 import { C } from './colors.js';
 import { visualWidth, expandTabs } from './term.js';
@@ -12,19 +9,7 @@ export const ESC = '\x1b';
 
 export { expandTabs };
 
-/**
- * Remove every escape sequence, leaving what the terminal would actually draw.
- *
- * THE NO-ESCAPE CASE IS FREE, AND IT IS MOST ROWS.
- *
- * Three `.replace` calls each walk the whole string and allocate a copy even when they match nothing — which is what
- * happens for the composer, the status line, and every row of plain text. Checking for the ESC byte first and returning
- * the input unchanged costs one `indexOf` and saves all three regex scans: measured 6.5x faster on a plain row.
- *
- * A HAND-WRITTEN SCANNER FOR THE STYLED CASE WAS TRIED AND REJECTED. It was twice as SLOW as the regexes on a row that
- * does carry escapes — V8's regex engine beats a character loop for this — and since styled rows are the common case in
- * the transcript, keeping it would have been a net loss.
- */
+/** Remove every escape sequence, leaving what the terminal would actually draw. */
 export function stripAnsi(s) {
   const str = String(s);
   // One pass to find the ESC; almost every row has none, and those rows are then copied zero times.
@@ -36,19 +21,6 @@ export function stripAnsi(s) {
 }
 
 // Make UNTRUSTED text safe to paint: file contents from Read, command output from Bash, diff bodies, tool arguments.
-//
-// The goal is to keep the content as ORIGINAL as possible while stopping the terminal from OBEYING it. Only the ESC
-// byte is rewritten — every following byte (the `[31m`, the `[10;20H` parameters) is shown verbatim, so nothing is
-// lost:
-//
-//     file contains:  ESC [ 3 1 m E R R O R ESC [ 0 m
-//     screen shows :  ^[ [ 3 1 m E R R O R ^[ [ 0 m
-//
-// A terminal cannot act on a sequence whose ESC has been split into `^[`, so `ESC[31m` no longer recolours half the
-// transcript, `ESC[0m` no longer resets the row mid-line, and `ESC[10;20H` no longer moves the cursor.
-//
-// `^[` is the convention `cat -v`, `less` and `bat` use for ESC, so it reads as "there is an escape here" rather
-// than as content.
 export function sanitizeText(s) {
   return String(s == null ? '' : s)
     .replace(/\x1b/g, '^[')
@@ -58,13 +30,7 @@ export function sanitizeText(s) {
     .replace(/[\x00-\x06\x0e-\x1f\x7f]/g, '');
 }
 
-/**
- * How much of a running command's output to KEEP, not just display.
- *
- * This string is mirrored into the hub row (and so into the SSE patch the browser applies on every frame), which
- * means an unbounded buffer grows the terminal's row, the hub's row and the browser's copy at the same time. Only
- * the tail is ever drawn, so only the tail is worth holding.
- */
+/** How much of a running command's output to KEEP, not just display. */
 export const LIVE_OUTPUT_MAX_CHARS = 64 * 1024;
 
 /** The last `max` CHARACTERS of `s`, cut on a line boundary so the tail never starts mid-line. */
@@ -76,18 +42,7 @@ export function tailChars(s, max) {
   return nl >= 0 ? cut.slice(nl + 1) : cut;
 }
 
-/**
- * Visible width of a string that may carry ANSI escapes.
- *
- * THE PRINTABLE-ASCII FAST PATH IS THE COMMON CASE BY A WIDE MARGIN. Most rows in a frame are plain ASCII with no
- * escapes — the filler, the padding, a notice, the composer's own text — and for those the width IS the length.
- *
- * The range is 0x20..0x7e, NOT everything below 0x7f. A first attempt accepted every code point under 0x7f and broke
- * the frame: TAB (0x09) is below the bound but `visualWidth` counts it as zero columns while `length` counts one, so a
- * row containing a tab was measured one column too wide and `fitAnsi` padded it short — the painted screen then
- * diverged from the frame by exactly the tab's width. Control characters in general are zero-width, so they have to
- * fall through.
- */
+/** Visible width of a string that may carry ANSI escapes. */
 export function visualCol(s) {
   const str = String(s);
   const len = str.length;
@@ -99,9 +54,7 @@ export function visualCol(s) {
     i++;
   }
   if (i === len) return len;
-  // NO ESCAPE, NO STRIPPING. The scan above stopped on a non-ASCII or control character, which is NOT the same thing as
-  // a styled row: a row with one CJK character or one TAB fell through to `stripAnsi`, which allocated a fresh string
-  // through three regex passes just to hand it to a width walk. Only a row that actually contains ESC needs that.
+// NO ESCAPE, NO STRIPPING. The scan above stopped on a non-ASCII or control character, which is NOT the same thing as
   if (str.indexOf('\x1b') < 0) return visualWidth(str);
   return visualWidth(stripAnsi(str));
 }
@@ -109,12 +62,7 @@ export function visualCol(s) {
 /** Wrap `text` in colour `c`, closing with a full reset. */
 export function col(text, c) { return c + String(text) + C.reset; }
 
-/**
- * Pad or truncate to exactly `w` VISIBLE columns, carrying escapes through untouched.
- *
- * Padding is what makes a row's background reach the edge; truncation keeps a long line from wrapping and pushing
- * the layout down a row.
- */
+/** Pad or truncate to exactly `w` VISIBLE columns, carrying escapes through untouched. */
 export function fitAnsi(s, w) {
   const str = String(s);
   const v = visualCol(str);
@@ -142,29 +90,8 @@ export function fitAnsi(s, w) {
   return out;
 }
 
-/**
- * Greedy word wrap to `width` VISIBLE columns.
- *
- * The running width is ACCUMULATED rather than re-measured. Recomputing `visualCol(line + ' ' + w)` per word is O(line)
- * per word and therefore O(n²) per paragraph — a single long streamed paragraph cost ~46ms at 20KB and froze the UI on
- * every markdown chunk. Widths are additive for the plain text this receives, because no ANSI is present until
- * `inlineMarkdown` runs later.
- *
- * A word longer than the line is hard-split BY VISUAL COLUMNS, not by `.length`: CJK characters occupy two cells, so
- * slicing by length emitted lines twice as wide as the box and let the terminal wrap them.
- */
-/**
- * Wrap a STYLED string to `width` VISIBLE columns.
- *
- * The order matters: inline markdown is rendered FIRST and the result is wrapped second.
- * Wrapping the source first broke every marker that straddled a line break — a `**bold**`
- * split across two lines matched no pattern, so the asterisks were printed verbatim. That
- * showed up as literal `**` in the middle of a sentence, most often on a table cell and on
- * a long paragraph in a narrow terminal.
- *
- * ANSI is carried through untouched: a colour sequence is never cut in half, and the width
- * is measured on what the terminal will actually show.
- */
+/** Greedy word wrap to `width` VISIBLE columns. */
+/** Wrap a STYLED string to `width` VISIBLE columns. */
 export function wrapStyled(str, width) {
   const src = String(str == null ? '' : str);
   const limit = Math.max(1, width | 0);
@@ -201,9 +128,7 @@ export function wrapStyled(str, width) {
     }
     if (tok.esc) { line += tok.text; continue; }
     if (lineW + tok.w > limit) {
-      // The word does not fit: break before it. The escape sequences that opened the
-      // styling stay on this line and are closed by the reset the caller appended, so the
-      // colour does not bleed into the next one.
+// The word does not fit: break before it. The escape sequences that opened the
       pushLine();
       line += tok.text; lineW = tok.w;
       continue;
@@ -216,14 +141,6 @@ export function wrapStyled(str, width) {
 }
 
 // THE WORD AND CHARACTER WIDTHS ARE MEASURED INLINE, NOT VIA `visualCol`.
-//
-// `visualCol` is a general-purpose helper: it allows for escapes, non-ASCII and control
-// characters, and every one of those allowances costs a branch per character. A wrapped
-// paragraph calls it once per WORD plus once per CHARACTER of every over-long word, which
-// profiled as the single hottest function during a first paint of a long transcript. The
-// two loops below only ever measure text this function has already split and tab-expanded,
-// where printable ASCII is the overwhelmingly common case — so the fast path returns
-// `length` without a call, and anything else falls back to `visualCol`.
 const ASCII_ONLY = /^[\x20-\x7e]*$/;
 const widthOf = (s) => {
   // The per-CHARACTER loop below is the hotter of the two, so a single character is

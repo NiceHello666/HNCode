@@ -1,27 +1,8 @@
 // The advisor: a second model that reads each step and may leave one note.
-//
-// WHY A SECOND MODEL. The model doing the work is busy doing it; a reviewer with its own context and its own
-// weights sees what the worker rushed past — an acceptance criterion the fix quietly dropped, an error caught
-// one branch too wide. That is a different skill from the work itself, which is why it is a different model.
-//
-// DEFAULT OFF, AND OFF IS THE POINT. Every note costs one side request per step, on the reader's account. A
-// feature that spends the user's tokens by default is a tax on everyone for the benefit of the few who want a
-// reviewer; `advisor_model` set in config.toml is the opt-in.
-//
-// ONE NOTE PER STEP, AND NOT EVERY STEP. The advisor reads the step's new messages and answers either with a
-// note or with nothing. A reviewer that talks every step is noise the worker learns to ignore; the value is in
-// the step where it actually has something to say. Hard blockers are rare and a blocked step is worth more than
-// a fast one.
 
 import { LLM } from './llm.js';
 
-/**
- * What the advisor is asked, and what its answer must look like.
- *
- * THE SHAPE IS DELIBERATE. One line or none: a paragraph the worker must read is a paragraph of context the
- * worker pays for, and most steps deserve none. The three severities map to how the worker may act — a note is
- * information, a concern is something to weigh, a blocker is something to fix before carrying on.
- */
+/** What the advisor is asked, and what its answer must look like. */
 const ADVISOR_PROMPT = `You are an advisor watching another model work on a coding task.
 You see the conversation so far. Reply with AT MOST ONE line:
 - Start with "note:" for an observation the worker may use,
@@ -34,20 +15,11 @@ Never restate what the worker already did. Never praise. Never explain yourself.
 const NOTE_LIMIT = 300;
 const CONTEXT_MESSAGES = 30;
 
-/**
- * Run one advisor pass over the conversation.
- *
- * Returns { severity, text } or null. EVERY failure returns null: an advisor that cannot run — no model, a
- * network error, an unparseable reply — must not break the step it is watching, and must not turn itself into
- * an error the reader has to dismiss. The reviewer is optional by construction.
- */
+/** Run one advisor pass over the conversation. */
 export async function advisorNote(cfg, messages) {
   const name = cfg && cfg.advisorModel;
   if (!name) return null;
-  // THE SAME RESOLUTION /model USES, so the advisor can be any entry in the model pool. A name that no
-  // longer resolves falls back to nothing rather than to the session's own model: silently reviewing with
-  // the model that is doing the work is worse than not reviewing, because it doubles the cost and changes
-  // nothing.
+// THE SAME RESOLUTION /model USES, so the advisor can be any entry in the model pool. A name that no
   let advisorCfg;
   try {
     const { resolveModelArg } = await import('./config.js');
@@ -56,9 +28,7 @@ export async function advisorNote(cfg, messages) {
   } catch { return null; }
   if (!advisorCfg || !advisorCfg.endpoint) return null;
 
-  // THE TAIL ONLY. The advisor reads what the worker did recently, which is where a mistake is actionable;
-  // the whole history is the worker's context, not the reviewer's, and sending it doubles the cost of the
-  // review for information the reviewer cannot act on anyway.
+// THE TAIL ONLY. The advisor reads what the worker did recently, which is where a mistake is actionable;
   const tail = (Array.isArray(messages) ? messages : []).slice(-CONTEXT_MESSAGES);
   const transcript = tail
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant' || m.role === 'tool'))

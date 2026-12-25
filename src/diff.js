@@ -1,57 +1,19 @@
 // Diff construction and syntax colouring for a diff body.
-//
-// Both halves of one job: an Edit reports what it replaced, and this module turns that into numbered rows and paints
-// them. Nothing here knows about the transcript, so a caller can diff without a screen.
 
 import { highlightLine, langForPath } from './highlight.js';
 
-/**
- * How many unchanged lines to keep either side of a change, when a diff is elided.
- *
- * FIVE, not three: three was too few to place a change among near-identical neighbours — several small functions, or
- * two `}` a couple of rows apart, look the same inside a three-row window — and the rows just past the window are
- * exactly what a reader uses to tell one site from another.
- *
- * Shared by both builders so a change can never be shown with one amount of surrounding context in the model's tool
- * result and another on screen.
- */
+/** How many unchanged lines to keep either side of a change, when a diff is elided. */
 export const DIFF_CONTEXT_LINES = 5;
 
-/**
- * Colour one line of code, carrying block-comment state across rows.
- *
- * The state matters: a block comment that opens on one row and closes on the next left the second row looking like
- * ordinary code, so `extends` and `const` inside a comment were coloured as keywords.
- *
- * @param {string} text The row.
- * @param {object} lang The language entry, or null.
- * @param {string} bg The background colour, or '' for none.
- * @param {boolean} [inComment] Whether the previous row ended inside a block comment.
- * @returns {{text: string, inComment: boolean}}
- */
+/** Colour one line of code, carrying block-comment state across rows. */
 export function paintCode(text, lang, bg, inComment = false) {
   const result = lang ? highlightLine(text, lang, inComment) : { text: String(text), inComment: false };
   const raw = result.text;
   if (!bg) return result;
-  // THE BACKGROUND GOES ON BEFORE ANY TOKEN COLOUR AND COMES BACK AFTER EVERY RESET.
-  //
-  // Prefixing only after `\x1b[0m` left the run of text BEFORE the first token uncoloured — a comment line has its
-  // whole body inside one token, so it drew with no wash at all while the code below it was washed, and the block
-  // looked striped. Seeding the background at the front covers that first run; the replacement covers every run after
-  // it, because each token closes with a reset that would otherwise drop back to the page background.
-  //
-  // ESC[39m, NOT ESC[0m: a bare reset clears the background too, and the row's wash must survive past the last token.
-  // The final glyph is still inside the coloured run, so nothing is left over to clear.
   return { text: bg + raw.replace(/\x1b\[0m/g, `\x1b[0m${bg}`) + '\x1b[39m', inComment: result.inComment };
 }
 
-/**
- * Align two line arrays into `same` / `del` / `add` steps (longest common subsequence).
- *
- * The table is O(n*m), which is right for the block an edit replaces — a handful of lines — and wrong for a whole
- * file. Past the cap on either side it falls back to "everything replaced", which is exactly what the old code always
- * did, so a pathological case is no worse than before and the common one is much better.
- */
+/** Align two line arrays into `same` / `del` / `add` steps (longest common subsequence). */
 export function alignLines(a, b) {
   const n = a.length;
   const m = b.length;
@@ -82,12 +44,7 @@ export function alignLines(a, b) {
   return steps;
 }
 
-/**
- * Drop context rows further than DIFF_CONTEXT_LINES from any change, one `gap` per run.
- *
- * Shared by both diff builders so a change can never be shown with one amount of surrounding context in the model's
- * tool result and another on screen.
- */
+/** Drop context rows further than DIFF_CONTEXT_LINES from any change, one `gap` per run. */
 export function elideContext(raw) {
   const isChange = (k) => raw[k] && raw[k].type !== 'ctx';
   const out = [];
@@ -104,16 +61,7 @@ export function elideContext(raw) {
   return out;
 }
 
-/**
- * Rows for an Edit, from the tool's own diff payload.
- *
- * The tool KNOWS what it replaced, so there is nothing to infer: the surrounding lines it reports are context, its
- * `old` is what went, its `new` is what arrived. Running the spliced text through `lineDiff`'s LCS instead made it
- * MIS-READ them — a context block prepended to the old text and appended to the new has a different shape on each
- * side, so the LCS paired the wrong lines and rendered five unchanged context rows as `-`/`+` pairs.
- *
- * Rows are numbered from the real file: `before` carries its own line numbers, and the change starts at `startLine`.
- */
+/** Rows for an Edit, from the tool's own diff payload. */
 export function editDiffRows(diff) {
   if (!diff || typeof diff.old !== 'string' || typeof diff.new !== 'string') return [];
   // An empty side is ZERO lines and a trailing newline is not a line: `''.split('\n')` is `['']`, which drew a
@@ -127,11 +75,6 @@ export function editDiffRows(diff) {
   const after = Array.isArray(ctx.after) ? ctx.after : [];
   const startLine = Number(diff.startLine) > 0 ? Number(diff.startLine) : 1;
 
-  // AN EDIT THAT CHANGED ONE LINE SHOWS ONE LINE CHANGED.
-  //
-  // Emitting every old line as `del` and every new line as `add` meant replacing three lines whose last one changed
-  // produced three deletions and three additions — the two identical lines scrolled past as noise and the one real
-  // change was buried. Aligning the two sides and emitting the unchanged pairs as CONTEXT is what a diff is.
   const oldLines = split(diff.old);
   const newLines = split(diff.new);
 
@@ -147,20 +90,13 @@ export function editDiffRows(diff) {
     out.push({ type: 'add', text: newLines[step.b], no: newNo++ });
   }
   for (const c of after) out.push({ type: 'ctx', text: String(c.text), no: c.n });
-  // THE LANGUAGE TRAVELS WITH THE ROWS. The renderer draws a diff several layers away from the tool call, with no
-  // path of its own, so resolving the highlighter here — from the diff's own `path` — is the only place that still
-  // knows what file this is.
+// THE LANGUAGE TRAVELS WITH THE ROWS. The renderer draws a diff several layers away from the tool call, with no
   const lang = diff.path ? langForPath(diff.path) : null;
   if (lang) for (const r of out) r.lang = lang;
   return elideContext(out);
 }
 
-/**
- * A diff between two whole strings, for callers that have the text rather than a tool payload.
- *
- * Same window rule as `editDiffRows`, from the one helper: a change must never be shown with a different amount of
- * surrounding context on screen and in the model's tool result.
- */
+/** A diff between two whole strings, for callers that have the text rather than a tool payload. */
 export function lineDiff(oldStr, newStr, startLine = 1) {
   const a = String(oldStr == null ? '' : oldStr).replace(/\r\n/g, '\n').split('\n');
   const b = String(newStr == null ? '' : newStr).replace(/\r\n/g, '\n').split('\n');

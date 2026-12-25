@@ -45,9 +45,7 @@ Use it for work with several ordered steps, or a request asking for more than on
     required: ['todos'],
   },
   async execute(args, ctx) {
-    // `todos` is required, but a missing or mistyped value must not throw: an
-    // uncaught error here aborts the whole turn. Return a message the model can
-    // act on, like every other tool.
+// `todos` is required, but a missing or mistyped value must not throw: an
     if (!Array.isArray(args.todos)) {
       return 'Error: `todos` must be an array of { title, status }.';
     }

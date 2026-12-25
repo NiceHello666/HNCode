@@ -1,32 +1,4 @@
 // Desktop notifications — one call, three platforms, never throws.
-//
-// WHY THIS EXISTS
-// ---------------
-// A turn can take minutes, and the reader is usually in another window while it runs. The
-// only cue that it finished used to be the Working row changing on a terminal nobody was
-// looking at. A desktop notification is that cue where the reader actually is.
-//
-// Delivery routes, tried in order:
-//   1. tmux DCS passthrough — a tmux session swallows in-band OSCs, so the sequence is
-//      wrapped in `DCS tmux; … ST` and a BEL flags the pane; one write, so a concurrent
-//      frame cannot land between the two.
-//   2. OSC 9 — iTerm2, Kitty, WezTerm, Ghostty raise their own toast; no helper needed.
-//   3. OS helper — the platform's desktop notification (Windows WinRT toast, macOS
-//      Notification Center, Linux freedesktop).
-//   4. Linux D-Bus fallback — VTE-family terminals, Alacritty and bare xterm surface no
-//      toast for BEL/OSC 9/777; when a session bus is reachable, `notify-send` or
-//      `gdbus call` reaches the daemon directly.
-//
-// FIRE AND FORGET. Every path spawns a helper or writes bytes and returns immediately: a
-// notification that is slow, refused, or unavailable must never hold up a paint or fail a
-// turn. Nothing here reports success, because nothing upstream can act on it.
-//
-// NO BARE BEL outside tmux. `\x07` is deliberately never emitted on a direct terminal: on
-// Windows Terminal it is an audible beep at whatever volume the console is set to, which is
-// exactly the sound this replaces.
-//
-// THE ICON IS THE PROGRAM'S. `imgs/icon.png` is the SQUARE mark (the repository's
-// `imgs/HNCode.png` is the README banner and is the wrong shape for a notification).
 
 import cp from 'node:child_process';
 import fs from 'node:fs';
@@ -45,19 +17,7 @@ export function notifyIconPath() {
 /** The app id Windows attributes a toast to. Not registered, so the icon comes from the XML. */
 const WIN_AUMID = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe';
 
-/**
- * The PowerShell program that raises a toast.
- *
- * WinRT is reached through PowerShell's type projection because it is the only way to a
- * toast that ships with the OS: BurntToast is a third-party module and `msg.exe` is not a
- * notification. The title and body arrive through the ENVIRONMENT, so no user text is ever
- * pasted into a command line — a session named `$(rm -rf /)` must be a toast, not code.
- *
- * THE ICON NEEDS THE PRIVATE SCHEMA. `ToastText02` alone shows the AUMID's own icon, which
- * for an unregistered id is PowerShell's. The `appLogoOverride` binding only exists in
- * version 3 of the schema, so the version is raised and the image node inserted; without
- * that the image is silently ignored.
- */
+/** The PowerShell program that raises a toast. */
 const WIN_SCRIPT = `
 $ErrorActionPreference = 'Stop'
 [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
@@ -120,16 +80,7 @@ export function hasLinuxDesktopSession(env = process.env) {
   try { return fs.existsSync(path.join(dir, 'bus')); } catch { return false; }
 }
 
-/**
- * Deliver a desktop notification by the first route that reaches this terminal.
- *
- * In-band first (tmux passthrough, then OSC 9), so the toast lands on the terminal the
- * reader is already in without a helper; the OS helper runs only when neither applies or
- * writing failed. Returns the spawned child, or null when everything was in-band.
- *
- * @param {{title: string, body: string}} opts
- * @returns {import('node:child_process').ChildProcess | null}
- */
+/** Deliver a desktop notification by the first route that reaches this terminal. */
 export function notifyDesktop({ title, body } = {}) {
   const t = String(title == null ? '' : title).slice(0, 120);
   const b = String(body == null ? '' : body).slice(0, 400);
@@ -165,16 +116,11 @@ export function notifyDesktop({ title, body } = {}) {
         },
       });
     } else if (process.platform === 'darwin') {
-      // MACOS DRAWS THE POSTING APPLICATION'S ICON, and `display notification` has no
-      // argument that overrides it — Script Editor's icon is what Notification Center
-      // shows. There is no supported way to change it from a spawned helper, so this
-      // carries the text only rather than pretending an icon was set.
+// MACOS DRAWS THE POSTING APPLICATION'S ICON, and `display notification` has no
       const script = `display notification "${appleScriptString(b)}" with title "${appleScriptString(t)}"`;
       child = cp.spawn('osascript', ['-e', script], { stdio: 'ignore' });
     } else {
-      // `notify-send --icon` takes an absolute file path on every implementation that reads
-      // it (libnotify resolves it against the icon theme otherwise). The fallback name is a
-      // themed icon that exists on any freedesktop system.
+// `notify-send --icon` takes an absolute file path on every implementation that reads
       child = cp.spawn('notify-send', [
         '--app-name=hncode',
         `--icon=${hasIcon ? icon : 'utilities-terminal'}`,

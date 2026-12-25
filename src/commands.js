@@ -1,8 +1,4 @@
 // The slash-command table.
-//
-// It lives apart from tui.js because TWO front ends need it and only one of them has a
-// terminal: a GUI shows the same list, and `hncode commands --json` prints it. Importing
-// tui.js for the array pulled the whole renderer into both.
 import { THEME_NAMES } from './colors.js';
 
 export const TUI_ONLY_COMMANDS = new Set([
@@ -27,9 +23,7 @@ export const COMMANDS = [
   { name: 'auto', desc: 'Auto mode: never interrupts you; everything runs and is decided automatically.', priority: 99 },
   { name: 'ask', aliases: ['manual'], desc: 'Ask mode: read-only runs automatically; every other action asks first.', priority: 99 },
   { name: 'model', desc: 'Switch LLM model', priority: 100 },
-  // The argument hint is a PLACEHOLDER, not the level list: the real levels come
-  // from the current model (models.dev), so they are completed live by
-  // setArgCompletionProvider rather than hardcoded here.
+// The argument hint is a PLACEHOLDER, not the level list: the real levels come
   { name: 'effort', aliases: ['thinking'], desc: 'Switch thinking effort', priority: 95, argumentHint: '[level]' },
   { name: 'provider', aliases: ['providers'], desc: 'Manage AI providers (add / delete)', priority: 95 },
   { name: 'help', aliases: ['h', '?'], desc: 'Show available commands and shortcuts', priority: 80 },

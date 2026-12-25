@@ -1,28 +1,4 @@
 // A resident hncode session server.
-//
-// WHY THIS EXISTS
-// ---------------
-// The desktop used to start `hncode -p "<text>" --output-format stream-json` for every message.
-// That is a fresh process per turn: it re-reads the config, re-loads every plugin, re-parses the
-// session file, and then exits — so nothing survives between turns, and a front end can only
-// watch a stream that it cannot talk back to. Interrupting means killing the process, which loses
-// whatever had not been written yet, and a turn that is stopped after the naming request has
-// started can lose the whole conversation.
-//
-// This process stays. A session is opened once, runs in place, and answers requests over a
-// long connection. The turn loop, the tool approvals, the interruption and the save are the same
-// code the terminal runs; what changes is only where the events go.
-//
-// THE PROTOCOL
-// ------------
-// One JSON object per line, both directions. `src/protocol.js` is the authority: it names every
-// event and every request, and both ends read it. See that file for the envelope.
-//
-// WHY A NEW SOCKET AND NOT THE EXISTING PIPES
-// -------------------------------------------
-// The control socket (`hncode control`) is one-shot: connect, send one op, read one answer,
-// close. A front end needs to be told about every token as it arrives, which needs a connection
-// that stays open and pushes.
 
 import net from 'node:net';
 // A peer connection is TLS, so the listener is not `net` for that side. See `listenNetwork`.
@@ -63,17 +39,7 @@ import { transcriptRows } from './transcript-rows.js';
 import { sortedTasks } from './agent-task.js';
 import { loadKeybindings } from './keybindings.js';
 
-/**
- * Whether a transcript event survives an undo that cuts the messages at `cutAt`.
- *
- * AN EVENT WITH NO ANCHOR IS KEPT. The filter used to be `Number(ev.anchor) < cutAt`, and `Number(undefined)` is
- * NaN — every comparison against NaN is false, so an event carrying no anchor at all was dropped. A rewind then
- * erased parts of the transcript that had nothing to do with the turns being removed. An event with no position
- * cannot be shown to belong to them, so it stays.
- *
- * `null` IS ALSO NO ANCHOR, even though `Number(null)` is 0: a null field means "not recorded", not "position
- * zero", and treating it as zero would drop it whenever the cut lands at the start.
- */
+/** Whether a transcript event survives an undo that cuts the messages at `cutAt`. */
 export function eventBeforeCut(ev, cutAt) {
   const raw = ev && ev.anchor;
   if (raw === null || raw === undefined || raw === '') return true;
@@ -82,23 +48,12 @@ export function eventBeforeCut(ev, cutAt) {
   return at < cutAt;
 }
 
-/**
- * The pre-shared key a token stands for.
- *
- * TLS-PSK takes raw bytes, and the token is a readable string a person sends. SHA-256 of that string is the
- * bridge: the same token gives the same key on both sides, and nothing about the token is weakened by being
- * short, because the key is what the handshake actually uses.
- */
+/** The pre-shared key a token stands for. */
 function pskFromToken(token) {
   return crypto.createHash('sha256').update(String(token || '')).digest();
 }
 
-/**
- * How many peers are watching this server's conversation.
- *
- * The client list lives on a LiveSession, not on the server, so the count is read from the live sessions — and a
- * session counts once however many ids point at it.
- */
+/** How many peers are watching this server's conversation. */
 function peersOf(server) {
   try {
     const seen = new Set();
@@ -114,12 +69,7 @@ function peersOf(server) {
   }
 }
 
-/**
- * The names a chat line addresses.
- *
- * `@` followed by a word, at the start of the line or after whitespace, so an email address or a decorator does
- * not become a mention. Names are lowercased for comparison; the text keeps its own spelling.
- */
+/** The names a chat line addresses. */
 function mentionsIn(text) {
   const out = [];
   const re = /(?:^|\s)@([\p{L}\p{N}_-]{1,40})/gu;
@@ -150,13 +100,7 @@ const ASK_TIMEOUT_MS = 300_000;
 // reader answers at their own pace, so the wait is long by design and a timeout answers `cancel`.
 const ELICITATION_ASK_TIMEOUT_MS = 15 * 60_000;
 
-/**
- * One running conversation.
- *
- * It owns the message array, the Agent that appends to it, and the socket subscribers that watch
- * it. A turn runs one at a time; a request that arrives mid-turn is queued, which is what the
- * terminal does with a typed line.
- */
+/** One running conversation. */
 class LiveSession {
   constructor({ cfg, record, onSaved }) {
     this.cfg = cfg;
@@ -178,9 +122,7 @@ class LiveSession {
     this.pendingAsks = new Map();
     this.stopped = false;
 
-    // THE SAME STATE AND HOST THE TERMINAL BUILD. `runTurn` reads the session through them —
-    // the todos, the counters, the transcript recorder — so a turn driven from here behaves like
-    // one typed at the keyboard rather than like a second, simpler agent.
+// THE SAME STATE AND HOST THE TERMINAL BUILD. `runTurn` reads the session through them —
     this.state = makeState({ cfg, session: record, opts: {} });
     this.state.agent = null;
     this.host = new SessionHost({
@@ -190,26 +132,13 @@ class LiveSession {
       view: HEADLESS_VIEW,
       onEvent: (e) => this._onAgentEvent(e),
     });
-    // TEXT THAT MUST NOT BE READ AS A COMMAND, for the same reason the terminal needs one: an unknown slash
-    // command is sent to the model as a message, and routing it back through the command path recursed until
-    // the stack ran out. `runTurn` is what a normal message ends up calling anyway.
+// TEXT THAT MUST NOT BE READ AS A COMMAND, for the same reason the terminal needs one: an unknown slash
     this.host.sendAsMessage = (text) => this.runTurn(String(text || ''));
 
-    // ---- what `dispatch` needs from a host ----
-    //
-    // A SLASH COMMAND RUNS AGAINST THIS HOST, the same one a turn does, so `/init` and `/version` behave the way
-    // they do in the terminal instead of having a second implementation here. `dispatch` reads these by name
-    // from the `h` it is given, so they have to exist on the object it is handed.
-    //
-    // THE OUTPUT GOES OUT AS EVENTS. `addChat` is how a command says something, and a window that is watching
-    // this conversation needs to see it in the transcript — a command that reported only in the reply would have
-    // left the reader looking at a window that appeared to do nothing.
+// ---- what `dispatch` needs from a host ----
     this.host.addChat = (m) => {
       const msg = m && typeof m === 'object' ? m : { role: 'system', text: String(m || '') };
-      // A COMPACTION ROW CARRIES MORE THAN TEXT. `/compact` adds one with a phase and the token counts either
-      // side of the shrink; flattening it to a sentence lost the numbers and left the window with a line that
-      // could not say what had happened. The whole row travels, so the window draws the same record the terminal
-      // does.
+// A COMPACTION ROW CARRIES MORE THAN TEXT. `/compact` adds one with a phase and the token counts either
       if (msg.role === 'compaction') {
         this.publish('notice', {
           text: String(msg.text || (msg.phase === 'done' ? 'context compacted' : msg.phase) || ''),
@@ -223,9 +152,7 @@ class LiveSession {
       }
       this.publish('notice', { text: String(msg.text || ''), role: String(msg.role || 'system') });
     };
-    // A BACKGROUND TASK'S LIFECYCLE CARD. It has no text — a headline and a detail line, and the output stays in
-    // the task for TaskOutput. Flattening it the ordinary way produced an empty notice, so a task that finished
-    // after its turn was over left the window with nothing to show.
+// A BACKGROUND TASK'S LIFECYCLE CARD. It has no text — a headline and a detail line, and the output stays in
     this.host.addBackgroundCard = (card) => {
       if (!card) return;
       this.publish('notice', {
@@ -248,13 +175,7 @@ class LiveSession {
       this.state.ctxPercent = this.state.ctxMax > 0 ? this.state.ctxTokens / this.state.ctxMax * 100 : 0;
       this.publish('context', { tokens: this.state.ctxTokens, max: this.state.ctxMax || this.cfg.maxContextTokens });
     };
-    // THE INTERACTIVE HALF OF A COMMAND. A picker, an editor and a form all need a reader to answer them, and this
-    // process has none — so the request travels to the window, which draws it, and the answer comes back as the
-    // `pick` / `editor_save` requests. `openPanel` needs no answer: the lines go out and the command is done.
-    //
-    // WHAT THIS REPLACED. Each of these used to be a refusal saying "use the desktop app" — which was true and
-    // useless: the desktop app was what sent the command. So every `/git`, `/log`, `/diff`, `/keybindings`,
-    // `/experiments` and `/output-style` answered with a line telling the reader to go where they already were.
+// THE INTERACTIVE HALF OF A COMMAND. A picker, an editor and a form all need a reader to answer them, and this
     this.host.openPanel = (title, lines) => {
       this.publish('panel', {
         title: String(title || ''),
@@ -269,9 +190,7 @@ class LiveSession {
       this.publish('notice', { text: 'that form needs a terminal; the typed command does the same thing', role: 'error' });
     };
     this.host.quit = () => { /* there is no terminal to quit */ };
-    // THE TASK BROWSER, AS A PANEL. The terminal's version is a full-screen takeover with a stop key and live
-    // refresh; here the same rows arrive as a block of text, which is what the window can draw and what a reader
-    // needs to answer "what is still running". `sortedTasks` is the terminal's own ordering.
+// THE TASK BROWSER, AS A PANEL. The terminal's version is a full-screen takeover with a stop key and live
     this.host.openTasksPanel = () => {
       try {
         const ctx = this.state.agent && this.state.agent.ctx;
@@ -372,17 +291,7 @@ class LiveSession {
     };
   }
 
-  /**
-   * Put a question to the window on a command's behalf and hand the answer back to that command.
-   *
-   * IT ANSWERS THE CALLBACK, NOT THE CALLER. `openPicker` in the terminal returns nothing: the command hands over
-   * `onPick` and expects it to run when the reader chooses. So the request goes out and, when the answer arrives,
-   * the same callback the terminal would run is called — with the SAME item object, so a command that reads a
-   * field off it (`style`, `hit`, `action`) works on both front ends.
-   *
-   * A DIALOG NOBODY ANSWERS DOES NOT HOLD THE SESSION. If the window closes with a picker still up, the timer
-   * fires, the command is told, and `onCancel` runs — which is what the terminal does when the reader presses Esc.
-   */
+/** Put a question to the window on a command's behalf and hand the answer back to that command. */
   _ask(spec) {
     const id = `ask${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const kind = spec.kind === 'editor' ? 'editor' : spec.kind === 'form' ? 'form' : 'picker';
@@ -399,10 +308,7 @@ class LiveSession {
         hint: String(spec.hint || ''),
       });
     } else if (kind === 'form') {
-      // AN MCP ELICITATION: the server asked the READER a question with a schema. The window draws
-      // text / boolean / enum fields from it and answers with the values; this side hands the values
-      // back to whoever asked (see settleAsk). A LONG timeout, because the reader answers at their
-      // own pace — the same bargain mcp.js's own elicitation hook strikes.
+// AN MCP ELICITATION: the server asked the READER a question with a schema. The window draws
       this.publish('form-request', {
         id,
         title: String(spec.title || ''),
@@ -417,9 +323,7 @@ class LiveSession {
         hint: String(spec.hint || ''),
       });
     }
-    // THE FORM STAYS OPEN AS LONG AS THE READER NEEDS. A picker and an editor answer in seconds and
-    // keep the short timer; a form is a question the server asked the person, and closing it under
-    // them hands the server a cancel that was never theirs to give.
+// THE FORM STAYS OPEN AS LONG AS THE READER NEEDS. A picker and an editor answer in seconds and
     const timeoutMs = kind === 'form' ? ELICITATION_ASK_TIMEOUT_MS : ASK_TIMEOUT_MS;
     const timer = setTimeout(() => {
       if (!this.pendingAsks.has(id)) return;
@@ -431,11 +335,7 @@ class LiveSession {
     return { id };
   }
 
-  /**
-   * Take an answer to `_ask` and run what the command asked for.
-   *
-   * `index` is a POSITION, not a label: two rows can read the same and only one of them is the one clicked.
-   */
+/** Take an answer to `_ask` and run what the command asked for. */
   settleAsk(target, payload) {
     const key = String(target || '');
     const pending = this.pendingAsks.get(key);
@@ -449,9 +349,7 @@ class LiveSession {
         if (!Number.isInteger(at) || at < 0 || at >= items.length) return true;
         spec.onPick && spec.onPick(items[at], at);
       } else if (kind === 'form') {
-        // THE VALUES GO BACK WHOLE. An MCP form's fields arrive as a plain object keyed by property
-        // name; cancelling is the reader's answer and reaches the server as `cancel`, never as a
-        // missing value the server might read as an empty string.
+// THE VALUES GO BACK WHOLE. An MCP form's fields arrive as a plain object keyed by property
         if (payload && payload.cancelled) { spec.onCancel && spec.onCancel(); return true; }
         spec.onValues && spec.onValues((payload && payload.values) || {});
       } else {
@@ -476,16 +374,7 @@ class LiveSession {
     }
   }
 
-  /**
-   * Subscribe a socket, once.
-   *
-   * A set of records keyed by the socket object would be the type-safe way to say this, but the
-   * check costs one scan of a list that holds one or two entries — and re-adding a socket that is
-   * already here is what doubled every event.
-   *
-   * THE NAME IS WHAT THE READER IS CALLED, and it is the only thing that makes a roster possible: a connection
-   * with no name is still a connection, and it is listed as somebody who has not said what to call them.
-   */
+/** Subscribe a socket, once. */
   attach(socket, name = '') {
     for (const c of this.clients) {
       if (c.socket === socket) {
@@ -515,13 +404,7 @@ class LiveSession {
     return this.clients.size > 0;
   }
 
-  /**
-   * Point the Goal tool at THIS conversation.
-   *
-   * The tool keeps its state in module-level singletons — the same ones `startTUI` fills in for the terminal — so
-   * a process that never starts a terminal has no store at all: `getGoal()` answers '', `set` writes nowhere and
-   * `clear` finds nothing. Installing the binding here is what makes a goal exist in a desktop session.
-   */
+/** Point the Goal tool at THIS conversation. */
   installGoalBinding() {
     const st = this.state;
     const save = () => { try { this.save(); } catch { /* the flag still holds for this turn */ } };
@@ -539,34 +422,17 @@ class LiveSession {
     });
   }
 
-  /**
-   * Run one turn with `text`, through the terminal's own turn loop.
-   *
-   * Everything the window sees comes from `_onAgentEvent`, which is the `onEvent` the host was
-   * given: the same events, in the same order, as a terminal turn. The transcript this session
-   * keeps is `runTurn`'s, not a second copy.
-   */
+/** Run one turn with `text`, through the terminal's own turn loop. */
   async runTurn(text, opts = {}) {
     if (this.running) {
       this.queue.push(String(text));
       this.publish('status', { status: `queued (${this.queue.length})` });
       return;
     }
-    // THE GOAL TOOL NEEDS A STORE, AND THIS PROCESS NEVER INSTALLED ONE.
-    //
-    // `installGoalStore` is a module-level singleton that `startTUI` sets up for the terminal. This server does not
-    // run a terminal, so the Goal tool was reading an empty objective, writing into a no-op, and clearing nothing —
-    // a goal in a desktop session simply did not exist, and the model was told it did.
-    //
-    // Installed per TURN rather than per session: turns are serialised on `this.running`, so the live binding
-    // always names the conversation actually running. A per-session install would need the store keyed by id, which
-    // is a larger change for the same effect.
     this.installGoalBinding();
     this.running = true;
     this.stopped = false;
-    // NAMED FROM THE FIRST LINE, not from the saved record. Until the turn ends nothing has
-    // written a title, and the rail — the thing the reader is looking at while they wait — drew
-    // the row they had just started as "untitled".
+// NAMED FROM THE FIRST LINE, not from the saved record. Until the turn ends nothing has
     if (!this.record.title) {
       const named = sess.titleFromPrompt(String(text || ''));
       if (named) {
@@ -591,9 +457,7 @@ class LiveSession {
           host: this.host,
           cmdHost: this.host,
           view: HEADLESS_VIEW,
-          // THE WINDOW ANSWERS PERMISSION, not the keyboard. `runTurn` otherwise waits on a
-          // keypress that a headless caller can never produce, and the turn stops before the
-          // model is ever reached.
+// THE WINDOW ANSWERS PERMISSION, not the keyboard. `runTurn` otherwise waits on a
           onApproval: async (toolName, args) => {
             // THE LIVE MODE. `record.mode` is what was on disk; `state.mode` is what the window
             // is showing after a change, and the two disagree until the record is saved.
@@ -649,10 +513,7 @@ class LiveSession {
       'attempt', 'goal', 'owner', 'round', 'waiting', 'editDiff'];
     const payload = {};
     for (const f of FIELDS) if (e[f] !== undefined) payload[f] = e[f];
-    // EVERY TOOL RESULT IS A CHANCE TO PUBLISH THE TASK LIST. Background tasks are created by
-    // Bash/Agent calls, so a result that LAUNCHED or SETTLED one changed the set; the terminal
-    // reads its own store, but a window has no channel for it. A snapshot with each result keeps
-    // the window's `@task:` mention list live, which is what `@task:` needs to offer anything.
+// EVERY TOOL RESULT IS A CHANCE TO PUBLISH THE TASK LIST. Background tasks are created by
     if (e.type === 'tool_result' && this.state.agent && this.state.agent.ctx) {
       try {
         const tasks = sortedTasks(this.state.agent.ctx).slice(0, 20).map((t) => ({
@@ -669,23 +530,9 @@ class LiveSession {
       if (e.editDiff && payload.editDiff) { payload.diff = payload.editDiff; delete payload.editDiff; }
       const text = e.content != null ? e.content : e.text;
       payload.content = text;
-      // THE FAILURE VERDICT, COMPUTED HERE BECAUSE THIS IS WHERE THE TURN LIVES.
-      //
-      // `index.js` marks failures on the pipe a `hncode -p` child writes to; a resident session runs
-      // through this class instead and never touched that code, so nothing set `failed` and the window drew
-      // a green dot over an `ENOENT`, a refused edit, and every other failure alike. The predicate is the
-      // terminal's own, so the two front ends cannot disagree about what counts.
-      //
-      // IT READS THE WHOLE RESULT, not the text on the wire. An Edit that produced a diff sends only its first
-      // paragraph to the window (the rest is the quoted file the model needs and the reader does not), and
-      // judging the SLICE meant an "Error: old_string not found" whose detail sat in the second paragraph came
-      // back green. The verdict is about what the tool said, so it is asked of what the tool said.
       payload.failed = isFailureResult(text, e.name);
     }
-    // THE AGENT'S `done` IS NOT THE TURN'S END. It reports one round's stream finishing and is
-    // re-armed for the next step, so a multi-step turn emits it after its first step — forwarding
-    // it ended the turn in the window a second after it started. `runTurn()` returning publishes
-    // the ending this protocol means.
+// THE AGENT'S `done` IS NOT THE TURN'S END. It reports one round's stream finishing and is
     if (e.type === 'done') return;
     try {
       this.publish(e.type, payload);
@@ -696,12 +543,7 @@ class LiveSession {
     }
   }
 
-  /**
-   * Write the session down.
-   *
-   * Synchronously, and before anything else: a conversation someone watched happen must survive a
-   * process that exits a moment later.
-   */
+/** Write the session down. */
   save() {
     try {
       const st = this.state;
@@ -715,17 +557,13 @@ class LiveSession {
       const max = Number(this.cfg.maxContextTokens) || 0;
       if (max > 0) this.record.ctxMax = max;
       if (st) this.record.rounds = Number(st.rounds) || this.record.rounds;
-      // THE OBJECTIVE, WHEN ONE IS SET. `/goal` and the Goal tool both change it on the live state, and the record
-      // is what a RESUME reads — without these three lines a goal set in the window lived only until the process
-      // exited, and a conversation reopened a day later had forgotten what it was working towards.
+// THE OBJECTIVE, WHEN ONE IS SET. `/goal` and the Goal tool both change it on the live state, and the record
       if (st) {
         if (typeof st.objective === 'string') this.record.objective = st.objective;
         if (typeof st.goalPaused === 'boolean') this.record.goalPaused = st.goalPaused;
         if (typeof st.goalOwner === 'string') this.record.goalOwner = st.goalOwner;
       }
-      // THE TRANSCRIPT IS THE TURN'S, NOT OURS. `runTurn` writes the settled history onto the
-      // record when a turn ends; assigning an array captured at construction time here wrote an
-      // empty one over it, so every session file came out with no messages.
+// THE TRANSCRIPT IS THE TURN'S, NOT OURS. `runTurn` writes the settled history onto the
       const history = Array.isArray(this.record.messages) ? this.record.messages : [];
       if (!this.record.title) {
         const first = history.find((m) => m.role === 'user' && !m._harness && !m._timestamp);
@@ -746,12 +584,7 @@ class LiveSession {
     return true;
   }
 
-  /**
-   * Settle a waiting approval or question.
-   *
-   * ONE METHOD FOR BOTH because the wire protocol has one `answer` request: an approval resolves to
-   * a boolean and a question to a map of answers, and the caller already knows which it sent.
-   */
+/** Settle a waiting approval or question. */
   answer(id, value) {
     const key = String(id);
     const approval = this.pendingApprovals.get(key);
@@ -795,9 +628,7 @@ export class SessionServer {
   /** Start listening. Returns the address it bound. */
   listen() {
     const sockPath = this.opts.socketPath || serveSocketPath();
-    // A STALE SOCKET FILE IS NOT A LISTENER. On POSIX the path survives a crash and bind fails
-    // with EADDRINUSE forever; removing it first is what makes a restart work. On Windows the
-    // path is a named pipe, which has no file to remove.
+// A STALE SOCKET FILE IS NOT A LISTENER. On POSIX the path survives a crash and bind fails
     if (process.platform !== 'win32') {
       try { fs.unlinkSync(sockPath); } catch { /* nothing there, which is the good case */ }
     }
@@ -808,17 +639,7 @@ export class SessionServer {
     });
   }
 
-  /**
-   * Also accept connections on the network, so another window can join this one.
-   *
-   * THE LOCAL PIPE STAYS A PIPE. This listener authenticates both ends from the shared token alone — a
-   * pre-shared key, not a certificate.
-   *
-   * WHY NOT A CERTIFICATE. A self-signed one only says "this is the machine that made this key", which is worth
-   * nothing until the peer compares a fingerprint out of band — and that fingerprint has to reach them somehow,
-   * so it travelled inside the link anyway. A shared secret needs no such step: the token is the authority, both
-   * sides prove they hold it during the handshake, and a peer without it cannot complete one.
-   */
+/** Also accept connections on the network, so another window can join this one. */
   listenNetwork(port, opts = {}) {
     if (this.peerServer) return Promise.resolve(this.peerPort);
     this.shareToken = String(opts.token || this.shareToken || makeShareToken());
@@ -826,13 +647,7 @@ export class SessionServer {
     this.peerServer = tls.createServer(
       {
         minVersion: 'TLSv1.2',
-        // TLS 1.2 IS THE CEILING, not the floor.
-        //
-        // `ciphers` only applies to TLS 1.2 and below — TLS 1.3 has its own suites, and PSK there is not one any
-        // old Schannel has. A Windows 7 machine negotiated 1.3, failed on a suite it did not have, and the
-        // connection died as "Client network socket disconnected before secure TLS connection was established",
-        // which reads as a network problem and is not one. Capping the version keeps the handshake on the
-        // PSK suites every platform since 2011 understands.
+// TLS 1.2 IS THE CEILING, not the floor.
         maxVersion: 'TLSv1.2',
         ciphers: 'PSK',
         pskCallback: () => ({ psk, identity: 'hncode' }),
@@ -849,11 +664,7 @@ export class SessionServer {
       this.peerServer.listen(port, '0.0.0.0', async () => {
         this.peerPort = this.peerServer.address().port;
         resolve(this.peerPort);
-        // AND ASK THE ROUTER FOR A WAY IN. A listener bound to 0.0.0.0 is reachable from this LAN and from
-        // nowhere else until something forwards to it. Three protocols can do that and each router family offers a
-        // different one, so all three are tried — see src/forward.js. The result is kept whether it succeeded or
-        // not: a share that nobody outside can reach has to say so rather than advertise an address that goes
-        // nowhere.
+// AND ASK THE ROUTER FOR A WAY IN. A listener bound to 0.0.0.0 is reachable from this LAN and from
         this.forward = { state: 'asking', port: this.peerPort, via: '', external: '', error: '' };
         try {
           const { openForward } = await import('./forward.js');
@@ -876,13 +687,7 @@ export class SessionServer {
     });
   }
 
-  /**
-   * What a peer needs in order to join: where, and the secret it authenticates with.
-   *
-   * THE ADDRESS HAS TO BE ONE A PEER CAN REACH. `os.hostname()` resolves on the LAN through whatever name
-   * service is running and resolves to nothing from outside it, so a reader who wanted to open a port forward had
-   * no address to forward. Every interface address is listed, loopback excluded.
-   */
+/** What a peer needs in order to join: where, and the secret it authenticates with. */
   shareInfo() {
     if (!this.peerPort) return null;
     const addresses = [];
@@ -893,9 +698,7 @@ export class SessionServer {
         }
       }
     } catch { /* no interfaces: the hostname is all there is */ }
-    // NO CERTIFICATE TRAVELS. The token is the whole of what a peer needs beyond the address: the TLS handshake
-    // proves both sides hold it, and the frame cipher is keyed from it. There is nothing to pin because there is
-    // no identity document — only a secret to hold.
+// NO CERTIFICATE TRAVELS. The token is the whole of what a peer needs beyond the address: the TLS handshake
     return {
       port: this.peerPort,
       token: this.shareToken,
@@ -906,10 +709,7 @@ export class SessionServer {
       peers: peersOf(this),
       // WHICH CONVERSATION IS SHARED, so the window can say what it is offering before anybody connects.
       sessionId: this.sharedSessionId,
-      // WHETHER THE ROUTER OPENED A DOOR. `state` is 'asking' while the call is in flight, 'open' once a
-      // mapping exists — with `via` naming the protocol that answered — and 'closed' when none did, in which
-      // case `error` says what each of them replied and the address to send is the LAN one rather than a public
-      // one that goes nowhere.
+// WHETHER THE ROUTER OPENED A DOOR. `state` is 'asking' while the call is in flight, 'open' once a
       forward: this.forward || { state: 'off', via: '', error: '', external: '' },
     };
   }
@@ -930,10 +730,7 @@ export class SessionServer {
     // AND THE CONVERSATION IT WAS SHARING. A share that has stopped is not offering a conversation, and leaving
     // the id behind would have the next peer walk into the one that was shared before.
     this.sharedSessionId = '';
-    // EVERY PEER IS DROPPED, not only the listener. Closing the server stops NEW connections; the ones already
-    // open kept their key and could go on reading and writing the conversation after the reader had pressed
-    // "stop sharing" — the one thing that action is supposed to mean. The key is cleared above, so a dropped
-    // peer cannot reconnect either.
+// EVERY PEER IS DROPPED, not only the listener. Closing the server stops NEW connections; the ones already
     for (const socket of [...this.conns]) {
       if (!socket._hncodePeer) continue;
       try { socket.destroy(); } catch { /* already gone */ }
@@ -948,20 +745,12 @@ export class SessionServer {
   }
 
   /** The session with this id, opened from the record if it is not in memory yet. */
-  /**
-   * Open a conversation, creating it when the id is a placeholder or unknown.
-   *
-   * `workspace` is the folder the caller wants this conversation to work in. It is used when the
-   * record is NEW and ignored for an existing one — reopening a conversation is not a request to
-   * move it; that is `set_workspace`.
-   */
+/** Open a conversation, creating it when the id is a placeholder or unknown. */
   open(id, workspace) {
     const key = String(id || '');
     if (this.sessions.has(key)) return this.sessions.get(key);
 
-    // A PEER THAT DOES NOT NAME A CONVERSATION JOINS THE ONE THAT IS ALREADY HERE. The peer connects to the
-    // window that is sharing, and that window is in the middle of a conversation — a new empty one would have
-    // been a second conversation that looked like the first, and the peer would have watched nothing.
+// A PEER THAT DOES NOT NAME A CONVERSATION JOINS THE ONE THAT IS ALREADY HERE. The peer connects to the
     if (!key) {
       for (const live of this.sessions.values()) {
         if (live.attached || live.running || live.messages.length) return live;
@@ -969,9 +758,7 @@ export class SessionServer {
     }
 
     this.cfg = this.cfg || resolveConfig();
-    // A PLACEHOLDER IS NOT A NAME. `new-…` is the window saying "I have not got one yet"; storing
-    // it as the id gives the conversation a file named after a placeholder and leaves the real id
-    // unused, so the next turn cannot find it.
+// A PLACEHOLDER IS NOT A NAME. `new-…` is the window saying "I have not got one yet"; storing
     const placeholder = !key || key.startsWith('new-');
     let record = null;
     if (!placeholder) {
@@ -981,11 +768,7 @@ export class SessionServer {
       record = {
         id: sess.newId(),
         title: '',
-        // THE WINDOW'S FOLDER, SENT WITH `open`. Falling back to the server's own cwd meant
-        // every tool ran against the app's directory — the reader picked a project and the
-        // model kept reading the folder the desktop binary happened to start in.
-        // THE CALLER'S FOLDER. Falling back to `process.cwd()` meant the desktop app's own
-        // directory, because that is where the server was started.
+// THE WINDOW'S FOLDER, SENT WITH `open`. Falling back to the server's own cwd meant
         workspace: String(workspace || '') || process.cwd(),
         model: this.cfg.model,
         createdAt: Date.now(),
@@ -998,9 +781,7 @@ export class SessionServer {
     // A COPY PER SESSION: `runTurn` sets `cfg.workspace` from the session, and a shared object
     // meant two conversations on this server overwrote each other's working directory.
     const own = { ...this.cfg, workspace: record.workspace || this.cfg.workspace };
-    // AND ITS OWN KEY, when the provider declared a pool. Two conversations on the same provider then
-    // split the quota instead of racing for it; the draw is by id, so the session keeps its key across
-    // restarts and its cache prefix stays warm.
+// AND ITS OWN KEY, when the provider declared a pool. Two conversations on the same provider then
     own.apiKey = pickApiKey(own, record.id);
     const live = new LiveSession({ cfg: own, record });
     this.sessions.set(record.id, live);
@@ -1016,12 +797,6 @@ export class SessionServer {
     let buf = '';
     let bound = null;   // the session this connection is watching
 
-    // A NETWORK CONNECTION IS ENCRYPTED, AND THE TOKEN IS NEVER SENT.
-    //
-    // The local pipe belongs to the window that owns this server and needs no credential. The network listener
-    // is reachable by anybody on the LAN, and what it serves is a live conversation — prompts, tool output, file
-    // paths. So this side offers a nonce first; the client answers with an HMAC over it, both derive the same
-    // key, and from then on every message in either direction is a sealed frame.
     const needsAuth = connOpts.network === true;
     let sessionKey = null;
     let seqIn = 0;
@@ -1056,9 +831,7 @@ export class SessionServer {
 
     socket.on('data', (chunk) => {
       buf += chunk.toString('utf8');
-      // A LINE IS A MESSAGE. Anything that is not one is dropped with a reason rather than
-      // silently ignored: a front end waiting for an answer it will never get is worse than an
-      // error it can show.
+// A LINE IS A MESSAGE. Anything that is not one is dropped with a reason rather than
       let nl;
       while ((nl = buf.indexOf('\n')) !== -1) {
         const line = buf.slice(0, nl).trim();
@@ -1100,12 +873,7 @@ export class SessionServer {
         const bad = validateRequest(msg);
         if (bad) { reply(msg && msg.id, false, null, bad); continue; }
         this._handle(socket, msg, {
-          // BOTH ARGUMENTS. Taking only the id dropped the folder the window chose, one level
-          // below every caller that passed it correctly.
-          //
-          // AND THE SHARED SESSION, when the caller names none. A peer connects to the host without saying
-          // which conversation it wants — it wants the one being shared — so the server answers with the id the
-          // window named when it started sharing.
+// BOTH ARGUMENTS. Taking only the id dropped the folder the window chose, one level
           open: (id2, workspace2, name2) => {
             const want = id2 || this.sharedSessionId;
             bound = this.open(want, workspace2);
@@ -1122,9 +890,7 @@ export class SessionServer {
     const drop = () => {
       if (bound) {
         bound.detach(socket);
-        // THE ROSTER CHANGES WHEN SOMEBODY LEAVES, and every other window has to hear it. Without this a name
-        // stayed on the list of whoever was left until they happened to reopen the sheet, and a reader who saw
-        // two people in the room and sent something to one of them was talking to nobody.
+// THE ROSTER CHANGES WHEN SOMEBODY LEAVES, and every other window has to hear it. Without this a name
         try { bound.publish('people', { people: bound.people }); } catch { /* the socket is already gone */ }
       }
       this.conns.delete(socket);
@@ -1135,18 +901,7 @@ export class SessionServer {
     socket.on('error', drop);
   }
 
-  /**
-   * Save when the last client leaves; do NOT exit.
-   *
-   * An idle exit looked tidy and caused the worst bug in this file: the window reconnects after any
-   * socket hiccup, and between the disconnect and the reconnect the server had already gone — so
-   * the next message went to a pipe with nothing behind it and the window waited for an answer
-   * from a process that had exited. A desktop application owns its server: it starts it and stops
-   * it, and a gap in the connection is not a reason to shut down. The pid file is what keeps one
-   * server per machine.
-   *
-   * The sessions are still written, so nothing is lost if the process is killed later.
-   */
+/** Save when the last client leaves; do NOT exit. */
   idleCheck() {
     if (this.conns.size > 0) return;
     for (const s of this.sessions.values()) { try { s.save(); } catch { /* best effort */ } }
@@ -1161,9 +916,7 @@ export class SessionServer {
         return;
       case 'open': {
         const live = ctx.open(msg.sessionId || '', msg.workspace, msg.name);
-        // THE FIRST LINE IS THE STATE. A front end that just connected has no idea what has
-        // already been said, and waiting for the next event to tell it means an empty window
-        // until the model speaks.
+// THE FIRST LINE IS THE STATE. A front end that just connected has no idea what has
         ctx.reply(msg.id, true, {
           id: live.record.id,
           title: live.record.title || '',
@@ -1194,9 +947,7 @@ export class SessionServer {
       }
       case 'submit': {
         const live = session();
-        // ANSWERED IMMEDIATELY, NOT WHEN THE TURN ENDS. The reply acknowledges that the turn
-        // started; its progress arrives as events. Waiting for the turn would hold the
-        // connection's answer for minutes and tell the front end nothing until the end.
+// ANSWERED IMMEDIATELY, NOT WHEN THE TURN ENDS. The reply acknowledges that the turn
         ctx.reply(msg.id, true, null);
         void live.runTurn(msg.text);
         return;
@@ -1224,17 +975,11 @@ export class SessionServer {
         return;
       }
       case 'undo': {
-        // THE CONVERSATION GOES BACK, AND THE FILES WITH IT.
-        //
-        // A RUNNING TURN MUST NOT BE CUT UNDER ITSELF. The truncation races the turn's own writes, so a rewind
-        // that lands mid-turn corrupts both; the request is refused with a reason instead of half-succeeding.
         const live = session();
         if (live.running) { ctx.reply(msg.id, false, null, 'a turn is running — stop it first'); return; }
         const count = Math.max(1, Number(msg.count) || 1);
         const msgs = Array.isArray(live.messages) ? live.messages : [];
-        // REAL PROMPTS ONLY. Harness-generated user rows (compaction handoffs, truncation nudges) must not count,
-        // or the rewind lands between them and cuts away work the reader did not choose. `isRealUserPrompt` is the
-        // terminal's predicate, imported rather than re-guessed.
+// REAL PROMPTS ONLY. Harness-generated user rows (compaction handoffs, truncation nudges) must not count,
         const promptIdx = [];
         for (let i = 0; i < msgs.length; i++) if (isRealUserPrompt(msgs[i])) promptIdx.push(i);
         if (!promptIdx.length) { ctx.reply(msg.id, false, null, 'nothing to undo'); return; }
@@ -1264,28 +1009,16 @@ export class SessionServer {
         return;
       }
       case 'dispatch': {
-        // A SLASH COMMAND, RUN THE WAY THE TERMINAL RUNS IT. `dispatch` is the terminal's own function and this
-        // host answers the calls it makes, so `/init` writes an AGENTS.md through the same prompt the terminal
-        // would send and `/version` prints the same string — instead of a second implementation here that drifts.
-        //
-        // ANSWERED IMMEDIATELY, like `submit`: a command can start a turn, and a reply that waited for it would
-        // hold the connection for minutes. The command's output arrives as `notice` events.
+// A SLASH COMMAND, RUN THE WAY THE TERMINAL RUNS IT. `dispatch` is the terminal's own function and this
         const live = session();
-        // ONE COMMAND AT A TIME. Two overlapping commands would both rewrite the same history — `/compact` twice
-        // in a row, or `/compact` while `/init` is still running — and the second would work on a transcript the
-        // first had already replaced. Refused with a reason rather than queued: a command is a decision the reader
-        // made now, and running it against a transcript that no longer exists is worse than asking them to wait.
+// ONE COMMAND AT A TIME. Two overlapping commands would both rewrite the same history — `/compact` twice
         if (live.running) {
           ctx.reply(msg.id, false, null, 'a turn or command is already running — stop it first');
           return;
         }
         ctx.reply(msg.id, true, null);
         void (async () => {
-          // A COMMAND OWNS THE SESSION WHILE IT RUNS. `/compact` sets `state.running` inside the terminal's own
-          // dispatch, but `LiveSession.running` is the field THIS side reads — the one the window turns into
-          // "busy", the one `undo` refuses under, and the one that makes a message typed meanwhile queue instead
-          // of starting a turn on top of the history being rewritten. Without this the window showed an idle
-          // session during a compaction and the next message landed in the middle of it.
+// A COMMAND OWNS THE SESSION WHILE IT RUNS. `/compact` sets `state.running` inside the terminal's own
           const wasRunning = live.running;
           live.running = true;
           live.publish('status', { status: 'running' });
@@ -1301,10 +1034,7 @@ export class SessionServer {
           } finally {
             live.running = wasRunning;
             live.publish('status', { status: live.running ? 'running' : 'idle' });
-            // AND RELEASE ANYTHING TYPED WHILE THE COMMAND RAN. `runTurn` drains this queue in its own finally, but
-            // a command does not go through `runTurn` — so a message queued behind `/compact` (which queues because
-            // the session looked busy) would have waited for the reader to press Enter again. The command is over;
-            // the queue is what runs next.
+// AND RELEASE ANYTHING TYPED WHILE THE COMMAND RAN. `runTurn` drains this queue in its own finally, but
             if (!live.running) {
               const next = live.queue.shift();
               if (next) void live.runTurn(next);
@@ -1329,13 +1059,7 @@ export class SessionServer {
         return;
       }
       case 'background': {
-        // THE TERMINAL'S Ctrl+B, reachable from the window.
-        //
-        // A foreground command that has been running a while is holding the turn, and the only way out used to be
-        // in the terminal: `ctx._foreground.detach()` is the hook the Bash tool installs, and nothing on this path
-        // called it. The command keeps running and becomes a task; the turn continues.
-        // THE HOOK IS ON THE AGENT'S CONTEXT, not the session state: the Bash tool installs it on the object
-        // it is handed, and `state.agent.ctx` is that object. Reading `live.state._foreground` found nothing.
+// THE TERMINAL'S Ctrl+B, reachable from the window.
         const live = session();
         const fg = live.state.agent && live.state.agent.ctx && live.state.agent.ctx._foreground;
         const okB = !!(fg && typeof fg.detach === 'function');
@@ -1344,21 +1068,8 @@ export class SessionServer {
         return;
       }
       case 'share_start': {
-        // OPEN THIS CONVERSATION TO A PEER. The listener lives here because the turn does: a peer that joined
-        // this window must reach the same conversation, not start a second one.
-        //
-        // WHICH CONVERSATION IS SHARED. The window says so, and the server remembers: it holds several
-        // conversations at once, and a peer that bound to the wrong one would be reading something nobody meant
-        // to share. Without this the server guessed — it took whichever session looked busiest, which is how a
-        // peer ended up in an empty conversation while the shared one sat beside it.
-        // THE CONVERSATION THE CALLER IS BOUND TO, unless it named another. `session()` is the session this
-        // connection has open — which is the one the window is showing, because opening a conversation is what
-        // binds it. Taking only `msg.sessionId` meant a share started before any session was named pointed at
-        // nothing, and the peer that joined it had no conversation at all.
+// OPEN THIS CONVERSATION TO A PEER. The listener lives here because the turn does: a peer that joined
         this.sharedSessionId = String(msg.sessionId || '') || (ctx.bound ? ctx.bound.record.id : '');
-        //
-        // NO CERTIFICATE. Both ends authenticate each other from the token the link carries, during the TLS
-        // handshake, so there is nothing for the window to hand over beyond the port it wants.
         this.listenNetwork(msg.port || 0, { token: msg.token || '' })
           .then((boundPort) => {
             ctx.reply(msg.id, true, this.shareInfo());
@@ -1387,10 +1098,7 @@ export class SessionServer {
           effort: (live.state && live.state.effort) || '',
           mode: (live.state && live.state.mode) || 'ask',
           running: !!live.state.running,
-          // THE MODEL LIST, so a peer's picker shows what THIS server can actually run. The peer's own
-          // config describes ITS machine, which is a different set of providers — a menu drawn from it
-          // offered models the shared turn would never use. Same shape the desktop's `models:read`
-          // answers: id, label, effortLevels, provider.
+// THE MODEL LIST, so a peer's picker shows what THIS server can actually run. The peer's own
           models: (() => {
             const cfgModels = (live.cfg && live.cfg.raw && live.cfg.raw.models) || {};
             const out = [];
@@ -1414,10 +1122,7 @@ export class SessionServer {
             }
             return out;
           })(),
-          // THE TRANSCRIPT AS ROWS, not the stored records. A joining window draws what this returns, and the
-          // raw records are the wrong shape for that: a tool result has to be resolved against the call that
-          // produced it, and the system messages are not part of the conversation. One function builds this, the
-          // same one the desktop's own session page uses, so the two cannot disagree about a message.
+// THE TRANSCRIPT AS ROWS, not the stored records. A joining window draws what this returns, and the
           ...(() => {
             const page = transcriptRows(live.messages, { limit: 400 });
             return { messages: page.rows, totalMessages: page.total };
@@ -1442,9 +1147,7 @@ export class SessionServer {
         return;
       }
       case 'reload_config': {
-        // RE-READ config.toml. The window owns the model picker, and every choice it makes is a
-        // write to that file; without this the server kept the model it resolved at startup and
-        // sent every turn to the provider the reader had just switched away from.
+// RE-READ config.toml. The window owns the model picker, and every choice it makes is a
         try {
           this.cfg = resolveConfig();
           // A COPY PER SESSION, keeping the folder each one is working in. Assigning the shared
@@ -1480,19 +1183,14 @@ export class SessionServer {
       case 'set_mode': {
         const live = session();
         live.record.mode = msg.mode;
-        // THE LIVE STATE TOO. `runTurn` reads `state.mode`, which `makeState` filled from the
-        // record when the session opened — so writing only the record left a session that had
-        // been switched to Auto still asking permission for every tool.
+// THE LIVE STATE TOO. `runTurn` reads `state.mode`, which `makeState` filled from the
         live.state.mode = msg.mode;
         live.save();
         ctx.reply(msg.id, true, msg.mode);
         return;
       }
       case 'set_flag': {
-        // THE FOUR MODE FLAGS, ON THE LIVE SESSION. `set_mode` covers the permission mode; these change which
-        // tools the model is offered and live on the record. The window writes the file too, but the server's own
-        // `record` is what a turn actually reads — so the flag has to arrive here or the next turn overwrites the
-        // file with the value it remembers, and the toggle in the window undoes itself a second later.
+// THE FOUR MODE FLAGS, ON THE LIVE SESSION. `set_mode` covers the permission mode; these change which
         const live = session();
         const flag = String(msg.flag || '');
         if (!['plan', 'focus', 'swarm', 'ptcMode'].includes(flag)) {
@@ -1519,9 +1217,7 @@ export class SessionServer {
         return;
       }
       case 'set_goal': {
-        // THE OBJECTIVE, on the live session. `/goal` writes the file too, but the server's copy of the record is
-        // what a turn reads — so a goal set while the session is open has to arrive here or the next save puts the
-        // remembered value back and the reader's /goal appears to have been ignored.
+// THE OBJECTIVE, on the live session. `/goal` writes the file too, but the server's copy of the record is
         const live = session();
         if (typeof msg.goal === 'string') {
           live.record.objective = msg.goal;
@@ -1578,18 +1274,14 @@ export function servePidPath() {
 export async function serve(opts = {}) {
   const server = new SessionServer(opts);
   const at = await server.listen();
-  // THE PID FILE IS THE SINGLETON. A named pipe accepts several instances, so a connection does not
-  // prove a server is already there — but a live pid in this file does. Written after `listen` so it
-  // never names a process that is not serving, and removed on the way out.
+// THE PID FILE IS THE SINGLETON. A named pipe accepts several instances, so a connection does not
   try {
     const pidFile = servePidPath();
     fs.mkdirSync(path.dirname(pidFile), { recursive: true });
     fs.writeFileSync(pidFile, String(process.pid), 'utf8');
   } catch { /* a machine without a writable home still runs a server, just not a single one */ }
   process.stderr.write(`hncode serve: listening on ${at}\n`);
-  // THE ELICITATION ROUTE. A server's question goes to the conversation the reader is LOOKING AT —
-  // the live session that is attached, or the only one running when none is attached, which is the
-  // same rule the window uses to decide who a notice belongs to. No live session answers `cancel`.
+// THE ELICITATION ROUTE. A server's question goes to the conversation the reader is LOOKING AT —
   setElicitationHook(async (req) => {
     const live = [...server.sessions.values()].find((s) => s.attached) || null;
     if (!live) return { action: 'cancel' };
