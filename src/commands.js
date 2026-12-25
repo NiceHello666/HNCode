@@ -93,7 +93,7 @@ export const COMMANDS = [
   { name: 'export-md', aliases: ['export'], desc: 'Export current session as a Markdown file', priority: 40, argumentHint: '[output-path]' },
   { name: 'import-session', aliases: ['import'], desc: 'Attach a Markdown file to the prompt so the AI reads it without a tool call', priority: 40, argumentHint: '<file.md>' },
   { name: 'annotate', desc: 'Pin notes to the last reply or a file, and put them in the composer with line anchors', priority: 40, argumentHint: '[last | <file>]' },
-  { name: 'copy', desc: 'Copy the last assistant message to the clipboard', priority: 40 },
+  { name: 'copy', desc: 'Copy the last assistant message to the clipboard', priority: 40, argumentHint: '[last | turn]' },
   { name: 'set-system-prompt', aliases: ['system-prompt'], desc: 'Edit the system prompt, or load one of the model-family presets', priority: 60 },
   { name: 'personal', aliases: ['preferences'], desc: 'Edit personal preferences injected into every prompt (global or per-project)', priority: 60, argumentHint: '[global|project]' },
   { name: 'permissions', aliases: ['rules'], desc: 'Show or edit standing allow/ask/deny rules for tools', priority: 60, argumentHint: '[edit]' },

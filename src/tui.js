@@ -4002,6 +4002,99 @@ function findLastIn(chat, pred) {
 }
 
 /**
+ * The current turn as PLAIN TEXT: from the most recent user prompt to the tail, ready for the
+ * clipboard. Tools contribute a one-line note, the final answer and any system notes ride
+ * along in order. `plain` strips screen colours — a clipboard gets text, not ANSI.
+ */
+function turnPlainText(chat, workspace) {
+  const list = Array.isArray(chat) ? chat : [];
+  let from = list.length - 1;
+  while (from >= 0 && !(list[from] && list[from].role === 'user')) from--;
+  const slice = from >= 0 ? list.slice(from) : list.slice(-12);
+  const plain = (s) => stripAnsi(String(s == null ? '' : s));
+  const parts = [];
+  for (const m of slice) {
+    if (!m || !m.role) continue;
+    if (m.role === 'user' || m.role === 'steer' || m.role === 'queued') parts.push(plain(m.text));
+    else if (m.role === 'assistant') { const t = plain(m.text); if (t) parts.push(t); }
+    else if (m.role === 'tool') {
+      const line = formatToolLine(m, workspace, 0, 0, 'cosine', false, false, 0);
+      if (line) parts.push(plain(line));
+    } else if (m.role === 'system' && m.text && !String(m.text).startsWith('[turn took')) {
+      parts.push(plain(m.text));
+    }
+  }
+  return parts.filter(Boolean).join('\n\n');
+}
+
+/**
+ * Row-hash anchor-stability report between two painted frames, for diagnoses only.
+ *
+ * A streamed frame that looks like it jumped almost always means a row the reader was
+ * looking at moved somewhere they did not ask: content above it grew in one burst, a row
+ * blinked out and back, or the whole viewport reflowed on a wrap change. Writing each
+ * frame's per-row hash to a ring and comparing consecutive hashes proves which of those
+ * happened, instead of guessing from a video of the screen.
+ *
+ * `prev`/`cur` are `{ hashes: number[], width, scroll, following }`. The dominant shift is
+ * the offset most rows agree on; rows that appear/disappear away from it are the
+ * "pops". Returns null when the frames are not comparable (width/scroll changed — the user
+ * scrolled or resized, which is expected motion, not instability).
+ */
+export function anchorStability(prev, cur) {
+  if (!prev || !cur) return null;
+  if (prev.width !== cur.width || prev.scroll !== cur.scroll || prev.following !== cur.following) return null;
+  const a = prev.hashes, b = cur.hashes;
+  if (!Array.isArray(a) || !Array.isArray(b) || !a.length || !b.length) return null;
+  // Vote on the offset that maps old rows to new ones. Blank rows (hash 0) never vote.
+  const votes = new Map();
+  for (let i = 0; i < a.length; i++) {
+    if (!a[i]) continue;
+    for (let j = 0; j < b.length; j++) {
+      if (b[j] === a[i]) {
+        const off = j - i;
+        votes.set(off, (votes.get(off) || 0) + 1);
+      }
+    }
+  }
+  let shift = 0;
+  let best = 0;
+  for (const [off, n] of votes) if (n > best) { best = n; shift = off; }
+  let displaced = 0, appeared = 0, vanished = 0, survived = 0;
+  for (let i = 0; i < b.length; i++) {
+    if (!b[i]) continue;
+    const old = b[i];
+    const at = i - shift;
+    if (at >= 0 && at < a.length && a[at] === old) survived++;
+    else if (a.includes(old)) displaced++;
+    else appeared++;
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (!a[i]) continue;
+    const at = i + shift;
+    if (at < 0 || at >= b.length || b[at] !== a[i]) vanished++;
+  }
+  return {
+    shift, survived, displaced, appeared, vanished,
+    // A big single-frame insertion is what a reader sees as a POP; a mass vanish is a reflow.
+    pop: appeared >= 5 && survived < appeared,
+    reflow: a.filter(Boolean).length >= 8 && survived < a.filter(Boolean).length * 0.5,
+  };
+}
+
+/** Hash a painted row to a small integer for `anchorStability` (blank rows hash 0). */
+export function rowHash(row) {
+  const s = stripAnsi(String(row == null ? '' : row)).trim();
+  if (!s) return 0;
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h || 1;
+}
+
+/**
  * The colour a notice is drawn in: its own kind colour, flat. The entrance/exit motion
  * is the TYPEWRITER (see noticeTyped); a colour fade on top of it would double the
  * effect, so only the colour itself is decided here.
@@ -4824,8 +4917,21 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       const msg = pick._loading ? uiText('Searching…') : (pick.searchable !== false && query ? uiText('No matches') : '');
       if (msg) body.push(col('  ' + msg, C.gray));
     }
+    // Group headings (omp's prefs page): a picker may declare `groupsFor(item, index)` —
+    // returning a string makes the renderer emit an accent heading row (with a blank above)
+    // whenever the group name differs from the previous item's. Headings carry no hitbox and
+    // no selection; they are labels between the rows.
+    let lastGroup;
     shown.forEach((item, j) => {
       const idx = first + j;
+      if (typeof pick.groupsFor === 'function') {
+        const g = pick.groupsFor(item, idx);
+        if (g && g !== lastGroup) {
+          lastGroup = g;
+          body.push('');
+          body.push(col('  ' + uiText(String(g)), C.cyan));
+        } else if (!g) lastGroup = undefined;
+      }
       const isSel = idx === selIdx;
       const ptr = isSel ? col('> ', C.cyan) : '  ';
       // Every picker's rows pass through here, so this is the one place that translates
@@ -4865,6 +4971,17 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       body.push(col(ptr + label + sub + cur + tag, C.white));
     });
     if (list.length > maxItems) body.push(col(`▼ ${list.length - (first + shown.length)} more`, C.gray));
+    // THE SELECTED ROW'S DESCRIPTION, under the list (omp's descriptionRows): the hint
+    // travels with the cursor, so a reader sees what a setting does before committing to
+    // Enter — no editor round-trip needed just to read the description.
+    if (typeof pick.hintFor === 'function') {
+      const sel = list[selIdx];
+      const d = sel ? pick.hintFor(sel) : '';
+      if (d) {
+        body.push('');
+        for (const line of wrapWords(String(d), Math.max(20, cols - 8))) body.push(col('  ' + line, C.gray));
+      }
+    }
     let footerBodyRow = -1;
     let footerOpts = [];
     if (pick.footer) {
@@ -6040,8 +6157,10 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       }
       if (hint) {
         const idx = lines.length - 1;
-        // Offset past the caret cell so the block caret does not cover the first letter.
-        lines[idx] = fitAnsi(' ' + col(composerInput(state).prefix, C.cyan) + '  ' + col(hint, C.gray), insideW + 2);
+        // One space past the caret cell (the caret is the cell right after the prefix):
+        // two spaces left a visibly empty gap before the hint. The block caret covers the
+        // single separating space without eating the first letter of the hint.
+        lines[idx] = fitAnsi(' ' + col(composerInput(state).prefix, C.cyan) + ' ' + col(hint, C.gray), insideW + 2);
       }
     }
     // AND THE RULE UNDER IT, mirroring the one above: the input is bounded by two faint rules, so it reads as a
@@ -7515,7 +7634,14 @@ export function pickerFiltered(state) {
     // A query that matches nothing must yield an EMPTY list, so the renderer can
     // show "No matches". Falling back to the full list hid the miss entirely and
     // made a typo look like "everything still matches".
-    filtered = items.filter((it) => String(it.label).toLowerCase().includes(q));
+    //
+    // `_search` (optional) is the full text behind a truncated label: the history
+    // search shows a shortened row, and matching only that row meant the tail of a
+    // long prompt could never be found.
+    filtered = items.filter((it) => {
+      const hay = it._search != null ? String(it._search) : String(it.label);
+      return hay.toLowerCase().includes(q);
+    });
   }
   // Category filter: only narrow when the selected category actually has items.
   // ("All", or no category, keeps everything.)
@@ -8109,6 +8235,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         }
       }
       const catLabels = ['All', ...tabs.map((t) => t.id)];
+      const groupLabel = (d) => tr('setting.group.' + d.ui.group, d.ui.group);
       openPicker({
         title: 'Settings',
         items,
@@ -8116,6 +8243,16 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         category: argTab ? argTab.id : null,
         // Open on the tab named on the command line, else on the first row.
         sel: 0,
+        // Page-group headings between the rows (omp's prefs page): the schema's `group`
+        // becomes a label whenever it differs from the previous row's, so a long list
+        // reads in sections instead of one flat wall.
+        groupsFor: (it) => {
+          const def = SETTING_BY_KEY.get(it.setKey);
+          return def && def.ui ? groupLabel(def) : '';
+        },
+        // The selected row's description, under the list: what a setting does is visible
+        // where the cursor is, without opening the editor to read it.
+        hintFor: (it) => it.setHint || '',
         hint: '↑↓ navigate · Enter change · Tab category · /search · Esc close',
         onPick: (it) => {
           if (!it || !it.setKey) return true;
@@ -10249,6 +10386,42 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const title = filter
         ? tr('tui.help.matching', 'hncode — commands matching "{filter}"', { filter })
         : tr('tui.help.commands', 'hncode — commands');
+      // SHORTCUTS PAIR UP WHEN THE WIDTH ALLOWS: a terminal wide enough for two columns
+      // shows twice as many per screen, and a narrow one falls back to one column rather
+      // than truncating every row.
+      const shortcutEntries = [
+        ['Enter', tr('tui.key.send', 'send the message')],
+        ['Shift+Enter', tr('tui.key.newline', 'insert a newline')],
+        ['Ctrl+Shift+C', tr('tui.key.copy', 'copy the selection (or the last answer)')],
+        ['Ctrl+Shift+V', tr('tui.key.paste', 'paste the clipboard (multi-line pastes collapse)')],
+        ['↑ / ↓', tr('tui.key.history', 'input history (empty composer) · scroll the chat')],
+        ['/', tr('tui.key.commands', 'open the command menu · Tab completes')],
+        ['!', tr('tui.key.shell', 'on an empty prompt: switch to shell mode (Esc/Backspace to leave)')],
+        ['Esc', tr('tui.key.esc', 'cancel the menu / dialog · interrupt the turn')],
+        ['Ctrl+Y', tr('tui.key.viewOutput', 'open the full tool output or reply in a viewer')],
+        ['Ctrl-B', tr('tui.key.background', 'move a running Bash command to the background')],
+        ['Ctrl-S', tr('tui.key.steer', 'steer queued input into the running turn')],
+        ['↑ (queued)', tr('tui.key.recall', 'recall the last queued message for editing')],
+        ['Ctrl-O', tr('tui.key.expand', 'expand/collapse tool output and thinking')],
+        ['Ctrl-T', tr('tui.key.todo', 'expand/collapse the todo panel')],
+        ['Ctrl+C twice', tr('tui.key.quit', 'exit hncode')],
+      ];
+      const shortcuts = [];
+      // The column count comes from the terminal; a non-terminal caller (the SDK, a test)
+      // has none, and falls back to the single-column form rather than guessing.
+      const termCols = Number(process.stdout && process.stdout.columns) || 0;
+      const cell = (e) => `  ${e[0].padEnd(14)} ${e[1]}`;
+      if (termCols >= 110) {
+        const half = Math.max(40, Math.floor((termCols - 4) / 2));
+        const split = Math.ceil(shortcutEntries.length / 2);
+        for (let i = 0; i < split; i++) {
+          const l = cell(shortcutEntries[i]);
+          const r = shortcutEntries[i + split] ? cell(shortcutEntries[i + split]) : '';
+          shortcuts.push(r ? fitAnsi(l, half) + r : l);
+        }
+      } else {
+        for (const e of shortcutEntries) shortcuts.push(cell(e));
+      }
       h.openPanel(title, [
         ...panel,
         tr('tui.help.skills', 'Skills'),
@@ -10263,21 +10436,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         `  ${'/plugins install <name>'.padEnd(38)} ${tr('tui.help.pluginInstall', 'download one from the repo')}`,
         '',
         tr('tui.help.shortcuts', 'Shortcuts'),
-        `  Enter          ${tr('tui.key.send', 'send the message')}`,
-        `  Shift+Enter    ${tr('tui.key.newline', 'insert a newline')}`,
-        `  Ctrl+Shift+C   ${tr('tui.key.copy', 'copy the selection (or the last answer)')}`,
-        `  Ctrl+Shift+V   ${tr('tui.key.paste', 'paste the clipboard (multi-line pastes collapse)')}`,
-        `  ↑ / ↓          ${tr('tui.key.history', 'input history (empty composer) · scroll the chat')}`,
-        `  /              ${tr('tui.key.commands', 'open the command menu · Tab completes')}`,
-        `  !              ${tr('tui.key.shell', 'on an empty prompt: switch to shell mode (Esc/Backspace to leave)')}`,
-        `  Esc            ${tr('tui.key.esc', 'cancel the menu / dialog · interrupt the turn')}`,
-        `  Ctrl+Y         ${tr('tui.key.viewOutput', 'open the full tool output or reply in a viewer')}`,
-        `  Ctrl-B         ${tr('tui.key.background', 'move a running Bash command to the background')}`,
-        `  Ctrl-S         ${tr('tui.key.steer', 'steer queued input into the running turn')}`,
-        `  ↑ (queued)     ${tr('tui.key.recall', 'recall the last queued message for editing')}`,
-        `  Ctrl-O         ${tr('tui.key.expand', 'expand/collapse tool output and thinking')}`,
-        `  Ctrl-T         ${tr('tui.key.todo', 'expand/collapse the todo panel')}`,
-        `  Ctrl-C twice   ${tr('tui.key.quit', 'exit hncode')}`,
+        ...shortcuts,
       ]);
       return;
     }
@@ -12174,12 +12333,26 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     }
     case 'copy': {
-      const last = findLastIn(state.chat, (m) => m.role === 'assistant' && (m.text || '').trim());
-      if (!last) { appErr(uiText('No assistant message to copy.')); return; }
+      // `/copy [last|reply|turn]`: the last assistant reply (default), or the whole current
+      // turn as plain text — the reader's prompt, the tool notes and the final answer, in
+      // order. Semantic targets rather than screen columns, so the copy is the same wherever
+      // the transcript happens to be scrolled.
+      const arg = String(raw || '').trim().toLowerCase();
+      let text = '';
+      let label = 'last answer';
+      if (arg === 'turn' || arg === 'all') {
+        text = turnPlainText(state.chat, state.workspace);
+        label = 'current turn';
+      } else {
+        const last = findLastIn(state.chat, (m) => m.role === 'assistant' && (m.text || '').trim());
+        if (!last) { appErr(uiText('No assistant message to copy.')); return; }
+        text = last.text;
+      }
+      if (!text) { appErr(uiText('Nothing to copy.')); return; }
       try {
-        if (process.platform === 'win32') cp.execSync('clip', { input: last.text });
-        else cp.execSync('pbcopy', { input: last.text });
-        app(`Copied to clipboard (${last.text.length} characters).`);
+        if (process.platform === 'win32') cp.execSync('clip', { input: text });
+        else cp.execSync('pbcopy', { input: text });
+        app(`${uiText('Copied')} ${label} (${text.length} chars).`);
       } catch { appErr(uiText('Clipboard unavailable.')); }
       return;
     }
@@ -16316,6 +16489,7 @@ export async function startTUI(opts) {
     } catch { return { cols: 80, rows: 24 }; }
   }
   let lastFrame = null;
+  let lastAnchor = null;   // previous frame's row hashes, for HNCODE_TRACE_PAINT stability
   let paintScheduled = false;
   let lastPaintAt = 0;   // when the last frame actually went to the terminal
   // Deadline for the next FULL repaint. A differential painter compares against the frame
@@ -16367,6 +16541,21 @@ export async function startTUI(opts) {
     if (out) {
       if (process.env.HNCODE_TRACE_PAINT) {
         try {
+          // Row-hash stability between consecutive frames: logged only because the trace is
+          // how a jump is diagnosed, never used by the painter itself.
+          const curRows = frame.lines || [];
+          const curAnch = {
+            hashes: curRows.map((l) => rowHash(l)),
+            width: frame.width || 0,
+            scroll: frame.scroll || 0,
+            following: (state.scroll || 0) === 0,
+          };
+          const cmp = anchorStability(lastAnchor, curAnch);
+          if (cmp && (cmp.pop || cmp.reflow || cmp.displaced > 0)) {
+            appendLog(path.join(process.env.HNCODE_HOME || path.join(os.homedir(), '.hncode'), 'anchor.log'),
+              JSON.stringify({ at: Date.now(), ...cmp }) + '\n');
+          }
+          lastAnchor = curAnch;
           const sixels = (out.match(/\x1bPq/g) || []).length;
           const rows = [...out.matchAll(/\x1b\[(\d+);1H/g)].map((m) => Number(m[1]));
           const dir = process.env.HNCODE_HOME || path.join(os.homedir(), '.hncode');
@@ -19669,6 +19858,7 @@ export async function startTUI(opts) {
     if (hasComposerSel) items.push({ label: uiText('Copy'), sub: uiText('copy the selected composer text'), action: 'copy-composer', primary: true });
     if (hasComposerSel) items.push({ label: uiText('Cut'), sub: uiText('cut the selected composer text to the clipboard'), action: 'cut-composer' });
     items.push({ label: uiText('Copy last answer'), sub: uiText('copy the last assistant message'), action: 'copy-last' });
+    items.push({ label: uiText('Copy whole turn'), sub: uiText('prompt, tool notes and answer as plain text'), action: 'copy-turn' });
     items.push({ label: uiText('Clear selection'), sub: uiText('drop the current selection'), action: 'clear' });
     if (hasComposerSel) items.push({ label: uiText('Clear composer selection'), sub: uiText('drop the composer selection'), action: 'clear-composer' });
     items.push({ label: uiText('Paste'), sub: uiText('paste the clipboard into the composer'), action: 'paste' });
@@ -19713,6 +19903,10 @@ export async function startTUI(opts) {
         else if (it.action === 'copy-last') {
           const last = findLastIn(state.chat, (m) => m.role === 'assistant' && (m.text || '').trim());
           if (last) copyToClipboard(last.text); else notice(uiText('No assistant message to copy'), 'error');
+        }
+        else if (it.action === 'copy-turn') {
+          const text = turnPlainText(state.chat, state.workspace);
+          if (text) copyToClipboard(text); else notice(uiText('Nothing to copy.'), 'error');
         } else if (it.action === 'clear') { state.selection = null; }
         else if (it.action === 'clear-composer') { state.composerSel = null; }
         else if (it.action === 'paste') {
@@ -20333,9 +20527,12 @@ export async function startTUI(opts) {
         return;
       }
       // NEWEST FIRST, so the entry the reader just sent is the first thing they see.
+      // `_search` keeps the whole prompt matchable: the label is cut at 80 columns,
+      // so a prompt whose interesting part sat later was unfindable.
       const items = hist.slice().reverse().map((h, i) => ({
         label: h.length > 80 ? h.slice(0, 79) + '…' : h,
         sub: h.split('\n').length > 1 ? `(${h.split('\n').length} lines)` : '',
+        _search: h,
         _text: h,
       }));
       openPicker({

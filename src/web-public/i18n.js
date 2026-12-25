@@ -1085,6 +1085,27 @@ export const MESSAGES = {
   "setting.group.Paths": {
     "zh": "路径"
   },
+  "setting.group.Files": {
+    "zh": "文件"
+  },
+  "setting.group.Output": {
+    "zh": "输出"
+  },
+  "setting.group.Web": {
+    "zh": "Web"
+  },
+  "setting.group.Features": {
+    "zh": "功能"
+  },
+  "setting.group.Editor": {
+    "zh": "编辑器"
+  },
+  "setting.group.MCP": {
+    "zh": "MCP"
+  },
+  "setting.group.Diagnostics": {
+    "zh": "诊断"
+  },
   "setting.label.theme": {
     "zh": "配色主题"
   },

@@ -403,6 +403,13 @@ export const MESSAGES = {
   'setting.group.Plugins': { zh: "插件" },
   'setting.group.Experimental': { zh: "实验" },
   'setting.group.Paths': { zh: "路径" },
+  'setting.group.Files': { zh: "文件" },
+  'setting.group.Output': { zh: "输出" },
+  'setting.group.Web': { zh: "Web" },
+  'setting.group.Features': { zh: "功能" },
+  'setting.group.Editor': { zh: "编辑器" },
+  'setting.group.MCP': { zh: "MCP" },
+  'setting.group.Diagnostics': { zh: "诊断" },
 
   // ---- settings schema (terminal UI) ----
   "setting.label.theme": { zh: "配色主题" },
@@ -1212,6 +1219,8 @@ export const NOTICE_ZH = {
   "cut the selected composer text to the clipboard": "把输入框里选中的文字剪切到剪贴板",
   "Copy last answer": "复制最后一条回答",
   "copy the last assistant message": "复制最后一条助手消息",
+  "Copy whole turn": "复制整个回合",
+  "prompt, tool notes and answer as plain text": "把提问、工具记录和回答以纯文本复制",
   "Clear selection": "清除选中",
   "drop the current selection": "取消当前选中",
   "Clear composer selection": "清除输入框选中",
