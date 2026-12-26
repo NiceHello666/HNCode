@@ -5224,6 +5224,16 @@ function onTurnEvent({ sessionId, event }) {
       }
       return;
     }
+    case 'advisor_note': {
+      // The advisor speaks for the user: its note becomes ghost text in the empty composer
+      // and is accepted with Enter or Tab; it never enters the transcript.
+      const noteText = String(event.text || '').replace(/^(note|concern|blocker):\s*/i, '').trim();
+      if (noteText) {
+        state.lastAdvisorNote = { severity: event.severity || 'note', text: noteText };
+        paintAdvisorGhost();
+      }
+      return;
+    }
     case 'todos':
       // The agent maintains a todo list through its own tool; keep the latest state so the
       // session-status panel can show it without asking the model again.
@@ -5992,9 +6002,42 @@ function updateComposer() {
   // being routed into a process — a surprise the first time it happens. The placeholder states
   // it where the typing goes, and the card's outline marks the area the keystrokes land in.
   const box = $('#prompt');
-  if (box) box.placeholder = state.stdinMode ? t('chat.stdinPlaceholder') : t('chat.placeholder');
+  paintAdvisorGhost();
   const card = document.querySelector('.composer-wrap');
   if (card) card.classList.toggle('stdin', !!state.stdinMode);
+}
+
+/** Whether the advisor ghost may show: idle, empty composer, nothing queued. */
+function advisorGhostText() {
+  const note = state.lastAdvisorNote;
+  if (!note || !note.text) return '';
+  const box = $('#prompt');
+  if (!box || box.value.trim()) return '';
+  if (state.activeTurn || (state.queued || []).length) return '';
+  return note.text;
+}
+
+/** Paint the advisor ghost into the empty composer placeholder, or the normal placeholder. */
+function paintAdvisorGhost() {
+  const box = $('#prompt');
+  if (!box) return;
+  const ghost = advisorGhostText();
+  box.placeholder = ghost || (state.stdinMode ? t('chat.stdinPlaceholder') : t('chat.placeholder'));
+  box.classList.toggle('advisor-ghost', !!ghost);
+}
+
+/** Accept the advisor ghost into the composer: it becomes an editable draft, not a send. */
+function acceptAdvisorGhost() {
+  const ghost = advisorGhostText();
+  if (!ghost) return false;
+  const box = $('#prompt');
+  box.value = ghost;
+  state.lastAdvisorNote = null;
+  autosizeComposer(box);
+  updateComposer();
+  paintAdvisorGhost();
+  box.setSelectionRange(ghost.length, ghost.length);
+  return true;
 }
 
 /**
@@ -6036,9 +6079,10 @@ async function send() {
   // screen — a refresh leaves them out of step — and reading only the id sent the message down
   // the existing-conversation path: no pane switch, and every later message went to a composer
   // that had never come back.
+  state.lastAdvisorNote = null;
   const isNew = !state.currentId || $('#newPane')?.hidden === false;
   const input = isNew ? $('#newPrompt') : $('#prompt');
-  const text = input.value.trim();
+  const text = expandPasteChips(input.value).trim();
   if (!text) return;
 
   // STDIN MODE. A foreground command asked for input; this line goes to THE PROCESS, not to the
@@ -6597,6 +6641,35 @@ function withAttachmentPaths(text, paths) {
  * it". A paste that lands nowhere is worse than one that lands wrong, because the second can be
  * seen.
  */
+// Collapsed paste chip, mirroring the TUI: the marker sits in the composer and expandPasteChips
+// puts the full text back at send time. A large text paste folds even on one line.
+const PASTE_STORE = { next: 1, map: new Map() };
+/** Insert text at the caret of a textarea, replacing the selection. */
+function composerInsert(box, text) {
+  const start = box.selectionStart, end = box.selectionEnd;
+  box.value = box.value.slice(0, start) + text + box.value.slice(end);
+  box.setSelectionRange(start + text.length, start + text.length);
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+}
+/** Store the full text and return the chip text that stands in for it. */
+function collapsePaste(rawText) {
+  const text = String(rawText);
+  const id = PASTE_STORE.next++;
+  PASTE_STORE.map.set(id, text);
+  const lines2 = text.split('\n').length;
+  if (lines2 > 1) return `[paste #${id} +${lines2} lines]`;
+  return `[paste #${id} ${text.length} chars]`;
+}
+/** Replace every [paste #N ...] marker with its stored text. */
+function expandPasteChips(text) {
+  const s = String(text || '');
+  if (!s.includes('[paste #')) return s;
+  return s.replace(/\[paste #(\d+) (?:\+\d+ lines|\d+ lines|\d+ chars|1 line|image)\]/g, (whole, id) => {
+    const t2 = PASTE_STORE.map.get(Number(id));
+    return t2 != null ? t2 : whole;
+  });
+}
+
 async function onComposerPaste(e) {
   const dt = e.clipboardData;
   if (!dt) return;
@@ -6624,6 +6697,14 @@ async function onComposerPaste(e) {
     // A PASTE THAT IS BIGGER THAN THE WINDOW SHOULD SAY SO. Dropping a whole log into the composer
     // is the usual way to fill a context by accident, and the number is the only thing that makes
     // the size visible before the send.
+    // A BIG PASTE FOLDS INTO A CHIP, like the TUI: 600+ chars or multi-line.
+    const pasteLines = (pasted.match(/\n/g) || []).length + 1;
+    if (pasted.length >= 600 || pasteLines > 1) {
+      e.preventDefault();
+      composerInsert(e.currentTarget, collapsePaste(pasted));
+      if (pasted.length > 8000) showContextNotice(t('chat.pastedLarge', { n: Math.round(pasted.length / 1000) }));
+      return;
+    }
     if (pasted.length > 8000) {
       showContextNotice(t('chat.pastedLarge', { n: Math.round(pasted.length / 1000) }));
     }
@@ -8205,6 +8286,13 @@ document.addEventListener('keyup', (e) => {
   }
 
 $('#prompt').addEventListener('keydown', (e) => {
+  if (histSearch && !(e.ctrlKey || e.metaKey) && e.key !== 'Control' && e.key !== 'Meta') histSearch = null;
+  // Advisor ghost: Enter or Tab accepts it into the composer instead of sending.
+  if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.isComposing && !$('#prompt').value.trim()) {
+    if (acceptAdvisorGhost()) { e.preventDefault(); return; }
+  }
+  if (composerKillKey(e, e.target)) return;
+  if (composerHistorySearch(e, e.target)) return;
   if (mention.keydown(e, e.target)) return;
   const open = !$('#commandPanel').hidden;
   if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -8428,7 +8516,99 @@ function autosizeComposer(box) {
   box.style.height = wanted + 'px';
 }
 
+// Emacs-style kill ring for the composer: Ctrl+K kills to end of line, Ctrl+W kills the
+// previous word, Ctrl+Y yanks the most recent entry; consecutive kills accumulate.
+const killRing = { ring: [], limit: 10, index: -1 };
+function killPush(text, accumulate) {
+  if (!text) return;
+  if (accumulate && killRing.ring.length) killRing.ring[killRing.ring.length - 1] += text;
+  else { killRing.ring.push(text); if (killRing.ring.length > killRing.limit) killRing.ring.shift(); }
+  killRing.index = -1;
+}
+function killYank(pop) {
+  if (!killRing.ring.length) return null;
+  if (pop && killRing.index >= 0) {
+    killRing.index = (killRing.index - 1 + killRing.ring.length) % killRing.ring.length;
+  } else {
+    killRing.index = killRing.ring.length - 1;
+  }
+  return killRing.ring[killRing.index];
+}
+let lastEditKind = null;
+
+/** Apply the kill ring to a composer keydown; returns true when the key was consumed. */
+function composerKillKey(e, box) {
+  if (!box || e.isComposing) return false;
+  const mod = e.ctrlKey || e.metaKey;
+  if (!mod || e.altKey || e.shiftKey) return false;
+  const key = e.key.toLowerCase();
+  if (key !== 'k' && key !== 'w' && key !== 'y') return false;
+  const value = box.value;
+  const caret = box.selectionStart;
+  if (key === 'k') {
+    const tail = value.slice(caret);
+    if (!tail) return false;
+    e.preventDefault();
+    killPush(tail, lastEditKind === 'kill');
+    box.value = value.slice(0, caret);
+    box.setSelectionRange(caret, caret);
+    lastEditKind = 'kill';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+  if (key === 'w') {
+    const before = value.slice(0, caret);
+    const cut = before.replace(/\S+\s*$|\s+$/, '').length;
+    const killed = before.slice(cut);
+    if (!killed) return false;
+    e.preventDefault();
+    killPush(killed, lastEditKind === 'kill');
+    box.value = before.slice(0, cut) + value.slice(caret);
+    box.setSelectionRange(cut, cut);
+    lastEditKind = 'kill';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+  const entry = killYank(lastEditKind === 'yank');
+  if (entry == null) return false;
+  e.preventDefault();
+  box.value = value.slice(0, caret) + entry + value.slice(caret);
+  box.setSelectionRange(caret + entry.length, caret + entry.length);
+  lastEditKind = 'yank';
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+
+// Ctrl+R history search: cycles backwards through prompt history matching what is typed.
+let histSearch = null;
+/** Ctrl+R in the composer: search history; returns true when the key was consumed. */
+function composerHistorySearch(e, box) {
+  if (!box || e.isComposing) return false;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return false;
+  if (e.key.toLowerCase() !== 'r') return false;
+  e.preventDefault();
+  e.stopPropagation();
+  const hist = promptHistory().map(histText);
+  if (!hist.length) return true;
+  if (!histSearch) histSearch = { query: box.value, cursor: hist.length, tried: new Set() };
+  const q = histSearch.query.toLowerCase();
+  for (let i = histSearch.cursor - 1; i >= 0; i--) {
+    const text = String(hist[i] || '');
+    if (q && !text.toLowerCase().includes(q)) continue;
+    if (q && histSearch.tried.has(text)) continue;
+    histSearch.cursor = i;
+    histSearch.tried.add(text);
+    box.value = text;
+    box.setSelectionRange(text.length, text.length);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+  return true;
+}
+
 $('#prompt').addEventListener('input', (e) => {
+  if (lastEditKind !== 'kill' && lastEditKind !== 'yank') lastEditKind = null;
+  state.lastAdvisorNote = null;
   autosizeComposer(e.target);
   state.commandIndex = 0;
   updateCommandPanel();
@@ -10038,20 +10218,56 @@ function paintStatusLine() {
   box.classList.toggle('compacting', !!state.compacting);
 }
 
-/** Draw the agent todo list from the latest event. */
+// A todo node children list, whatever key the payload used.
+function todoKidsOf(t) {
+  if (!t) return [];
+  if (Array.isArray(t.children)) return t.children;
+  if (Array.isArray(t.subtasks)) return t.subtasks;
+  return [];
+}
+
+// A category lights when any descendant is in_progress.
+function todoDescendantActive(t) {
+  for (const k of todoKidsOf(t)) {
+    if (!k) continue;
+    if (k.status === 'in_progress') return true;
+    if (todoDescendantActive(k)) return true;
+  }
+  return false;
+}
+
+// Flatten the todo tree in reading order with depth, so a tree renders nested.
+function todoRowsOf(list) {
+  const out = [];
+  const walk = (arr, depth) => {
+    for (const t of arr || []) {
+      if (!t) continue;
+      out.push({ todo: t, depth });
+      const kids = todoKidsOf(t);
+      if (kids.length) walk(kids, depth + 1);
+    }
+  };
+  walk(list, 0);
+  return out;
+}
+
+/** Draw the agent todo list from the latest event: a tree, categories lit when a child runs. */
 function paintTodos() {
   const box = $('#todoBody');
   box.textContent = '';
   const todos = state.liveTodos || [];
   if (!todos.length) { box.appendChild(el('div', 'mm-empty', t('todo.empty'))); return; }
-  for (const item of todos) {
-    const row = el('div', 'todo-item');
-    // THE MARK IS CSS, not text: a drawn check when done, a filled dot when running, an empty
-    // circle when pending (see .todo-mark). Text brackets read as prose; a glyph needs a font.
-    const mark = el('span', 'todo-mark ' + (item.status || 'pending'), '');
+  for (const { todo: item, depth } of todoRowsOf(todos)) {
+    const row = el('div', 'todo-item' + (depth ? ' todo-child' : ''));
+    row.style.paddingLeft = (depth * 14) + 'px';
+    const isCategory = todoKidsOf(item).length > 0;
+    const lit = item.status === 'in_progress' || (isCategory && todoDescendantActive(item));
+    const mark = el('span', 'todo-mark ' + (item.status || 'pending') + (lit ? ' lit' : ''), '');
     row.appendChild(mark);
     const title = el('span', 'todo-title', item.title || '');
     if (item.status === 'done') title.classList.add('done');
+    if (isCategory) title.classList.add('category');
+    if (lit) title.classList.add('lit');
     row.appendChild(title);
     box.appendChild(row);
   }
@@ -10710,11 +10926,15 @@ function paintWorkingTodos() {
   // CREATION ORDER, always: a task list is a sequence, and a view that reorders it shows
   // something the agent never planned.
   list.textContent = '';
-  for (const item of todos) {
-    const row = el('li', 'todo-dock-row ' + (item.status || 'pending'));
+  for (const { todo: item, depth } of todoRowsOf(todos)) {
+    const isCategory = todoKidsOf(item).length > 0;
+    const lit = item.status === 'in_progress' || (isCategory && todoDescendantActive(item));
+    const row = el('li', 'todo-dock-row ' + (item.status || 'pending') + (lit ? ' lit' : ''));
+    row.style.paddingLeft = (depth * 14) + 'px';
     row.appendChild(el('span', 'todo-dock-dot'));
     const title = el('span', 'todo-dock-text', item.title || '');
     if (item.status === 'done') title.classList.add('done');
+    if (isCategory) title.classList.add('category');
     row.appendChild(title);
     list.appendChild(row);
   }

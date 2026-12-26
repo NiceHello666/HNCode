@@ -510,7 +510,7 @@ class LiveSession {
     if (!e || typeof e !== 'object') return;
     const FIELDS = ['text', 'id', 'name', 'args', 'chunk', 'tokens', 'max', 'breakdown', 'usage',
       'total', 'todos', 'error', 'reason', 'before', 'keep', 'dropped', 'elided', 'elidedBytes',
-      'attempt', 'goal', 'owner', 'round', 'waiting', 'editDiff'];
+      'attempt', 'goal', 'owner', 'round', 'waiting', 'editDiff', 'severity'];
     const payload = {};
     for (const f of FIELDS) if (e[f] !== undefined) payload[f] = e[f];
 // EVERY TOOL RESULT IS A CHANCE TO PUBLISH THE TASK LIST. Background tasks are created by
@@ -574,11 +574,15 @@ class LiveSession {
     } catch { /* a save failure must not kill the session */ }
   }
 
-  /** Stop the running turn. */
+  /** Stop the running turn. Marks the state so no cue or advisor runs for it. */
   interrupt() {
     const agent = this.state && this.state.agent;
     if (!agent || typeof agent.interrupt !== 'function') return false;
     try { agent.interrupt(); } catch { return false; }
+    if (this.state) {
+      this.state._userInterrupted = true;
+      this.state._lastAdvisorNote = null;
+    }
     this.stopped = true;
     this.queue.length = 0;
     return true;

@@ -11358,12 +11358,14 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           sessHost.flushStream();
           const t = findLastIn(state.chat, (m) => m.role === 'thinking' && m.pending);
           if (t) t.pending = false;
-          // Settle any RUNNING tool rows too. A tool interrupted mid-flight never gets its result, so
-          // `pending` stayed true and the name kept pulsing forever.
           let interruptedTool = false;
           for (const m of state.chat) {
             if (m.role === 'tool' && m.pending) { m.pending = false; m.failed = true; interruptedTool = true; }
           }
+          // A user interrupt is not a finished turn: no desktop cue, and no advisor
+          // ghost from a step the user chose to stop.
+          state._userInterrupted = true;
+          state._lastAdvisorNote = null;
           state.chat.push({ role: 'aborted', text: C.red + (interruptedTool ? 'interrupted (command stopped)' : 'interrupted') + C.reset });
           viewCur.render();
           return;

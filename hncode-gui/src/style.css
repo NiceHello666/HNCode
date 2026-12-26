@@ -1126,6 +1126,9 @@ html.reduced-motion .tool-fold-inner { transition: none; }
   font-size: 14px; line-height: 1.6;
 }
 .composer textarea::placeholder { color: var(--fg-faint); }
+/* The advisor ghost is a suggestion the user may accept with Enter or Tab: dim, italic. */
+.composer textarea.advisor-ghost::placeholder { color: var(--fg-dim); font-style: italic; opacity: 0.85; }
+
 
 /* ---- workspace popover ------------------------------------------------------ */
 
@@ -2876,6 +2879,14 @@ button.convo-meta:hover { color: var(--fg); }
 }
 .todo-title { flex: 1; min-width: 0; font-size: 12px; line-height: 1.45; }
 .todo-title.done { color: var(--fg-faint); text-decoration: line-through; }
+
+/* A category is a group heading: same row, bolder text. It lights when a child runs. */
+.todo-title.category { font-weight: 600; }
+.todo-title.lit, .todo-mark.lit { color: var(--accent-on, var(--fg)); }
+.todo-mark.lit { border-color: var(--accent-on, var(--fg)); background: var(--accent-on, var(--fg)); }
+.todo-dock-row.lit .todo-dock-dot { background: var(--accent-on, var(--fg)); border-color: var(--accent-on, var(--fg)); }
+.todo-dock-text.category { font-weight: 600; }
+
 
 
 /* Provider heading inside the model list. */
