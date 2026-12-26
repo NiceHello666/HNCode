@@ -3501,21 +3501,20 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     });
     if (list.length > maxItems) body.push(col(`▼ ${list.length - (first + shown.length)} more`, C.gray));
     // SECTION BREATHING ROOM. Between the list and whatever follows (description, footer,
-    // hint) one blank row — regions need separation, or a dense list reads as one wall.
-    body.push('');
-// THE SELECTED ROW'S DESCRIPTION, under the list (omp's descriptionRows): the hint
+    // Region separators live in the description and footer branches below.
     if (typeof pick.hintFor === 'function') {
       const sel = list[selIdx];
       const d = sel ? pick.hintFor(sel) : '';
       if (d) {
+        body.push('');
         const wrapped = wrapWords(String(d), Math.max(24, cols - 10)).slice(0, 3);
         for (const line of wrapped) body.push(col('  ' + line, C.gray));
-        body.push('');
       }
     }
     let footerBodyRow = -1;
     let footerOpts = [];
     if (pick.footer) {
+      body.push('');
       const f = pick.footer;
       const label = col(`${f.label || 'Thinking'}:  `, C.gray);
       const labelW = visualCol(`${f.label || 'Thinking'}:  `);
@@ -3536,8 +3535,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
         pickCaret = { row: body.length - 1, col: visualCol(label) + 1 };
       }
     }
-// THE HINT FOOTER, at the BOTTOM of the card. ONE line, always — the 1-or-2-line
-    body.push('');
+    // The hint footer closes the card; its blank comes from the description/footer above.
     body.push(col(hintText, C.gray));
 // Do NOT paint here. The picker is a POPUP drawn over the transcript: the
     pickerOverlay = {
