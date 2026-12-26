@@ -11855,16 +11855,6 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       } catch { /* a notification must never fail a turn */ }
     }
     viewCur.render();
-    // Advisor note into the composer: the turn is really over (nothing queued, no goal
-    // continuing) and the composer is empty, so the note becomes an editable draft.
-    // A draft the user was typing is never overwritten; the note stays in the transcript.
-    if (state._lastAdvisorNote && !state.queued.length && !goalActive
-      && !(state.input || '').trim() && !state.menuOpen && !state.mentionOpen) {
-      state.input = state._lastAdvisorNote.text;
-      state.caret = state.input.length;
-      refreshMenu(state);
-      state._lastAdvisorNote = null;
-    }
     if (state.queued.length) {
 // Anything still queued was never injected (the turn ended first), so it
       const next = state.queued.shift();
