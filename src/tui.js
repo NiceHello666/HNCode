@@ -4257,7 +4257,8 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
 // A placeholder drawn INSIDE the empty composer row would overlap the caret, which sits
     if (!(state.input || '') && !state.menuOpen && !state.mentionOpen) {
       let hint = '';
-      if (state._lastAdvisorNote && !state.running && !(state.queued || []).length) {
+      if (state._lastAdvisorNote && !state.running && !(state.queued || []).length
+        && !(String(state.objective || '').trim() && !state.goalPaused)) {
         // advisor note: the only thing the placeholder ever shows
         hint = tr('tui.placeholder.advisor', 'Advisor ({severity}): {text}', {
           severity: state._lastAdvisorNote.severity,
@@ -11824,7 +11825,12 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       viewCur.addChat({ role: 'system', text: `[turn took ${elapsedTail(turnMs, state.turnOutputTokens)}]` });
     }
 // THE DESKTOP CUE. A long turn runs while the reader is in another window, so the
-    if (cfg.turnNotify !== false && !state._userInterrupted && !state._turnFailed) {
+    // The desktop cue fires only when the turn is REALLY over: nothing queued, no goal
+    // continuing, no capture turn pending — otherwise the next turn starts immediately
+    // and the notification lies about the agent being done.
+    const goalActive = String(state.objective || '').trim() && !state.goalPaused;
+    if (cfg.turnNotify !== false && !state._userInterrupted && !state._turnFailed
+      && !state.queued.length && !goalActive) {
       try {
         const name = (session && session.title) || '';
         notifyDesktop({

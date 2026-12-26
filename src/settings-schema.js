@@ -108,11 +108,9 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'appearance', group: 'Display', label: 'Cost currency', hint: 'Which unit /cost reports in' } },
   { key: 'cny_per_usd', ...int(0, 0, 100000),
     ui: { tab: 'appearance', group: 'Display', label: 'CNY per USD', hint: 'Exchange rate used when reporting cost in CNY; 0 means fetch it' } },
-  // DESKTOP NOTIFICATIONS (`turn_notify`): a toast when a turn finishes, so a reader in
-  // another window learns the agent is done without watching the terminal. On by default —
-  // the alternative is the audible terminal bell this replaces, which cannot be turned off
-  // per application and fires whether or not anyone is waiting.
-  { key: 'turn_notify', ...bool(true),
+  // DESKTOP NOTIFICATIONS (`turn_notify`): a toast when a turn really finishes — nothing
+  // queued, no goal continuing. Off by default.
+  { key: 'turn_notify', ...bool(false),
     ui: { tab: 'appearance', group: 'Display', label: 'Turn notifications', hint: 'Show a desktop notification when a turn finishes. Linux needs notify-send; the terminal bell is never used' } },
 
   // ---- prompt -------------------------------------------------------------
