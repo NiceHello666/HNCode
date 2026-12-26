@@ -2,7 +2,7 @@
 
 import { LLM, setToolsList } from './llm.js';
 import { resolveModelArg } from './config.js';
-import { advisorNote, advisorMessage } from './advisor.js';
+import { advisorNote } from './advisor.js';
 import { tools, combinedTools, getTool, llmTools } from './tools/index.js';
 import { validateToolArgs } from './tools/validate-args.js';
 import { DELEGATION_TOOLS } from './subagent-types.js';
@@ -971,15 +971,13 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
 
 // Plugin hooks around the model round-trip. `onBeforeRequest` sees the exact
       await runHooks('onBeforeRequest', this.messages, this.cfg);
-// THE ADVISOR, BEFORE THE WORKER'S REQUEST. A note left here lands in the same request as everything
+// THE ADVISOR, BEFORE THE WORKER'S REQUEST. The note is FOR THE USER: it shows in the
+      // transcript and lands in the composer as a ghost draft. It never enters the model's
+      // context; the user decides whether to adopt it by sending the draft.
       if (this.cfg.advisorOn && step > 0 && !this.stopRequested) {
-        const note = await advisorNote(this.cfg, this.messages);
+        const note = await advisorNote(this.cfg, this.messages, this.cfg._affinityText || '');
         if (note) {
-          const msg = advisorMessage(note);
-          if (msg) {
-            this.messages.push(msg);
-            this.onEvent({ type: 'advisor_note', severity: note.severity, text: note.text });
-          }
+          this.onEvent({ type: 'advisor_note', severity: note.severity, text: note.text });
         }
       }
       await this.llm.request(this.messages, handle, cacheEnd);

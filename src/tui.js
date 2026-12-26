@@ -4258,9 +4258,8 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       if (state._lastAdvisorNote && !state.running && !(state.queued || []).length
         && !(String(state.objective || '').trim() && !state.goalPaused)) {
         // advisor note: the only thing the placeholder ever shows
-        hint = tr('tui.placeholder.advisor', 'Advisor ({severity}): {text}', {
-          severity: state._lastAdvisorNote.severity,
-          text: String(state._lastAdvisorNote.text || '').slice(0, 60),
+        hint = tr('tui.placeholder.advisor', '{text}', {
+          text: String(state._lastAdvisorNote.text || '').slice(0, 120),
         });
       }
       if (hint) {
@@ -10951,6 +10950,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     else messages.push({ role: 'user', content: opts.modelText != null ? opts.modelText : (argsText || text) });
 
     if (cfg.injectTime !== false || cfg.injectPlace !== false || cfg.affinity !== 'off') {
+      cfg._affinityText = cfg.affinity === 'off' ? '' : (AFFINITY_INSTRUCTIONS[cfg.affinity] || AFFINITY_INSTRUCTIONS.friendly);
       const { stableEnvBlock, timeEnvBlock } = await import('./agent.js');
       // The place+affinity part is stable for the whole session, so it goes ON the first
       // user message and stays byte-identical across turns: inside the prompt cache.
