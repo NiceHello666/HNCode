@@ -972,7 +972,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
 // Plugin hooks around the model round-trip. `onBeforeRequest` sees the exact
       await runHooks('onBeforeRequest', this.messages, this.cfg);
 // THE ADVISOR, BEFORE THE WORKER'S REQUEST. A note left here lands in the same request as everything
-      if (this.cfg.advisorOn && this.cfg.secondaryModel && step > 0 && !this.stopRequested) {
+      if (this.cfg.advisorOn && step > 0 && !this.stopRequested) {
         const note = await advisorNote(this.cfg, this.messages);
         if (note) {
           const msg = advisorMessage(note);
