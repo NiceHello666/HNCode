@@ -156,10 +156,42 @@ function isLastAtDepth(flat, i) {
   return true;
 }
 
+/** Whether a todo is a category (groups children) rather than a leaf task. */
+export function todoIsCategory(todo) {
+  const kids = Array.isArray(todo && todo.children) ? todo.children
+    : (Array.isArray(todo && todo.subtasks) ? todo.subtasks : []);
+  return kids.length > 0;
+}
+
+/** True when any descendant of `todo` is in_progress: the category lights up from below. */
+function descendantActive(todo) {
+  const kids = Array.isArray(todo && todo.children) ? todo.children
+    : (Array.isArray(todo && todo.subtasks) ? todo.subtasks : []);
+  for (const k of kids) {
+    if (!k) continue;
+    if (k.status === 'in_progress') return true;
+    if (descendantActive(k)) return true;
+  }
+  return false;
+}
+
 function todoLineBody(todo, state) {
+  const active = todo.status === 'in_progress';
+  if (todoIsCategory(todo)) {
+    // A category is a heading, not a task: it has no bullet, and it lights up
+    // whenever a child is in progress so the branch carrying work reads at a glance.
+    const lit = active || descendantActive(todo);
+    const label = String(todo.title || '');
+    if (lit) {
+      const pulse = state && state.running && !reducedMotionOn(state)
+        ? breathePair(C.cyan + C.bold, rgbEsc(TODO_PULSE_PEAK) + C.bold, Date.now(), 1800, false)
+        : C.cyan + C.bold;
+      return col(label, pulse);
+    }
+    return col(label, C.white + C.bold);
+  }
   const done = todo.status === 'done' || todo.status === 'completed';
   const dropped = todo.status === 'abandoned' || todo.status === 'cancelled' || todo.status === 'dropped';
-  const active = todo.status === 'in_progress';
   if (done) return col(`✓ ${todo.title}`, C.green);
   if (dropped) return col('○', C.red) + ' ' + col(todo.title, C.gray);
   if (active) {
