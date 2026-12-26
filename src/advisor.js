@@ -16,6 +16,7 @@ Reply with nothing when there is no such line.`;
 const NOTE_LIMIT = 300;
 const CONTEXT_MESSAGES = 12;
 const BODY_LIMIT = 800;
+const BODY_RECENT_LESS = 300;
 
 /** Run one advisor pass over the conversation, on the secondary model or, when none is
  *  set, on the model doing the work. */
@@ -38,13 +39,29 @@ export async function advisorNote(cfg, messages, affinityText = '') {
   const tail = (Array.isArray(messages) ? messages : []).slice(-CONTEXT_MESSAGES);
   const transcript = tail
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant' || m.role === 'tool'))
-    .map((m) => {
-      const body = typeof m.content === 'string'
-        ? m.content.replace(/\n\n<env>[\s\S]*?<\/env>/g, '')
-        : JSON.stringify(m.content || m.toolCalls || '');
-      return `[${m.role}] ${String(body).slice(0, BODY_LIMIT)}`;
+    .map((m, i) => {
+      // Recent rows get a wider slice than older ones: the decision the note is
+      // about lives at the end, and a flat cap spends the budget on stale rows.
+      const limit = i >= tail.length - 2 ? BODY_LIMIT : BODY_RECENT_LESS;
+      let body;
+      if (typeof m.content === 'string') {
+        body = m.content
+          .replace(/\n\n<env>[\s\S]*?<\/env>/g, '')
+          .replace(/```[\s\S]*?```/g, (b) => b.slice(0, 160) + (b.length > 160 ? ' …\n```' : '\n```'))
+          .replace(/\n{2,}/g, '\n');
+      } else {
+        // Tool calls: the name and the first argument tell the story; the full args
+        // JSON never fits a 800-char slice anyway.
+        const calls = (m.toolCalls || []).map((c) => {
+          const a = c.args && (c.args.command || c.args.file_path || c.args.path || c.args.pattern || '');
+          return c.name + (a ? ': ' + String(a).slice(0, 120) : '');
+        }).join('; ');
+        body = m.content ? String(m.content).slice(0, 200) : calls;
+      }
+      body = String(body || '').slice(0, limit);
+      return `[${m.role}] ${body}`;
     })
-    .join('\n\n');
+    .join('\n');
   if (!transcript.trim()) return null;
 
   try {
