@@ -70,7 +70,7 @@ export function statementsOf(src) {
 }
 /**
  * The `title:` of a leading frontmatter block, or null. The one frontmatter
- * key with terminal meaning — `config` and friends style mermaid's own
+ * key with terminal meaning: `config` and friends style mermaid's own
  * renderers and are deliberately ignored.
  */
 export function frontmatterTitle(src) {
@@ -107,7 +107,7 @@ export function quoteMask(chars) {
 }
 /**
  * Split on separator chars sitting outside double quotes and parentheses,
- * dropping empty segments — the one splitter every grammar shares, so quote
+ * dropping empty segments: the one splitter every grammar shares, so quote
  * rules cannot drift between them.
  */
 export function splitTop(s, isSep) {
@@ -164,7 +164,7 @@ export function takeTags(token) {
 }
 /**
  * The body of a `class A,B name` statement → `[ids, names]`. The last
- * whitespace-separated token is the name list, everything before it the ids —
+ * whitespace-separated token is the name list, everything before it the ids: 
  * so a space after a comma (`class A, B warn`) still reads as two ids.
  */
 export function parseClassAssign(rest) {
@@ -180,7 +180,7 @@ export function parseClassAssign(rest) {
 }
 /**
  * `A "url" [tooltip]` / `A href "url" …` → `[id, url]`. The callback forms
- * (`call`/`callback`) return null — their quoted string is a tooltip.
+ * (`call`/`callback`) return null: their quoted string is a tooltip.
  */
 export function parseHref(rest) {
     const [id, second] = words(rest);

@@ -1,4 +1,4 @@
-// TTSR — Time Travelling Stream Rules: stop a response that breaks a project rule, tell the
+// TTSR: Time Travelling Stream Rules: stop a response that breaks a project rule, tell the
 // model why, and let it retry the same step.
 //
 // WHY THIS EXISTS

@@ -1,4 +1,4 @@
-// hncode TUI — raw-TTY renderer (no blessed).
+// hncode TUI: raw-TTY renderer (no blessed).
 
 import path from 'node:path';
 import fs from 'node:fs';
@@ -131,7 +131,7 @@ import { probeTerminal, terminalCaps, syncOutputUsable, kittyKeysUsable, isLight
 import { noteTerminalFlush, getTerminalFlushTick } from './flush-tick.js';
 import { forkOf } from './fork.js';
 import { appendLog } from './log-file.js';
-// The terminal UI's own strings. Only what a PERSON reads is translated — command
+// The terminal UI's own strings. Only what a PERSON reads is translated: command
 import { t, tOr, noticeText, uiText, setUiLang as i18nSetUiLang, getUiLang as i18nGetUiLang } from './i18n.js';
 // See src/row-cache.js for why the bound is by USE, not by position, and why the key
 import { makeRowKey, rowCacheGet, rowCacheSet } from './row-cache.js';
@@ -152,7 +152,7 @@ import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel
 import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui, unloadPlugins, loadPlugins, takePluginNotices, setPluginHost, setPluginSurface } from './plugin.js';
 import { OTHER_LABEL, SUPPLEMENT_LABEL } from './tools/ask-user-question.js';
 import { render as renderTodos } from './tools/todo.js';
-// `latex.js` is NOT imported here. `renderLatex` had no call site in this file — the same dead import mermaid had, and
+// `latex.js` is NOT imported here. `renderLatex` had no call site in this file: the same dead import mermaid had, and
 // the same cost: inline-math support pulled into every startup for a function nothing reached. `markdown.js` owns it.
 import { bannerLines } from './banner.js';
 // The TeX raster pipeline is NOT imported here: `setImageRegenerator` below reaches it only when the terminal can show
@@ -293,7 +293,7 @@ export function getUiLang() { return i18nGetUiLang(); }
 /** Translate one key, falling back to `fallback` — the English text at the call site. */
 export function tr(key, fallback, vars) {
   const s = tOr(uiLang, key, fallback);
-// The placeholders are filled in WHICHEVER string came back — the translation or the
+// The placeholders are filled in WHICHEVER string came back: the translation or the
   if (!vars) return s;
   let out = s;
   for (const k of Object.keys(vars)) out = out.split('{' + k + '}').join(String(vars[k]));
@@ -319,7 +319,7 @@ function localizedCommands() {
   });
 }
 
-// The shortcuts the web UI shows as buttons. They are ordinary slash commands —
+// The shortcuts the web UI shows as buttons. They are ordinary slash commands: 
 export const QUICK_COMMANDS = [
   { label: 'compact', cmd: '/compact' },
   { label: 'usage', cmd: '/usage' },
@@ -565,7 +565,7 @@ const DETACH_HINT_TEXT = 'Press Ctrl+B to run in background';
 // The phrase the Working row shows while a compaction is running, in place of a
 export const COMPACTING_MSG = 'Compacting Context...';
 
-// Rotating status messages for the "Working..." line — all mean "the agent is
+// Rotating status messages for the "Working..." line: all mean "the agent is
 // thinking / working", but vary the wording so it doesn't look stuck.
 const WORKING_MESSAGES = [
   // ---- A (100) ----
@@ -958,7 +958,7 @@ export function tintRange(row, col0, col1, amount = 1) {
     }
     return C.hover;
   };
-// THE HOVER IS A COLOUR, NOT A BOLD. `C.hover` carries a BOLD, and on the status line —
+// THE HOVER IS A COLOUR, NOT A BOLD. `C.hover` carries a BOLD, and on the status line: 
   const hoverColour = () => String(blendFor()).replace(/\x1b\[1m/g, '');
   while (i < s.length) {
     if (s[i] === ESC) {
@@ -1134,7 +1134,7 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
   if (rawMode && (msg.role === 'assistant' || msg.role === 'thinking')) {
     const src = String(msg.text == null ? '' : msg.text);
     // escape the ANSI bytes so a stray `\x1b[31m` in the model's output cannot
-    // repaint the terminal — the point is to SEE it, not to obey it.
+    // repaint the terminal: the point is to SEE it, not to obey it.
     const out = src.replace(/\x1b/g, '^[').split('\n').map((t, i) => ({
       text: t, ind: i === 0 ? '' : '', color: C.gray,
     }));
@@ -1250,7 +1250,7 @@ function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode
       const totalLines = expanded ? lines.length : (msg._streamLineCount || lines.length);
       const wNum = String(totalLines).length;
       // THE FILE'S OWN SYNTAX, from its own path. The path is on the tool row, which is the only place that
-      // still knows it — the result message does not carry it.
+      // still knows it: the result message does not carry it.
       const writeLang = msg.toolArgs && (msg.toolArgs.path || msg.toolArgs.file_path)
         ? langForPath(msg.toolArgs.path || msg.toolArgs.file_path)
         : null;
@@ -1504,7 +1504,7 @@ export function feedArgStream(st, chunk) {
     if (st.mode === 'seekColon') {
       if (c === ':') { st.mode = 'seekVal'; continue; }
       if (/\s/.test(c)) continue;
-// A quoted string that is NOT followed by `:` is not a key — it is an array
+// A quoted string that is NOT followed by `:` is not a key: it is an array
       st.mode = 'seekKey';
       i--;
       continue;
@@ -1561,7 +1561,7 @@ export function feedArgStream(st, chunk) {
   return st;
 }
 
-// The value of `key` — the completed one when the pair has closed, otherwise the
+// The value of `key`: the completed one when the pair has closed, otherwise the
 // partial text decoded so far (which is what a live Write preview needs).
 export function argStreamValue(st, key) {
   if (!st) return '';
@@ -1814,7 +1814,7 @@ export function renderChatLines(state, w, viewport) {
           pluginExpanded: m.pluginLog ? !!m.expanded : null,
           raw: !!state.rawMode,
           // The gutter width of a streaming preview follows the total line count, so the
-          // count belongs to the layout key — see the `valid` test above.
+          // count belongs to the layout key: see the `valid` test above.
           streamLines: m._streamLineCount || 0,
           rows: wrapped, spinRows: null,
           v: MD_RENDER_VERSION,   // invalidates rows built by an older renderer
@@ -1889,7 +1889,7 @@ export function renderChatLines(state, w, viewport) {
     firstMi = lo;
   }
   cursor = firstMi > 0 ? rowStart[firstMi] : 0;
-// `out` must stay exactly `total` rows long — callers index it by ABSOLUTE row, and `state._chatTotal` is what the
+// `out` must stay exactly `total` rows long: callers index it by ABSOLUTE row, and `state._chatTotal` is what the
   if (cursor > 0) {
     const CH = 2048;
     for (let k = 0; k < cursor; k += CH) {
@@ -2026,7 +2026,7 @@ export function metricsSignature(state, n, w, expanded, innerW) {
   for (let i = 0; i < n; i++) {
     mix(i);
     mix(messageSignature(chat[i]));
-    // The animation clock is deliberately NOT hashed here — see the note above the signature.
+    // The animation clock is deliberately NOT hashed here: see the note above the signature.
   }
   return h;
 }
@@ -2280,7 +2280,7 @@ export function scrollbarGeometry({ total, bodyH, scroll }) {
     };
   }
 
-// PROPORTIONAL HEIGHT, WHOLE ROWS, at least one — Codewhale's rule:
+// PROPORTIONAL HEIGHT, WHOLE ROWS, at least one: Codewhale's rule:
   const visible = Math.max(1, Math.min(total, bodyH));
   const thumbLen = Math.max(1, Math.min(bodyH, Math.ceil((bodyH * visible) / total)));
   const travel = Math.max(0, bodyH - thumbLen);
@@ -2401,7 +2401,7 @@ function highlightAnsiRange(row, c0, c1, w) {
 // The SELECTION WINS. A hint of the row's own wash stays in the mix so a selected deletion still reads as a
   const selectedBg = () => C.selBg;
   // One past the last cell holding anything but a space. The frame pads every row to full width for the page
-  // colour, and those padding cells are not content — a drag reaching into them must not paint them as selected.
+  // colour, and those padding cells are not content: a drag reaching into them must not paint them as selected.
   let contentEnd = 0;
   for (let k = 0; k < cells.length; k++) if (cells[k].ch !== ' ' && cells[k].ch !== '') contentEnd = k + 1;
   const lo = Math.max(c0, 1);
@@ -2417,7 +2417,7 @@ function highlightAnsiRange(row, c0, c1, w) {
       const esc = /^\x1b\[[0-9;?]*[a-zA-Z]/.exec(s.slice(i)) || /^\x1b\[[0-9;?]* [a-zA-Z]/.exec(s.slice(i));
       if (esc) {
         out += esc[0];
-// The row writes its OWN background back after every syntax token — `paintCode` re-asserts the diff wash
+// The row writes its OWN background back after every syntax token: `paintCode` re-asserts the diff wash
         const isBg = /^\x1b\[48;|^\x1b\[49m$/.test(esc[0]);
         if (inSel && (isBg || esc[0] === '\x1b[0m' || esc[0] === '\x1b[m')) out += selectedBg();
         else if (!inSel && (esc[0] === '\x1b[0m' || esc[0] === '\x1b[m')) out += ownBg[col] || '';
@@ -2523,7 +2523,7 @@ function cellBg(cells, c) {
   return null;
 }
 
-// A CELL'S DIMMED STYLE DEPENDS ONLY ON ITS STYLE STRING AND `k` — NOT ON ITS COLUMN.
+// A CELL'S DIMMED STYLE DEPENDS ONLY ON ITS STYLE STRING AND `k`: NOT ON ITS COLUMN.
 let dimCache = new Map();
 let dimCacheKey = null;
 
@@ -2542,13 +2542,13 @@ export function dimRange(row, from, to, amount = 1) {
     const cell = cells[c];
     if (cell.style.includes(C.dim)) continue;
     // A cell whose style has already been resolved under this opacity reuses the answer
-    // outright — no background scan, no fill strip, no colour maths.
+    // outright: no background scan, no fill strip, no colour maths.
     const memo = dimCache.get(cell.style);
     if (memo !== undefined) {
       if (memo !== cell.style) cells[c] = { ...cell, style: memo };
       continue;
     }
-// `ESC[2m` fades the FOREGROUND only. A cell painted with a BACKGROUND — the context
+// `ESC[2m` fades the FOREGROUND only. A cell painted with a BACKGROUND: the context
     const bg = cellBg(cells, c);
     const faded = bg ? dimmedBg(bg) : '';
 // ORDER MATTERS, and getting it wrong is invisible in a stripped-text check.
@@ -2594,7 +2594,7 @@ export function dimRange(row, from, to, amount = 1) {
         style = cell.style + C.dim;
       }
     } else {
-// A partial fade must CHANGE the cell, or the backdrop only has two states —
+// A partial fade must CHANGE the cell, or the backdrop only has two states: 
       const fr = faded ? escRgb(faded, '48;2;') : null;
       let dimFill = bg && fr ? bgRgb(
         Math.round(fr[0] * k + bg[0] * (1 - k)),
@@ -2673,7 +2673,7 @@ function blankRange(row, from, to) {
     if (cells[c].cont) start = c - 1;
     if (start < 0) continue;
     cells[start] = { ch: ' ', style: '', blank: false };
-    // The glyph's second column is inside the range, or it is not — either way it has
+    // The glyph's second column is inside the range, or it is not: either way it has
     // to go with the first, or the pair no longer accounts for two columns.
     if (cells[start + 1] && cells[start + 1].cont) {
       cells[start + 1] = { ch: ' ', style: '', blank: false };
@@ -2742,7 +2742,7 @@ export function contextSegments(state, cfg) {
   if (hit && hit.key === key) return hit.segments;
 
   const { byRole } = contextBreakdown({ messages: priced }, cfg);
-// Reasoning is not a session message — `agent.js` keeps it out of `messages` because it
+// Reasoning is not a session message: `agent.js` keeps it out of `messages` because it
   const counted = byRole.system + byRole.user + byRole.assistant + byRole.tool + byRole.other;
 // The gauge's total and the sum of the per-message estimates are NOT the same number, and
   const scale = counted > 0 && total > counted ? total / counted : 1;
@@ -2906,7 +2906,7 @@ function bootReveal(padded, state, skipRange) {
   const exitAt = Number(state && state._bootExitAt) || 0;
   const at = Number(state && state._bootAt) || 0;
   if (exitAt) {
-    // THE OUT: the same blend reversed, LINEARLY — an eased curve front-loads the
+    // THE OUT: the same blend reversed, LINEARLY: an eased curve front-loads the
     // change so the screen looks unchanged and then snaps at the end.
     const left = BOOT_EXIT_MS - (Date.now() - exitAt);
 // THE FADE ENDS DARK. Returning the un-faded frame the moment the window closed drew
@@ -3025,7 +3025,7 @@ export function startupChat(width, opts = {}) {
   // THE THREE LINES SHARE A RULE, the way a Markdown blockquote does: the bar takes the theme colour and the text
   // stays quiet, so the block reads as one annotation about the session rather than as three unrelated lines.
   const line = (text) => C.cyan + '▍ ' + C.reset + text;
-// A LIGHT GREY, bold — the annotations below are `C.gray`, so this is one step brighter than them and reads as
+// A LIGHT GREY, bold: the annotations below are `C.gray`, so this is one step brighter than them and reads as
   rows.push(line(C.bold + C.heading + name + C.reset + ' ' + C.gray + 'v' + version + C.reset));
 
   const model = modelLabel(cfg) || uiText('(no model)');
@@ -3196,7 +3196,7 @@ const todoCompact = !takeover && h < 18 && !!(state.todos && state.todos.length)
 const todoH = takeover || todoCompact ? 0 : todoPanelHeight(state);
 const queueH = takeover ? 0 : queuePanelHeight(state);
   // The side-thread box takes its rows OUT of the transcript, the same way the queue
-  // panel does — otherwise it would overlap the chat.
+  // panel does: otherwise it would overlap the chat.
   const btwH = (!takeover && state.btwPanel && state.btwPanel.turns && state.btwPanel.turns.length)
     ? btwPanelHeight(state, h, insideW)
     : 0;
@@ -3229,7 +3229,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   let questionCaret = null;
   const hits = [];
   const addHit = (row, col0, col1, hit) => hits.push({ row, col0, col1, ...hit });
-// THE TITLE BAND GOES FIRST — before the transcript, so it sits at the very top and takes no part in the top trim.
+// THE TITLE BAND GOES FIRST: before the transcript, so it sits at the very top and takes no part in the top trim.
   if (topH && !state.editor && !state.panel) {
     const band = renderTitleBar(state, w, hAmt('title', state.titleHover), topH - 1);
     const titleTop = lines.length;
@@ -3357,7 +3357,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       const types = (f.types && f.types.length) ? f.types : PROTOCOL_TYPES;
       const typeActive = f.fieldIdx === fields.length;
       const labelW = visualCol(`${f.typeLabel}:`.padEnd(f.labelW + 1));
-// THE OPTIONS START AFTER THE LABEL. `typeLabel` renders `padEnd(f.labelW + 1)` —
+// THE OPTIONS START AFTER THE LABEL. `typeLabel` renders `padEnd(f.labelW + 1)`: 
       let colCursor = labelW + 1;
       typeOpts = types.map((t) => {
         const brick = (t === f.type && typeActive ? '> ' : '') + t;
@@ -3377,7 +3377,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     body.push('');
     body.push(col(f.hint ? uiText(f.hint) : uiText('Tab next field · Enter submit · Esc cancel'), C.gray));
     body.push(RULE);
-// The form is a POPUP, like the picker — it used to be a full-screen takeover,
+// The form is a POPUP, like the picker: it used to be a full-screen takeover,
     popupCard = { body, fieldBodyRows, typeBodyRow, typeOpts, anchor: null };
   }
 // THE GHOST CARD: a dismissed picker is captured under `state._pickerGhost` so it can drop
@@ -3395,7 +3395,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
 // A rule row starts as a SENTINEL: the popup box is narrower than the
     const RULE = { __rule: true };
     const hintText = pick.hint || tr('tui.hint.navSelect', '↑↓ navigate · Enter select · Esc cancel');
-// THE HEADER IS ONE ROW — title, and the live query when searching. The old header
+// THE HEADER IS ONE ROW: title, and the live query when searching. The old header
     const body = [];
     let pickCaret = null;
     if (pick.searchable !== false && query) {
@@ -3462,7 +3462,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       const msg = pick._loading ? uiText('Searching…') : (pick.searchable !== false && query ? uiText('No matches') : '');
       if (msg) body.push(col('  ' + msg, C.gray));
     }
-// Group headings (omp's prefs page): a picker may declare `groupsFor(item, index)` —
+// Group headings (omp's prefs page): a picker may declare `groupsFor(item, index)`: 
     let lastGroup;
     shown.forEach((item, j) => {
       const idx = first + j;
@@ -3592,13 +3592,13 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
           fg = C.scrollTrackFg;
         }
         const bg = C.scrollTrackBg;
-// A bitmap row is a terminal payload, so it cannot be clipped — but the SCROLLBAR STILL BELONGS ON IT.
+// A bitmap row is a terminal payload, so it cannot be clipped: but the SCROLLBAR STILL BELONGS ON IT.
         if (isImageRow(row)) {
           const rail = fg + bg + glyphChar;
           row = row + rail;
         } else {
           // NO TRAILING RESET. The page-colour pass already closes the row, and the next row re-asserts its own
-          // background at the front — a reset here only overwrote this cell's track colour or left a stray escape.
+          // background at the front: a reset here only overwrote this cell's track colour or left a stray escape.
           row = fitAnsi(row, w - 1) + fg + bg + glyphChar;
         }
       }
@@ -3628,7 +3628,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       if (typeof b === 'string') { contentW = Math.max(contentW, visualCol(b)); continue; }
 // The category strip is NOT a width candidate. It used to join the measurement,
     }
-// +2 for one space of padding each side of the content — the same breathing
+// +2 for one space of padding each side of the content: the same breathing
     const inner = Math.max(8, Math.min(w - 6, contentW + 2));
 
 // THE CATEGORY STRIP WRAPS HERE, now that the width exists.
@@ -3645,7 +3645,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       let atCol = visualCol(PREFIX);
       for (const s of b.segments) {
         const on = s.label === b.active;
-        // Same text for both states — the STATE is the styling, not the text, so a
+        // Same text for both states: the STATE is the styling, not the text, so a
         // switch never re-wraps the strip.
         const text = `${s.label} ${s.count}`;
         const tw = visualCol(text);
@@ -3770,7 +3770,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
           { kind: 'formType', option: rec.opt });
       });
     }
-    // The form's caret is BODY-relative, like the picker's — it is converted here,
+    // The form's caret is BODY-relative, like the picker's: it is converted here,
     // where the card's position is finally known.
     if (popupCard && dialogCaret) {
       dialogCaret = { row: rowOf(dialogCaret.row), col: padLeft + 1 + dialogCaret.col };
@@ -4085,7 +4085,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
 
     const chars = workMsg;
     const lightEdge = state.shimmerEdge || (state.cfg && state.cfg.shimmerEdge) || 'cosine';
-    // ONE shimmer for both rows — see `shimmerText`.
+    // ONE shimmer for both rows: see `shimmerText`.
     const out = shimmerText(chars, phaseMs, ACCENT_RGB, GLINT, lightEdge);
     const stall = state.compacting ? 0 : stallIntensity({
       sinceLastTokenMs: state.lastTokenAt ? Date.now() - state.lastTokenAt : 0,
@@ -4102,7 +4102,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   if (!takeover && todoH > 0) {
 // ONLY THE HEADER IS THE DRAG HANDLE, not the whole panel.
     const todoTopRow = lines.length;
-// Hover fades in and out on the rule. The rows drawn come from the live list, or —
+// Hover fades in and out on the rule. The rows drawn come from the live list, or: 
     const todoLive = renderTodoPanel(state, w, hAmt('todoRule', state.todoResizeHover), state.todoResizeDrag);
     let todoPanel = todoLive;
     if (todoLive.length) state._todoLastRows = todoLive.slice();
@@ -4135,7 +4135,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   }
 
 
-// Side-thread box (/btw), docked directly above the composer — the placement kimi
+// Side-thread box (/btw), docked directly above the composer: the placement kimi
   if (!takeover && state.btwPanel && state.btwPanel.turns && state.btwPanel.turns.length) {
     for (const l of renderBtwPanel(state, w, { terminalRows: h })) lines.push(l);
   }
@@ -4185,7 +4185,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     const boxRow = (content) => bar('│') + ' ' + fitAnsi(content, innerW) + ' ' + bar('│');
     lines.push(bar('╭' + '─'.repeat(promptW) + '╮'));
     lines.push(boxRow(col('Review', C.white + C.bold) + ' ' + col('this plan', C.cyan + C.bold)));
-    // The plan body is ALREADY shown in its table above — summarise it here.
+    // The plan body is ALREADY shown in its table above: summarise it here.
     let review = [];
     try { review = reviewLines(state.planPending.plan, state.workspace); } catch { review = []; }
     for (const r of review) lines.push(boxRow(col(r, C.gray)));
@@ -4233,7 +4233,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
         rowAnsi = ' ' + col(pre, preCol) + C.white
           + fitAnsi(highlighted, Math.max(1, textW - visualCol(pre))) + ' ';
       } else {
-// THE INDENT IS NOT TEXT. A continuation row arrives as `cont + text` — two spaces standing in for
+// THE INDENT IS NOT TEXT. A continuation row arrives as `cont + text`: two spaces standing in for
         const contWidth = rowMeta.preWidth != null ? rowMeta.preWidth : visualCol(pre);
         const indent = styledRow.slice(0, contWidth);
         const textPart = styledRow.slice(contWidth);
@@ -4324,7 +4324,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     if (lines.length - menuTop < menuCap) lines.push(menuRow(col(footer, C.gray)));
   }
 
-// Inline `@file` candidate list — the same widget as the `/` menu above, so the
+// Inline `@file` candidate list: the same widget as the `/` menu above, so the
   const mentionLive = state.mentionOpen && state.mentionList && state.mentionList.length
     && !(state.menuOpen && state.menuList && state.menuList.length);
   const mentionSrc = mentionLive ? state.mentionList : (mentionGhost && mentionGhost.snap ? mentionGhost.snap.items : null);
@@ -4422,12 +4422,12 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
         if (gi.deletions) bits.push(col(`-${gi.deletions}`, C.red));
         badge += ' ' + bits.join(' ');
       }
-// Push it, or the whole git segment — branch AND `+N -N` — is computed and
+// Push it, or the whole git segment: branch AND `+N -N`: is computed and
       parts.push(badge);
     }
   }
   const statusLeft = parts.join('  ');
-// The session tallies — cost, turns, steps, tokens/sec — ride the RIGHT of this row. They
+// The session tallies: cost, turns, steps, tokens/sec: ride the RIGHT of this row. They
   const countsRight = col(
     statusTallyText({
       rounds: state.rounds || 0,
@@ -4553,7 +4553,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
 // The card's columns, plus the one-column gutter on each side. The card's own
     const gutterL = pickerCard.padLeft - 1;
     const gutterR = pickerCard.padLeft + pickerCard.boxW;
-    // Pass 1 — recede the backdrop by the SAME opacity the card carries, so opening
+    // Pass 1: recede the backdrop by the SAME opacity the card carries, so opening
     // fades the whole scene in and dismissal fades it out together.
     const backDim = pickerCard.opacity != null ? pickerCard.opacity : 1;
     for (let r = 0; r < lines.length; r++) {
@@ -4566,7 +4566,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       if (gutterL >= 0) lines[r] = blankRange(lines[r], gutterL, gutterL + 1);
       if (gutterR < w) lines[r] = blankRange(lines[r], gutterR, gutterR + 1);
     }
-// Pass 2 — composite the card's cell layer over the dimmed backdrop. Every cell of
+// Pass 2: composite the card's cell layer over the dimmed backdrop. Every cell of
     for (let i = 0; i < pickerCard.layer.length; i++) {
       const r = at + i;
       if (r < 0 || r >= lines.length) continue;
@@ -4928,7 +4928,7 @@ function historyFile(sessionId) {
     try { return path.dirname(hncodeConfigFile()); } catch { return path.join(os.homedir(), '.hncode'); }
   })();
   // One directory, one file per session: the id is a hex-ish token, so it is safe as a filename, but it is
-  // sanitised anyway — a session id from an imported file must not be able to name a path.
+  // sanitised anyway: a session id from an imported file must not be able to name a path.
   const safe = String(sessionId || '').replace(/[^A-Za-z0-9_-]/g, '');
   if (!safe) return path.join(dir, 'history.json');
   return path.join(dir, 'history', `${safe}.json`);
@@ -5018,7 +5018,7 @@ export function makeState({ cfg, session, opts }) {
       });
       return true;
     })(),
-// How much of the display-only transcript is written to disk. These rows — a notice, a
+// How much of the display-only transcript is written to disk. These rows: a notice, a
     saveHistory: !(session && session.saveHistory === false),
 // Reasoning is split out because it is the bulk of the cost: a long session's file
     saveThinking: !(session && session.saveThinking === false),
@@ -5095,14 +5095,14 @@ export function makeState({ cfg, session, opts }) {
     running: false,
     spin: 0,
     workMsg: WORKING_MESSAGES[0],   // chosen once per turn
-// (swarm state is set below from the session — see the `swarm:` line after
+// (swarm state is set below from the session: see the `swarm:` line after
     finishAnim: null,   // { start, from, to }
     mouse: true,
     menuOpen: false,
     menuList: [],
     menuSel: 0,
     menuOffset: 0,
-// Inline `@file` candidate list — the same widget as the `/` menu, rendered in
+// Inline `@file` candidate list: the same widget as the `/` menu, rendered in
     mentionOpen: false,
     mentionList: [],
     mentionSel: 0,
@@ -5245,7 +5245,7 @@ export function reconstructChat(s) {
       out.push({ role: 'bash', text: String(sh.cmd || '') });
 // `ok` is null while the command is still running (the entry is written
       if (sh.result) out.push({ role: 'tool_result', text: String(sh.result), failed: sh.ok === false });
-// The `[cmd — done in 1s]` receipt is added to the transcript AFTER the
+// The `[cmd: done in 1s]` receipt is added to the transcript AFTER the
       if (sh.ok === true || sh.ok === false) {
         const ms = (sh.doneAt && sh.ts) ? Math.max(0, sh.doneAt - sh.ts) : 0;
         const label = `${String(sh.cmd || '').split('\n')[0]} — ${sh.ok ? 'done' : 'failed'} in ${fmtDuration(ms)}`;
@@ -5265,8 +5265,8 @@ export function reconstructChat(s) {
   const emitTranscript = (out, a) => {
     for (const row of transcriptByAnchor.get(a) || []) {
       if (!row || typeof row !== 'object') continue;
-      // `pending` is live state — a spinner that ended before the session was closed must
-      // not start spinning again on resume — so it is settled on the way back in.
+      // `pending` is live state: a spinner that ended before the session was closed must
+      // not start spinning again on resume: so it is settled on the way back in.
       out.push(row.pending ? { ...row, pending: false } : { ...row });
     }
   };
@@ -5433,7 +5433,7 @@ export function refreshMenu(state) {
       || (c.aliases || []).includes(m[1].toLowerCase())) : null;
     const argMenu = cmdEntry ? buildArgMenu(cmdEntry, m[2], argCompletionProvider) : [];
     // A command with no completable arguments (a free-form `<title>` or `<path>`)
-    // has nothing to offer, so the menu closes as it always did — but only there.
+    // has nothing to offer, so the menu closes as it always did: but only there.
     state.menuList = argMenu;
     state.menuSel = Math.min(state.menuSel, Math.max(0, state.menuList.length - 1));
     state.menuOpen = state.menuList.length > 0;
@@ -5589,7 +5589,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
 // `swarm_mode` is deliberately absent: swarm is a per-session switch toggled with /swarm,
       if (key === 'tool_allow_external_paths') cfg.allowExternal = v;
       if (key === 'sampling' && !v) {
-        // Off means NONE of them is sent — not their defaults, which is what a provider rejecting them
+        // Off means NONE of them is sent: not their defaults, which is what a provider rejecting them
         // would receive otherwise.
         cfg.temperature = undefined; cfg.topP = undefined; cfg.presencePenalty = undefined;
       }
@@ -5603,11 +5603,11 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       // feature, because a typo in config.toml must not silently change what the agent volunteers.
       if (key === 'affinity') cfg.affinity = resolveAffinity(raw);
       // SAMPLING: a NUMBER, or gone. The generic writer stores the typed string, and `llm.js` sends it
-      // straight into the request — a provider given `"0.3"` rejects it or ignores it.
+      // straight into the request: a provider given `"0.3"` rejects it or ignores it.
       if (key === 'temperature' || key === 'top_p' || key === 'presence_penalty') {
         const field = { temperature: 'temperature', top_p: 'topP', presence_penalty: 'presencePenalty' }[key];
         const n = raw === '' ? null : Number(raw);
-        // Clearing the field removes the parameter, so the provider applies its own default — which is not
+        // Clearing the field removes the parameter, so the provider applies its own default: which is not
         // the same thing as sending 0.
         cfg[field] = n == null || !Number.isFinite(n) ? undefined : n;
       }
@@ -5718,7 +5718,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         caretRow: 0,
         caretCol: 0,
         // `applySetting` writes config.toml AND updates `cfg.webSearchApiKey`, which is the field the tool
-        // reads — so the next search uses the new keys without a restart.
+        // reads: so the next search uses the new keys without a restart.
         onSave: (value) => {
           applySetting('web_search_api_key', String(value == null ? '' : value));
           const count = String(value || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean).length;
@@ -5731,7 +5731,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
 
     case 'settings': {
-// A PICKER, not a screen takeover. Every other chooser in hncode is a picker — /model,
+// A PICKER, not a screen takeover. Every other chooser in hncode is a picker: /model,
       const arg = raw.trim().toLowerCase();
       const tabs = populatedTabs();
       const argTab = tabs.find((t) => t.id === arg);
@@ -5751,7 +5751,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
             // Which tab this row belongs to, for the category filter.
             category: t.id,
             // Carried through to onPick: the key, its kind, and the description the form
-            // needs — none of it belongs on the row.
+            // needs: none of it belongs on the row.
             setKey: d.key,
             setKind: d.kind,
             setHint: tr('setting.hint.' + d.key, d.ui ? d.ui.hint : ''),
@@ -5884,7 +5884,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     }
     case 'set': {
-      // `/set <key> <value>` — the direct path, so any setting is reachable without
+      // `/set <key> <value>`: the direct path, so any setting is reachable without
       // remembering which command owns it. `/set` alone lists what is changed.
       const parts = raw.trim().split(/\s+/).filter(Boolean);
       if (!parts.length) {
@@ -6034,7 +6034,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
             const cur = item.label === cfg.model ? (state.effort && itemOpts.includes(state.effort) ? state.effort : 'off') : (itemOpts.includes(state.effort) ? state.effort : itemOpts.includes('off') ? 'off' : itemOpts[0]);
             return { label: 'Thinking', options: itemOpts, value: cur, focused: false };
           },
-          // Choosing a model has TWO parts here — the model and its thinking level — so a
+          // Choosing a model has TWO parts here: the model and its thinking level: so a
           // CLICK on a row must not close the menu before the level can be clicked.
           clickKeepsOpen: true,
           onFooterPick: (level) => {
@@ -6093,7 +6093,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       if (!opts.length) { appErr(uiText('The current model has no thinking control.')); return; }
       if (raw) {
         const v = raw.toLowerCase();
-// NO VALIDATION against `opts`. The list is what a model is KNOWN to accept — from the catalog,
+// NO VALIDATION against `opts`. The list is what a model is KNOWN to accept: from the catalog,
         setEffort(state, cfg, v);
         persist();
         app(`Thinking effort → ${v}`);
@@ -6115,7 +6115,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     }
     case 'provider': {
-// The provider list is rebuilt in three places — on open, after a delete, and
+// The provider list is rebuilt in three places: on open, after a delete, and
       const providerItems = () => {
         const pr = (cfg.raw && cfg.raw.providers) || {};
         const rows = Object.keys(pr).map((name) => ({
@@ -6232,10 +6232,10 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
                       const protocol = /anthropic/i.test(pit.npm || '') ? 'anthropic' : 'openai';
                       openForm({
                         title: `Add ${pit.label}`,
-// Name is PRE-FILLED with the catalog id but editable — you may
+// Name is PRE-FILLED with the catalog id but editable: you may
                         fields: [
                           // Pre-fill the DISPLAY name (mixed case, e.g. "Deep Infra"),
-                          // not the catalog id — it reads better and the user can edit it.
+                          // not the catalog id: it reads better and the user can edit it.
                           { key: 'name', label: 'Provider Name', value: pit.label || pit.providerId },
                           { key: 'api_key', label: 'API Key', kind: 'mask', value: '' },
                         ],
@@ -6319,15 +6319,15 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
             ],
 // `type` here is the LABEL the form cycles through, so convert the stored
             type: protocolToType(p.protocol || 'openai'),
-// The Type field is SHOWN here — editing a provider is exactly where you
+// The Type field is SHOWN here: editing a provider is exactly where you
             hideType: false,
-// Clicking a Type finishes the edit, like Enter does — the type is the
+// Clicking a Type finishes the edit, like Enter does: the type is the
             typeClickSubmits: true,
             hint: 'Tab next field · ←/→ type · Enter save · Esc cancel',
             onSubmit: (values, type) => {
               if (!values.name) { appErr(uiText('Cancelled: provider name is required.')); return; }
               // The chosen Type arrives as the SECOND arg (`values` holds only the
-              // text fields) — `values.type` was undefined and silently saved 'openai'.
+              // text fields): `values.type` was undefined and silently saved 'openai'.
               const protocol = typeToProtocol(type);
               // Preserve the source flags of the entry being edited (known / catalog),
               // otherwise a rename would silently forget it is a models.dev provider.
@@ -6346,7 +6346,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
                 known: wasKnown,
                 catalog: catalogId,
               };
-// The picker is GONE by now — openForm set `state.picker = null`
+// The picker is GONE by now: openForm set `state.picker = null`
               if (values.name === cfg.provider) {
                 // Re-resolve so a protocol/URL change takes effect on the NEXT turn
                 // instead of waiting for a restart.
@@ -6376,7 +6376,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         saveSession(session);
       }
       
-      // A NEW SESSION OPENS THE SAME WAY STARTUP DOES — with the mark, first.
+      // A NEW SESSION OPENS THE SAME WAY STARTUP DOES: with the mark, first.
       state.chat = startupChat(undefined, { cfg, workspace: state.workspace || cfg.workspace });
       Object.assign(session, { id: sess.newId(), title: '', messages: [], createdAt: Date.now(), rounds: 0, steps: 0, lastTurnMs: 0 });
       // A NEW SESSION HAS NO HISTORY. The list is per session now, so leaving the previous one in place would
@@ -6458,7 +6458,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         onPick: (it) => {
           const meta = list.find((s) => s.id === it.id);
           if (meta) {
-// The list only carries METADATA (no messages — readSessionMeta strips
+// The list only carries METADATA (no messages: readSessionMeta strips
             const full = sess.loadSession(meta.id);
             if (!full) { app(`Could not load session ${meta.id}`); return true; }
             const keepModel = cfg.model;
@@ -6468,7 +6468,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
             cfg.model = keepModel;
             cfg.innerModel = keepInner;
             cfg.provider = keepProvider;
-// The window title follows the session that is now current — `/sessions` swaps the
+// The window title follows the session that is now current: `/sessions` swaps the
             writeWindowTitle(session, stdout);
             state.chat = reconstructChat(session);
 // THE KEYSTROKE HISTORY FOLLOWS THE CONVERSATION. It is stored per session, so switching without
@@ -6573,27 +6573,29 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       return;
     }
     case 'advisor': {
-// THE SECOND MODEL THAT WATCHES. Bare /advisor reports; a name sets it; `off` clears it. Persisted
-      const arg = raw.trim();
+      // A switch over the SECONDARY model, not its own model slot: bare /advisor reports,
+      // on/off toggles `cfg.advisorOn`. The model is `secondary_model` (/secondary-model).
+      const arg = raw.trim().toLowerCase();
       if (!arg) {
-        app(cfg.advisorModel
-          ? `Advisor: ${cfg.advisorModel} — reviews each step. /advisor off to stop.`
-          : uiText('Advisor: off. /advisor <model> to have a second model review each step.'));
+        app(cfg.advisorOn
+          ? `Advisor: on — ${cfg.secondaryModel || uiText('no secondary model set (/secondary-model)')} reviews each step.`
+          : uiText('Advisor: off. /advisor on to have the secondary model review each step.'));
         return;
       }
-      if (arg.toLowerCase() === 'off' || arg.toLowerCase() === 'none') {
-        cfg.advisorModel = '';
-        try { setConfigString('advisor_model', ''); } catch (e) { appErr(`Could not save this setting: ${e.message}`); }
+      if (arg === 'off' || arg === 'none') {
+        cfg.advisorOn = false;
+        try { setConfigString('advisor_on', 'false'); } catch (e) { appErr(`Could not save this setting: ${e.message}`); }
         app(uiText('Advisor: off.'));
         return;
       }
-      if (!(cfg.raw && cfg.raw.models && cfg.raw.models[arg])) {
-        appErr(uiText(`No model named "${arg}". /model lists the pool.`));
+      if (arg === 'on') {
+        if (!cfg.secondaryModel) { appErr(uiText('No secondary model set. /secondary-model picks one first.')); return; }
+        cfg.advisorOn = true;
+        try { setConfigString('advisor_on', 'true'); } catch (e) { appErr(`Could not save this setting: ${e.message}`); }
+        app(`Advisor: on — ${cfg.secondaryModel} reviews each step and may leave one note.`);
         return;
       }
-      cfg.advisorModel = arg;
-      try { setConfigString('advisor_model', arg); } catch (e) { appErr(`Could not save this setting: ${e.message}`); }
-      app(`Advisor: ${arg} — reviews each step and may leave one note.`);
+      appErr(uiText('Usage: /advisor [on|off]'));
       return;
     }
     case 'pause': {
@@ -7031,7 +7033,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     case 'compact': {
       const msgs = session.messages || [];
       if (msgs.length <= 2) { app(uiText('Nothing to compact yet.')); return; }
-// 0 AND 1 ARE VALID ENDS. The check was exclusive, so the hint's own range — `0-1` — was
+// 0 AND 1 ARE VALID ENDS. The check was exclusive, so the hint's own range: `0-1`: was
       const ratio = raw ? parseFloat(raw) : null;
       if (ratio !== null && !(ratio >= 0 && ratio <= 1)) {
         app(uiText('Invalid ratio; use 0-1 (e.g., 0.2 to drop the oldest 20% of messages)'));
@@ -7065,7 +7067,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         // Let Esc abort the summary request (see the escape handler).
         state._compactLlm = llm;
         try {
-// Thinking off, no tools — same reasoning as the automatic path in
+// Thinking off, no tools: same reasoning as the automatic path in
           summary = await llm.requestText([
             {
               role: 'system',
@@ -7096,7 +7098,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         // leaving it there meant the message waited for another Enter press.
         if (state.queued.length) {
           const next = state.queued.shift();
-          // THROUGH `h`: `viewCur` is a `startTUI` binding and does not exist here — the same trap that made
+          // THROUGH `h`: `viewCur` is a `startTUI` binding and does not exist here: the same trap that made
           // `sessHost` throw a few lines above. The host carries the publisher.
           try { if (typeof h.pubStatusField === 'function') h.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ }
           if (next) void submit(next);
@@ -7126,7 +7128,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       saveSession(session);
       // Same formula as everywhere else: messages PLUS the tool schemas.
       state.tokens = estimateMessagesTokens(session.messages, cfg) + (cfg.toolDefTokens || 0);
-// THROUGH `h`, NOT `sessHost`. `dispatch` is module level and has no `sessHost` binding — only the host it
+// THROUGH `h`, NOT `sessHost`. `dispatch` is module level and has no `sessHost` binding: only the host it
       if (typeof h.noteCtxAfterShrink === 'function') h.noteCtxAfterShrink(state.tokens);
       // Same rule as everywhere else: the percentage comes from the number the row prints, not from the
       // estimate. Using `state.tokens` here made a compacted session show `696k/1M` beside 57%.
@@ -7136,7 +7138,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       state.scroll = 0;
       state.running = false;
       state.compacting = false;
-// One transcript row, at the END, recording what happened — "Compaction complete
+// One transcript row, at the END, recording what happened: "Compaction complete
       liveBlock.phase = 'done';
       liveBlock.tokensBefore = estimateMessagesTokens(msgs, cfg);
       liveBlock.tokensAfter = state.tokens;
@@ -7147,7 +7149,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
 // ANYTHING TYPED WHILE THIS RAN BECOMES THE NEXT TURN. The queue is drained by the end of a turn, and a
       if (state.queued.length) {
         const next = state.queued.shift();
-        // THROUGH `h`: `viewCur` is a `startTUI` binding and does not exist here — the same trap that made
+        // THROUGH `h`: `viewCur` is a `startTUI` binding and does not exist here: the same trap that made
         // `sessHost` throw a few lines above. The host carries the publisher.
         try { if (typeof h.pubStatusField === 'function') h.pubStatusField('queued', [...state.queued]); } catch { /* best-effort */ }
         if (next) void submit(next);
@@ -7185,7 +7187,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         });
       };
 
-// A preset only lands in the editor — never written straight to config.toml.
+// A preset only lands in the editor: never written straight to config.toml.
       const items = [
         {
           label: 'Edit current prompt',
@@ -7445,9 +7447,9 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
 
     case 'affinity': {
-// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Five levels, persisted, injected with every request —
+// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Five levels, persisted, injected with every request: 
       const a = raw.toLowerCase().trim();
-// A LEVEL, an old alias, or — with no argument — the next one toward `blunt`, wrapping back to `eager`.
+// A LEVEL, an old alias, or: with no argument: the next one toward `blunt`, wrapping back to `eager`.
       const pickLevel = (word) => {
         const exact = AFFINITY_LEVELS.find((l) => l === word) || AFFINITY_ALIASES[word];
         if (exact) return exact;
@@ -7466,7 +7468,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       cfg.affinity = level;
       cfg.raw.affinity = level;
       // The stored word is English; what the reader is told is localised, because the label is the only part
-      // they did not choose from a menu. `t` reads the message table by key — `uiText` translates a literal.
+      // they did not choose from a menu. `t` reads the message table by key: `uiText` translates a literal.
       const lang = getUiLang();
       app(`${t(lang, 'affinity.label')}: ${t(lang, `affinity.${level}`)} — ${t(lang, `affinity.${level}Hint`)}`);
       return;
@@ -7569,7 +7571,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         for (const c of rows) panel.push(row(c));
         panel.push('');
       }
-      // Anything the groups did not name still has to be reachable — a command missing from this list is a
+      // Anything the groups did not name still has to be reachable: a command missing from this list is a
       // command the user cannot discover, so the remainder is listed rather than dropped.
       const rest = localizedCommands().filter((c) => !shown.has(c.name)).filter(hits);
       if (rest.length) {
@@ -7656,7 +7658,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
     case 'usage': {
       const msgs = session.messages || [];
-// THE SAME ESTIMATOR AS THE GAUGE. This was `JSON.stringify(msgs).length / 3.5` — a third formula,
+// THE SAME ESTIMATOR AS THE GAUGE. This was `JSON.stringify(msgs).length / 3.5`: a third formula,
       const approx = estimateMessagesTokens(msgs, cfg) + (cfg.toolDefTokens || 0);
       const g = C.gray, w = C.white, b = C.bold;
       const u = state.usage || {};
@@ -7733,7 +7735,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const msgs = session.messages || [];
       const g = C.gray, w = C.white, b = C.bold;
 
-      // USER PROMPTS, by the same test `/undo` uses — the harness injects `role: 'user'` notes that are not prompts.
+      // USER PROMPTS, by the same test `/undo` uses: the harness injects `role: 'user'` notes that are not prompts.
       const prompts = msgs.filter((m) => isRealUserPrompt(m)).length;
       const assistants = msgs.filter((m) => m && m.role === 'assistant').length;
 
@@ -8057,7 +8059,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
     case 'btw':
     case 'aside': {
-// A side question, shown in a BOX DOCKED ABOVE THE COMPOSER — kimi's placement.
+// A side question, shown in a BOX DOCKED ABOVE THE COMPOSER: kimi's placement.
       const question = raw.trim();
 
       if (!question) {
@@ -8511,7 +8513,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         else { cfg.trimKeepRatio = v; cfg.raw.trim_keep_ratio = v; }
         app(sub === 'threshold'
           ? `Auto-trim now fires at ${Math.round(v * 100)}% of the context window`
-// Both knobs are shares of the SAME thing — what the model is sent
+// Both knobs are shares of the SAME thing: what the model is sent
           : `Auto-trim now keeps ~${Math.round(v * 100)}% of the tool-result text after trimming`);
         return;
       }
@@ -8668,7 +8670,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         args.childProcess = cp;
         h.notice('Probing the provider with one real request…', 'info');
       }
-// LOADED HERE, NOT AT STARTUP. The doctor reads git, disk, sessions, MCP and the terminal — several hundred
+// LOADED HERE, NOT AT STARTUP. The doctor reads git, disk, sessions, MCP and the terminal: several hundred
       import('./doctor.js')
         .then((m) => Promise.resolve(m.runDoctor(args))
           .then((results) => h.openPanel('hncode — doctor', m.formatDoctor(results, { showOk: showAll, version: VERSION }))))
@@ -8795,7 +8797,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         // A settings change must reach disk at once, or a restart silently reverts it.
         session.saveHistory = state.saveHistory;
         session.saveThinking = state.saveThinking;
-// `persist` — the local wrapper defined near the top of this function — not the bare
+// `persist`: the local wrapper defined near the top of this function: not the bare
         persist();
       } else if (what === 'thinking') {
         state.saveThinking = true;
@@ -9195,7 +9197,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
     }
 
     case 'files': {
-// The walker is tools/ignore.js — the SAME one Grep and Glob use, so the browser can
+// The walker is tools/ignore.js: the SAME one Grep and Glob use, so the browser can
       const filter = raw.trim();
       const cwd = state.cwd || cfg.workspace || process.cwd();
       let files = [];
@@ -9318,7 +9320,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       try {
         entries = pickMd(fs.readdirSync(state.cwd)).sort();
       } catch { entries = []; }
-      // Also look one level down — exports often land in a subdirectory.
+      // Also look one level down: exports often land in a subdirectory.
       const found = [];
       for (const name of entries) found.push(name);
       try {
@@ -9392,7 +9394,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         hint: 'Add notes as `LINE: note` lines. Ctrl+S puts the result in the composer · Esc cancels.',
         text: numbered,
         onSave: (value) => {
-          // NOTES ONLY, back in `source:line — note` form. Lines left untouched carry no note and are
+          // NOTES ONLY, back in `source:line: note` form. Lines left untouched carry no note and are
           // dropped: the paste is the feedback, not a copy of the source.
           const src = isReply ? 'reply' : arg.replace(/\\/g, '/');
           const notes = [];
@@ -9646,7 +9648,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const nameArg = parts[1];
       if (!source) { appErr(uiText('Usage: /import-skill <file.md | owner/repo[/subdir]> [name]')); return; }
     
-      // A repository spec has no extension and carries a slash — a local Markdown path always ends in .md, and a
+      // A repository spec has no extension and carries a slash: a local Markdown path always ends in .md, and a
       // path that does not is not something this command ever accepted.
       const looksLikeRepo = !/\.md$/i.test(source) && /^[\w.-]+\/[\w.-]+/.test(source);
       if (looksLikeRepo) {
@@ -10061,7 +10063,7 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         body = sp === -1 ? '' : parts.slice(sp + 1).trim();
       }
       if (!title) { appErr(uiText('Usage: /feedback <title> | <body>')); return; }
-// The body is EXACTLY what the user typed. Nothing is appended — a report
+// The body is EXACTLY what the user typed. Nothing is appended: a report
       const url = 'https://github.com/NiceHello666/HNCode/issues/new'
         + `?title=${encodeURIComponent(title)}`
         + (body ? `&body=${encodeURIComponent(body)}` : '');
@@ -10244,7 +10246,7 @@ function approveForSession(state, toolName, args) {
 }
 
 // Decide whether a tool call stays inside the workspace. Anything we cannot PROVE
-// is inside asks the user — that is the safe default for YOLO.
+// is inside asks the user: that is the safe default for YOLO.
 function isInsideWorkspace(state, toolName, args) {
   if (!args || typeof args !== 'object') return false;
   switch (toolName) {
@@ -10396,7 +10398,7 @@ async function fetchAndRegisterModels(state, cfg, providerName, h) {
   for (const m of models) {
     const key = modelKey(providerName, m.id);
     // Merge over the SNAPSHOT: the live entries were just deleted, so reading them yields undefined and
-    // the merge folds nothing — every field the source omits (context_length, pricing) would be wiped.
+    // the merge folds nothing: every field the source omits (context_length, pricing) would be wiped.
     const entry = mergeRefreshedModelEntry(providerName, m, prevByKey.get(key));
     cfg.raw.models[key] = entry;
     kept.push({ ...entry, id: m.id });
@@ -10484,7 +10486,7 @@ async function refreshProviderModels(state, cfg, providerName, h) {
         reasoning: m.reasoning,
         reasoningOptions: m.reasoning_options,
         // Pricing, so a refresh does not silently DROP the cost data the first
-        // install wrote — the entries are replaced wholesale below.
+        // install wrote: the entries are replaced wholesale below.
         cost: m.cost,
       };
     });
@@ -10568,7 +10570,7 @@ export function tokenize(str) {
       continue;
     }
     if (c === ESC) {
-      // `CSI code;modifiers:event-type u` — the event type is 1 press, 2 repeat, 3 release. Terminals that do not
+      // `CSI code;modifiers:event-type u`: the event type is 1 press, 2 repeat, 3 release. Terminals that do not
       // send it omit the `:n`, which is why it is optional.
       const ku = /^\x1b\[(\d+)(?:;(\d+))?(?::(\d+))?u/.exec(str.slice(i));
       if (ku) {
@@ -10660,10 +10662,10 @@ export function tokenize(str) {
         const modStr = (rawParams.match(/;(\d+)/) || [])[1];
         const mod = modStr ? parseInt(modStr, 10) - 1 : 0;
         const shift = (mod & 1) !== 0, ctrl = (mod & 4) !== 0;
-// ALT: xterm's modifier bit 2 (value 2). Alt+Arrow is a real chord — the fast
+// ALT: xterm's modifier bit 2 (value 2). Alt+Arrow is a real chord: the fast
         const alt = (mod & 2) !== 0;
         const base = csiName(params, fin);
-// THREE STATES, NOT A BOOLEAN. `undefined` means the terminal did not report an event type at all — a
+// THREE STATES, NOT A BOOLEAN. `undefined` means the terminal did not report an event type at all: a
         const evStr = (rawParams.match(/:(\d+)/) || [])[1];
         const eventType = evStr ? parseInt(evStr, 10) : undefined;
         const modTag = (key) => {
@@ -10837,7 +10839,7 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
       sysText += '\n\n' + THINKING_TAGS_INSTRUCTION;
     }
 
-    // APPEND rather than replace — the safer of the two prompt knobs, and the one to reach
+    // APPEND rather than replace: the safer of the two prompt knobs, and the one to reach
     // for when the built-in prompt already does most of what you want.
     if (cfg.appendSystemPrompt && String(cfg.appendSystemPrompt).trim()) {
       sysText += '\n\n' + String(cfg.appendSystemPrompt).trim();
@@ -10868,7 +10870,7 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
         sysText += '\n\n' + String(cfg.swarmInstructions).trim();
       }
     }
-    // FOCUS MODE has no built-in instruction — the tool filter IS its behaviour — so this
+    // FOCUS MODE has no built-in instruction: the tool filter IS its behaviour: so this
     // is the only place to say anything about it.
     if (state.focus && cfg.focusInstructions && String(cfg.focusInstructions).trim()) {
       sysText += '\n\n' + String(cfg.focusInstructions).trim();
@@ -10910,7 +10912,7 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
     if (state.outputStyle && state.outputStyle.body) {
       sysText += '\n\n' + styleReminder(state.outputStyle);
     }
-// THE TASK LIST — the model's own working state, re-stated each turn.
+// THE TASK LIST: the model's own working state, re-stated each turn.
     const openTodos = (state.todos || []).filter((t) => t && t.status !== 'done');
     if (openTodos.length) {
       sysText += '\n\n' + '<todo-list>\nYour task list. Keep exactly one item in progress, and '
@@ -10930,7 +10932,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     if (session.messages && session.messages.length) {
       for (const m of session.messages) {
         if (m.role === 'system') continue;
-        // Drop an assistant message carrying neither content nor toolCalls — the
+        // Drop an assistant message carrying neither content nor toolCalls: the
         // residue of an old bug.
         if (m.role === 'assistant'
             && !(typeof m.content === 'string' && m.content.trim())
@@ -10950,7 +10952,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     if (cfg.injectTime !== false || cfg.injectPlace !== false || cfg.affinity !== 'off') {
       const { stableEnvBlock, timeEnvBlock } = await import('./agent.js');
       // The place+affinity part is stable for the whole session, so it goes ON the first
-      // user message and stays byte-identical across turns — inside the prompt cache.
+      // user message and stays byte-identical across turns: inside the prompt cache.
       // The time part changes every request, so it goes on the LAST user message, after
       // the cache boundary. Splitting them is what keeps the cached prefix intact.
       const hasStable = cfg.injectPlace !== false || (cfg.affinity && cfg.affinity !== 'off');
@@ -11023,7 +11025,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
 
 // Focus is a ONE-TURN mode: it narrows the toolset for the turn the user set it
     const focusAtTurnStart = !!state.focus;
-// PTC MODE WINS OVER EVERY OTHER FILTER. It exists to make a specific promise — "every tool call goes through
+// PTC MODE WINS OVER EVERY OTHER FILTER. It exists to make a specific promise: "every tool call goes through
     if (state.ptcMode) {
       cfg.toolFilter = ['PTC'];
     } else if (state.vibe) {
@@ -11080,7 +11082,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         }
         
         // Lines to display. A Bash command (or any long argument) is shown in
-        // FULL — collapsing it hid exactly what the user must review.
+        // FULL: collapsing it hid exactly what the user must review.
         const detail = [];
         const rawArg = (args && typeof args === 'object')
           ? (args.command || args.cmd || args.pattern || args.path || args.file_path || args.url || args.query || null)
@@ -11187,7 +11189,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         if (e.text) {
           const now = Date.now();
           // The meter's unit is "tokens that arrived at this instant", so it wants the same
-          // unrounded measure the counter uses — otherwise the rate and the total disagree.
+          // unrounded measure the counter uses: otherwise the rate and the total disagree.
           for (let k = 0, t = estimateTokens(e.text); k < t; k++) tokTimes.push(now);
         }
 // Tool-call ARGUMENTS are model output too (a Write's content, a long
@@ -11242,7 +11244,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
               state._trimmedAt = dropped;
             }
           }
-          // The transcript keeps a RECORD of what happened, with the token counts — that is
+          // The transcript keeps a RECORD of what happened, with the token counts: that is
           // information, not state, and it is what Ctrl+O expands to show the summary.
           viewCur.addChat({
             role: 'compaction', phase: 'done',
@@ -11269,7 +11271,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
         }
         if (e.type === 'data') {
           // A token arrived, so the turn is not stalled. Stamped here rather than in the paint path
-          // because the paint path cannot tell "slow" from "quiet" — only the events can.
+          // because the paint path cannot tell "slow" from "quiet": only the events can.
           state.lastTokenAt = Date.now();
 // Feed the answer text into the paced buffer instead of painting it. The
           sessHost.applyStreamOps(sessHost.streamBuf.pushText(e.text));
@@ -11309,7 +11311,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           state.seenThinking = true;
 // Reasoning goes through the SAME buffer as the answer, so both are paced
           sessHost.applyStreamOps(sessHost.streamBuf.pushReasoning(e.text));
-          // Reasoning is output the model paid for, and it arrives BEFORE the answer —
+          // Reasoning is output the model paid for, and it arrives BEFORE the answer: 
           // leaving it out meant the row sat at zero through the longest part of a turn.
           sessHost.countOutputTokens(estimateTokensFloat(e.text));
           viewCur.renderSoon(); return;
@@ -11484,7 +11486,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
 // The tool is done, so the stall clock starts again from here. Stamping `lastTokenAt` stops the
           state.hasActiveTools = false;
           state.lastTokenAt = Date.now();
-          // AUTOLEARN: count tool results in this turn — a substantial turn is what earns a capture
+          // AUTOLEARN: count tool results in this turn: a substantial turn is what earns a capture
           // turn. `tool_result` is emitted exactly once per executed call.
           state._turnToolCalls = (state._turnToolCalls || 0) + 1;
           // The command stdin mode pointed at has finished. Staying in it would swallow the next typed line into a
@@ -11657,7 +11659,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     try { viewCur.pubStatusField('tasks', Object.values(state.tasks || {}).map((t) => ({ id: t.id || t.taskId || '', kind: t.kind || 'bash', status: t.status || 'running', summary: t.summary || t.description || t.prompt || '', startedAt: t.startedAt || t.startAt || 0, agentId: t.agentId || '' }))); } catch { /* best-effort */ } 
     const liveThink = findLastIn(state.chat, (m) => m.role === 'thinking' && m.pending);
     if (liveThink) liveThink.pending = false;
-// The first turn also names the session. It runs HERE — after the answer is
+// The first turn also names the session. It runs HERE: after the answer is
     if (needsTitle) {
       try {
         await sessHost.generateTitle(text, { makeTitle: sessHost.makeTitle });
@@ -11751,7 +11753,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       const { stripEnvBlock } = await import('./agent.js');
       session.messages = messages
         // THE PROMPT IS REBUILT EVERY TURN, so storing it would keep a stale copy of the
-        // instructions — and a tool definition — in the middle of the transcript.
+        // instructions: and a tool definition: in the middle of the transcript.
         .filter((m) => m && m.role !== 'system' && !m._timestamp)
         .map((m) => (m && m.role === 'user' && typeof m.content === 'string'
           ? { ...m, content: stripEnvBlock(m.content) }
@@ -11790,7 +11792,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       wordFrom,
       wordTo: 'turn took',
       // The morph renders `[` + word + tail, so the tail is the space after the word, the
-      // time, the token count and the closing bracket — nothing else.
+      // time, the token count and the closing bracket: nothing else.
       tail: ` ${elapsedTail(turnMs, state.turnOutputTokens)}]`,
     };
     const animStart = Date.now();
@@ -11838,7 +11840,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     }
 // THE DESKTOP CUE. A long turn runs while the reader is in another window, so the
     // The desktop cue fires only when the turn is REALLY over: nothing queued, no goal
-    // continuing, no capture turn pending — otherwise the next turn starts immediately
+    // continuing, no capture turn pending: otherwise the next turn starts immediately
     // and the notification lies about the agent being done.
     const goalActive = String(state.objective || '').trim() && !state.goalPaused;
     if (cfg.turnNotify !== false && !state._userInterrupted && !state._turnFailed
@@ -11877,7 +11879,7 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
       if (state._goalSeen !== goalNow) { state._goalRounds = 0; state._goalSeen = goalNow; }
       state._goalRounds = (state._goalRounds || 0) + 1;
       state._goalTurns = 1;
-// ONE LINE IN THE TRANSCRIPT, not the whole instruction. The prompt below is long — it names the goal, says
+// ONE LINE IN THE TRANSCRIPT, not the whole instruction. The prompt below is long: it names the goal, says
       viewCur.addChat({
         role: 'system',
         text: `[goal] continuing (${state._goalRounds})`,
@@ -11970,7 +11972,7 @@ const BIDI_AND_INVISIBLE = /[\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF
 
 export function sanitizeTitle(text) {
   let s = String(text == null ? '' : text);
-  // Controls first: anything below 0x20 except nothing — a tab reads as noise in a title too —
+  // Controls first: anything below 0x20 except nothing: a tab reads as noise in a title too: 
   // plus DEL and the C1 range a terminal may act on.
   s = s.replace(/[\u0000-\u001F\u007F-\u009F]/g, '');
   s = s.replace(BIDI_AND_INVISIBLE, '');
@@ -12068,7 +12070,7 @@ export async function startTUI(opts) {
   if (!cfg.model || !cfg.innerModel) {
     // Model not set yet - use default or prompt user
     if (!cfg.model) {
-    // NOT a return: a fresh install has no model yet, and the advice is `/model` — which needs the
+    // NOT a return: a fresh install has no model yet, and the advice is `/model`: which needs the
     // prompt this function is about to build. Flagged instead, and reported once the TUI is up.
     modelMissing = true;
     }
@@ -12112,7 +12114,7 @@ export async function startTUI(opts) {
     const fromEnv = enabledExperiments({ raw: {} }, process.env);
     if (fromEnv.length) notice(`Experiments from environment: ${fromEnv.join(', ')}`);
   }
-// The startup palette: what config says, else `auto` — the brand palette, and the theme
+// The startup palette: what config says, else `auto`: the brand palette, and the theme
   setTheme(cfg.raw && hasTheme(cfg.raw.theme) ? cfg.raw.theme : 'auto');
 
 // Live argument completions for the composer menu. /effort completes from the
@@ -12143,7 +12145,7 @@ export async function startTUI(opts) {
     state.chat = reconstructChat(session);
     state._bootSkipComposer = true;
   } else {
-    // THE STARTUP MARK goes FIRST — see `startupChat`.
+    // THE STARTUP MARK goes FIRST: see `startupChat`.
     state.chat = startupChat(undefined, { cfg, workspace: cfg.workspace });
     state._bootSkipComposer = false;
   }
@@ -12503,7 +12505,7 @@ export async function startTUI(opts) {
         const edited = fs.readFileSync(tmp, 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '');
         result = { ok: true, saved: true, text: edited };
       } else {
-        // :q with no write — keep the composer exactly as it was.
+        // :q with no write: keep the composer exactly as it was.
         result = { ok: true, saved: false, text: String(text || '') };
       }
     } catch (e) {
@@ -12730,7 +12732,7 @@ export async function startTUI(opts) {
         session.title = String((values && values.title) || '').slice(0, 200);
         state.sessionTitle = session.title;
         try { saveSessionSoon(session); } catch { /* the next save carries it */ }
-        // The terminal's title belongs to the session, so renaming here has to reach it too — otherwise the tab
+        // The terminal's title belongs to the session, so renaming here has to reach it too: otherwise the tab
         // keeps the old name until something else happens to write it.
         try { writeWindowTitle(session, stdout); } catch { /* the title is decoration */ }
         renderFrame();
@@ -12792,7 +12794,7 @@ export async function startTUI(opts) {
       onSave: spec.onSave || null,
 // A SELECTION, for the mouse. `anchor` is where a drag started and `head` is where it is now; they are
       sel: null,
-      // True while the button is down and the pointer is moving — the drag that defines the selection.
+      // True while the button is down and the pointer is moving: the drag that defines the selection.
       dragging: false,
     };
     state.panel = null; state.picker = null; state.pickerQuery = ''; state.pickerCategory = null; state.form = null;
@@ -12933,7 +12935,7 @@ export async function startTUI(opts) {
 
     out.push('---------');
     out.push('Enter  approve once      Ctrl+A  approve for this session      Esc  reject');
-    // The panel takes the keyboard while it is open, so how to leave it matters — and that a DECISION can still be made
+    // The panel takes the keyboard while it is open, so how to leave it matters: and that a DECISION can still be made
     // from here is the part a person would not otherwise guess. The body is read-only: this is a review, not an edit.
     out.push('↑/↓ scroll · PgUp/PgDn page · Esc closes the panel, then Esc again rejects');
     return out;
@@ -12962,7 +12964,7 @@ export async function startTUI(opts) {
     stdout,
   });
 
-// The session, as an object rather than a pile of closure variables. It HOLDS `state` — not
+// The session, as an object rather than a pile of closure variables. It HOLDS `state`: not
 /** Start teammates. */
 /** Record a teammate's live action on the panel, if one is open. */
   function teamPanelNoteActivity(stream) {
@@ -13062,14 +13064,14 @@ export async function startTUI(opts) {
         return takePluginNotices();
       } catch (e) { return [{ level: 'error', text: (e && e.message) || String(e) }]; }
     },
-    // `/move` rebinds the closure's session, so every later save writes the new one — and the title bar follows.
+    // `/move` rebinds the closure's session, so every later save writes the new one: and the title bar follows.
     replaceSession: (next) => { session = next; state.session = next; sessHost.session = next; writeWindowTitle(next, stdout); try { sessHost.persistState(); } catch { /* the move already succeeded */ } },
     persistState: () => sessHost.persistState(),
     noteCtxAfterShrink: (tokens) => noteCtxAfterShrink(tokens),
 // THE QUEUE'S LIVE VIEW. `/team msg` and the steer path push the new queue list to a watching
     pubStatusField: (field, value) => { try { sessHost.pubStatusField(field, value); } catch { /* best effort */ } },
     // /model's footer recompute, reached from module-level dispatch through the host (see the note
-    // on the call site — sessHost here is a ReferenceError).
+    // on the call site: sessHost here is a ReferenceError).
     refreshPickerFooter: () => refreshPickerFooter(),
     startCollab: (opts) => startCollab(opts),
     stopCollab: () => stopCollab(),
@@ -13154,7 +13156,7 @@ export async function startTUI(opts) {
   installGoalStore({
     get: () => state.objective || '',
     // WHO SET IT MATTERS. `/goal set` writes with owner 'user'; this tool writes with 'agent'. The tool reads the owner
-    // back to refuse replacing or clearing a goal the person set — see src/tools/goal.js.
+    // back to refuse replacing or clearing a goal the person set: see src/tools/goal.js.
     set: (goal, owner) => {
       state.objective = String(goal || '');
       state.goalOwner = owner === 'user' ? 'user' : 'agent';
@@ -13164,7 +13166,7 @@ export async function startTUI(opts) {
     },
     owner: () => state.goalOwner || 'agent',
     // STANDING DOWN IS NOT ERASING. The tool's `clear` against a user-set goal pauses the loop and leaves the
-    // objective exactly as written — the user decides whether the work is finished.
+    // objective exactly as written: the user decides whether the work is finished.
     pause: () => {
       state.goalPaused = true;
       try { sessHost.persistState(); } catch { /* the flag still holds for this turn */ }
@@ -13512,7 +13514,7 @@ export async function startTUI(opts) {
       return;
     }
 
-// `k` — kill the selected member. The abort controller fires and the run unwinds.
+// `k`: kill the selected member. The abort controller fires and the run unwinds.
     if (res.action === 'kill') {
       try {
         const stopped = stopTeammate(p.teamName, res.name);
@@ -13525,7 +13527,7 @@ export async function startTUI(opts) {
       return;
     }
 
-    // `s` — ask it to stop GRACEFULLY. It may refuse if it is mid-task, which is the reason this exists
+    // `s`: ask it to stop GRACEFULLY. It may refuse if it is mid-task, which is the reason this exists
     // beside `k`: killing a member halfway through a write leaves the file half-written.
     if (res.action === 'shutdown') {
       try {
@@ -13546,7 +13548,7 @@ export async function startTUI(opts) {
       return;
     }
 
-    // `p` — prune every idle member. With five idle teammates the roster is mostly noise.
+    // `p`: prune every idle member. With five idle teammates the roster is mostly noise.
     if (res.action === 'prune') {
       const names = Array.isArray(res.names) ? res.names : [];
       if (!names.length) {
@@ -13565,7 +13567,7 @@ export async function startTUI(opts) {
       return;
     }
 
-// `m` — cycle the selected member's permission mode: ask → auto → yolo → ask.
+// `m`: cycle the selected member's permission mode: ask → auto → yolo → ask.
     if (res.action === 'cycleMode') {
       try {
         const order = ['ask', 'auto', 'yolo'];
@@ -13893,7 +13895,7 @@ export async function startTUI(opts) {
 // Start the PowerShell clipboard helper now: its cold start is seconds long,
   setTimeout(warmClipboard, 0);
   setTip(state);
-// Fill the git badge — asynchronously, AFTER the first paint. It used to run
+// Fill the git badge: asynchronously, AFTER the first paint. It used to run
   refreshGitInfo(state, { force: true });
 // THE BOOT FADE STARTS AT THE FIRST FRAME THAT CAN SHOW IT. `_bootAt` used to be
   state._bootArm = true;
@@ -13980,7 +13982,7 @@ export async function startTUI(opts) {
   void lastScheduleCheck;
   const spinTimer = setInterval(() => {
     if (!state.running) return;
-// Monotonic tick counter — do NOT wrap it at SPINNER.length, or the
+// Monotonic tick counter: do NOT wrap it at SPINNER.length, or the
     state.spin = (state.spin || 0) + 1;
 // Coalesced like every other repaint trigger: a direct paintNow here ran a
     renderSoon();
@@ -14028,7 +14030,7 @@ export async function startTUI(opts) {
 
   const TOK_WINDOW_MS = 1000;
   const tokTimer = setInterval(() => {
-// FROZEN MEANS FROZEN — AND ONLY AFTER THE TURN ENDS. A turn's last window count is
+// FROZEN MEANS FROZEN: AND ONLY AFTER THE TURN ENDS. A turn's last window count is
     if (state._tokFrozen) return;
     const times = state._tokTimes;
     if (!times || !times.length) {
@@ -14193,7 +14195,7 @@ export async function startTUI(opts) {
       if (q && q.freeText) {
         qs.editing = 'other';
         // THE RECORDED TEXT for THIS question: `otherText` is shared by every question, so it holds whichever
-        // answer was edited most recently — or nothing, once submitting cleared it.
+        // answer was edited most recently: or nothing, once submitting cleared it.
         qs.editingText = (back && back.otherText) || '';
         qs.otherText = qs.editingText;
         qs.editingCaret = qs.editingText.length;
@@ -14329,7 +14331,7 @@ export async function startTUI(opts) {
 
 // CTRL+CLICK on a collapsed paste expands it in place.
         if (t && t.ctrl) {
-          // `idx` is already the input index, so the helper does not convert again — see its comment.
+          // `idx` is already the input index, so the helper does not convert again: see its comment.
           const expanded = expandPasteMarkerAt(state, idx, () => refreshMenu(state));
           if (expanded) { renderFrame(); return true; }
         }
@@ -14410,7 +14412,7 @@ export async function startTUI(opts) {
         const f = state.form;
         f.fieldIdx = (f.fields || []).length;
         f.type = hb.option;
-// A click on the Type is the LAST decision in this form, so it submits — the
+// A click on the Type is the LAST decision in this form, so it submits: the
         if (f.typeClickSubmits) {
           const values = {};
           for (const fl of f.fields || []) values[fl.key] = String(fl.value || '').trim();
@@ -14474,7 +14476,7 @@ export async function startTUI(opts) {
           return true;
         }
         if (cur.multiSelect) {
-          // Toggle, exactly like Space — do NOT advance; multi-select needs an
+          // Toggle, exactly like Space: do NOT advance; multi-select needs an
           // explicit Enter to confirm.
           if (qs.picked.has(hb.index)) qs.picked.delete(hb.index); else qs.picked.add(hb.index);
           renderFrame();
@@ -14500,7 +14502,7 @@ export async function startTUI(opts) {
   function handleMouse(t) {
 
     state._lastMouse = t;
-// Every branch below maps the pointer through geometry `composeFrame` produced —
+// Every branch below maps the pointer through geometry `composeFrame` produced: 
     flushFrame();
     if (t.key === 'mousedown') {
       const hb = hitAt(t);
@@ -14700,7 +14702,7 @@ export async function startTUI(opts) {
       return;
     }
     if (t.key === 'mouseup') {
-      // THE RELEASE ENDS ANY EDITOR DRAG. The selection stays on screen — only `dragging` clears, so the next
+      // THE RELEASE ENDS ANY EDITOR DRAG. The selection stays on screen: only `dragging` clears, so the next
       // press starts a new anchor rather than extending the old one.
       if (state.editor && state.editor.dragging) { editorEndDrag(); return; }
       state._mouseDownPos = null;
@@ -14748,7 +14750,7 @@ export async function startTUI(opts) {
       return;
     }
   }
-// `allowHidden` is for an EXPLICIT action the user just asked for — the
+// `allowHidden` is for an EXPLICIT action the user just asked for: the
   function selectionText(allowHidden = false) {
     const sel = state.selection;
     if (!sel || !sel.anchor || !sel.head) return '';
@@ -14775,7 +14777,7 @@ export async function startTUI(opts) {
       else if (r === end.row) { c0 = 0; c1 = end.col + 1; }
       else { c0 = 0; c1 = Infinity; }
 
-// COLUMN 0 IS NEVER PART OF THE SELECTION, exactly as in the highlight — see `highlightAnsiRange`.
+// COLUMN 0 IS NEVER PART OF THE SELECTION, exactly as in the highlight: see `highlightAnsiRange`.
       const sliced = slicePlainByCol(plain, Math.max(c0, 1), c1);
       const clean = sliced
         .replace(/<\/?thinking\b[^>]*>/gi, '')
@@ -14924,7 +14926,7 @@ export async function startTUI(opts) {
       renderFrame();
       return;
     }
-    // Fast path failed — only fall back to the slow warm-helper reader when this
+    // Fast path failed: only fall back to the slow warm-helper reader when this
     // is a full paste (Ctrl+Shift+V), not a right-click quick paste.
     if (fastPathOnly) {
       notice(uiText('Clipboard empty or unavailable'), 'error');
@@ -15103,7 +15105,7 @@ export async function startTUI(opts) {
     return keybindings;
   }
 
-// WHICH KEYS ACCELERATE WHEN HELD. Anything that MOVES — the caret, the selection, the cursor — and
+// WHICH KEYS ACCELERATE WHEN HELD. Anything that MOVES: the caret, the selection, the cursor: and
   const REPEATABLE_KEYS = new Set([
     'backspace', 'delete', 'left', 'right', 'up', 'down',
     'home', 'end', 'pageup', 'pagedown', 'c-left', 'c-right', 'c-up', 'c-down',
@@ -15321,7 +15323,7 @@ export async function startTUI(opts) {
         if (qs.editing === 'other') qs.otherText = qs.editingText || '';
         else if (qs.editing === 'supplement') qs.supplement = qs.editingText || '';
         qs.editing = null;
-        // Tab is the OTHER way to leave a question, so it has to remember too — otherwise switching back with
+        // Tab is the OTHER way to leave a question, so it has to remember too: otherwise switching back with
         // Shift+Tab showed the first option again even though the previous answer was still recorded.
         const total0 = qs.items.length;
         if (qs.index < total0) {
@@ -15459,7 +15461,7 @@ export async function startTUI(opts) {
             .filter(Boolean);
           const typed = (qs.otherText || '').trim();
           if (typed) labels.push(typed);
-// NOTHING PICKED IS NOT AN ANSWER — say so instead of advancing.
+// NOTHING PICKED IS NOT AN ANSWER: say so instead of advancing.
           if (!labels.length) {
             appErr(uiText('Pick at least one option with Space, or type an answer under Other.'));
             renderFrame();
@@ -15490,7 +15492,7 @@ export async function startTUI(opts) {
     if (state.confirmExit) { state.confirmExit = false; if (confirmTimer) clearTimeout(confirmTimer); }
 
 
-// Ctrl+Up / Ctrl+Down — scroll the AI output area, ALWAYS (independent of the
+// Ctrl+Up / Ctrl+Down: scroll the AI output area, ALWAYS (independent of the
     if (t.key === 'c-up' || t.key === 'c-down') {
       if (!(state.picker || state.form || state.panel || state.editor || state.question || state.menuOpen)) {
         scrollChat(state, t.key === 'c-up' ? wheelStep(state, "c") : -wheelStep(state, "c"));
@@ -15509,7 +15511,7 @@ export async function startTUI(opts) {
       return;
     }
 
-// Ctrl+L — expand / collapse the plugin log block(s). The last one is the
+// Ctrl+L: expand / collapse the plugin log block(s). The last one is the
     if (t.key === 'alt-r') {
       // Only when nothing owns the keyboard: a picker or a dialog has its own meaning for R.
       if (!(state.picker || state.form || state.panel || state.editor || state.question || state.menuOpen)) {
@@ -15569,7 +15571,7 @@ export async function startTUI(opts) {
         return;
       }
     }
-// Ctrl+R — REVERSE SEARCH through the prompt history. ↑↓ walks the list one entry at a time; this
+// Ctrl+R: REVERSE SEARCH through the prompt history. ↑↓ walks the list one entry at a time; this
     if (t.key === 'c-r' && !state.picker && !state.form && !state.panel && !state.editor && !state.question && !state.menuOpen) {
       const hist = Array.isArray(state.history) ? state.history.filter((x) => x && x.trim()) : [];
       if (!hist.length) {
@@ -15605,9 +15607,9 @@ export async function startTUI(opts) {
       renderFrame();
       return;
     }
-    // Ctrl+A — SELECT ALL of the composer. An ordinary editor key, and its absence was conspicuous:
+    // Ctrl+A: SELECT ALL of the composer. An ordinary editor key, and its absence was conspicuous:
 
-// Ctrl+A — SELECT ALL of the composer. An ordinary editor key, and its absence was conspicuous:
+// Ctrl+A: SELECT ALL of the composer. An ordinary editor key, and its absence was conspicuous:
     if (t.key === 'c-a' && !state.approvalPending && !state.editor) {
       const cur = state.input || '';
       if (!cur) {
@@ -15625,7 +15627,7 @@ export async function startTUI(opts) {
       return;
     }
 
-// Ctrl+X / Ctrl+Shift+X — CUT. Removes the composer's selected text (or the
+// Ctrl+X / Ctrl+Shift+X: CUT. Removes the composer's selected text (or the
     if (t.key === 'c-x' || t.key === 'c-s-x') {
       const cur = state.input || '';
       const sel = state.composerSel;
@@ -15744,7 +15746,7 @@ export async function startTUI(opts) {
         const id = fg.detach();
         if (id) {
           // The hook is gone once the command has been handed to the background: leaving it set made a SECOND
-          // Ctrl+B call `detach` again, get null, and do nothing at all — which read as the shortcut being broken.
+          // Ctrl+B call `detach` again, get null, and do nothing at all: which read as the shortcut being broken.
           try { state.agent.ctx._foreground = null; } catch { /* the agent may already be gone */ }
           notice(`Moved to background: ${id}`, 'info');
           renderFrame();
@@ -15752,7 +15754,7 @@ export async function startTUI(opts) {
         }
       }
       // SAY SO. Ctrl+B with no foreground command used to fall through silently, so there was no way to tell "the
-      // shortcut is broken" from "nothing was running" — and a steer arriving mid-turn made that confusion easy.
+      // shortcut is broken" from "nothing was running": and a steer arriving mid-turn made that confusion easy.
       notice(state.running
         ? uiText('Nothing to background — no command is running in the foreground')
         : uiText('Nothing to background — the agent is idle'), 'error');
@@ -15827,7 +15829,7 @@ export async function startTUI(opts) {
     }
 
     const overlayForKey = state.picker || state.form || state.panel || state.menuOpen || state.editor;
-// ALT+LEFT / ALT+RIGHT — the codex fast agent switch. Cycles through the RUNNING subagents,
+// ALT+LEFT / ALT+RIGHT: the codex fast agent switch. Cycles through the RUNNING subagents,
     if ((t.key === 'm-left' || t.key === 'm-right') && !state.editor && !overlayForKey) {
       const runs = listRuns();
       if (!runs.length) {
@@ -16447,7 +16449,7 @@ export async function startTUI(opts) {
         renderFrame();
         return;
       }
-      // The @ candidate list scrolls its own selection, exactly like /menu —
+      // The @ candidate list scrolls its own selection, exactly like /menu: 
       // otherwise a wheel notch scrolled the transcript behind an open list.
       if (state.mentionOpen && state.mentionList.length) {
         const n = state.mentionList.length;
@@ -16614,7 +16616,7 @@ export async function startTUI(opts) {
         renderFrame();
         return;
       }
-// `_repeat` is how many times the held key stands for — see the note in `handleKey`. A held backspace
+// `_repeat` is how many times the held key stands for: see the note in `handleKey`. A held backspace
       const times = Math.max(1, Math.min(REPEAT_MAX, t._repeat || 1));
       for (let nth = 0; nth < times; nth++) {
         const sel = state.composerSel;
@@ -16628,7 +16630,7 @@ export async function startTUI(opts) {
           if (mk) {
             state.input = state.input.slice(0, mk.start) + state.input.slice(mk.end);
             state.caret = mk.start;
-            // `id` is null for a DAMAGED fragment — there is no paste behind it.
+            // `id` is null for a DAMAGED fragment: there is no paste behind it.
             if (mk.id != null) state.pastes.delete(mk.id);
           } else {
             state.input = state.input.slice(0, state.caret - 1) + state.input.slice(state.caret);
@@ -16660,7 +16662,7 @@ export async function startTUI(opts) {
           const mk = adjacentPasteMarker(state.input, state.caret, 1);
           if (mk) {
             state.input = state.input.slice(0, mk.start) + state.input.slice(mk.end);
-            // `id` is null for a DAMAGED fragment — there is no paste behind it.
+            // `id` is null for a DAMAGED fragment: there is no paste behind it.
             if (mk.id != null) state.pastes.delete(mk.id);
           } else if (state.caret < state.input.length) {
             state.input = state.input.slice(0, state.caret) + state.input.slice(state.caret + 1);
@@ -16683,7 +16685,7 @@ export async function startTUI(opts) {
       renderFrame(); return;
     }
     if (t.ch) {
-// `!` on an EMPTY prompt toggles shell mode instead of being inserted — the
+// `!` on an EMPTY prompt toggles shell mode instead of being inserted: the
       if (t.ch === '!' && state.inputMode !== 'bash' && state.input.length === 0) {
         state.inputMode = 'bash';
         state.composerSel = null;
@@ -16852,7 +16854,7 @@ function wheelStep(state, family) {
     state._goalTurns = 0;
     state._turnFailed = false;   // a fresh turn has not failed yet
     // A NEW TURN CLEARS THE INTERRUPT FLAG. It exists to stop the goal restarting the turn the user just stopped, so
-    // leaving it set would block every later restart — one Esc would silently retire the goal for good.
+    // leaving it set would block every later restart: one Esc would silently retire the goal for good.
     state._userInterrupted = false;
     state.historyIdx = -1;
     // The draft belongs to the history walk that just ended; the next ↑ starts fresh.
@@ -16923,7 +16925,7 @@ function wheelStep(state, family) {
     if (state.running) {
       const hadQueued = Array.isArray(state.queued) && state.queued.length > 0;
       state.queued.push(text);
-      // A QUEUE PANEL THAT JUST APPEARED UNFOLDS IN — stamped only on the transition from
+      // A QUEUE PANEL THAT JUST APPEARED UNFOLDS IN: stamped only on the transition from
       // empty to non-empty, so queueing a second message does not restart the animation.
       if (!hadQueued) state._queueOpenAt = Date.now();
 // QUEUED, not steered: the message waits and becomes its own turn once
@@ -16935,7 +16937,7 @@ function wheelStep(state, family) {
     await runAgent(text);
   }
 
-// `!command` — run a shell command directly, without the model.
+// `!command`: run a shell command directly, without the model.
   async function runShellCommand(cmd) {
     const started = Date.now();
 // Echo the command as a dedicated `bash` role so the transcript renders it
@@ -17030,7 +17032,7 @@ function wheelStep(state, family) {
 
   /** Release every held-back table tail. Called only from flushStream. */
   function releaseHoldback() {
-    // Only the newest assistant bubble can carry a hold — walking all of `state.chat` measured
+    // Only the newest assistant bubble can carry a hold: walking all of `state.chat` measured
     // 290ms over 50 flushes on a 200k-row session for the same tail-only check as session-host.
     for (let i = state.chat.length - 1; i >= 0; i--) {
       const row = state.chat[i];
@@ -17164,7 +17166,7 @@ function titleFromPrompt(text) {
     if (!asked) return;
     let raw = '';
     // 64 tokens is enough once thinking is off, but a model that answers in prose
-    // can still be cut off — so escalate once rather than give up.
+    // can still be cut off: so escalate once rather than give up.
     for (const budget of [64, 256]) {
       try {
         const titleCfg = { ...cfg, temperature: 0.2, maxOutputTokens: budget };
@@ -17176,14 +17178,14 @@ function titleFromPrompt(text) {
           { role: 'user', content: `The entry message is:\n${asked}` },
         ], { noReasoning: true, noTools: true });
         if (got) { raw = got; break; }
-        // '' means "hit the output cap" — a bigger budget may still land it.
+        // '' means "hit the output cap": a bigger budget may still land it.
         // null means the request itself failed; retrying the same way is pointless.
         if (got === null) break;
       } catch { raw = ''; break; }
     }
     const title = cleanTitle(raw);
     if (!title) return;
-// THE NAME MUST STILL BE FREE. The naming request takes seconds, and the title band is clickable — a name
+// THE NAME MUST STILL BE FREE. The naming request takes seconds, and the title band is clickable: a name
     if (session.title) return;
     session.title = title;
     try { saveSession(session); } catch { /* the title is cosmetic; never fail a turn over it */ }
@@ -17191,7 +17193,7 @@ function titleFromPrompt(text) {
     notice(`Auto-generated title: "${title}"`);
   }
 
-// The one-shot namer. Sentence-case, 3-7 words, with worked examples — a bare
+// The one-shot namer. Sentence-case, 3-7 words, with worked examples: a bare
   const TITLE_PROMPT = 'You name coding-agent sessions. Reply with ONLY the title: one line, 3 to 7 words, sentence case (capitalize only the first word and proper nouns), at most 50 characters. No quotes, no trailing punctuation, no "Title:" label, no explanation.\n'
     + '\n'
     + 'Capture the main topic or goal so the user recognises the session in a list.\n'
@@ -17262,10 +17264,10 @@ function titleFromPrompt(text) {
     stdout.write('\x1b[<u\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l');
     stdout.write(alternateScreen(false));
     stdout.write(showCursor());
-// THE WINDOW TITLE COMES BACK DOWN. We wrote `HNCode — <session>` over whatever the shell had,
+// THE WINDOW TITLE COMES BACK DOWN. We wrote `HNCode: <session>` over whatever the shell had,
     try { clearWindowTitle(stdout); } catch { /* cosmetic */ }
     // The TUI no longer owns stdout, so plugin logging goes back to the console. Without this a later
-    // load — a second /reload, or a command run after the screen is released — would be swallowed.
+    // load: a second /reload, or a command run after the screen is released: would be swallowed.
     try { setPluginLoggerTui(false); } catch { /* the logger is best-effort */ }
     const id = session && session.id;
     const work = session && session.workspace;
@@ -17311,7 +17313,7 @@ function quit() {
   finish();
 }
   process.on('SIGWINCH', () => renderFrame());
-// Windows never delivers SIGWINCH — Node reports tty resizes there (and on
+// Windows never delivers SIGWINCH: Node reports tty resizes there (and on
   if (process.stdout.isTTY) process.stdout.on('resize', () => renderFrame());
   process.on('SIGINT', () => quit());
 

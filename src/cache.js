@@ -1,4 +1,4 @@
-// Prompt caching — explicit cache breakpoints for long, stable prefixes.
+// Prompt caching: explicit cache breakpoints for long, stable prefixes.
 //
 // Why this is worth doing: an agent resends the whole conversation every turn,
 // and the prefix (system prompt + tool definitions + early messages) is
@@ -7,14 +7,14 @@
 // explicit breakpoints only the providers that cache automatically benefit.
 //
 // Protocol differences:
-//   * anthropic — explicit: mark up to N breakpoints with
+//   * anthropic: explicit: mark up to N breakpoints with
 //     `cache_control: { type: "ephemeral" }`. Anthropic caches everything UP TO
 //     and INCLUDING a marked block, so the LAST breakpoint should sit at the end
 //     of the stable prefix. The minimum cacheable prefix is model-dependent
 //     (~1024 tokens); marking a shorter prefix is a no-op, not an error.
-//   * openai — automatic for prompts over ~1024 tokens on supporting models. A
+//   * openai: automatic for prompts over ~1024 tokens on supporting models. A
 //     stable `prompt_cache_key` improves routing; keys must not vary per request.
-//   * everything else — no-op. Unknown providers are left untouched: sending an
+//   * everything else: no-op. Unknown providers are left untouched: sending an
 //     unsupported `cache_control` field can 400 some gateways.
 //
 // The cache is only useful when the prefix is STABLE, so the helpers here take
@@ -77,8 +77,8 @@ let _prefixDecision = { key: '', cacheable: false };
 // Marking the tail first and working backwards keeps the total <= MAX_BREAKPOINTS.
 //
 // `cacheEnd` is the index of the last message that belongs to the stable prefix,
-// counted by the CALLER. The agent loop knows it exactly — everything before that
-// index was already sent in an earlier request of this turn — so passing it beats
+// counted by the CALLER. The agent loop knows it exactly: everything before that
+// index was already sent in an earlier request of this turn: so passing it beats
 // any guess made from the message count here.
 export function withAnthropicCache(body, opts = {}) {
   if (!body || typeof body !== 'object') return body;
@@ -107,7 +107,7 @@ export function withAnthropicCache(body, opts = {}) {
   if (Array.isArray(out.messages) && out.messages.length) {
     // The caller's boundary when it has one; otherwise fall back to counting off
     // the tail. A caller's value ABOVE the last index means the array grew after it
-    // was taken, so it is clamped to the end rather than rejected — the prefix it
+    // was taken, so it is clamped to the end rather than rejected: the prefix it
     // describes is still the stable one, it just no longer reaches the tail.
     const n = out.messages.length;
     const end = Number.isInteger(opts.cacheEnd)
@@ -117,7 +117,7 @@ export function withAnthropicCache(body, opts = {}) {
     // saying "nothing has been sent yet", so every message in this request is new.
     if (end >= 0 && end < n) {
       // Only worth a breakpoint once the prefix is long enough to cache. Memoized
-      // on the length fingerprint; a cold decision uses ~4 chars/token — exact for
+      // on the length fingerprint; a cold decision uses ~4 chars/token: exact for
       // ASCII code and prose, conservative for CJK (whose real token count is
       // HIGHER than chars/4, so a marked prefix is always truly cacheable). Being
       // wrong on the other side is a harmless no-op: the provider ignores a

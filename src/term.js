@@ -53,7 +53,7 @@ export function strWidth(s) {
 // cursor positioning and line wrapping so an I-shaped (insert) caret lines up.
 // Source of truth: Unicode wide ranges + a small set of CJK-fused symbol glyphs.
 //
-// PERFORMANCE (this is the hottest function in the whole TUI — a profile of a
+// PERFORMANCE (this is the hottest function in the whole TUI: a profile of a
 // 500-message transcript streaming markdown put ~48% of samples in this plus
 // clusterWidth/clusterGlyphWidth/isWideByDefault):
 //   * a printable-ASCII fast path returns the length immediately. Agent output
@@ -82,11 +82,11 @@ export function visualWidth(s) {
   // ANSI ESCAPES ARE NOT GLYPHS.
   //
   // This measured the raw string, so every colour sequence counted as its own characters:
-  // `col('● ', orange)` — `ESC[38;2;240;160;80m` + `● ` + `ESC[0m` — came out TWENTY-TWO
+  // `col('● ', orange)`: `ESC[38;2;240;160;80m` + `● ` + `ESC[0m`: came out TWENTY-TWO
   // columns wide instead of two. Every styled row in the frame was therefore measured far
   // wider than it draws, which put `fitAnsi` short, pushed the scrollbar off the edge, and
   // made the row/column arithmetic in the mouse mapping disagree with the screen by however
-  // much styling that row happened to carry — an offset that changes from place to place.
+  // much styling that row happened to carry: an offset that changes from place to place.
   const plain = ESC_RE.test(str) ? stripEscapes(str) : str;
   const w = clusterWidth(plain);
   if (widthCache.size >= WIDTH_CACHE_MAX) {
@@ -161,7 +161,7 @@ function isZeroWidth(c) {
     || (c >= 0x1160 && c <= 0x11FF);           // Hangul Jamo medial/final
 }
 
-// Regional Indicator (flags) — two of them form one glyph.
+// Regional Indicator (flags): two of them form one glyph.
 const isRegional = (c) => c >= 0x1F1E6 && c <= 0x1F1FF;
 
 // Emoji that occupy TWO cells by default (Emoji_Presentation=Yes), even
@@ -192,23 +192,23 @@ function isWideByDefault(c) {
 // East Asian AMBIGUOUS width
 // ---------------------------------------------------------------------------
 // Unicode gives every character an East Asian Width class. `A` (Ambiguous) means
-// ONE column on a Western terminal and TWO on a CJK one — the terminal decides, the
+// ONE column on a Western terminal and TWO on a CJK one: the terminal decides, the
 // character does not say. hncode's chrome leans on these heavily, which is why they
 // had to be handled rather than avoided:
 //
 //   box rules   ─ │ ╭ ╮ ╰ ╯ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼
-//   separators  ·  …  —  –
+//   separators  ·  …: –
 //   markers     ↑ ↓ ← → > ● ○ ✓ ✗
 //   math        ± × ÷ ≠ ≤ ≥ ∞
 //
 // Measuring them as 1 column on a CJK terminal made every row containing one N columns
-// short, so the row's right edge landed N columns past the panel it belonged to —
+// short, so the row's right edge landed N columns past the panel it belonged to: 
 // "the text pushes the wall right". The panel's own background could not hide it
 // either: the overflow is REAL cells on screen, not a measurement disagreement inside
 // one row.
 //
 // Default: follow the LOCALE. A CJK locale is the standard reason a terminal treats
-// EAW=A as wide, and it is the only signal available before anything is drawn — the
+// EAW=A as wide, and it is the only signal available before anything is drawn: the
 // code page does not say (a UTF-8 Windows console still renders them wide), and no
 // terminal query reports it.
 let ambiguousWide = null;   // lazily resolved so a test can set the env first
@@ -272,7 +272,7 @@ const AMBIGUOUS = [
 //
 // A CJK locale makes far more code points "ambiguous" than a reader expects: every arrow,
 // every box-drawing character, every geometric shape, every dingbat. In practice terminals
-// draw all of them one column wide — they are used for BORDERS, BULLETS and SPINNERS, and a
+// draw all of them one column wide: they are used for BORDERS, BULLETS and SPINNERS, and a
 // glyph that is a border cannot be two columns wide or it does not meet its neighbour.
 //
 // What IS two columns wide is the thing the Unicode tables and the terminals agree on:
@@ -280,9 +280,9 @@ const AMBIGUOUS = [
 //
 // Getting this wrong is not subtle. Measured on a Chinese terminal:
 //
-//     ●  U+25CF  measured 2, drawn 1   — every tool row one column too wide
-//     ─  U+2500  measured 2, drawn 1   — every panel and table frame
-//     …  U+2026  measured 2, drawn 1   — every truncated title
+//     ●  U+25CF  measured 2, drawn 1: every tool row one column too wide
+//     ─  U+2500  measured 2, drawn 1: every panel and table frame
+//     …  U+2026  measured 2, drawn 1: every truncated title
 //
 // A row that measures wider than it draws pushes the frame's last column off the screen,
 // and that is the column the scrollbar lives in: the rail came out broken into pieces, and
@@ -308,9 +308,9 @@ const AMBIGUOUS_ALWAYS_NARROW = [
  * Should EAW=Ambiguous characters measure 2 columns?
  *
  * Resolved once, from (in order):
- *   1. `HNCODE_AMBIGUOUS_WIDTH` — an explicit override, for a terminal whose setting
+ *   1. `HNCODE_AMBIGUOUS_WIDTH`: an explicit override, for a terminal whose setting
  *      does not match its locale;
- *   2. the locale — `zh`/`ja`/`ko` mean a CJK terminal, which is the standard reason a
+ *   2. the locale: `zh`/`ja`/`ko` mean a CJK terminal, which is the standard reason a
  *      terminal renders these wide.
  */
 export function detectAmbiguousWide(env = process.env) {
@@ -370,11 +370,11 @@ export function charWidth(ch) {
   // here, so every ambiguous character measured 1 while a Chinese terminal drew it as 2.
   // The visible damage was the `↳` gutter: the arrow is ambiguous, so the marker measured
   // a column narrower than the terminal drew it and the rows under it started a column
-  // early — a ragged block, and only on a CJK machine.
+  // early: a ragged block, and only on a CJK machine.
   //
   // BOX DRAWING AND BLOCK ELEMENTS ARE EXCLUDED, although Unicode classes them Ambiguous.
-  // Every terminal draws `─ │ ╭ █` one column wide regardless of locale — they exist to
-  // tile — and measuring them as two made every box and panel twice as wide as the space
+  // Every terminal draws `─ │ ╭ █` one column wide regardless of locale: they exist to
+  // tile: and measuring them as two made every box and panel twice as wide as the space
   // it was given, which broke the frames they compose.
   if (isAmbiguousWide() && !inRanges(c, AMBIGUOUS_ALWAYS_NARROW) && inRanges(c, AMBIGUOUS)) return 2;
   return 1;
@@ -383,11 +383,11 @@ export function charWidth(ch) {
 // Shared native segmenter. `Intl.Segmenter` implements the full Unicode
 // grapheme-break algorithm in native code, so it is both more correct than the
 // hand-rolled scanner it replaces (ZWJ families, flags, combining marks) and
-// much cheaper — that scanner allocated a `{text, next}` object per character,
+// much cheaper: that scanner allocated a `{text, next}` object per character,
 // which showed up as GC pressure in profiles.
 //
 // BUILT ON FIRST USE, NOT AT IMPORT. Constructing it measured 25 ms on every launch
-// — pure ICU startup on the module import path — and most sessions never call
+//: pure ICU startup on the module import path: and most sessions never call
 // clusterWidth at all. The second construction costs 0.08 ms, so the cache is real.
 let graphemeSegmenter = undefined;
 function segmenter() {
@@ -455,7 +455,7 @@ function clusterGlyphWidth(cluster) {
 //
 // A value cache only helps COMPLETED messages: they are immutable, so the same
 // string is measured again and again. It actively HURTS streaming text, where the
-// string grows every frame — every call is a miss, so the cache pays hashing and an
+// string grows every frame: every call is a miss, so the cache pays hashing and an
 // insert each time and (once full) an O(n) eviction sweep, measuring 1ms/call vs
 // ~0.001ms for a plain walk (30k growing-text calls: 31s cached vs 30ms uncached).
 //
@@ -468,13 +468,13 @@ const TOK_CACHE_MAX = 20000;
 const TOK_CACHE_MAX_LEN = 4096;   // only memoise strings this short
 
 /**
- * The same estimate, UNROUNDED — for summing many small chunks.
+ * The same estimate, UNROUNDED: for summing many small chunks.
  *
  * `estimateTokens` rounds up, which is right for measuring one finished body: a 5-character
  * message should not read as 1.25 tokens.
  *
  * It is wrong for a STREAM. Deltas arrive a few characters at a time, and each one took
- * `ceil(ascii / 4)` — `ceil(3/4)` is 1, so three characters were billed as a whole token. Over
+ * `ceil(ascii / 4)`: `ceil(3/4)` is 1, so three characters were billed as a whole token. Over
  * hundreds of chunks that inflated the running figure badly: measured at +33% on ordinary
  * English, and the visible symptom was the output counter DROPPING (3000 -> 2300) the moment the
  * provider's exact `usage` arrived and replaced the estimate. Nothing was lost; the estimate had
@@ -501,13 +501,13 @@ export function estimateTokensFloat(text) {
  * It is the rule this file used for everything before segment pricing was added, and it is kept for the STREAMING
  * COUNTER, which is fed fragments: a delta starts and ends mid-word, and a rule that depends on the shape of the
  * whole cannot be applied to one. Being state-free, it charges a fragment and the whole string the same per
- * character — which is the property that makes a chunked sum agree with a one-shot measurement.
+ * character: which is the property that makes a chunked sum agree with a one-shot measurement.
  *
  * The measured rates against `o200k_base`:
  *
  *   letters and spaces   4.2   the "four characters per token" folklore, and the only place it holds
  *   digits               3.0   punctuation-free but rarely repeated
- *   punctuation          2.7   brackets, quotes, colons, operators — merge poorly
+ *   punctuation          2.7   brackets, quotes, colons, operators: merge poorly
  *   whitespace (indent)  1.0   a run of spaces still costs a token per couple of columns
  *   CJK and other        1.0   one token per character, occasionally two
  *
@@ -537,7 +537,7 @@ export function estimateTokensByClass(s) {
   //
   // The SPACE rate is the delicate one: a run of indentation costs about a token per two columns, but a
   // single space between English words merges into the following word almost for free. Charging every
-  // space at the indentation rate made prose read 34% high — a worse error than the undercount it fixed,
+  // space at the indentation rate made prose read 34% high: a worse error than the undercount it fixed,
   // because prose is what the model WRITES back.
   //
   // So spaces are priced at a third of a token each: cheap enough for prose, and still enough that a
@@ -551,15 +551,15 @@ export function estimateTokensByClass(s) {
  * WHY SEGMENTS
  * ------------
  * The previous rule counted characters per class over the whole string: letters at 4.2 per token, digits at 3.0,
- * punctuation at 2.7. That is a rate for an AVERAGE string, and the interesting cases are not average — a short
+ * punctuation at 2.7. That is a rate for an AVERAGE string, and the interesting cases are not average: a short
  * lowercase word is ONE token however long it is, a digit run is one token per three digits, and a CJK paragraph
  * has no spaces to merge on at all. Averaging those together produces a number that is wrong for every one of them.
  *
  * The rules below are tokenx's, calibrated against `o200k_base` (https://github.com/johannschopplich/tokenx):
  *
  *   whitespace        0, except indentation and blank lines, which cost 1
- *   a short word      1 — `o200k` merges common lowercase words of up to 8 characters into one token
- *   a digit run       1 per 3 digits — `o200k` chunks digits in threes
+ *   a short word      1: `o200k` merges common lowercase words of up to 8 characters into one token
+ *   a digit run       1 per 3 digits: `o200k` chunks digits in threes
  *   punctuation       1 per 6 characters
  *   CJK               1.2 per hanzi, 1.35 per kana, 1.65 per hangul
  *   everything else   1 per 7 characters
@@ -574,7 +574,7 @@ function estimateBpe(s) {
   // Split on whitespace runs and punctuation runs: those are the boundaries at which `o200k` starts a new token.
   //
   // The PATH SEPARATORS stay INSIDE the segment: a path is priced as a whole, and splitting it into separators and
-  // words made each separator cost a token of its own — a path came out at 1.19x where the real figure is 0.96x.
+  // words made each separator cost a token of its own: a path came out at 1.19x where the real figure is 0.96x.
   // The colon and the comma DO split: `{"a":1,"b":2}` is a run of two-character pairs, and leaving them inside one
   // segment put a minified payload at 0.73x.
   //
@@ -589,20 +589,20 @@ function estimateBpe(s) {
       // WHITESPACE, priced by what SURROUNDS it. A space merges into the word that follows it and is free;
       // only a space with nothing after it stands on its own. Measured against the real tokenizer:
       //
-      //   'the quick brown'  3 tokens — the spaces between the words are free
-      //   'function '       2 tokens — the trailing space is a token of its own
-      //   ' abc'            1 token  — the leading space is free
-      //   '\n  const'       3 tokens — the newline, the indent and the word are three
+      //   'the quick brown'  3 tokens: the spaces between the words are free
+      //   'function '       2 tokens: the trailing space is a token of its own
+      //   ' abc'            1 token: the leading space is free
+      //   '\n  const'       3 tokens: the newline, the indent and the word are three
       const next = parts[i + 1];
-      // A space merges into the word after it — and only a WORD. `out = []` has a space before an operator, and that
+      // A space merges into the word after it: and only a WORD. `out = []` has a space before an operator, and that
       // space stands on its own; treating every non-space as a word put a TypeScript sample at 1.35x.
       // WHITESPACE merges into the token BEFORE it, and it is only free when there is nothing before it.
       // Measured against the real tokenizer:
       //
-      //   'the quick brown'  3 tokens — the spaces between the words cost nothing
-      //   'function '       2 tokens — the trailing space is a token of its own
-      //   ' abc'            1 token  — the leading space is free
-      //   '\n  const'       3 tokens — the newline, the indent and the word are three
+      //   'the quick brown'  3 tokens: the spaces between the words cost nothing
+      //   'function '       2 tokens: the trailing space is a token of its own
+      //   ' abc'            1 token: the leading space is free
+      //   '\n  const'       3 tokens: the newline, the indent and the word are three
       //   'out = []'        the space before an operator is free
       //
       // Looking FORWARD at what follows the space was wrong in both directions: `out = []` has a space before an
@@ -610,7 +610,7 @@ function estimateBpe(s) {
       const hadContent = previous.length > 0 && !/^\s+$/.test(previous);
       if (/\n/.test(seg)) {
         // A NEWLINE is a token of its own, and the indentation after it costs ONE token in total:
-        // `'\n  const'` is three — the newline, the indent and the word — and the indent is a single token however
+        // `'\n  const'` is three: the newline, the indent and the word: and the indent is a single token however
         // wide it is.
         const spaces = (seg.match(/ /g) || []).length;
         total += 1 + (spaces > 0 ? 1 : 0);
@@ -622,7 +622,7 @@ function estimateBpe(s) {
       //
       // This used to depend on whether anything had been seen YET, which is what a chunked measurement looks
       // like: every chunk starts with the space that ended the previous one, and a turn worth of deltas came out
-      // at 2.2x the whole-string measurement. The rule is now unconditional — a leading space is always free.
+      // at 2.2x the whole-string measurement. The rule is now unconditional: a leading space is always free.
       previous = seg;
       continue;
     }
@@ -638,17 +638,17 @@ function estimateBpe(s) {
     // Three characters or fewer are always one token.
     if (seg.length <= 3) { total += 1; previous = seg; continue; }
     // A PATH. `o200k` treats `D:\hncode\src\team-panel.js` as one run of characters, and measured it runs at 3.9
-    // characters per token — the separators drag it below the 6.3 an identifier gets. Pricing its parts separately
+    // characters per token: the separators drag it below the 6.3 an identifier gets. Pricing its parts separately
     // charged every separator a token of its own and put a path at 1.19x.
     if (/[/\\]/.test(seg)) { total += Math.ceil(seg.length / 3.9); previous = seg; continue; }
     // A COMMON lowercase word is ONE token, and "common" is the operative word: `o200k` merges `include` (seven
-    // letters, one token) and splits `hncode` (six letters, two). No LENGTH threshold separates them — a cutoff of
-    // five and a cutoff of eight each get one of the two wrong — so the words that merge are listed instead.
+    // letters, one token) and splits `hncode` (six letters, two). No LENGTH threshold separates them: a cutoff of
+    // five and a cutoff of eight each get one of the two wrong: so the words that merge are listed instead.
     //
     // The list is the vocabulary of English prose, of code and of the identifiers a session's own transcript is
     // full of, and it is inline because the project has no dependencies and a word list is not worth one.
     if (/^[a-z]+$/.test(seg) && COMMON_WORDS.has(seg)) { total += 1; previous = seg; continue; }
-    // A QUOTED WORD is one token in `o200k` — `"type"` is a single token with the quotes attached — and the word
+    // A QUOTED WORD is one token in `o200k`: `"type"` is a single token with the quotes attached: and the word
     // inside it is looked up in the same list. Without this a JSON key was priced as a plain word of letters,
     // quotes and all, and every key in a tool schema cost more than it does.
     const quoted = /^"([A-Za-z][A-Za-z0-9_]*)"$/.exec(seg);
@@ -657,19 +657,19 @@ function estimateBpe(s) {
     // tokens in JSON, so a run of them costs about four characters per token. Swept against the real tokenizer
     // over prose, code, JSON, CJK and shell, four is the value that keeps every kind closest.
     if (/^[.,!?;(){}[\]<>:/\\|@#$%^&*+=`~_"-]+$/.test(seg)) {
-      // A SINGLE separator merges with the word beside it — `\h`, `e-p`, `n=` are each part of one token — so it
+      // A SINGLE separator merges with the word beside it: `\h`, `e-p`, `n=` are each part of one token: so it
       // costs one token. A RUN of them does not merge as well: `{"` and `":` are pairs that do, at about four
       // characters per token.
       total += seg.length === 1 ? 1 : Math.ceil(seg.length / 4); previous = seg; continue;
     }
     // A SEGMENT WITH A DIGIT IN IT is a hex literal, a version or an identifier with a number in it. Measured
     // against the real tokenizer: `abc123` runs at 3 characters per token and `renderFrame` at 5.5, but `v2` and
-    // `0x1f` are one token per character — a leading digit breaks every merge.
+    // `0x1f` are one token per character: a leading digit breaks every merge.
     if (/\d/.test(seg)) {
       const rate = /^\d/.test(seg) ? 1 : 3;
       total += Math.ceil(seg.length / rate); previous = seg; continue;
     }
-    // EVERYTHING ELSE — long identifiers, camelCase, paths, mixed words. Measured: a camelCase identifier runs at
+    // EVERYTHING ELSE: long identifiers, camelCase, paths, mixed words. Measured: a camelCase identifier runs at
     // 6.3 characters per token, a path at 3.9 (the separators pull it down), plain prose at 4.9 (but prose is caught
     // by the short-word rule above). Six is the compromise that keeps the common case close.
     total += Math.ceil(seg.length / 6);
@@ -685,7 +685,7 @@ const CJK_RE = /[⺀-鿿㐀-䶿　-〿豈-﫿︰-﹏＀-￯㄀-ㄯ㈀-㋿㐀-䷿
 // Per-script rates, MEASURED against `o200k_base` rather than taken from tokenx.
 //
 // tokenx's figures are 1.2 per hanzi, 1.35 per kana and 1.65 per hangul, but counting the real tokenizer's own
-// output gives 1.45, 1.54 and 1.38 — tokenx is optimistic on hanzi and hangul, and pessimistic on kana. The numbers
+// output gives 1.45, 1.54 and 1.38: tokenx is optimistic on hanzi and hangul, and pessimistic on kana. The numbers
 // below are the measured ones, because the point of the estimator is to agree with what the provider bills.
 const HANZI_PER_TOKEN = 1.45;
 const KANA_PER_TOKEN = 1.54;
@@ -769,13 +769,13 @@ export function estimateTokens(text) {
 // Estimate tokens for the MESSAGES only. The system prompt and tool definitions are
 // NOT included: `messages` usually already starts with the system prompt (the TUI
 // builds `[{ role: 'system', content: sysText }, ...]`), so adding `cfg.systemPrompt`
-// on top counted it twice — and the value in `cfg` is the RAW prompt, not the
+// on top counted it twice: and the value in `cfg` is the RAW prompt, not the
 // assembled `sysText` (calm/plan/swarm/AGENTS.md appended), so it was also the wrong
 // number. Callers that want the whole request add it themselves via
 // estimateRequestOverhead().
 export function estimateMessagesTokens(messages, cfg) {
-  // THROUGH `messageTokens`, NOT `estimateMessageTokens`. Same arithmetic — the memoised path calls the same
-  // estimator — but the raw one re-measures EVERY message on EVERY call, and its callers are the hot ones: the
+  // THROUGH `messageTokens`, NOT `estimateMessageTokens`. Same arithmetic: the memoised path calls the same
+  // estimator: but the raw one re-measures EVERY message on EVERY call, and its callers are the hot ones: the
   // context gauge at each step, and the estimate a request is priced against. On a long session that is a full
   // walk of the history, Read results included, which is what made sending a message pause. `messageTokens` keeps
   // a per-message WeakMap keyed on the object, so an append-only history costs one measurement for what is new.
@@ -787,7 +787,7 @@ export function estimateMessagesTokens(messages, cfg) {
 /**
  * Tokens for ONE message. Split out so callers that walk the history (e.g.
  * planCompaction) can price each message ONCE instead of re-summing the whole
- * array per message — that was O(n²) over the transcript.
+ * array per message: that was O(n²) over the transcript.
  */
 export function estimateMessageTokens(m, cfg) {
   if (!m) return 0;
@@ -810,8 +810,8 @@ export function estimateMessageTokens(m, cfg) {
  * Tokens for a content block that carries media (an image read from disk, a screenshot).
  *
  * AN IMAGE IS NOT PRICED BY ITS BASE64 LENGTH. `JSON.stringify` on the same object counts every base64
- * character as ordinary text — a 1 MB PNG is ~1.3M characters, which this estimator would price at
- * roughly 400k tokens — while a provider charges by the image's PIXEL dimensions, usually one to two
+ * character as ordinary text: a 1 MB PNG is ~1.3M characters, which this estimator would price at
+ * roughly 400k tokens: while a provider charges by the image's PIXEL dimensions, usually one to two
  * thousand. That is the direction that matters: the gauge would read hundreds of thousands too high, and
  * auto-compaction would fire on a history that was never close to full.
  *
@@ -825,7 +825,7 @@ function estimateMediaContentTokens(c) {
   for (const m of c.media || []) {
     if (!m || m.type !== 'image') continue;
     // A thumbnail-sized image costs a tile; a full screenshot costs four. Read the dimensions from the
-    // metadata when the reader recorded them, and fall back to the large case otherwise — overestimating
+    // metadata when the reader recorded them, and fall back to the large case otherwise: overestimating
     // an image is far safer than under, because it makes compaction fire EARLY rather than late.
     const w = Number(m.width) || 0;
     const h = Number(m.height) || 0;
@@ -856,12 +856,12 @@ const msgTokMemo = new WeakMap();
 // free: it cannot leak (a dropped message takes its entry with it) and it cannot
 // collide (two equal messages are still two objects).
 //
-// Correctness — the one place a stored message changes underneath us —
+// Correctness: the one place a stored message changes underneath us: 
 // --------------------------------------------------------------------
 // `trimToolResults` rewrites `m.content` IN PLACE, replacing a large body with a
 // short pointer. A memo that trusted object identity alone would keep serving the
 // pre-trim count, and the gauge would claim the context was still full right after
-// the very operation meant to shrink it — the trim would appear to do nothing and
+// the very operation meant to shrink it: the trim would appear to do nothing and
 // the next request would compact again for no reason.
 //
 // So every entry stores a cheap SIGNATURE of the content alongside the number, and
@@ -878,7 +878,7 @@ function msgSignature(m) {
   else if (Array.isArray(c)) s = 'a' + c.length;
   else if (typeof c === 'object' && Array.isArray(c.media)) {
     // A media block: its signature is the text plus one marker per image. The base64 payload itself is
-    // NOT hashed — it is the expensive part, and it never changes once the message exists.
+    // NOT hashed: it is the expensive part, and it never changes once the message exists.
     s = 'm' + String(c.text == null ? '' : c.text).length + 'x' + c.media.length;
   } else s = '';                     // unknown shape: never trust a memo
   if (m.toolCalls) s += 't' + m.toolCalls.length;
@@ -915,7 +915,7 @@ export function messageTokens(m, cfg) {
  * (`crates/jcode-base/src/compaction.rs`): keep a running count of the messages
  * already priced, so the common append-only case never rescans history. jcode also
  * notes why the cached value and its staleness flag are bundled into one type
- * rather than two independent fields — a path that updated one without the other
+ * rather than two independent fields: a path that updated one without the other
  * silently corrupted token accounting. Here the two are a single number,
  * `_counted`: it is meaningless on its own and is only ever read together with the
  * length it was computed against.
@@ -972,7 +972,7 @@ export class TokenLedger {
  * `cfg.toolDefTokens` is the REAL cost of the tool definitions, measured once by whoever built them.
  * This used to charge a flat `n * 8` per tool, which is short by an order of magnitude: a tool's
  * schema is its name, a paragraph of description and a nested parameters object, and measured here the
- * 68 registered tools come to about 15 900 tokens — 29 times what 8 apiece reported.
+ * 68 registered tools come to about 15 900 tokens: 29 times what 8 apiece reported.
  *
  * The discrepancy matters because this number is part of the context gauge. A gauge that omits ~15k of
  * every request understates usage by that much per turn, and the user sees the provider's real figure
@@ -993,7 +993,7 @@ export function estimateRequestOverhead(systemText, cfg) {
 /**
  * The token cost of a set of tool definitions, measured the way they are actually sent.
  *
- * Serialised as `{ name, description, parameters }` — the three fields the provider receives — and
+ * Serialised as `{ name, description, parameters }`: the three fields the provider receives: and
  * priced with the same estimator the gauge uses, so the number is comparable with everything else.
  */
 export function measureToolDefTokens(tools) {
@@ -1009,7 +1009,7 @@ export function measureToolDefTokens(tools) {
 // Expand TAB characters to spaces at 8-column tab stops. A terminal advances a
 // tab to the NEXT tab stop, but our width math (visualWidth) counts '\t' as 0,
 // so a row containing a tab is padded short and the terminal wraps it onto the
-// next line — the "text bleeding onto another row" corruption. Tool output
+// next line: the "text bleeding onto another row" corruption. Tool output
 // (e.g. `dir`, `ls -l`, git) contains tabs, so expand before measuring.
 export function expandTabs(s, tabSize = 8) {
   const str = String(s ?? '');

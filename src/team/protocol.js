@@ -5,8 +5,8 @@
 // Everything a team does between its members travels through the mailbox, and almost all of it needs to
 // be more than prose: a task assignment names a task ID, a shutdown request carries a correlation ID the
 // reply must echo, and a permission request has to BLOCK the sender until a matching response comes back.
-// Free text cannot carry any of that, so every consumer was reduced to matching substrings — "does this
-// message look like a shutdown?" — which works until someone writes the word in a sentence.
+// Free text cannot carry any of that, so every consumer was reduced to matching substrings: "does this
+// message look like a shutdown?": which works until someone writes the word in a sentence.
 //
 // The wire format is a JSON object in the message body, discriminated by `type`. A human sentence has no
 // `type` field, so plain chat and protocol traffic share one mailbox without ambiguity: parsing either
@@ -33,7 +33,7 @@ export const PROTOCOL_TYPES = Object.freeze([
 /**
  * Parse a message body as a structured message.
  *
- * Returns `null` for plain chat — which is the common case, so this must be cheap and must never throw.
+ * Returns `null` for plain chat: which is the common case, so this must be cheap and must never throw.
  * A body that happens to be JSON but carries no known `type` is also chat: the mailbox is shared, and a
  * member discussing a JSON payload should not have its words reclassified.
  */

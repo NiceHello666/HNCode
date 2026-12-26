@@ -3,7 +3,7 @@
 // WHY THIS EXISTS AT ALL
 // ----------------------
 // A collaboration peer sends its own conversation over the network: prompts, tool output, file paths. Over `ws`
-// that is plaintext, and a token in each frame protects nothing — anyone who can read the frames has read the
+// that is plaintext, and a token in each frame protects nothing: anyone who can read the frames has read the
 // token too, and with it everything else. So the token is never sent. The server offers a fresh nonce, the
 // client proves it knows the token with an HMAC over that nonce, and both sides derive the same AES key from
 // it. What crosses the wire is a proof and then ciphertext.

@@ -50,7 +50,7 @@ test('every config key the code reads is declared in the schema', () => {
     'cool_mode',             // legacy alias read for backwards compatibility
     'focus_texture',         // declared and deliberately without a row
     'model_paths',           // a data table (path -> {model, provider}), like `models` itself
-    'advisor_model',         // set with /advisor; the schema's model tab would duplicate it
+    'advisor_on',            // toggled with /advisor; the model it uses is secondary_model
   ]);
   const missing = [...found].filter((k) => !SETTING_BY_KEY.has(k) && !notSettings.has(k)).sort();
   assert.deepEqual(missing, [],

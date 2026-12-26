@@ -1,4 +1,4 @@
-// ReadMediaFile tool — hands a media file to the model as a REAL attachment.
+// ReadMediaFile tool: hands a media file to the model as a REAL attachment.
 //
 // An image does not come back as a paragraph describing itself: it returns
 // `{ text, media: [{ type: 'image', mimeType, data }] }`, which the agent stores
@@ -58,7 +58,7 @@ export const spec = {
     catch (e) { return e.message; }
 
     // Async fs throughout. These calls used to be sync, and an image may be tens
-    // of MB — reading it (plus the base64 encode) blocked the event loop long
+    // of MB: reading it (plus the base64 encode) blocked the event loop long
     // enough to freeze the TUI while the Working spinner was animating.
     let stat;
     try { stat = await fs.promises.stat(p); }

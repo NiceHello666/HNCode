@@ -135,8 +135,8 @@ function parseBasicString(t, isKey) {
   // NON-DESTRUCTIVE LOOKAHEAD.
   //
   // This used to be a `peek/next/next` chain that CONSUMED the quotes while testing them. For
-  // an EMPTY string `""` it swallowed the closing quote and the character after it — normally
-  // the newline — so the single-line loop below ran on into the next line and threw
+  // an EMPTY string `""` it swallowed the closing quote and the character after it: normally
+  // the newline: so the single-line loop below ran on into the next line and threw
   // "unterminated basic string". A config holding `model = ""` and any [table] after it became
   // wholly unparseable: every provider and model entry read as "no config at all".
   if (t.s.startsWith('""', t.pos)) {

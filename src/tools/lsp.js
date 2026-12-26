@@ -1,4 +1,4 @@
-// LSP query — where a symbol is defined, where it is used, and what its type is.
+// LSP query: where a symbol is defined, where it is used, and what its type is.
 //
 // WHY THIS EXISTS BESIDE `Diagnostics`
 // ------------------------------------
@@ -11,7 +11,7 @@
 // client per (server, root). Starting rust-analyzer takes seconds of indexing, and a second
 // tool that spawned its own copy would pay that twice.
 //
-// NO SERVER IS NOT A FAILURE — same rule as Diagnostics: report which one was wanted, the turn
+// NO SERVER IS NOT A FAILURE: same rule as Diagnostics: report which one was wanted, the turn
 // carries on.
 
 import fs from 'node:fs';
@@ -104,7 +104,7 @@ Supported when the matching server is installed: rust-analyzer (.rs), typescript
     let text;
     try { text = fs.readFileSync(abs, 'utf8'); } catch (e) { return `Error reading ${args.path}: ${e.message}`; }
 
-    // Open (or re-open) the document so the server's copy matches the disk — the model just
+    // Open (or re-open) the document so the server's copy matches the disk: the model just
     // edited it. `openDocument` is idempotent enough: a server treats a second didOpen for the
     // same URI as the current content only if the version advances, so use didChange when an
     // earlier tool already opened this file.
@@ -172,7 +172,7 @@ Supported when the matching server is installed: rust-analyzer (.rs), typescript
       if (!t) return '';
       // The declaration's name is usually on the target line; include a trimmed excerpt.
       try {
-        // `rel:line:col` — the relative path may itself contain a colon only on Windows drive
+        // `rel:line:col`: the relative path may itself contain a colon only on Windows drive
         // letters, and `path.relative` strips the drive, so splitting from the RIGHT is safe.
         const i2 = t.lastIndexOf(':');
         const i1 = t.lastIndexOf(':', i2 - 1);

@@ -1,11 +1,11 @@
-// Symbol-level patching — let a plugin wrap ANY exported function or class method
+// Symbol-level patching: let a plugin wrap ANY exported function or class method
 // in hncode's own source, without editing that source.
 //
 // WHY THIS EXISTS
 // --------------
 // The original `api.patch(seam, fn)` only exposed nine hand-picked "seams"
-// (systemPrompt, llmRequest, …). Everything else — Agent.send, LLM.chat, any of
-// the ~340 exported functions — was unreachable from a plugin. This module makes
+// (systemPrompt, llmRequest, …). Everything else: Agent.send, LLM.chat, any of
+// the ~340 exported functions: was unreachable from a plugin. This module makes
 // every symbol patchable by rewriting the target module's SOURCE at load time.
 //
 // HOW IT WORKS (and why it is safe)
@@ -21,7 +21,7 @@
 //        Klass.prototype.m = __hncodePatch("file.js#Klass.m", Klass.prototype.m);
 //
 // For an `export const` target we also rewrite that one declaration line
-// (`const` → `let`) so it can be reassigned — still a single-line change, still
+// (`const` → `let`) so it can be reassigned: still a single-line change, still
 // no function-body analysis. This was chosen over an AST rewriter (acorn) to keep
 // hncode's zero-runtime-dependency promise; it relies only on the fact that the
 // target's declaration line is well-formed, which holds for every export in src/.
@@ -32,7 +32,7 @@
 // already-cached modules are left alone (verified). hncode's entry therefore
 // registers this loader and loads plugins BEFORE importing the business modules
 // (see src/bootstrap.js). A module that has already been imported cannot be
-// patched — patching it is reported as a skipped target, not a silent no-op.
+// patched: patching it is reported as a skipped target, not a silent no-op.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -193,7 +193,7 @@ export function rewriteSource(filename, src) {
  * Register the Node load hook. Idempotent and NON-FATAL: if the runtime has no
  * `module.registerHooks` (added in Node 22.15; hncode still declares engines
  * >=20) or registration throws, symbol patching is simply disabled. It must
- * never throw — a throw here would propagate through bootstrap and stop hncode
+ * never throw: a throw here would propagate through bootstrap and stop hncode
  * from starting at all, which is far worse than a missing optional feature.
  * Returns true when the loader is active.
  */
@@ -227,7 +227,7 @@ export function installPatchLoader() {
           patchedFiles.add(path.basename(file));
           return { ...r, source: rewritten, format: r.format || 'module' };
         } catch (e) {
-          // A rewrite failure must not break the module load — return it as-is
+          // A rewrite failure must not break the module load: return it as-is
           // and report, rather than taking hncode down.
           console.error(`[hncode-patch] failed to rewrite ${url}:`, e && e.message);
           return r;
@@ -243,6 +243,6 @@ export function installPatchLoader() {
 }
 
 /** Whether the load hook is actually active (installed AND usable). index.js uses
- *  this to decide whether plugins still need loading — if patching is disabled,
+ *  this to decide whether plugins still need loading: if patching is disabled,
  *  bootstrap already loaded them, so it must NOT be treated as "installed". */
 export function isLoaderInstalled() { return loaderActive; }

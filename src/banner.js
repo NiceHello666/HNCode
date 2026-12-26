@@ -1,7 +1,7 @@
 // The startup mark: an HNCODE wordmark, drawn once when a session has nothing in it yet.
 //
 // WHY ALL CAPITALS. A lowercase letter needs a smaller x-height, and at bitmap sizes that means its top rows are
-// blank — which shifts it against the capitals and makes the word look broken rather than typeset. One height for
+// blank: which shifts it against the capitals and makes the word look broken rather than typeset. One height for
 // every letter is the only thing that lines up.
 //
 // THE ALPHABET IS BUILT FROM HALF BLOCKS. `▀` (U+2580) fills the upper half of a cell and `▄` (U+2584) the lower,
@@ -13,7 +13,7 @@
 // 1x and multiplying is the only way to keep it correct: a hand-written bitmap at the larger size has hundreds of
 // characters per letter, and one wrong one produces a letter that is malformed on screen but looks fine in source.
 //
-// THE SCALE IS CHOSEN PER CALL from the space available — the largest of 1, 2 and 3 that fits. A fixed 3 is 105
+// THE SCALE IS CHOSEN PER CALL from the space available: the largest of 1, 2 and 3 that fits. A fixed 3 is 105
 // columns and disappears on a terminal narrower than that, which is most of them; a fixed 1 is cramped on a wide
 // one. Every cell of the 5x5 picture becomes `scale` cells.
 //
@@ -98,7 +98,7 @@ function buildPicture(scale) {
     }
     return rows;
   });
-  // ONE CHARACTER CELL BETWEEN LETTERS. The gap is in half-cells, so one cell is two of them — and it has to be
+  // ONE CHARACTER CELL BETWEEN LETTERS. The gap is in half-cells, so one cell is two of them: and it has to be
   // at least that, or each letter's shadow lands on the next letter's ink.
   const gap = '.'.repeat(2);
   const height = glyphs[0].length;
@@ -152,10 +152,10 @@ function foldRow(upper, lower) {
 export function bannerCells(scale = SCALE) {
   const picture = buildPicture(scale);
   const s = Math.max(1, Math.round(scale) || 1);
-  // THE SHADOW IS ALWAYS ONE CHARACTER DOWN AND ONE ACROSS — two half-cells, whatever the scale.
+  // THE SHADOW IS ALWAYS ONE CHARACTER DOWN AND ONE ACROSS: two half-cells, whatever the scale.
   //
   // A character cell is two half-cells by definition, so this offset is the same at 1x, 2x and 3x. What changes is
-  // the STROKE: at 1x one character wide, at 3x three. The ratio is what makes the shadow read as an edge — at
+  // the STROKE: at 1x one character wide, at 3x three. The ratio is what makes the shadow read as an edge: at
   // 1x the shadow is as wide as the stroke, which is why that size looked right, and at 2x it is half as wide.
   //
   // Halving the offset per scale would restore the ratio but put the shadow inside the stroke, where the ink covers
@@ -188,7 +188,7 @@ export const BANNER_WIDTH = bannerWidthAt(SCALE);
  * The lines to draw, with the ink painted in `paint` and the shadow in `shadow`.
  *
  * @param {number} width The space available, in columns. The scale is reduced to fit; when even 1x does not fit
- *   the mark is DROPPED rather than truncated — half a wordmark reads as a rendering bug, and the session works
+ *   the mark is DROPPED rather than truncated: half a wordmark reads as a rendering bug, and the session works
  *   fine without it.
  * @param {(s: string) => string} paint Applies the accent colour to the letters.
  * @param {(s: string) => string} [shadow] Applies the shadow colour. Without it the shadow is drawn as ink.

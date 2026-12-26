@@ -3,13 +3,13 @@
 // WHY A PANEL AND NOT ONLY THE COMMAND
 // ------------------------------------
 // `/team msg alice ...` works, but a team is a thing you WATCH. The question a user has is "is
-// anyone stuck, and who do I need to nudge" — and answering it from the command line means running
+// anyone stuck, and who do I need to nudge": and answering it from the command line means running
 // `/team list`, reading four lines, and remembering them. The panel keeps the roster and each
 // member's recent traffic on screen while you type.
 //
 // SHAPE
 // -----
-// Left: the roster, one line per member — name, live state, unread count. Below it a one-line
+// Left: the roster, one line per member: name, live state, unread count. Below it a one-line
 // composer. Enter sends to the selected member; Tab moves between members; Esc leaves.
 //
 // It follows tasks-browser.js: a pure renderer plus a key handler, so both are testable without a
@@ -35,7 +35,7 @@ export function makeTeamPanel(teamName) {
      * Which VIEW: 'list' shows the roster, 'detail' zooms into one member.
      *
      * Two levels, like Claude Code's TeamsDialog (`teammateList` → `teammateDetail`). The roster is for
-     * scanning many members; the detail is for one — its prompt, its mode, its tasks, its model. A single
+     * scanning many members; the detail is for one: its prompt, its mode, its tasks, its model. A single
      * flat screen cannot do both: the roster wants its rows, and the detail wants the space.
      *
      * `←` goes back, `Enter` goes in.
@@ -48,18 +48,18 @@ export function makeTeamPanel(teamName) {
      * How many ROWS of the conversation to show.
      *
      * Rows, not messages: messages are wrapped now, so how many fit depends on how long they are. Four
-     * was chosen when each message was forced onto a single line — a multi-line answer showed only its
+     * was chosen when each message was forced onto a single line: a multi-line answer showed only its
      * opening line and the panel reported a conversation nobody could read. The layout caps this against
      * the space actually left in the panel, so raising it cannot overflow.
      */
     mailLines: 12,
     /**
-     * Each member's CONVERSATION — the entries the chat pane draws when that member is selected.
+     * Each member's CONVERSATION: the entries the chat pane draws when that member is selected.
      *
      * This is the shape Claude Code uses: it renders a teammate by handing
      * `viewedAgentTask.messages` to the same `<Messages>` component the main transcript uses
      * (REPL.tsx: `displayedMessages = viewedAgentTask.messages`). One conversation per member, and the
-     * view switches which one is shown — not a status line appended under a roster row.
+     * view switches which one is shown: not a status line appended under a roster row.
      *
      * Entries: `{ kind: 'text'|'think'|'tool'|'tool_result', text, tool, detail }`. A `text` entry grows
      * in place while the answer streams, so the pane shows one bubble rather than a fragment per delta.
@@ -70,7 +70,7 @@ export function makeTeamPanel(teamName) {
      * `{ requestId, agentId, toolName, description, input }`.
      *
      * Only one at a time. Two members can block at once, and the second request waits in the inbox rather
-     * than overwriting this — a prompt that changed under the user's fingers would authorise the wrong
+     * than overwriting this: a prompt that changed under the user's fingers would authorise the wrong
      * call.
      */
     pendingPermission: null,
@@ -82,7 +82,7 @@ export function makeTeamPanel(teamName) {
  * Whether the panel should close itself.
  *
  * The rule mirrors `useTeammateViewAutoExit`: a member that was KILLED or FAILED takes its view with it,
- * because there is nothing left to watch — but a COMPLETED one stays open, since that is exactly when a
+ * because there is nothing left to watch: but a COMPLETED one stays open, since that is exactly when a
  * person wants to read what it did. The distinction is the whole point: exiting on completion would slam
  * the transcript shut at the moment it became worth reading.
  *
@@ -103,7 +103,7 @@ const CHAT_MAX = 400;
  * up to `n` lines, then reverse so they read in order. Text contributes its own lines; a tool call
  * contributes ONE line, preferring something descriptive over the tool's name.
  *
- * That preference is what makes the preview useful — `Bash` says nothing, `npm test` says what the member
+ * That preference is what makes the preview useful: `Bash` says nothing, `npm test` says what the member
  * is actually doing.
  */
 export function previewLines(panel, name, n = 3, cols = 80) {
@@ -118,7 +118,7 @@ export function previewLines(panel, name, n = 3, cols = 80) {
   for (let i = log.length - 1; i >= 0 && out.length < n; i--) {
     const e = log[i];
     if (e.kind === 'tool') {
-      // A result's first line often says more than the tool's name — "npm test" over "Bash".
+      // A result's first line often says more than the tool's name: "npm test" over "Bash".
       const detail = String(e.detail || '').split('\n')[0];
       out.push(cut(detail || `Using ${e.tool}…`));
     } else if (e.kind === 'tool_result') {
@@ -188,7 +188,7 @@ export function teamRows(panel) {
   return team.members.map((m) => {
     // Unread mail TO this member from someone ELSE. The user's own sends are stamped
     // `from: TEAM_LEAD_NAME` and sit in the recipient's box until it reads them, so counting
-    // them made the roster show `1 new` for a message the user had just typed themselves —
+    // them made the roster show `1 new` for a message the user had just typed themselves: 
     // a badge nothing could ever clear and nothing ever delivered.
     const unread = readMailbox(panel.teamName, m.name)
       .filter((x) => !x.read && x.from !== TEAM_LEAD_NAME).length;
@@ -199,13 +199,13 @@ export function teamRows(panel) {
       // By ROLE: a team that names its own leader still shows it as the lead.
       isLead: m.role === 'lead',
       unread,
-      // The member's own PHASE — what it is doing, not whether a flag is set. `starting` covers
+      // The member's own PHASE: what it is doing, not whether a flag is set. `starting` covers
       // one written before the phase existed; `working` means a tool is actually running, and
       // `thinking` means it is blocked on the model, which is most of a round.
       //
       // `lead` is decided by ROLE, not by the name matching the wire alias. The alias test never
       // matched a real lead (`addMember` gives the role to the first member added, whose name is
-      // its own — `NiceHello_01`, not `team-lead`), so the branch was dead and every lead fell
+      // its own: `NiceHello_01`, not `team-lead`), so the branch was dead and every lead fell
       // through to its phase.
       state: (m.role === 'lead') ? 'lead'
         : (m.phase || (m.isActive === false ? 'idle' : 'starting')),
@@ -221,7 +221,7 @@ export function teamRows(panel) {
 /**
  * The traffic for one member, newest last: what was said TO them and what THEY said.
  *
- * TWO MAILBOXES, not one. A member's own inbox holds only what others sent it — everything it SAID
+ * TWO MAILBOXES, not one. A member's own inbox holds only what others sent it: everything it SAID
  * lives in the recipient's box. Reading one side meant the panel showed the user's own messages back to
  * them and nothing the member ever answered, which is why a working team looked like a silent one: the
  * member replied, the reply went to the lead's inbox, and the panel never looked there.
@@ -230,12 +230,12 @@ export function teamRows(panel) {
  */
 export function memberTraffic(teamName, name, limit = 40) {
   // THE WHOLE TEXT IS KEPT. It used to be `split('\n')[0].slice(0, 100)`: the first line only, cut at a
-  // hundred characters. A member answering with a list — a capability summary, a plan, a stack trace —
+  // hundred characters. A member answering with a list: a capability summary, a plan, a stack trace: 
   // was reduced to its opening line, so the panel showed a message that said nothing. Truncation belongs
   // in the ROW LAYOUT, where the available height is known, not here.
   //
   // ORDERED BY THE GLOBAL `seq`, not by `timestamp` and not by file position. Position is meaningful
-  // only WITHIN one file, and a millisecond timestamp ties messages written in two files at once — so
+  // only WITHIN one file, and a millisecond timestamp ties messages written in two files at once: so
   // merging by either put the user's two consecutive messages above the answer to the first one, which
   // is exactly what was reported.
   const toThem = readMailbox(teamName, name).map((m) => ({
@@ -294,7 +294,7 @@ export function renderTeamPanel(panel, cols, rows) {
 
   // THE DETAIL VIEW: one member, filling the panel.
   //
-  // Claude Code's `teammateDetail` does the same thing — the roster is for scanning many members, the
+  // Claude Code's `teammateDetail` does the same thing: the roster is for scanning many members, the
   // detail is for one, and a single flat screen cannot serve both. What matters when you are looking at
   // ONE member is not the roster row it came from: it is what it was asked to do, what mode it runs in,
   // how long it has been going, and what it has been saying.
@@ -333,7 +333,7 @@ export function renderTeamPanel(panel, cols, rows) {
   // It used to be capped at `panel.mailLines + 2`, a fixed number that had no relation to the panel's
   // height: on a tall panel most of the space sat empty below a two-message conversation, and a member's
   // long answer was cut off while there was room to draw it. `mailLines` is now a FLOOR rather than a
-  // ceiling — enough rows are always offered that a message is unlikely to be sliced — and the caller's
+  // ceiling: enough rows are always offered that a message is unlikely to be sliced: and the caller's
   // height does the rest.
   const reserved = roster.length + composerRows + 6; // title, rules, hint, the `── name ──` header
   const trafficRoom = Math.max(0, Math.max(panel.mailLines, rows - reserved));
@@ -346,7 +346,7 @@ export function renderTeamPanel(panel, cols, rows) {
     // The states a member can be in, each with its own colour: green is a tool actually running,
     // cyan is blocked on the model, grey is waiting for work, yellow is an agent that has not
     // begun. `starting` used to fall through to `not started`, so a lead mid-launch claimed the
-    // one thing that was certainly false about it — this is the row the user read as "my lead
+    // one thing that was certainly false about it: this is the row the user read as "my lead
     // never came up", and the correct reading was "it is on its way".
     const state = m.state === 'lead' ? `${C.gray}lead${C.reset}`
       : m.state === 'working' ? `${C.green}working${C.reset}`
@@ -364,7 +364,7 @@ export function renderTeamPanel(panel, cols, rows) {
     //
     // This is Claude Code's arrangement (`getMessagePreview` in TeammateSpinnerLine): the roster says what
     // a member is DOING without opening it, and the full transcript is one keystroke away. Removing the
-    // preview entirely — which I did — left the roster claiming `working` with no evidence, so a member
+    // preview entirely: which I did: left the roster claiming `working` with no evidence, so a member
     // running a long test and one that had hung looked identical.
     //
     // Newest first, then reversed for reading order. A tool call shows a DESCRIPTION rather than its name
@@ -416,13 +416,13 @@ export function renderTeamPanel(panel, cols, rows) {
       });
     };
 
-    // THE MEMBER'S OWN WORK, drawn in the chat pane — its answer, the tools it called and what they
+    // THE MEMBER'S OWN WORK, drawn in the chat pane: its answer, the tools it called and what they
     // returned. This is the piece that was missing: the mailbox holds only what was sent to it and what
     // it chose to send back, so a member thinking and running commands showed nothing here at all, and
     // switching to it looked like an empty channel while the roster said `working`.
     //
-    // Claude Code draws a teammate exactly this way — the same transcript component, switched to that
-    // member's messages — so the two kinds of entry belong in one stream rather than the live stream
+    // Claude Code draws a teammate exactly this way: the same transcript component, switched to that
+    // member's messages: so the two kinds of entry belong in one stream rather than the live stream
     // being bolted under the roster.
     const live = (panel.chat && panel.chat[sel.name]) || [];
     for (const e of live) {
@@ -451,7 +451,7 @@ export function renderTeamPanel(panel, cols, rows) {
     }
 
     // What was SAID TO this member, before its work. Those messages are the instructions it acted on,
-    // and leaving them at the end put the cause after the effect — the pane read as though the member
+    // and leaving them at the end put the cause after the effect: the pane read as though the member
     // had worked unprompted and then been asked.
     //
     // What the member SENT is not repeated here: its answer is already a `text` entry above, and the
@@ -475,7 +475,7 @@ export function renderTeamPanel(panel, cols, rows) {
   // given. A pending request is the one state where doing nothing costs time: the member polls until the
   // timeout, up to ten minutes.
   //
-  // `y` / `n` are the whole interaction — the decision is binary, and anything more elaborate would need
+  // `y` / `n` are the whole interaction: the decision is binary, and anything more elaborate would need
   // a focus model this panel does not have.
   const req = panel.pendingPermission;
   if (req && out.length < rows - composerRows - 3) {
@@ -499,7 +499,7 @@ export function renderTeamPanel(panel, cols, rows) {
 
   while (out.length < rows - composerRows) out.push(' '.repeat(cols));
 
-  // The composer. One line, always visible, and it SAYS who it will go to — the failure mode of a
+  // The composer. One line, always visible, and it SAYS who it will go to: the failure mode of a
   // chat box is sending to the wrong person and only finding out afterwards.
   push(C.border + '─'.repeat(cols) + C.reset);
   if (panel.mode === 'compose') {
@@ -592,12 +592,12 @@ export function handleTeamPanelKey(panel, t) {
   // ---- roster actions, matching Claude Code's TeamsDialog ----
   //
   // `k` KILLS the selected member: the abort controller fires and the run unwinds. Until this existed a
-  // member could not be stopped at all — closing the panel left it working in the background, which is
+  // member could not be stopped at all: closing the panel left it working in the background, which is
   // the one thing a person watching a runaway agent most needs.
   if (t.ch === 'k' && n) return { handled: true, action: 'kill', name: roster[panel.selectedIndex].name };
 
   // `s` asks it to STOP GRACEFULLY: a `shutdown_request` on its mailbox, which it may refuse if it is
-  // mid-task. A kill takes no answer; a shutdown does. Both are needed — killing a member that is
+  // mid-task. A kill takes no answer; a shutdown does. Both are needed: killing a member that is
   // halfway through a write leaves the file half-written.
   if (t.ch === 's' && n) return { handled: true, action: 'shutdown', name: roster[panel.selectedIndex].name };
 

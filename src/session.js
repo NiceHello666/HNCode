@@ -172,7 +172,7 @@ function writeSessionSync(session, storeDir) {
 /** Queue a save for the next event-loop tick, coalescing with any other call that lands before then. */
 export function saveSessionSoon(session, storeDir) {
   if (!session || !session.id) return session;
-  // Update the timestamp NOW so the object a caller reads back is already stamped — the same
+  // Update the timestamp NOW so the object a caller reads back is already stamped: the same
   // guarantee the synchronous version gave.
   session.updatedAt = Date.now();
   pendingSave = { session, storeDir };
@@ -325,7 +325,7 @@ function finishLatest(d, wantWs, opts, candidates) {
 
   const pick = opts.skipEmpty ? (bestEmpty || best) : best;
   if (!pick) return null;
-  // The caller wants a usable session, so load the chosen one in full — one file,
+  // The caller wants a usable session, so load the chosen one in full: one file,
   // not forty.
   const loaded = loadSession(pick.meta.id || path.basename(pick.file, '.json'), storeDir);
   if (loaded) return loaded;
@@ -550,7 +550,7 @@ function skipJsonValue(text, at) {
 
 // Non-empty detection now lives in _readMetaOnce (it reads the file head once
 
-// The session list for the /sessions picker. Metadata only — see readSessionMeta
+// The session list for the /sessions picker. Metadata only: see readSessionMeta
 export function listSessions(storeDir, opts = {}) {
   const out = [];
   const want = opts.archived;

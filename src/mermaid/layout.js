@@ -1,7 +1,7 @@
 /**
  * Graph layout: rank, order, place, route, draw.
  *
- * Follows the Sugiyama outline — assign ranks along the flow axis, reorder
+ * Follows the Sugiyama outline: assign ranks along the flow axis, reorder
  * within ranks to cut crossings, then relax positions on the cross axis so
  * chains stay straight. Edges between adjacent ranks share horizontal "bus"
  * rows; everything else is routed around the diagram through vertical "lanes".
@@ -24,7 +24,7 @@ export const MAX_CANVAS_CELLS = 1 << 21;
 export const sat = (a, b) => Math.max(0, a - b);
 export const half = (n) => Math.floor(n / 2);
 /**
- * Everything an edge says, joined — the fallback for routes that have no
+ * Everything an edge says, joined: the fallback for routes that have no
  * per-end placement (lanes, self-loops). Forward routes place `cardFrom` /
  * `cardTo` at their own ends instead.
  */
@@ -235,7 +235,7 @@ function relaxRank(nodes, neigh, pos, size, sep) {
  * Pack spans into as few parallel tracks as possible.
  *
  * Two spans share a track when they are two cells apart, or when they share an
- * endpoint — edges fanning out of one node deliberately reuse a single row so
+ * endpoint: edges fanning out of one node deliberately reuse a single row so
  * a merge draws one arrowhead rather than a stack of them.
  */
 export function assignTracks(spans, shortestFirst = false) {
@@ -266,7 +266,7 @@ export function assignTracks(spans, shortestFirst = false) {
 /**
  * An edge between adjacent ranks running against the direction. In top-down
  * layouts these route locally through the same band as their forward
- * siblings — the short return arrow mermaid draws — rather than around the
+ * siblings: the short return arrow mermaid draws: rather than around the
  * diagram. Left-to-right boxes are three rows tall, leaving no room to
  * offset the return off the centre row, so LR/RL keep the lane.
  */
@@ -314,8 +314,8 @@ function laneSpans(graph, ranks, placed, vertical) {
 // ----------------------------------------------------------------- placement
 function placeTd(ranks, maxRank, byRank, sizes, graph, placed) {
     const centers = assignPositions(byRank, sizes.layW, GAP_X, graph.edges, ranks);
-    // Top-entry geometry, derivable before placement. A node's entries — the
-    // merged forward cluster plus each skip — spread evenly across the box top
+    // Top-entry geometry, derivable before placement. A node's entries: the
+    // merged forward cluster plus each skip: spread evenly across the box top
     // (two entries land at ~1/3 and ~2/3). A forward arrival aligned with its
     // source stays at centre so chains keep no kinks, and the skips spread
     // over the right half instead. A label that does not fit before the next
@@ -462,7 +462,7 @@ function placeTd(ranks, maxRank, byRank, sizes, graph, placed) {
         // Back-edge arrowheads sit on the first band row, back buses right under
         // it, forward buses below those: with the attach columns offset right of
         // centre, a reciprocal pair then runs as two parallel staircases whose
-        // verticals fall outside each other's horizontal spans — no crossings.
+        // verticals fall outside each other's horizontal spans: no crossings.
         const back = spans.filter((s) => isAdjacentBack(ranks, graph.edges[s.edge]));
         const fwd = spans.filter((s) => !isAdjacentBack(ranks, graph.edges[s.edge]));
         const base = graph.edges.some((e) => isAdjacentBack(ranks, e) && ranks[e.to] === r) ? 1 : 0;
@@ -601,7 +601,7 @@ function placeLr(ranks, maxRank, byRank, sizes, graph, placed) {
                     Math.abs(centers[j] - row) > half(sizes.boxH[j] + sizes.extraH[j]));
     });
     // Left-to-right edge labels sit in the gap after their source's column, so
-    // each gap sizes to the widest label *leaving through it* — one long label
+    // each gap sizes to the widest label *leaving through it*: one long label
     // widens its own band, not the whole diagram. Straight skips label there
     // too; a self-loop's label hangs beside its own box (selfLabelW).
     const bandLabel = new Array(maxRank + 1).fill(0);
@@ -621,7 +621,7 @@ function placeLr(ranks, maxRank, byRank, sizes, graph, placed) {
     for (let r = 0; r < maxRank; r++) {
         const spans = busSpans(graph, ranks, centers, r, true, false);
         // Straight-skip departures ride their own band's bus tracks: endpoint
-        // sharing folds them onto their siblings' column — one fan origin.
+        // sharing folds them onto their siblings' column: one fan origin.
         graph.edges.forEach((e, i) => {
             if (!isSkip(e) || !edgeStraight[i] || ranks[e.from] !== r)
                 return;
@@ -696,7 +696,7 @@ export function layoutCanvas(graph, extras) {
     if (n === 0)
         return null;
     // Parallel edges ride the same cells, so all labels after the first were
-    // silently lost — join them onto the first instead. Done before sizing so
+    // silently lost: join them onto the first instead. Done before sizing so
     // the joined label gets its room.
     const firstOf = new Map();
     graph.edges.forEach((e, i) => {
@@ -1023,7 +1023,7 @@ export function drawBox(canvas, p, lines, shape, mirrored = false) {
     const { x, y, w, h } = p;
     const right = x + w - 1;
     const bottom = y + h - 1;
-    // A diamond is a double-line box — the terminal's nod to `A{...}`.
+    // A diamond is a double-line box: the terminal's nod to `A{...}`.
     const [tl, tr, bl, br] = shape === 'diamond'
         ? ['╔', '╗', '╚', '╝']
         : shape === 'round'
@@ -1184,7 +1184,7 @@ function routeForward(canvas, from, to, edge, bus, entryX = -1, labelLeft = fals
 /**
  * Adjacent ranks, top-down, against the flow: up out of the source's top,
  * jog along the band, arrow into the target's bottom. The short local return
- * mermaid draws — not a trip around the diagram.
+ * mermaid draws: not a trip around the diagram.
  */
 function routeBackAdjacent(canvas, from, to, edge, bus) {
     // Attach right of centre so the return does not merge with the forward
@@ -1238,7 +1238,7 @@ function routeSelf(canvas, p, edge) {
 }
 /**
  * Forward skip edge, top-down: out the source's *bottom* onto its band's bus
- * row (endpoint sharing folds it onto its siblings' row — one `┴` origin
+ * row (endpoint sharing folds it onto its siblings' row: one `┴` origin
  * split), then either straight down an unobstructed column into the
  * target's *top*, or around: down the lane and in along the reserved
  * approach row above the target's rank, over the arrival heads and labels.
@@ -1273,7 +1273,7 @@ function routeSkip(canvas, from, to, edge, at) {
 }
 /**
  * Multi-rank back edge, top-down: out the right side, up a lane, back in
- * through the target's right side — side entry keeps returns recognisable
+ * through the target's right side: side entry keeps returns recognisable
  * at a glance.
  */
 function routeBack(canvas, from, to, edge, laneX) {
@@ -1330,7 +1330,7 @@ function routeForwardLr(canvas, from, to, edge, bus) {
 /**
  * Straight forward skip, left-to-right: out the source's right-side fan, jog
  * on its own band's bus column, then straight along the target's entry row
- * into its left side — merging with the forward arrivals' head. Only used
+ * into its left side: merging with the forward arrivals' head. Only used
  * when that row crosses no intermediate box; the bottom lane is the fallback.
  */
 function routeSkipLr(canvas, from, to, edge, bus) {
@@ -1349,7 +1349,7 @@ function routeSkipLr(canvas, from, to, edge, bus) {
         canvas.set(headCol, ty, headGlyph(edge.headTo, '▶'), 'edge');
     if (edge.headFrom !== 'none')
         canvas.set(rx, ry, headGlyph(edge.headFrom, '◄'), 'edge');
-    // Label after the bus jog, where forward labels sit — the gap before the
+    // Label after the bus jog, where forward labels sit: the gap before the
     // target belongs to the arrivals that end there.
     const text = edgeText(edge);
     if (text !== null)
@@ -1371,7 +1371,7 @@ function routeBackLr(canvas, from, to, edge, laneY, laneLabels) {
         canvas.set(tx, ty + 1, headGlyph(edge.headTo, '▲'), 'edge');
     if (edge.headFrom !== 'none')
         canvas.set(sx, sy, headGlyph(edge.headFrom, '▲'), 'edge');
-    // The label interrupts its own lane row — the row above belongs to the
+    // The label interrupts its own lane row: the row above belongs to the
     // neighbouring lane once several stack. Deferred until all edges landed,
     // so it can dodge the verticals that cross this row.
     const backText = edgeText(edge);
@@ -1387,7 +1387,7 @@ function routeBackLr(canvas, from, to, edge, laneY, laneLabels) {
 /**
  * Write each lane label onto its own row, centred on the run but slid to
  * the nearest stretch free of crossing verticals, arrowheads and earlier
- * labels — clearing a crossing line under a label would sever it.
+ * labels: clearing a crossing line under a label would sever it.
  */
 function placeLaneLabels(canvas, labels) {
     for (const { text, y, lo, hi } of labels) {

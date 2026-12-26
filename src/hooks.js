@@ -1,4 +1,4 @@
-// Shell-command hooks — user-configured commands run at lifecycle events,
+// Shell-command hooks: user-configured commands run at lifecycle events,
 // mirroring Claude Code's `hooks` feature.
 //
 // Config lives in ~/.hncode/hooks.json (and an optional per-project
@@ -32,7 +32,7 @@
 //
 // Exit codes: 0 = continue. For PreToolUse, a NON-zero exit BLOCKS the tool and
 // its stderr (or stdout) becomes the message the model sees. For every other
-// event a failure is only logged, never fatal — a broken hook must not stop a
+// event a failure is only logged, never fatal: a broken hook must not stop a
 // turn. Hooks are best-effort and time-bounded (see HOOK_TIMEOUT_MS).
 
 import fs from 'node:fs';
@@ -187,8 +187,8 @@ function shellCommand() {
 }
 
 // Run ONE hook entry. Resolves to
-//   { ok: true, stdout, stderr, exitCode }            — command exited 0
-//   { ok: false, blocked: bool, message, ... }        — non-zero / timeout
+//   { ok: true, stdout, stderr, exitCode }: command exited 0
+//   { ok: false, blocked: bool, message, ... }: non-zero / timeout
 // Never rejects: a hook failure is data, not an exception.
 export function runHookCommand(entry, event, payload, cwd) {
   return new Promise((resolve) => {
@@ -239,20 +239,20 @@ export function runHookCommand(entry, event, payload, cwd) {
 
 // Run every hook for `event`. Returns
 //   { blocked, reason, results: [...] }
-// `blocked` is true only when a PreToolUse hook failed — that is the one event
+// `blocked` is true only when a PreToolUse hook failed: that is the one event
 // whose exit code changes control flow (the tool must not run).
 export async function runShellHooks(config, event, payload, cwd) {
   const list = (config && config.hooks && config.hooks[event]) || [];
   if (!list.length) return { blocked: false, reason: '', results: [] };
   // Tool events respect their matcher: a `matcher: "Edit"` hook must fire only
   // for Edit, for BOTH PreToolUse and PostToolUse. Applying it to PreToolUse
-  // alone made a PostToolUse hook run on every tool — a "format after edit" hook
+  // alone made a PostToolUse hook run on every tool: a "format after edit" hook
   // ran after reads and searches too.
   const isToolEvent = event === 'PreToolUse' || event === 'PostToolUse' || event === 'PostToolUseFailure';
   const results = [];
   for (const raw of list) {
     // A hook entry can arrive from a CONFIG FILE (which fills in the defaults) or from a caller that built it by
-    // hand — a test, a plugin, or one of the TUI-side notifications. The timeout must exist in both cases: an
+    // hand: a test, a plugin, or one of the TUI-side notifications. The timeout must exist in both cases: an
     // undefined one made setTimeout fire at once and reported "timed out after NaNs" without ever running the
     // command.
     const entry = { ...raw, timeoutMs: Number.isFinite(raw.timeoutMs) ? raw.timeoutMs : HOOK_TIMEOUT_MS };

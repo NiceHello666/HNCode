@@ -9,7 +9,7 @@
 // imported first, it is served from cache and the patch is silently skipped.
 //
 // hncode's real work lives in modules (agent.js, llm.js, tools/*) that index.js
-// imports at the top, so index.js cannot load plugins itself — by the time it ran
+// imports at the top, so index.js cannot load plugins itself: by the time it ran
 // loadPlugins(), those modules would already be cached. This module runs first
 // (see bin/hncode) and does the ordering that makes patching possible.
 //

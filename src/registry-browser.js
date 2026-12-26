@@ -1,4 +1,4 @@
-// RegistryBrowser — the full-screen /skills and /plugins manager.
+// RegistryBrowser: the full-screen /skills and /plugins manager.
 //
 // Modelled on kimi-code's PluginsPanelComponent (a tabbed list where every row has a
 // DESCRIPTION under its label) and on this project's own /tasks browser: pure
@@ -166,7 +166,7 @@ export function rowsForTab(state, tabId) {
     name: r.name,
     label: r.name,
     // WHAT THE PLUGIN IS, in its author's words. This line used to be a fixed "available in the
-    // repository", which is true of every row and therefore tells the reader nothing — a remote catalogue
+    // repository", which is true of every row and therefore tells the reader nothing: a remote catalogue
     // of names is the same as no catalogue.
     description: r.description
       || (local.has(r.name) ? 'already installed locally' : '(no description in the plugin header)'),
@@ -190,7 +190,7 @@ function statusColor(tone) {
  * `selectedIndex` counts entries in the FILTERED list, so looking it up in the unfiltered one acts on whatever
  * happened to sit at that position instead of the row under the cursor.
  *
- * The tab COUNTS stay on the unfiltered list — a filter must never make a tab look empty.
+ * The tab COUNTS stay on the unfiltered list: a filter must never make a tab look empty.
  */
 export function visibleRowsForTab(state, tabId) {
   const rows = rowsForTab(state, tabId);
@@ -218,7 +218,7 @@ export function renderRegistryBrowser(state, cols, rows) {
   const out = [];
   const rule = C.border + '\u2500'.repeat(cols) + C.reset;
   // Mouse targets for this frame. The browser is pure render + key, so it records
-  // its own hitboxes here and the caller (tui.js) maps mouse events onto them —
+  // its own hitboxes here and the caller (tui.js) maps mouse events onto them: 
   // exactly like the tasks browser does with `_taskHits`. Row is a FRAME row
   // (0 = the top rule); the caller converts the 1-based screen row.
   const hits = [];
@@ -264,8 +264,8 @@ export function renderRegistryBrowser(state, cols, rows) {
   const bodyRows = Math.max(1, rows - listTop - 3);      // leave room for the footer
   if (!all.length) {
     // The message must describe THIS tab. A failed remote fetch used to win over
-    // everything, so "Loaded" and "On disk" — which are read straight off the local
-    // filesystem and cannot fail from the network — reported "fetch failed" whenever
+    // everything, so "Loaded" and "On disk": which are read straight off the local
+    // filesystem and cannot fail from the network: reported "fetch failed" whenever
     // the repo lookup did. That reads as "your local plugins are broken", which is
     // both wrong and alarming. Only the Available tab can talk about the fetch.
     const isRemoteTab = tab.id === 'available';
@@ -284,7 +284,7 @@ export function renderRegistryBrowser(state, cols, rows) {
   const rowH = all.map((r) => 1 + wrapText(r.description, descW).length);
   const visibleLines = Math.max(1, bodyRows);
 
-  // The first row to draw. `state.listTop` persists across frames — recomputing it from scratch each time would
+  // The first row to draw. `state.listTop` persists across frames: recomputing it from scratch each time would
   // snap the window back to the top on every key, and the cursor would appear to leave the list.
   let first = Math.max(0, Math.min(state.listTop || 0, Math.max(0, all.length - 1)));
   // Scroll down while the selection does not fit; scroll up if it sits above the window.

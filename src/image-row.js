@@ -5,8 +5,8 @@
  * absolutely. A bitmap breaks that model twice: it is not text, so it cannot live in a row's bytes, and it
  * is more than one row tall, so the rows under it must stay blank or the next repaint paints over it.
  *
- * So a row that carries an image is written as a sentinel — a single private-use character plus the
- * payload — and this module turns a frame into the bytes that place it: address the row, emit the
+ * So a row that carries an image is written as a sentinel: a single private-use character plus the
+ * payload: and this module turns a frame into the bytes that place it: address the row, emit the
  * sequence, then remember which rows the image covers so the following text rows can be skipped.
  *
  * A SIXEL PAYLOAD DRAWN INLINE IS JUST CHARACTERS. That is why the first attempt showed nothing: the
@@ -21,7 +21,7 @@ export const IMAGE_MARK = '\u0001IMG:';
  * Separates the payload from the source that produced it.
  *
  * NOT A NUL BYTE. `SPIN_PLACEHOLDER` in the transcript renderer is `\u0000`, and every row is run through a
- * substitution that replaces it with the spinner frame — so a tag built on it arrived as `⠋SRC:…` and the
+ * substitution that replaces it with the spinner frame: so a tag built on it arrived as `⠋SRC:…` and the
  * source was unreadable. `\u0001` is what `IMAGE_MARK` already uses and nothing substitutes it.
  */
 export const SOURCE_TAG = '\u0001SRC:';
@@ -50,7 +50,7 @@ export function encodeImageRow(sequence, rows, cols, source) {
 /**
  * True when a composed row is an image rather than text.
  *
- * The row may carry the transcript's indent prefix — `messageLines` gives every line one — so the marker is
+ * The row may carry the transcript's indent prefix: `messageLines` gives every line one: so the marker is
  * not necessarily at index 0. Matching it anywhere in the first few characters is what makes this work
  * without the row builder having to special-case images.
  */
@@ -59,7 +59,7 @@ export function isImageRow(line) {
   // SEARCH THE ONE CHARACTER, THEN CONFIRM THE REST.
   //
   // `indexOf(IMAGE_MARK)` scans the whole row for a five-character string. Almost every row is text, so almost every
-  // call runs that scan to the end and finds nothing — 14% of a scroll frame's samples on a long transcript.
+  // call runs that scan to the end and finds nothing: 14% of a scroll frame's samples on a long transcript.
   //
   // The marker begins with U+0001, which does not occur in rendered text at all. Searching for that single character
   // first lets the common case fail after one vectorised pass over a one-character needle instead of a five-character
@@ -109,7 +109,7 @@ export function imageBytes(line, rowIndex, reset) {
 
   // DEC PRIVATE MODE 80 IS THE SIXEL SCROLLING MODE.
   //
-  // With it enabled (the default) a terminal that draws a bitmap pushes the text below it down — and in a
+  // With it enabled (the default) a terminal that draws a bitmap pushes the text below it down: and in a
   // full-screen TUI every bitmap therefore scrolls the whole interface. That is what produced the repeated
   // composer: each formula shoved the frame up and the next paint drew it again further down.
   //

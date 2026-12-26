@@ -1,6 +1,6 @@
 // Turn a session's stored messages into the flat rows a window draws.
 //
-// WHY THIS IS A MODULE. Two places need the same shape and they had two implementations of it — the desktop's
+// WHY THIS IS A MODULE. Two places need the same shape and they had two implementations of it: the desktop's
 // session page and, now, the transcript a peer receives when it joins a shared conversation. A second copy would
 // drift the first time either learned something about a message (that reasoning travels as `thinking`, that a tool
 // result carries its diff, that a tool call's NAME lives on the assistant message rather than on the result).

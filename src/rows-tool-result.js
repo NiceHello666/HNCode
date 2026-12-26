@@ -6,8 +6,8 @@
  * `↳` is East Asian AMBIGUOUS: one column on an English terminal, two on a Chinese one.
  * A marker whose width moves with the terminal is a marker that moves the text under it,
  * so the glyph is measured ONCE here and the indent is derived from that measurement
- * rather than being spelled out again at each site. Two implementations of this — one
- * measuring, one hard-coding — is what let the two disagree.
+ * rather than being spelled out again at each site. Two implementations of this: one
+ * measuring, one hard-coding: is what let the two disagree.
  */
 export const TOOL_MARKER = '↳';
 
@@ -37,8 +37,8 @@ export function toolResultRows(msg, width, expanded) {
   // The marker sits in the SAME COLUMN as the tool bullet `●` (columns 0-1), so `↳ ` starts at column 0 and the output
   // text is indented to the tool text column. ONE `↳` per result, however many lines it has.
   //
-  // The marker carries the STRUCTURAL colour, not the body's. A `↳` is a piece of chrome —
-  // it says "what follows belongs to the line above" — and it was inheriting the result's
+  // The marker carries the STRUCTURAL colour, not the body's. A `↳` is a piece of chrome: 
+  // it says "what follows belongs to the line above": and it was inheriting the result's
   // grey, which on a dark page made it a smudge in the margin rather than a marker. The
   // plain text is kept for the comparisons below and for the width maths; the coloured one
   // is what is drawn.
@@ -48,7 +48,7 @@ export function toolResultRows(msg, width, expanded) {
   // The body colour is wrapped around the whole line by the caller (`color + text + reset`),
   // so whatever this marker does to the foreground has to be undone before the body text
   // follows. A `ESC[0m` closed the caller's colour too, and on a failed result the first line
-  // — the one carrying the marker — came out default grey while every line under it was red.
+  //: the one carrying the marker: came out default grey while every line under it was red.
   // Restating the body colour is the only form that survives either way.
   const PRE = '↳ ';
   const bodyFg = msg.failed ? C.red : C.gray;
@@ -56,10 +56,10 @@ export function toolResultRows(msg, width, expanded) {
   const cont = '  ';
   const bodyW = Math.max(1, width - visualCol(cont));
   // Strip escapes BEFORE splitting: a file or a command can emit raw cursor codes, and letting them through made the
-  // terminal OBEY them — recolouring the transcript, resetting styles mid-row, clearing the screen over the composer.
+  // terminal OBEY them: recolouring the transcript, resetting styles mid-row, clearing the screen over the composer.
   const rawLines = sanitizeText(msg.text).replace(/\r\n/g, '\n').split('\n');
   // A TAB counts as ZERO columns in our width maths but advances to the next tab stop in a real terminal. A row
-  // containing one was therefore padded short and the terminal kept the old frame's glyphs in the gap — the "residue"
+  // containing one was therefore padded short and the terminal kept the old frame's glyphs in the gap: the "residue"
   // under tool output. Read rows are the exception: their first tab is the line-number separator and is handled in the
   // Read branch below, where the CONTENT half is expanded too.
   if (!msg.readPath) for (let k = 0; k < rawLines.length; k++) rawLines[k] = expandTabs(rawLines[k]);
@@ -74,7 +74,7 @@ export function toolResultRows(msg, width, expanded) {
   // rows nobody would read. The cap here is what a person can actually scan; past that the output belongs in a file,
   // which is what the hint says.
   const MAX_RESULT_LINES = expanded ? 400 : 12;
-  // The exit-code line is bookkeeping for the AGENT and is NEVER shown to the user — success or failure. A failure is
+  // The exit-code line is bookkeeping for the AGENT and is NEVER shown to the user: success or failure. A failure is
   // already legible from the RED result text below. `[error: …]` is kept: it carries the message, not just a code.
   const visible = rawLines.filter((ln) => !/^\[exit code:/.test(ln.trim()));
   const failed = msg.failed === true;
@@ -102,7 +102,7 @@ export function toolResultRows(msg, width, expanded) {
       if (emitted >= MAX) break;
       if (d.type === 'gap') {
         // A GAP IS NOT A ROW. The unchanged lines it stands for were elided, and the rows around
-        // it already say what happened — a blank line between them reads as a missing result,
+        // it already say what happened: a blank line between them reads as a missing result,
         // and a mark in the margin reads as a scrollbar handle that belongs to no scrollbar.
         // The codex diff does the same: it shows the change and its context, and says nothing
         // about what it left out.
@@ -111,7 +111,7 @@ export function toolResultRows(msg, width, expanded) {
       const no = String(d.no || 0).padStart(wNo);
       const mark = d.type === 'add' ? '+' : d.type === 'del' ? '-' : ' ';
       // TABS ARE EXPANDED FIRST: `visualCol` counts one as zero columns, so an indented row measured short and its
-      // background stopped before the right edge — the strip of page colour seen on Go diffs.
+      // background stopped before the right edge: the strip of page colour seen on Go diffs.
       const text = expandTabs(sanitizeText(d.text));
 
       // The sign, line number and content share the line's addition/deletion background; syntax highlighting changes
@@ -124,7 +124,7 @@ export function toolResultRows(msg, width, expanded) {
 
       if (!lineBg) {
         // CONTEXT LINES ARE CODE TOO. They are most of a diff and the part a reader scans to place the change, so they
-        // get the same highlighter, on the CODE SURFACE rather than the raw page — a changed block sits on one recessed
+        // get the same highlighter, on the CODE SURFACE rather than the raw page: a changed block sits on one recessed
         // field. The +/- rows around it keep their green/red wash.
         const ctxPainted = paintCode(text, d.lang, '', inComment);
         inComment = ctxPainted.inComment;
@@ -166,12 +166,12 @@ export function toolResultRows(msg, width, expanded) {
   } else {
     // No diff: the tool's own output is the body.
     //
-    // A READ RESULT IS SOURCE CODE, so its numbered lines are syntax-coloured — the file's own language, carried on the
+    // A READ RESULT IS SOURCE CODE, so its numbered lines are syntax-coloured: the file's own language, carried on the
     // message by the tool_result handler, which is the last place that still knows the path. The header and any error
     // keep the plain grey: those are the tool's own words, not the file's.
     const readLang = msg.readPath ? langForPath(msg.readPath) : null;
     // THE GUTTER IS ONE WIDTH FOR THE WHOLE BLOCK. The tool sends `N<TAB>text`, and the tab is what used to place the
-    // code — so `1` and `10` started their text at different columns once the tab was expanded. Padding the NUMBER to
+    // code: so `1` and `10` started their text at different columns once the tab was expanded. Padding the NUMBER to
     // the widest one in this block keeps the digits left-aligned and the code aligned under itself.
     const numW = shown.reduce((w, ln) => {
       const m = /^(\d+)\t/.exec(ln);
@@ -186,12 +186,12 @@ export function toolResultRows(msg, width, expanded) {
       const numbered = readLang && !isErr ? /^(\d+)\t([\s\S]*)$/.exec(ln) : null;
       if (numbered) {
         // A READ CAN START INSIDE A BLOCK COMMENT. The `/**` may sit above the first visible row, so no cross-row state
-        // can tell the highlighter the first row is a comment — it coloured `of`, `switch`, `from` in a JSDoc paragraph
+        // can tell the highlighter the first row is a comment: it coloured `of`, `switch`, `from` in a JSDoc paragraph
         // as keywords. A RECOGNISABLE row (` * …`, an opening `/**`) is hinted as a comment, but the STATE afterwards
         // comes from the highlighter itself, not from a regex anymore.
         //
-        // THE OLD REGEX WAS THE RESIDUE. `/\*\//` counts ANY occurrence, and a `/*` inside a string literal — a
-        // glob pattern, a URL, a CSS selector, half of a Go doc example — set `inComment` true, and every row below
+        // THE OLD REGEX WAS THE RESIDUE. `/\*\//` counts ANY occurrence, and a `/*` inside a string literal: a
+        // glob pattern, a URL, a CSS selector, half of a Go doc example: set `inComment` true, and every row below
         // was then force-painted grey. The highlighter matches strings BEFORE comments precisely so this cannot
         // happen; overriding its answer with a cruder pattern reintroduced the bug. Go hurt worst because its code
         // is full of format strings and globs that carry `/*`.
@@ -207,8 +207,8 @@ export function toolResultRows(msg, width, expanded) {
         // frame: the leftover glyphs stayed under it as residue. One source line is one display row.
         //
         // The background has to survive the row's own resets: every syntax token closes with `ESC[0m`, and the padding
-        // `fitAnsi` adds sits AFTER the last one. Re-asserting after each reset — the same trick `paintCode` uses for a
-        // diff wash — keeps the surface on the padding too, so the block reads solid.
+        // `fitAnsi` adds sits AFTER the last one. Re-asserting after each reset: the same trick `paintCode` uses for a
+        // diff wash: keeps the surface on the padding too, so the block reads solid.
         const surfaced = text.replace(/\x1b\[0m/g, `\x1b[0m${C.codeBg}`);
         diffRows.push({ text: C.codeBg + fitAnsi(surfaced, bodyW) + C.bgReset, ind: idx === 0 ? pre : cont, raw: true });
         return;
@@ -220,7 +220,7 @@ export function toolResultRows(msg, width, expanded) {
       // verdict sit on `termBg`, the recess that means "a program printed this".
       //
       // The split used to be "Bash and Shell" versus the page background, so the SAME kind of text
-      // changed surface depending on which tool happened to produce it — a Grep result and a Bash
+      // changed surface depending on which tool happened to produce it: a Grep result and a Bash
       // capture of the same grep looked like two different objects.
       const codeSurface = !!readLang && !isErr;
       const surface = codeSurface ? C.codeBg : C.termBg;
@@ -229,7 +229,7 @@ export function toolResultRows(msg, width, expanded) {
         // A FOREGROUND IS NOT OPTIONAL HERE.
         //
         // This set only the background, so the text fell back to the terminal's own default colour. Against the very
-        // dark `termBg` that is readable on a light default and invisible on a dark one — which is exactly what a
+        // dark `termBg` that is readable on a light default and invisible on a dark one: which is exactly what a
         // dark-background terminal showed: a solid dark block with no words in it.
         //
         // The `\x1b[0m` inside the row closes EVERYTHING, background included, so both have to be re-asserted after
@@ -240,7 +240,7 @@ export function toolResultRows(msg, width, expanded) {
     if (visible.length > MAX_RESULT_LINES) {
       // THE HINT SAYS HOW TO SEE THE REST, and what "the rest" is depends on where we are.
       //
-      // Collapsed: Ctrl+O expands — that is the whole point of the line.
+      // Collapsed: Ctrl+O expands: that is the whole point of the line.
       // Already expanded: there is no more to reveal here, so inviting another Ctrl+O would be a dead end. Say how much
       // was withheld and where it does live, which is the tool result the model was given (and, when the result was
       // spilled, the file it was written to).
@@ -259,11 +259,11 @@ export function toolResultRows(msg, width, expanded) {
   const out = [];
   for (const r of diffRows) out.push(r);
   for (const r of receiptRows) out.push(r);
-  // Put the `↳` on the FIRST rendered row (diff or output) — never on the receipt, which sits last.
+  // Put the `↳` on the FIRST rendered row (diff or output): never on the receipt, which sits last.
   if (out.length && out[0].ind === cont && Array.isArray(msg.diff) && msg.diff.length > 0) {
     out[0] = { ...out[0], ind: pre };
   }
-  // The TOOL ROW may already have drawn this result's body — a Write streams the file's content up there — in which
+  // The TOOL ROW may already have drawn this result's body: a Write streams the file's content up there: in which
   // case the receipt below is the whole result and must NOT open a second `↳` block:
   //     ● Used Write (a.txt) 1.3KB
   //     ↳  1 <content>                     <- the body, marked on the tool row

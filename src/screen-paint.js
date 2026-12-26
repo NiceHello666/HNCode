@@ -5,7 +5,7 @@
  * written. Rather than rewrite all of them at once, this module paints those rows into a cell grid: it parses
  * the SGR runs, interns each style once, and writes the characters with their widths.
  *
- * The result is what the painter wants — a grid it can diff cell by cell, and in which a bitmap is a region
+ * The result is what the painter wants: a grid it can diff cell by cell, and in which a bitmap is a region
  * with no characters in it rather than a row with bytes in it.
  */
 import { charWidth, CELL_WIDTH } from './screen.js';
@@ -72,7 +72,7 @@ export function displayWidth(line) {
  * Paint rows of styled text into a screen.
  *
  * NO INTERMEDIATE RUNS. This used to call `styledRuns`, which built a `{ text, styleId }` object per SGR run and
- * sliced a fresh string for each one — a hundred-odd throwaway objects per frame for a 40-row screen, on top of the
+ * sliced a fresh string for each one: a hundred-odd throwaway objects per frame for a 40-row screen, on top of the
  * per-character `for…of` that allocates a one-character string per glyph.
  *
  * The loop below walks the escapes in place and copies each run straight into the cell grid, so the only allocation

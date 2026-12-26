@@ -1,7 +1,7 @@
 // Spawning a teammate and registering it as a background task.
 //
 // This is the equivalent of Claude Code's `spawnInProcessTeammate`: it creates the identity,
-// registers a task so the roster and `TaskList` can see it, and starts the run — without
+// registers a task so the roster and `TaskList` can see it, and starts the run: without
 // awaiting it, because a teammate that blocks its lead's turn is not a teammate.
 //
 // THE TASK IS THE HANDLE
@@ -22,7 +22,7 @@ import { leadOf } from './team.js';
 /**
  * One line describing what a tool call would do, for the permission prompt.
  *
- * A tool NAME tells the person nothing — "Bash" could be `ls` or `rm -rf`. These are the fields Claude
+ * A tool NAME tells the person nothing: "Bash" could be `ls` or `rm -rf`. These are the fields Claude
  * Code checks, in the same order, because they are what the common tools put their intent in.
  */
 function describeCall(toolName, args) {
@@ -48,7 +48,7 @@ export function isRunning(teamName, name) {
 /**
  * Spawn one teammate.
  *
- * Returns as soon as it is RUNNING — the promise it hands back resolves when the teammate
+ * Returns as soon as it is RUNNING: the promise it hands back resolves when the teammate
  * finishes, and the caller is expected to not await it. Everything that needs to observe progress
  * goes through the task registry.
  */
@@ -66,13 +66,13 @@ export function spawnTeammate({
   maxSteps = TEAMMATE_MAX_STEPS,
   cwd,
   onEvent,
-  // Called when this teammate sends a message to the lead — that is, to the person using hncode. The
+  // Called when this teammate sends a message to the lead: that is, to the person using hncode. The
   // TUI passes one so the text lands in their transcript as it is sent; see `SendMessage` for what went
   // wrong without it.
   onLeadMail,
   tasks,
   // 'ask' installs the permission round trip (see below). Anything else leaves the member able to
-  // run tools unattended — what a headless spawn wants.
+  // run tools unattended: what a headless spawn wants.
   permissionMode = '',
 }) {
   const team = readTeamFile(teamName);
@@ -82,7 +82,7 @@ export function spawnTeammate({
   // Join the roster ONLY if this name is not on it yet.
   //
   // `/team add` calls `addMember` itself and THEN calls this spawner, so an unconditional second
-  // `addMember` here ran for a name the roster already held — and for the team's FIRST member
+  // `addMember` here ran for a name the roster already held: and for the team's FIRST member
   // that name IS `leadName`, which `addMember` refuses (`"…" is the lead of this team`). So the
   // spawn failed and the member stayed a roster row with `taskId: null`: no agent, nothing that
   // reads its inbox, and no reply to anything sent to it. That is the bug behind "I made a team
@@ -113,7 +113,7 @@ export function spawnTeammate({
   });
 
   // The member must point at its task, because `runTeammate` looks the task up BY that id.
-  // Leaving it unset sent the teammate to the unclaimed pool — empty on a fresh team — and it
+  // Leaving it unset sent the teammate to the unclaimed pool: empty on a fresh team: and it
   // opened by asking the lead for work.
   updateMember(teamName, name, { taskId: task.taskId });
   const identity = makeIdentity({
@@ -140,7 +140,7 @@ export function spawnTeammate({
   // The run, wrapped in its own async identity. NOT awaited: the lead continues its turn while
   // the teammate works, and the result arrives as a message.
   // What this teammate runs ON. The per-member choice wins, then the subagent model, then the
-  // session's — the same order the chooser describes, so the row the user picked is the model
+  // session's: the same order the chooser describes, so the row the user picked is the model
   // that answers. `cfg.model` is what `new Agent` reads; putting the name only on the identity
   // made the chooser cosmetic.
   const runCfg = {
@@ -174,7 +174,7 @@ export function spawnTeammate({
         // THE PERMISSION ROUND TRIP: the member blocks here until the person answers through the lead's
         // mailbox, and `requestPermission` polls for the matching `request_id`.
         //
-        // Only installed when someone can actually answer — a headless spawn has no panel, and blocking
+        // Only installed when someone can actually answer: a headless spawn has no panel, and blocking
         // for ten minutes on a question nobody can see would look like a hang.
         askPermission: permissionMode === 'ask'
           ? async (toolName, args) => {
@@ -204,7 +204,7 @@ export function spawnTeammate({
       return { ok: false, error: message };
     } finally {
       // Settled with the OUTCOME. `settleTask` only touches a task that is still
-      // running, so a stop that already claimed it keeps its own status — but a
+      // running, so a stop that already claimed it keeps its own status: but a
       // teammate that threw was settled as 'completed', which put a green check on
       // the panel next to a failure log line.
       settleTask(task, ok ? 'completed' : 'failed');
@@ -215,7 +215,7 @@ export function spawnTeammate({
       //
       // This used to call `removeTeammate`, on the reasoning that a finished teammate's name
       // would make a later SendMessage look deliverable. That got it backwards: the name IS
-      // deliverable, because the member is idle and waiting — `runTeammate` ends its loop only
+      // deliverable, because the member is idle and waiting: `runTeammate` ends its loop only
       // when the team is stopping it. Removing it instead destroyed the roster entry AND the
       // inbox (`removeTeammate` clears the mailbox), so an agent that had reported in and was
       // waiting for an assignment disappeared along with anything it had said. That is why a
@@ -289,7 +289,7 @@ export function stopTeam(teamName) {
 /**
  * Wait for every teammate on a team to finish.
  *
- * Bounded, because a teammate that is idle-waiting will not finish on its own — the lead asking
+ * Bounded, because a teammate that is idle-waiting will not finish on its own: the lead asking
  * "are they done" must get an answer even if the answer is "no".
  */
 export async function waitForTeam(teamName, timeoutMs = 60_000) {

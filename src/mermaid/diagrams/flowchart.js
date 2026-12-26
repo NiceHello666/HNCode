@@ -117,7 +117,7 @@ function parseSubgraphDecl(rest) {
  *
  * Parses as far as it can and keeps the prefix, matching upstream and
  * mermaid.js. Whatever it could not read is recorded in `graph.warnings` rather
- * than failing the diagram — see the note on that field.
+ * than failing the diagram: see the note on that field.
  */
 function parseStatement(st, graph) {
     const chars = [...st];
@@ -213,7 +213,7 @@ function parseNode(chars, start, graph) {
     const index = graph.nodeIndex(id, shaped.label, shaped.shape);
     if (index === null)
         return null;
-    // `id:::name` (after any shape) attaches an author class to the node —
+    // `id:::name` (after any shape) attaches an author class to the node: 
     // upstream drops the rest of the line here.
     let next = shaped.after;
     if (chars[next] === ':' && chars[next + 1] === ':' && chars[next + 2] === ':') {

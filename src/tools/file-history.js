@@ -1,11 +1,11 @@
-// FileHistory tool — bring back a file from the checkpoints /undo already keeps.
+// FileHistory tool: bring back a file from the checkpoints /undo already keeps.
 //
 // WHY A TOOL AND NOT A PROMPT LINE
 // --------------------------------
 // A one-line reminder in the system prompt tells the model that backups exist; it does not
 // tell it which ones, for which file, or how to put one back. The index is a JSON file under
 // `~/.hncode/file-history/<session-id>/`, one entry per file per turn, with the content as
-// the copy was taken — the same data `/checkpoints` shows a person. This exposes it to the
+// the copy was taken: the same data `/checkpoints` shows a person. This exposes it to the
 // agent so "I overwrote your file" has an action behind it instead of an apology.
 //
 // IT ONLY READS AND COPIES BACK. A restore is the one write this tool performs, and it is the
@@ -111,7 +111,7 @@ A checkpoint marked "created here" means the file did not exist at that point, s
     // `list`
     // THE FILTER PATH IS RESOLVED AGAINST THE WORKSPACE, not the process cwd. `listCheckpoints`
     // calls `path.resolve` on what it is given, which would resolve `a.js` against wherever the
-    // process happens to be running — the checkpoints are keyed by absolute path, so that
+    // process happens to be running: the checkpoints are keyed by absolute path, so that
     // looked up the wrong file and reported "no checkpoints".
     const only = typeof args.path === 'string' && args.path.trim()
       ? path.resolve(workspace, args.path)

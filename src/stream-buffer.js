@@ -1,4 +1,4 @@
-// Semantic stream buffer — paces the reveal of streaming text so every provider
+// Semantic stream buffer: paces the reveal of streaming text so every provider
 // looks the same.
 //
 // WHY THIS EXISTS
@@ -56,7 +56,7 @@ export const StreamKind = { Text: 'text', Reasoning: 'reasoning' };
 
 /** Revealed operations, in arrival order. Callers apply these to the UI: `text`
  *  appends answer text, `reasoning` appends reasoning text, and `closeReasoning` ends
- *  the live reasoning region — exactly after the final buffered reasoning character it
+ *  the live reasoning region: exactly after the final buffered reasoning character it
  *  followed. */
 export const StreamOp = {
   Text: 'text',

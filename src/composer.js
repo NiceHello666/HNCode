@@ -98,7 +98,7 @@ export function expandPasteMarkerAt(state, idx, onChanged) {
   for (const m of cur.matchAll(PASTE_MARKER_RE)) {
     const at = m.index;
     const end = at + m[0].length;
-    // Clicking any character of the chip targets it — including the character after the last one, which is where a
+    // Clicking any character of the chip targets it: including the character after the last one, which is where a
     // click on the closing bracket rounds to.
     if (idx < at || idx > end) continue;
     const entry = state.pastes && state.pastes.get(Number(m[1]));

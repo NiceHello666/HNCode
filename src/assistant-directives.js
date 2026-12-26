@@ -1,4 +1,4 @@
-// Assistant directives — structured annotations embedded in model Markdown.
+// Assistant directives: structured annotations embedded in model Markdown.
 //
 // WHY THIS EXISTS. The model can already say "run git push" in prose; what it cannot do is make a
 // claim the HARNESS can act on mechanically. A directive is that claim in a parseable shape:
@@ -14,7 +14,7 @@
  *
  * Returns null when there is no valid directive here. The quote rules are the shell ones, because
  * they are what a model already writes: a value is bare until whitespace or `}`, or quoted, and a
- * quoted value escapes `\"` and `\\`. An unterminated anything is a failed parse — half a
+ * quoted value escapes `\"` and `\\`. An unterminated anything is a failed parse: half a
  * directive is worse than none, because a renderer would offer an action the author did not mean.
  */
 export function parseDirectiveAt(s, at) {

@@ -1,4 +1,4 @@
-// UI strings for the web interface — the ONE place they are defined.
+// UI strings for the web interface: the ONE place they are defined.
 
 export const LANGUAGES = [
   { id: 'zh', label: '中文' },
@@ -330,7 +330,7 @@ export const MESSAGES = {
   'err.actionFailed': { zh: '操作失败', en: 'Action failed' },
   'err.unreachable': { zh: '连不上服务：', en: 'Cannot reach the server: ' },
   'err.unauthorized': { zh: '未授权', en: 'Unauthorized' },
-// Plain-text responses from the server itself (a direct visit, a curl call) —
+// Plain-text responses from the server itself (a direct visit, a curl call): 
   'http.notFound': { zh: '找不到', en: 'not found' },
   'http.badMethod': { zh: '不支持该请求方法', en: 'method not allowed' },
   'http.unauthorized': { zh: '未授权', en: 'unauthorized' },
@@ -660,7 +660,7 @@ export const MESSAGES = {
 // The five that were added after the table was written, so the command list showed English beside
   'cmd.archive': { zh: '归档本会话，或列出、恢复已归档的会话' },
   'cmd.fresh': { zh: '重置服务商的流状态，不动对话内容' },
-  'cmd.advisor': { zh: '查看或设置 advisor 模型（第二步审查每一步的模型）' },
+  'cmd.advisor': { zh: '开关 advisor（用旁支模型审查每一步）' },
   'cmd.pause': { zh: '在下一个安全边界暂停 agent，正在进行的调用会先跑完' },
   'cmd.annotate': { zh: '给最后一条回复或某个文件挂笔记，带行锚点放进输入框' },
 "… {n} more lines, ctrl+o to expand": "… {n} 行未显示，ctrl+o 展开",
@@ -1435,7 +1435,7 @@ export function getUiLang() { return uiLang; }
 export function uiText(text) {
   const s = String(text == null ? '' : text);
   if (uiLang !== 'zh') return s;
-  // Direct hit first — the common case for fixed labels.
+  // Direct hit first: the common case for fixed labels.
   if (NOTICE_ZH[s]) return NOTICE_ZH[s];
 // Numbers and quoted values vary; normalise both to placeholders and look up the
   const vars = [];

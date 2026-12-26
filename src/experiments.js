@@ -3,7 +3,7 @@
 // Why this exists instead of "just leave it off in the code": an unfinished feature
 // needs to be EXERCISED, by the person building it and by anyone willing to help,
 // against real sessions. Commenting it out means it is only ever tested on the
-// branch where it was written. A named flag also makes the risk legible — `/experiments`
+// branch where it was written. A named flag also makes the risk legible: `/experiments`
 // lists what is on, and `hncode.experiments` records it, so a bug report can say
 // which combination produced it.
 //
@@ -17,7 +17,7 @@
 //     called on every reload and is idempotent.
 
 /**
- * The registry. Each entry is a flag with a one-line reason it exists — a flag with
+ * The registry. Each entry is a flag with a one-line reason it exists: a flag with
  * no explanation is indistinguishable from a mistake, and this list is what
  * `/experiments` shows.
  */
@@ -47,7 +47,7 @@ export function isExperiment(name) {
 /**
  * The flag state from config plus the environment.
  *
- * `HNCODE_EXPERIMENTS=a,b` enables without touching config.toml — the escape hatch a
+ * `HNCODE_EXPERIMENTS=a,b` enables without touching config.toml: the escape hatch a
  * test or a one-off run needs. Config wins when both are present, because config is
  * the thing the user edited deliberately.
  */

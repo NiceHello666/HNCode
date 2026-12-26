@@ -1,4 +1,4 @@
-// TodoList tool — mirrors the hncode TodoList tool schema & behavior.
+// TodoList tool: mirrors the hncode TodoList tool schema & behavior.
 // Replaces the agent's todo list with the full list provided.
 
 export const spec = {

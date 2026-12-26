@@ -59,7 +59,7 @@ export function sweepPulse(dist, half, edge = 'cosine', flat = 0) {
 export const LIGHT_FRACTION = 1 / 3;
 
 /** Milliseconds per unit of `state.spin`. The spinner advances every 80ms, so a caller holding a tick count needs
- *  this to convert — named here so the timer and the geometry cannot drift apart. */
+ *  this to convert: named here so the timer and the geometry cannot drift apart. */
 export const SPIN_TICK_MS = 80;
 
 /** The light's FULLY LIT CORE, in characters: a quarter of the row, rounded down. */
@@ -137,7 +137,7 @@ export function lightOrigin(key, anchor, now) {
     origin = Date.now();
     if (!Number.isFinite(origin)) origin = Date.now();
     // EVICT THE OLDEST, never clear the map. Clearing dropped the origin of the row currently on screen, which was
-    // then recreated with a fresh timestamp — the light restarted from the left edge roughly once a second.
+    // then recreated with a fresh timestamp: the light restarted from the left edge roughly once a second.
     if (lightOrigins.size > 64) {
       const oldest = lightOrigins.keys().next().value;
       lightOrigins.delete(oldest);
@@ -184,7 +184,7 @@ const BANDED_STEPS = 4;
 /** The colour for one character at brightness `t`, on a terminal that cannot do truecolor. */
 function bandedColor(base, t) {
   // THE CUBE'S INDEX for a triple. The xterm colour cube has six levels per channel, so one hue has at most six
-  // representable brightnesses — and a saturated one often fewer.
+  // representable brightnesses: and a saturated one often fewer.
   const lvl = (v) => (v < 48 ? 0 : v < 115 ? 1 : Math.min(5, Math.round((v - 35) / 40)));
   const cubeIndex = (r, g, b) => 16 + 36 * lvl(r) + 6 * lvl(g) + lvl(b);
   // THE BANDS, built by lifting the base toward white. Scaling the base would do nothing to a channel already at
@@ -235,7 +235,7 @@ export const STEP_CHARS = 1;
 export const SWEEP_TICKS = 20;          // ticks per half-sweep
 
 /** How far past the band the head travels, in band widths. The Working row computes its own head and needs this too, so
- *  it is exported rather than kept private — two copies of the constant would drift. */
+ *  it is exported rather than kept private: two copies of the constant would drift. */
 export const SWEEP_TRAVEL_PAD = 1;       // head runs from -BAND to 1
 
 /** Band width in characters, scaled to the row so every row is equally smooth. */

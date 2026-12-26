@@ -5,10 +5,10 @@
 // Node has no microphone API and no speech model, so this module uses what the SYSTEM
 // already ships where it can, and falls back to an installed tool where it cannot:
 //
-//   Windows   `Windows.Media.SpeechRecognition` — shipped with Windows 10/11, works offline,
+//   Windows   `Windows.Media.SpeechRecognition`: shipped with Windows 10/11, works offline,
 //             nothing to install. Reached through PowerShell's WinRT projection, because a
 //             native addon would be a dependency and a C# block compiled at first use is not.
-//   macOS     `Speech.framework` (SFSpeechRecognizer) — shipped with macOS 10.15+, offline for
+//   macOS     `Speech.framework` (SFSpeechRecognizer): shipped with macOS 10.15+, offline for
 //             on-device locales. Reached by running a Swift snippet, which needs the Command
 //             Line Tools (`xcode-select --install`, not a package).
 //   Linux     no system recogniser exists, so `whisper-cli` is used when it is on PATH and the
@@ -18,7 +18,7 @@
 //
 // ONE CONTRACT PER BACKEND
 // ------------------------
-// Every backend is a child process printing one line — `TEXT <words>`, `EMPTY`, or
+// Every backend is a child process printing one line: `TEXT <words>`, `EMPTY`, or
 // `FAIL <why>`. Keeping it that small is what makes three platforms one implementation: the
 // platform-specific part is a script, and the deciding is shared and testable without a
 // microphone.
@@ -172,7 +172,7 @@ export function explainFailure(error, platform = process.platform) {
  * A recording, as a process that can be stopped at any moment.
  *
  * HOLD-TO-TALK NEEDS THIS SHAPE. The alternative is a recogniser that decides when the
- * speaker has finished, and a key that is let go has to mean "stop right now" — so the audio
+ * speaker has finished, and a key that is let go has to mean "stop right now": so the audio
  * is captured into a file by a recorder we own, and transcription runs afterwards on
  * whatever was captured. That also makes one recogniser serve every platform, because what
  * arrives is a WAV.
@@ -311,7 +311,7 @@ function fileSize(p) {
 /**
  * The recorders each platform already has.
  *
- * All SYSTEM TOOLS — a command-line program that ships with the OS or with a desktop's audio
+ * All SYSTEM TOOLS: a command-line program that ships with the OS or with a desktop's audio
  * stack. None is a speech engine and none is a package this project would add.
  */
 export function recordersFor(platform = process.platform, env = process.env) {
@@ -359,9 +359,9 @@ function captureHint(platform = process.platform) {
  * words.
  *
  * Engines, best first:
- *   'local'   whisper.cpp on PATH — offline, nothing leaves the machine
- *   'openai'  the audio transcription API — no install, needs a key, uploads the audio
- *   'command' any program that prints a transcription — the escape hatch
+ *   'local'   whisper.cpp on PATH: offline, nothing leaves the machine
+ *   'openai'  the audio transcription API: no install, needs a key, uploads the audio
+ *   'command' any program that prints a transcription: the escape hatch
  */
 export class Transcriber {
   constructor(opts = {}) {
@@ -442,7 +442,7 @@ async function transcribeCommand(command, wavPath, { timeoutMs, run, env = proce
 }
 
 /**
- * The hosted API, over `fetch` — no SDK, so no dependency.
+ * The hosted API, over `fetch`: no SDK, so no dependency.
  *
  * The multipart body is built by hand: a wrong boundary is a 400 with no explanation, and
  * this is where that would come from.
@@ -492,7 +492,7 @@ async function transcribeOpenAI(engine, wavPath, { lang, timeoutMs }) {
  * Hold the key, speak, let go.
  *
  * This is what the key handler drives, and the only place that knows the two halves are
- * joined. `start()` opens the microphone, `stop()` closes it and resolves with the words — the
+ * joined. `start()` opens the microphone, `stop()` closes it and resolves with the words: the
  * caller never sees a WAV and never waits for a timer.
  */
 export class Dictation {

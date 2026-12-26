@@ -23,7 +23,7 @@ function nameColor(rgb) {
 
 /** The colour a transcript row is drawn in, by role. */
 export function msgColorFor(role, text) {
-  // 'rich' output (e.g. /context, /usage panels) carries its OWN ANSI colours — do not wrap it in a single role colour,
+  // 'rich' output (e.g. /context, /usage panels) carries its OWN ANSI colours: do not wrap it in a single role colour,
   // or the whole panel comes out one shade.
   if (role === 'rich') return '';
   if (role === 'system' && typeof text === 'string' && text.startsWith('[turn took')) return C.gray;
@@ -79,7 +79,7 @@ export function keyArgument(name, args, workspace, expanded = false, budget = MA
     if (typeof v !== 'string' || !v.length) continue;
 // Neutralise escapes BEFORE measuring: sanitizeText turns ESC into the two visible characters `^[`, so truncating
     const valueLines = sanitizeText(v).replace(/\r\n/g, '\n').split('\n');
-    // A trailing blank line is not extra content: a command ending in a newline — how a heredoc is usually written —
+    // A trailing blank line is not extra content: a command ending in a newline: how a heredoc is usually written: 
     // split into a final empty element, and counting it claimed `(+1 line)` for a command with no second line at all.
     while (valueLines.length > 1 && valueLines[valueLines.length - 1].trim() === '') valueLines.pop();
     let text = valueLines[0];
@@ -126,7 +126,7 @@ export function formatToolLine(msg, workspace, spin, pulseStart, shimmerEdge, ex
       ? col(name, nameColor(TOOL_NAME_BASE))
       : shimmerText(name, phaseMs, TOOL_NAME_BASE, TOOL_NAME_GLINT, shimmerEdge || 'cosine', TOOL_STEP_MS);
   } else {
-    // THE SAME BASE, with no light. A finished call must not look like a different colour from a running one —
+    // THE SAME BASE, with no light. A finished call must not look like a different colour from a running one: 
     // that would read as a second state, when the only difference is whether the work is still going.
     nameDisplay = col(name, nameColor(TOOL_NAME_BASE));
   }

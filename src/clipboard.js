@@ -16,12 +16,12 @@
 //   * Worse, the warm sequence's sentinel was written WITHOUT a queued resolver
 //     ("so it drains from the buffer"). When a read pushed its resolver before
 //     that sentinel came back, the SENTINEL consumed the read's slot and resolved
-//     it with its own empty output — so the paste reported "Clipboard empty or
+//     it with its own empty output: so the paste reported "Clipboard empty or
 //     unavailable" while the real answer (with the actual clipboard content) was
 //     dropped on the floor. Reproduced deliberately: the read got "", and the
 //     payload arrived afterwards with nobody left to receive it.
 //   * The fallback ran `powershell` (5.1) with an 8s timeout. Loading
-//     WinForms + Drawing there measured 3.8s idle and 11.5s on a busy machine —
+//     WinForms + Drawing there measured 3.8s idle and 11.5s on a busy machine: 
 //     past the timeout, so `execSync` threw and the paste reported "unavailable"
 //     for a clipboard that was fine. `pwsh` does the same work in 1.9s.
 // The exe is discovered from the spawn's own `error` event instead of a throwaway warm-up shell.
@@ -51,7 +51,7 @@ const HELPER_CMD_MS = 3000;
 /** Deadline for the cold one-shot fallback. Raised from 8s: loading WinForms and
  *  Drawing in powershell 5.1 measured 11.5s under load, and the old timeout turned
  *  that into a spurious "clipboard unavailable". This is the last resort, so it is
- *  allowed to be slow — failing here helps nobody. */
+ *  allowed to be slow: failing here helps nobody. */
 const ONESHOT_MS = 20000;
 
 function win() { return process.platform === 'win32'; }
@@ -108,7 +108,7 @@ function runClipboard(spec, input) {
  *
  * An earlier version chose `Set-Clipboard` because `clip.exe` prefixed every copy with a zero-width U+FEFF.
  * That was a BOM problem, not a `clip.exe` problem: it reads stdin as a byte stream, so a leading `FF FE` is
- * two literal characters. Sent as plain UTF-16LE with no mark, it round-trips exactly — verified on ASCII,
+ * two literal characters. Sent as plain UTF-16LE with no mark, it round-trips exactly: verified on ASCII,
  * Chinese, emoji, embedded newlines and 400000 characters.
  *
  * Two measured reasons to prefer it:
@@ -133,7 +133,7 @@ export function copyText(text) {
     // `clip.exe` FIRST, fed UTF-8 through a 65001 console.
     //
     // Measured 150-193ms at every size from 100 to 400000 characters, against 748-788ms for a PowerShell
-    // one-shot — and the PowerShell route puts the text on its COMMAND LINE, which Windows caps near 32KB, so
+    // one-shot: and the PowerShell route puts the text on its COMMAND LINE, which Windows caps near 32KB, so
     // a 20k-character copy failed outright with ENAMETOOLONG.
     //
 // `clip.exe` decodes stdin with the console code page (936/GBK on Chinese Windows), so the child
@@ -212,7 +212,7 @@ export function copyTextAsync(text) {
  * user is actually sitting at.
  *
  * WHY THIS EXISTS BESIDE THE NATIVE PATH. Over SSH, or inside tmux, the process's own clipboard is
- * the remote box's — a "Copied" that lands nowhere the reader can paste from. The terminal itself
+ * the remote box's: a "Copied" that lands nowhere the reader can paste from. The terminal itself
  * is the one program guaranteed to be on the reader's side of the connection, and OSC 52 is the
  * channel it offers for exactly this.
  *
@@ -240,7 +240,7 @@ export function copyViaOsc52(text, stdout) {
 }
 
 // Which PowerShell the helper runs. `pwsh` (7) starts far faster than the built-in
-// `powershell` (5.1) — measured 1.9s vs 11.5s for the same image probe — and the image
+// `powershell` (5.1): measured 1.9s vs 11.5s for the same image probe: and the image
 // path needs the WinForms/Drawing assemblies. This is only the PREFERRED name: it is
 // resolved from the spawn's own `error` event (see startHelper), so discovering that a
 // box has no pwsh costs nothing instead of blocking the TUI's startup path with a
@@ -319,7 +319,7 @@ helper.stdin.write(
 }
 
 /** Tear down the helper and release every waiter. A read must never be left hanging on
- *  a shell that has died — it has a cold fallback to get to. */
+ *  a shell that has died: it has a cold fallback to get to. */
 function dropHelper() {
   helper = null;
   helperBusy = false;
@@ -330,7 +330,7 @@ function dropHelper() {
   for (const w of waiting) w(null);
   // RESPAWN, unless this is a deliberate shutdown.
   //
-  // The helper can die without anyone noticing — a shell that exits on its own, a resource hiccup — and
+  // The helper can die without anyone noticing: a shell that exits on its own, a resource hiccup: and
   // nothing restarted it. The next paste then paid the cold path: a fresh spawn plus the warm-up
   // sentinel, measured at 1.2 seconds, on a keypress that is supposed to be instant.
   //
@@ -430,7 +430,7 @@ export async function readText(timeoutMs = HELPER_CMD_MS) {
 // back to the slow cold spawn. Emitting one F:: line per file is simpler and
 // also supports multi-file copies.
 /**
- * Just the clipboard's TEXT, or '' — no file list, no image.
+ * Just the clipboard's TEXT, or '': no file list, no image.
  *
  * Asked before paying for a PNG: a browser's image copy carries the pixels AND the address, and only the text
  * formats can hold that address. Cheap on the warm helper, which is already running by the time anyone pastes.
@@ -465,17 +465,17 @@ export async function readClipboardTextOnly() {
 // that parameter only exists on some builds (and is absent even from the pwsh 7
 // in use here), so it silently failed everywhere and image paste never worked.
 // `[Windows.Forms.Clipboard]::GetImage()` exists on Windows PowerShell 5.1 AND
-// pwsh 7 — verified on 5.1 — so it is the portable way to read a copied image.
+// pwsh 7: verified on 5.1: so it is the portable way to read a copied image.
 /**
  * The TEXT-ONLY probe, run first.
  *
- * The full probe below checks three clipboard formats in order — files, text, image — so a plain text
+ * The full probe below checks three clipboard formats in order: files, text, image: so a plain text
  * paste pays for two failed checks before the one that answers. Text is overwhelmingly the common case,
  * and the two other checks are the slow ones: `Get-Clipboard -Format FileDropList` round-trips through
  * the shell's COM clipboard, and `Clipboard::GetImage()` decodes an image.
  *
- * So the text check is split out and run alone. Only when it comes back EMPTY — no text on the clipboard,
- * so it must be a file or an image — does the caller run the full probe. A text paste now costs one
+ * So the text check is split out and run alone. Only when it comes back EMPTY: no text on the clipboard,
+ * so it must be a file or an image: does the caller run the full probe. A text paste now costs one
  * clipboard call instead of three.
  */
 const CLIP_PROBE_TEXT = [
@@ -489,8 +489,8 @@ const CLIP_PROBE = [
   "$ErrorActionPreference='SilentlyContinue'",
   // FILES COME FROM THE .NET CLIPBOARD, not `Get-Clipboard -Format FileDropList`.
   //
-  // That parameter does not exist in PowerShell 7 — `Get-Clipboard: A parameter cannot be found that matches
-  // parameter name 'Format'` — and the `SilentlyContinue` above turns the error into an empty result, so a
+  // That parameter does not exist in PowerShell 7: `Get-Clipboard: A parameter cannot be found that matches
+  // parameter name 'Format'`: and the `SilentlyContinue` above turns the error into an empty result, so a
   // copied file read as "clipboard unavailable" while copied text worked. `Clipboard::GetFileDropList()` is the
   // same call on both versions; verified on the 5.1 build in System32 and on pwsh 7 here.
   "Add-Type -AssemblyName System.Windows.Forms",
@@ -509,7 +509,7 @@ const CLIP_PROBE = [
  * The clipboard's sequence number, one integer.
  *
  * Windows bumps it on every clipboard write, so comparing two readings answers "did the content change"
- * without reading the content. `Get-Clipboard` has no equivalent, so this P/Invokes `user32` — once, because
+ * without reading the content. `Get-Clipboard` has no equivalent, so this P/Invokes `user32`: once, because
  * the type stays compiled for the life of the warm shell.
  *
  * A real read costs time proportional to the payload (measured: 14ms at 1k characters, 48ms at 400k); this
@@ -542,7 +542,7 @@ function parseClipResult(out) {
  *
  * Copying an image out of a browser puts several formats on the clipboard at once: the pixels, an HTML
  * fragment (`<img src="…">`, sometimes a `data:` URL) and, for a plain image, the image's own address. The
- * pixel route costs a PNG written to disk for something the model can fetch directly — so the text formats
+ * pixel route costs a PNG written to disk for something the model can fetch directly: so the text formats
  * are checked FIRST and only a clipboard with no address at all becomes a file.
  *
  * Only http(s) and `data:` are accepted. A `file:` URL is the same thing as a copied file, which the file
@@ -573,7 +573,7 @@ export function imageUrlFromClipboardText(text) {
 // A pasted image is written to a temp .png (the model needs a PATH to hand to
 // ReadMediaFile), so something has to remove it again or the temp dir fills up
 // one screenshot at a time. Every path the probe reports is remembered here and
-// the TUI deletes the whole set on exit — see cleanupPastedImages().
+// the TUI deletes the whole set on exit: see cleanupPastedImages().
 const pastedImages = new Set();
 
 function trackPastedImage(p) {
@@ -605,7 +605,7 @@ async function readViaHelper() {
   // Wait for the shell to finish warming FIRST. The warm sequence is already in
   // flight, so this waits for something that is going to happen anyway; sending the
   // probe early meant it was answered by nobody, which cost the full command
-  // deadline and then fell through to the cold one-shot — several seconds for a
+  // deadline and then fell through to the cold one-shot: several seconds for a
   // clipboard the helper could have read in ~10ms.
   if (!helperReady && !await waitHelperReady(HELPER_READY_MS)) return null;
   // Then wait briefly for any in-flight command (e.g. a concurrent readText) to
@@ -625,7 +625,7 @@ async function readViaHelper() {
     helperBusy = false;
   }
   const parsed = out == null ? null : parseClipResult(out);
-  // Text found — done. An EMPTY answer means there is no text, so the clipboard holds a file or an
+  // Text found: done. An EMPTY answer means there is no text, so the clipboard holds a file or an
   // image and the full probe is worth its cost.
   if (parsed) return parsed;
 
@@ -645,7 +645,7 @@ export function readClipboardContent() {
   }
   // Synchronous API is required by the caller, so use a one-shot PowerShell here
   // and let the async path (readClipboardContentAsync) use the warm helper. The exe
-  // is the one the helper resolved — `powershell` 5.1 measured 11.5s on the same
+  // is the one the helper resolved: `powershell` 5.1 measured 11.5s on the same
   // probe that `pwsh` did in 1.9s, and the old 8s deadline turned that into a
   // spurious "clipboard unavailable".
   const scriptFile = clipScriptPath();
@@ -662,7 +662,7 @@ export function readClipboardContent() {
 //
 // `GetClipboardSequenceNumber` is one integer, and Windows bumps it on every clipboard write. Asking the
 // helper for it is a single cheap call; when it matches the last read, the previous result is returned without
-// touching the clipboard at all. That is what makes a repeat paste instant regardless of how long the text is —
+// touching the clipboard at all. That is what makes a repeat paste instant regardless of how long the text is: 
 // the read cost scaled with the payload, but the sequence check does not.
 let lastSeq = null;
 let lastResult = null;

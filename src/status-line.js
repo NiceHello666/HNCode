@@ -1,7 +1,7 @@
 // The session tallies as one line of text: rounds, steps, tokens per second.
 //
 // WHY THIS IS ITS OWN MODULE. The terminal draws this sentence with colour codes and a hitbox
-// column, and a window has no use for either — but the WORDS are worth sharing: they go through
+// column, and a window has no use for either: but the WORDS are worth sharing: they go through
 // the i18n table, so a Chinese terminal and a Chinese window print the same thing instead of two
 // translations that drift apart. Putting it here lets both front ends import it without the
 // headless run pulling in tui.js, which is a large module that exists to drive a terminal.
@@ -42,8 +42,8 @@ export function statusTallyText({ rounds = 0, steps = 0, tokRate = 0, cost = '' 
   // THE RATE IS ALWAYS PRINTED, ZERO INCLUDED. Zero says the model is not producing right
   // now, which is a fact about the turn; dropping the part made the row look broken.
   //
-  // NOT WHEN IT IS NOT A NUMBER. A rate is measured over an interval, and an interval of zero — the first
-  // chunk of a turn, a resumed session with no timing — divides into NaN, which printed as "NaN tok/s".
+  // NOT WHEN IT IS NOT A NUMBER. A rate is measured over an interval, and an interval of zero: the first
+  // chunk of a turn, a resumed session with no timing: divides into NaN, which printed as "NaN tok/s".
   // Zero says the same thing truthfully.
   const rate = Number.isFinite(tokRate) ? Math.round(tokRate) : 0;
   parts.push(`${rate} tok/s`);

@@ -1,4 +1,4 @@
-// Desktop notifications — one call, three platforms, never throws.
+// Desktop notifications: one call, three platforms, never throws.
 
 import cp from 'node:child_process';
 import fs from 'node:fs';

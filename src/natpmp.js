@@ -6,7 +6,7 @@
 // that only tries UPnP gives up on those networks for no reason: all three answer over UDP and none of them needs a
 // dependency.
 //
-// THE PACKET, from RFC 6886 §3.3 — a 12-byte request to the gateway's own address on UDP 5351:
+// THE PACKET, from RFC 6886 §3.3: a 12-byte request to the gateway's own address on UDP 5351:
 //
 //     | Vers=0 | OP | Reserved |
 //     | Internal Port | Suggested External Port |
@@ -30,7 +30,7 @@ const LIFETIME_SECONDS = 7200;
  *
  * THERE IS NO PORTABLE API FOR THIS, and `os.networkInterfaces()` does not report it. Two platforms cover almost
  * every case: `route print` on Windows and `ip route` on Linux, `netstat -rn` on macOS. The first hop of the
- * default route is the only address NAT-PMP will answer from — the protocol is defined as talking to the gateway
+ * default route is the only address NAT-PMP will answer from: the protocol is defined as talking to the gateway
  * itself, not to a multicast group the way SSDP does.
  */
 export function defaultGateway() {

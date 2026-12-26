@@ -51,7 +51,7 @@ export const COMMANDS = [
   { name: 'title', aliases: ['rename'], desc: 'Set or show session title (also sets window title)', priority: 60, argumentHint: '<title>' },
   { name: 'auto-title', desc: 'Let the model name the session from its first message (persisted)', priority: 60, argumentHint: '[on|off]' },
   { name: 'fresh', desc: 'Reset the provider stream state without touching the conversation', priority: 60 },
-  { name: 'advisor', desc: 'Show or set the advisor model (a second model that reviews each step)', priority: 59, argumentHint: '[off | <model>]' },
+  { name: 'advisor', desc: 'Toggle the advisor (the secondary model reviews each step)', priority: 59, argumentHint: '[on | off]' },
   { name: 'pause', desc: 'Hold the agent at the next safe boundary; in-flight calls finish first', priority: 59, argumentHint: '[resume]' },
   { name: 'ptc', desc: 'PTC mode: every tool call goes through the programmatic sandbox, no direct tools', priority: 55, argumentHint: '[on|off]' },
   { name: 'status', desc: 'Show current session and runtime status', priority: 60 },

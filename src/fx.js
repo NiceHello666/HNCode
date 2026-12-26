@@ -4,7 +4,7 @@
 // nobody looks at the number.
 //
 // Three ways to get the rate, in order:
-//   1. an explicit override — `cny_per_usd` in config.toml, or HNCODE_CNY_PER_USD
+//   1. an explicit override: `cny_per_usd` in config.toml, or HNCODE_CNY_PER_USD
 //      in the environment. Checked first and used with NO network call, so a
 //      machine without internet still reports a correct ￥ figure.
 //   2. a live fetch from a keyless reference-rate API, memoized for HOURS: the

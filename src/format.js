@@ -139,9 +139,9 @@ export function fmtTokensShort(n) {
     const u = units[i];
     if (v < u.at) continue;
     const scaled = v / u.at;
-    // One decimal, dropped when it is a zero — the shape compact notation gives (`1k`, not `1.0k`).
+    // One decimal, dropped when it is a zero: the shape compact notation gives (`1k`, not `1.0k`).
     const shown = scaled < 100 ? scaled.toFixed(1).replace(/\.0$/, '') : String(Math.round(scaled));
-    // ROUNDING CAN REACH THE NEXT UNIT. 999999 is 999.999k, which rounds to `1000k`, and `1000k` is `1m` — showing the
+    // ROUNDING CAN REACH THE NEXT UNIT. 999999 is 999.999k, which rounds to `1000k`, and `1000k` is `1m`: showing the
     // first makes the reader convert a unit themselves. `units` is ordered largest-first, so `i - 1` is it.
     if (Number(shown) >= 1000 && i > 0) {
       const up = units[i - 1];
@@ -161,7 +161,7 @@ export function proseSummary(value) {
   if (text === '(unset)') return text;              // already a placeholder, not prose
   const lines = text.split(/\r?\n/);
   const first = lines[0].trim();
-  // One short line with no newline fits as-is — that IS the whole value.
+  // One short line with no newline fits as-is: that IS the whole value.
   if (lines.length === 1 && first.length <= 32) return first;
   return `${lines.length} line${lines.length === 1 ? '' : 's'}, ${text.length} chars`;
 }

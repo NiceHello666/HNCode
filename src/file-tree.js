@@ -1,10 +1,10 @@
-// File tree browser — a navigable view of the workspace, opened with /files.
+// File tree browser: a navigable view of the workspace, opened with /files.
 //
 // WHY A TREE AND NOT A PICKER
 // ---------------------------
 // The picker is a flat, filtered list: good for "find me this one file" and bad for
 // "what is in here". Reading a project's shape is a question the flat list cannot answer,
-// because it has no directories — every path is a string, and the structure is only
+// because it has no directories: every path is a string, and the structure is only
 // visible by reading the prefixes. This module renders the structure itself.
 //
 // WHY IT DOES NOT RE-IMPLEMENT THE WALK
@@ -17,7 +17,7 @@
 // WHY THE DIRECTORIES ARE DERIVED, NOT WALKED
 // -------------------------------------------
 // `walkFiles` returns files. The directories in between are reconstructed from the paths,
-// which means the tree can never disagree with the list it came from — and it costs one
+// which means the tree can never disagree with the list it came from: and it costs one
 // pass over a flat array rather than a second filesystem traversal.
 
 import path from 'node:path';
@@ -98,7 +98,7 @@ export function visibleRows(root, expanded, depth = 0, prefix = '', last = true,
     out.push({ node, depth, last: isLast, prefix });
     if (node.dir && expanded.has(node.rel)) {
       // The gutter for a child: a vertical bar while this node still has siblings below
-      // it, spaces once it does not — that is what makes the lines reach the right parent.
+      // it, spaces once it does not: that is what makes the lines reach the right parent.
       const next = prefix + (isLast ? '   ' : '\u2502  ');
       visibleRows(node, expanded, depth + 1, next, isLast, out);
     }
@@ -201,7 +201,7 @@ export function renderTree(input) {
   while (lines.length < bodyH + 2) lines.push(' '.repeat(w));
 
   const pos = rows.length ? `${sel + 1}/${rows.length}` : '0/0';
-  // A row is `{ node, depth, prefix }`, NOT the node itself — reading `.rel` off the row
+  // A row is `{ node, depth, prefix }`, NOT the node itself: reading `.rel` off the row
   // silently produced an empty path, so the footer showed only the position.
   const cur = rows[sel];
   const rel = cur && cur.node ? cur.node.rel : '';

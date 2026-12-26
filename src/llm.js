@@ -236,7 +236,7 @@ function anthropicThinking(cfg, opts, wire, grade) {
   const entry = models[cfg.model] || {};
   const adaptive = entry.adaptive_thinking === true || entry.adaptiveThinking === true;
   if (adaptive) {
-    // The grade the request resolved to — `auto` has already become a concrete one.
+    // The grade the request resolved to: `auto` has already become a concrete one.
     const g = grade && grade !== 'on' ? String(grade) : '';
     return { thinking: { type: 'adaptive' }, output_config: g ? { effort: g } : undefined };
   }
@@ -330,7 +330,7 @@ function buildBody(cfg, messages, streaming = true, opts = {}) {
       // `instructions` carries the system prompt; `input` is the flat item list.
       input,
       // NOTE: the cap is `max_output_tokens` here, NOT chat/completions'
-      // `max_tokens` — sending the wrong name is silently ignored by the API.
+      // `max_tokens`: sending the wrong name is silently ignored by the API.
       max_output_tokens: cfg.maxOutputTokens,
       stream: streaming,
       ...wire,
@@ -685,7 +685,7 @@ export class LLM {
       return;
     } finally {
       reader.releaseLock?.();
-// Carry the inline-reasoning state forward on EVERY exit path — a normal end,
+// Carry the inline-reasoning state forward on EVERY exit path: a normal end,
       this._inThink = !!state.inThink;
       this._tagPending = state.tagPending || '';
     }
@@ -853,7 +853,7 @@ function processOpenAI(d, onEvent, state) {
   const key = state.reasoningKey;
   if (key === 'reasoning_details' && Array.isArray(delta.reasoning_details)) {
     // e.g. [{type:'summary'|'encrypted', summary?, encrypted?}]. Only the
-    // plain-URL summary is meaningful to hncode — encrypted tokens are opaque.
+    // plain-URL summary is meaningful to hncode: encrypted tokens are opaque.
     for (const el of delta.reasoning_details) {
       if (el && typeof el.summary === 'string') onEvent({ type: 'think', text: el.summary });
     }
@@ -1009,7 +1009,7 @@ function processResponses(d, onEvent, state) {
   }
   if (t === 'response.incomplete') {
     // `incomplete_details.reason === 'max_output_tokens'` means the same thing as
-    // chat/completions' finish_reason:'length' — the reply was cut, not finished.
+    // chat/completions' finish_reason:'length': the reply was cut, not finished.
     emitUsage(onEvent, normalizeResponsesUsage(d.response && d.response.usage));
     const reason = d.response && d.response.incomplete_details && d.response.incomplete_details.reason;
     if (reason === 'max_output_tokens') onEvent({ type: 'truncated' });

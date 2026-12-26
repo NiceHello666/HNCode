@@ -198,11 +198,11 @@ export function timeEnvBlock({ time = true, now = new Date() } = {}) {
 }
 
 
-// A summariser can answer with tool-call syntax even when no tools were offered — the format is in its
+// A summariser can answer with tool-call syntax even when no tools were offered: the format is in its
 function stripToolCallText(text) {
   if (typeof text !== 'string' || !text) return text || '';
 
-// NOTHING WAS CALLED, SO THE BLOCK IS NOISE — but removing it outright can leave nothing at all.
+// NOTHING WAS CALLED, SO THE BLOCK IS NOISE: but removing it outright can leave nothing at all.
   let out = text;
   // A special-token block: closed form, or an unterminated one running to the end of its line.
   out = out.replace(/<\|tool_call\|>[^\n]*(?:<\|\/tool_call\|>)?/g, '');
@@ -258,7 +258,7 @@ export function canSplitAfter(messages, index) {
 }
 
 // True when the prefix [0..index] ends with an assistant that issued MORE tool
-// calls than have results so far — cutting there would leave a call unanswered.
+// calls than have results so far: cutting there would leave a call unanswered.
 function prefixEndsWithOpenToolExchange(messages, index) {
   if (!messages[index] || messages[index].role !== 'tool') return false;
   let results = 0;
@@ -349,7 +349,7 @@ function toolResultText(value) {
   if (typeof value === 'string') return value;
   if (value == null) return '';
   if (typeof value === 'object') {
-    // Leave a media result alone — the caller needs the parts, not a sentence about them.
+    // Leave a media result alone: the caller needs the parts, not a sentence about them.
     if (Array.isArray(value.media)) return null;
     if (typeof value.content === 'string') return value.content;
     if (typeof value.error === 'string') return value.error;
@@ -507,7 +507,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
     // A block for the direct-call path too: the model can still emit a tool call
     // for a tool that is not exposed, so refuse it here rather than at execution.
     this.noDelegation = !!cfg.noDelegation;
-    // Mirrors the filter above for the direct-call path — a tool the model was told
+    // Mirrors the filter above for the direct-call path: a tool the model was told
     // about on an earlier turn can still be emitted after /swarm goes off.
     this.swarmMode = !!cfg.swarm;
 // AbortSignal handed to every tool so a long-running one (Bash) is killed
@@ -704,7 +704,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
 // Plugin lifecycle: `onTurnStart` fires here and `onTurnEnd` in the finally
     await runHooks('onTurnStart', { messages: this.messages });
     // SHELL HOOK: SessionStart fires once per agent run (the first turn of a
-    // session). A hook failure never blocks — it is a convenience signal.
+    // session). A hook failure never blocks: it is a convenience signal.
     await runShellHooks(this.hookConfig, 'SessionStart', { messages: this.messages }, this.cfg.workspace);
 // SHELL HOOK: UserPromptSubmit fires with the latest user message. It cannot
     {
@@ -816,7 +816,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
         }
       }
       if (this.stopRequested) { this.onEvent({ type: 'stopped' }); break; }
-// THE PAUSE GATE. Reached only between units of work — after the previous step's tools have settled
+// THE PAUSE GATE. Reached only between units of work: after the previous step's tools have settled
       if (this.paused) {
         this.onEvent({ type: 'pause_wait' });
         await this._waitWhilePaused();
@@ -835,7 +835,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
       for (let i = this.messages.length - 1; i >= 0; i--) {
         const m = this.messages[i];
         if (!m) continue;
-        // Only skip a TRAILING run of user messages — a steering note queued mid-turn, or the prompt that
+        // Only skip a TRAILING run of user messages: a steering note queued mid-turn, or the prompt that
         // opened this turn. A user message further back is part of the history being measured.
         if (m.role !== 'user' || m._harness) break;
         triggerTokens -= messageTokens(m, this.cfg);
@@ -856,7 +856,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
       if (shouldCompact) {
         const before = usedNow;
         this._compactedThisTurn = true;
-        // SHELL HOOK: PreCompact — a chance to back up the transcript before the
+        // SHELL HOOK: PreCompact: a chance to back up the transcript before the
         // older half is summarized away. Never blocks (the trim must go ahead).
         await runShellHooks(this.hookConfig, 'PreCompact',
           { tokens: usedNow, messages: this.messages }, this.cfg.workspace);
@@ -904,7 +904,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
           this.onEvent({ type: 'stopped' });
           break;
         }
-// The summarizer FAILED (requestText swallowed a network/429 error — even
+// The summarizer FAILED (requestText swallowed a network/429 error: even
         if (!summary && this.messages.length > 0) {
           this.onEvent({ type: 'compaction_cancelled', reason: 'the summary request failed, so nothing was trimmed' });
         } else {
@@ -972,7 +972,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
 // Plugin hooks around the model round-trip. `onBeforeRequest` sees the exact
       await runHooks('onBeforeRequest', this.messages, this.cfg);
 // THE ADVISOR, BEFORE THE WORKER'S REQUEST. A note left here lands in the same request as everything
-      if (this.cfg.advisorModel && step > 0 && !this.stopRequested) {
+      if (this.cfg.advisorOn && this.cfg.secondaryModel && step > 0 && !this.stopRequested) {
         const note = await advisorNote(this.cfg, this.messages);
         if (note) {
           const msg = advisorMessage(note);
@@ -1309,7 +1309,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
 // The turn is over, so the inline-reasoning block it may have left open is
     if (typeof this.llm.resetThink === 'function') this.llm.resetThink();
     // Plugin lifecycle: the turn is over (normally, interrupted, or out of steps).
-    // In a finally-equivalent position — every exit path above reaches here.
+    // In a finally-equivalent position: every exit path above reaches here.
     await runHooks('onTurnEnd', { messages: this.messages, stopped: this.stopRequested });
     // SHELL HOOK: Stop fires when the turn ends, whether it finished or was
     // interrupted. Never blocks.

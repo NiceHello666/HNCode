@@ -3,10 +3,10 @@
 // WHY MORE THAN ONE. Each router family offers a different mechanism, and a sharing feature that speaks only one
 // of them silently does not work on the others:
 //
-//   UPnP-IGD   — most consumer routers, on by default. SSDP discovery, then a SOAP call.
-//   NAT-PMP    — Apple base stations, many ISP-supplied boxes, some enterprise gateways. One UDP packet to the
+//   UPnP-IGD: most consumer routers, on by default. SSDP discovery, then a SOAP call.
+//   NAT-PMP: Apple base stations, many ISP-supplied boxes, some enterprise gateways. One UDP packet to the
 //                gateway's own address on port 5351 (RFC 6886).
-//   PCP        — the standards-track successor to NAT-PMP, same port, a compatible shape (RFC 6887).
+//   PCP: the standards-track successor to NAT-PMP, same port, a compatible shape (RFC 6887).
 //
 // They are tried in that order because it is the order of how common they are, and the first one that answers
 // decides. A failure from all three is REPORTED with the reason each gave: a share that only works on the local

@@ -21,7 +21,7 @@
 //
 // A file saved once can be undone exactly. A file saved repeatedly has the copies
 // interleaved with conversation text that was streaming at the time, so the boundaries
-// are gone and the offset is unrecoverable — the salvager then reads each surviving
+// are gone and the offset is unrecoverable: the salvager then reads each surviving
 // message OBJECT out of the array and keeps every one that still parses.
 //
 // Nothing here guesses at text. A message whose bytes no longer form a valid object is
@@ -46,8 +46,8 @@ function messagesArrayStart(text) {
 /**
  * The metadata block, parsed on its own.
  *
- * Everything before the messages array is written by `JSON.stringify` alone — it is the
- * SEARCH side of the broken replace, never the replacement — so it is intact even in a
+ * Everything before the messages array is written by `JSON.stringify` alone: it is the
+ * SEARCH side of the broken replace, never the replacement: so it is intact even in a
  * file whose array is shredded. Closing it with an empty array yields the whole session
  * minus its messages: title, workspace, todos, usage, shell history, all of it.
  */
@@ -98,7 +98,7 @@ function valueEnd(text, at) {
  * A damaged array is a series of JSON objects with rubbish BETWEEN them, so the scan looks
  * for the next `{"role":` and tries to parse an object there. When that object runs into an
  * inserted copy of the head its own strings still close correctly, so a failed parse means
- * the walk steps INSIDE it instead of skipping past the whole thing — which is what keeps
+ * the walk steps INSIDE it instead of skipping past the whole thing: which is what keeps
  * the messages that follow a damaged one.
  */
 export function salvageMessages(text) {
@@ -135,8 +135,8 @@ export function salvageMessages(text) {
  *
  * A salvage can drop the assistant message that ISSUED a tool call while keeping its
  * result, or the other way round. Every provider rejects both: a `tool` row with no call,
- * and a call with no result. The pair rule is the protocol's own — results follow their
- * call immediately — so an assistant keeps only the calls that a following `tool` run
+ * and a call with no result. The pair rule is the protocol's own: results follow their
+ * call immediately: so an assistant keeps only the calls that a following `tool` run
  * answers, and a `tool` row is kept only when the call it answers was kept.
  *
  * Nothing else is touched. Returns `{ messages, orphaned }`.
@@ -189,8 +189,8 @@ export function sanitizeToolPairs(messages) {
  * Delete the copies `` $` `` injected, keeping the first occurrence because the first one
  * IS the file's real head.
  *
- * A saved-once file becomes valid JSON again. A file saved repeatedly usually will not —
- * the copies were spliced around text that was streaming at the time — so the caller
+ * A saved-once file becomes valid JSON again. A file saved repeatedly usually will not: 
+ * the copies were spliced around text that was streaming at the time: so the caller
  * falls back to `salvageMessages`.
  */
 function stripInjectedHeadCopies(text) {
@@ -211,7 +211,7 @@ function stripInjectedHeadCopies(text) {
 /**
  * Salvage the display-only `transcript` array, which follows `messages` in the file.
  *
- * The real key is the LAST unescaped `"transcript":` in the file — an inserted head copy
+ * The real key is the LAST unescaped `"transcript":` in the file: an inserted head copy
  * can carry its own, earlier one. The array is written after the messages, so on a file
  * damaged mid-history it is normally intact, but it can be cut too, so every candidate is
  * walked with the same object salvage and the first one that yields rows wins.
@@ -271,7 +271,7 @@ export function recoverSessionText(text) {
   }
 
   // Route 2, salvage: keep every message object that still parses, then make the result
-  // safe to send — a salvaged list can hold half of a tool exchange, which every provider
+  // safe to send: a salvaged list can hold half of a tool exchange, which every provider
   // rejects with a 400 the moment the session is resumed.
   const salvaged = salvageMessages(text.split(PLACE_QUOTED).join(''));
   const clean = sanitizeToolPairs(salvaged.messages);

@@ -160,7 +160,7 @@ function writeUpdateStamp(obj) {
   } catch { /* the install is what matters; a lost note must not mask it */ }
 }
 
-// Run the install DETACHED and record how it went. Returns as soon as npm is started —
+// Run the install DETACHED and record how it went. Returns as soon as npm is started: 
 export function updateBackground(version = '', onSettled = null) {
   return new Promise((resolve) => {
 // ONE install at a time, across processes. The lock is the only thing that stops the
@@ -219,7 +219,7 @@ export function updateBackground(version = '', onSettled = null) {
     child.on('close', (code) => {
       releaseInstallLock();
       if (logFd != null) { try { fs.closeSync(logFd); } catch { /* already gone */ } }
-// Exit code 0 is the only thing that means the files were replaced. Anything else —
+// Exit code 0 is the only thing that means the files were replaced. Anything else: 
       if (code === 0) {
         writeUpdateStamp({ status: 'installed', version });
       } else {

@@ -31,7 +31,7 @@ export function clearLeadTeam() { return sharedClearLeadTeam(); }
  * Who is calling, and which team they are on.
  *
  * A teammate's team comes from its AsyncLocalStorage identity; the lead passes the team name
- * explicitly because it has no identity of its own — `currentAgent()` is undefined for the
+ * explicitly because it has no identity of its own: `currentAgent()` is undefined for the
  * person at the keyboard.
  */
 function caller(args) {
@@ -204,7 +204,7 @@ export const SendMessageSpec = {
     const color = (findMember(teamName, me.name) || {}).color;
 
     if (args.to === BROADCAST) {
-      // Everyone but the sender. The lead is included when a MEMBER broadcasts — "everyone else"
+      // Everyone but the sender. The lead is included when a MEMBER broadcasts: "everyone else"
       // means the lead too, and leaving it out was why a member's broadcast reached no one.
       const others = team.members.filter((m) => m.name !== me.name);
       if (!others.length) return { error: 'Error: there is nobody else on the team to broadcast to.' };
@@ -214,14 +214,14 @@ export const SendMessageSpec = {
       return { content: `Broadcast to ${others.length} member(s): ${others.map((m) => m.name).join(', ')}` };
     }
 
-    // `team-lead` is the USER, and it is a real inbox — not a roster entry.
+    // `team-lead` is the USER, and it is a real inbox: not a roster entry.
     //
     // The user is not a member: their session sits outside the roster, and it reads the boxes
     // named `leadOf(team)` AND `TEAM_LEAD_NAME` (see `readLeadInbox`). Their own sends carry the
     // `team-lead` alias, so a teammate answering one addresses `to: 'team-lead'`.
     //
     // Resolving that to `leadOf(team)` was wrong: for a team whose only agent IS the lead, the
-    // alias resolved back to the sender, and `SendMessage` refused with "that is you" — so the
+    // alias resolved back to the sender, and `SendMessage` refused with "that is you": so the
     // report it had just written was never delivered. Writing to the alias directly is what
     // reaches the person, and it is why the box exists.
     if (args.to === TEAM_LEAD_NAME) {
@@ -231,7 +231,7 @@ export const SendMessageSpec = {
       //
       // Without this the reply was only ever written to a file: `formatLeadInbox` runs at the START of
       // a turn, so a member's answer sat unread until the person happened to type something else. From
-      // the user's side that is indistinguishable from the team being dead — they send an instruction,
+      // the user's side that is indistinguishable from the team being dead: they send an instruction,
       // nothing appears, and the answer is already on disk.
       //
       // The callback reaches here through `ctx`, which the Agent builds by spreading the teammate's
@@ -383,7 +383,7 @@ export const TeamTaskListSpec = {
 };
 
 // ---------------------------------------------------------------------------
-// ListTeammates — so a member can find out who exists without being told
+// ListTeammates: so a member can find out who exists without being told
 // ---------------------------------------------------------------------------
 
 export const ListTeammatesSpec = {

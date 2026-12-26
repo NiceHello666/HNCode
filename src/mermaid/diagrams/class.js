@@ -105,7 +105,7 @@ export function parseClass(src) {
             const open = rest.endsWith('{');
             let name = open ? rest.slice(0, -1).trim() : rest;
             // `class A["Label"]` (mermaid ≥10.1): the label titles the box, the id
-            // keys relations. Peel it before the space test — labels carry spaces.
+            // keys relations. Peel it before the space test: labels carry spaces.
             let label = null;
             const labeled = /^(\S+?)\[(.+)\](:::\S+)?$/.exec(name);
             if (labeled) {

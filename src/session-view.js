@@ -3,7 +3,7 @@
 // WHY THIS EXISTS
 // ---------------
 // `runAgent` is 1020 lines and mixes three concerns: assembling the request, driving the agent
-// loop, and PAINTING. The painting is what tied a session to the TUI — a session could only run
+// loop, and PAINTING. The painting is what tied a session to the TUI: a session could only run
 // in the process that drew it, so the web UI had to proxy to a live terminal and a session whose
 // terminal had closed could never be continued.
 //
@@ -14,7 +14,7 @@
 // WHY A PARAMETER RATHER THAN A GLOBAL
 // ------------------------------------
 // The TUI passes its own painters; a headless run passes no-ops. A module-level "current view"
-// would make two sessions in one process share whatever was set last — the same failure the
+// would make two sessions in one process share whatever was set last: the same failure the
 // teammate identity had, and the reason that one uses AsyncLocalStorage.
 //
 // Every method is optional at the call site via `view?.x?.()`. A view that only wants rows should
@@ -46,7 +46,7 @@ export const HEADLESS_VIEW = {
  *
  * `deps` is what `startTUI` already owns: the hub, the frame painter, the chat log. Passing them
  * in rather than importing them keeps this module free of the 17k-line file it would otherwise
- * have to import — and makes the seam testable without a terminal.
+ * have to import: and makes the seam testable without a terminal.
  */
 export function tuiView(deps) {
   const {
@@ -63,7 +63,7 @@ export function tuiView(deps) {
     note: (text, kind = 'info') => { try { notice(text, kind); } catch { /* the UI itself */ } },
 
     // The same notice at ERROR level. Separate method because the TUI's `appErr(m)` is
-    // `notice(m, 'error')` — the level is not in the call, so a plain rename to `note` would
+    // `notice(m, 'error')`: the level is not in the call, so a plain rename to `note` would
     // quietly downgrade every failure to an ordinary message.
     err: (text) => { try { notice(text, 'error'); } catch { /* the UI itself */ } },
 
@@ -76,12 +76,12 @@ export function tuiView(deps) {
     // saves and what the web UI streams, so it has to work with no terminal at all.
     addChat: (msg) => { try { addChat(msg); } catch { /* as above */ } },
 
-    // A row that is updated in place rather than appended — a running tool call, a compaction
+    // A row that is updated in place rather than appended: a running tool call, a compaction
     // block. Optional: a view without the notion of "the same row" simply ignores it.
     pushRow: (row) => { try { deps.hub && deps.hub.pushRow(row); } catch { /* best effort */ } },
     patchRow: (id, patch) => { try { deps.hub && deps.hub.patchRow(id, patch); } catch { /* best effort */ } },
 
-    // The transcript, mirrored for a watching browser. Best effort by design — the web UI
+    // The transcript, mirrored for a watching browser. Best effort by design: the web UI
     // lagging is not a reason to fail a turn.
     syncChat: (chat) => { try { deps.hub && deps.hub.syncChat(chat); } catch { /* best effort */ } },
     sync: () => { try { syncWeb && syncWeb(); } catch { /* best effort */ } },

@@ -24,11 +24,11 @@ import { isFailureResult } from './tool-status.js';
 // both sides derive from, never a value that travels.
 import { makeNonce, deriveFromToken, proofMatches, seal, open, makeShareToken } from './collab-crypto.js';
 // THE TERMINAL'S OWN PREDICATE AND REWIND. A "real prompt" is whatever the terminal says it is, and the file
-// history is the module that recorded it — both re-implemented here would disagree with /undo in the terminal.
+// history is the module that recorded it: both re-implemented here would disagree with /undo in the terminal.
 import { isRealUserPrompt } from './tui.js';
 import { rewind as rewindFiles, describeRewind } from './file-history.js';
 // The Goal tool's store is a module-level singleton that `startTUI` fills in for the terminal. A server never
-// starts a terminal, so it has to install its own or the tool is inert — see `installGoalBinding`.
+// starts a terminal, so it has to install its own or the tool is inert: see `installGoalBinding`.
 import { installGoalStore } from './tools/goal.js';
 // MCP ELICITATION. A server may ask the reader a question mid-session; the hook routes the form to
 // whichever conversation is live, so the window can draw it and answer through the `_ask` channel.
@@ -118,11 +118,11 @@ class LiveSession {
     // Questions wait in their own map: an approval resolves to true/false, a question to answers.
     this.pendingQuestions = new Map();
     // A PICKER OR AN EDITOR THE WINDOW IS SHOWING. Keyed by the id the request went out with, because the answer
-    // names it — the envelope's own id belongs to the answer message, not to the dialog.
+    // names it: the envelope's own id belongs to the answer message, not to the dialog.
     this.pendingAsks = new Map();
     this.stopped = false;
 
-// THE SAME STATE AND HOST THE TERMINAL BUILD. `runTurn` reads the session through them —
+// THE SAME STATE AND HOST THE TERMINAL BUILD. `runTurn` reads the session through them: 
     this.state = makeState({ cfg, session: record, opts: {} });
     this.state.agent = null;
     this.host = new SessionHost({
@@ -152,7 +152,7 @@ class LiveSession {
       }
       this.publish('notice', { text: String(msg.text || ''), role: String(msg.role || 'system') });
     };
-// A BACKGROUND TASK'S LIFECYCLE CARD. It has no text — a headline and a detail line, and the output stays in
+// A BACKGROUND TASK'S LIFECYCLE CARD. It has no text: a headline and a detail line, and the output stays in
     this.host.addBackgroundCard = (card) => {
       if (!card) return;
       this.publish('notice', {
@@ -184,7 +184,7 @@ class LiveSession {
     };
     this.host.openPicker = (spec) => this._ask({ ...(spec || {}), kind: 'picker' });
     this.host.openEditor = (spec) => this._ask({ ...(spec || {}), kind: 'editor' });
-    // A FORM needs more than two answers — fields, a chooser, a submit — and the window has no sheet for one. Say
+    // A FORM needs more than two answers: fields, a chooser, a submit: and the window has no sheet for one. Say
     // so plainly rather than pretending; every command that reaches for one has a typed path that does the same.
     this.host.openForm = () => {
       this.publish('notice', { text: 'that form needs a terminal; the typed command does the same thing', role: 'error' });
@@ -220,7 +220,7 @@ class LiveSession {
       });
     };
     // KEYBINDINGS ARE A TERMINAL SURFACE. The window has its own shortcut sheet and remapping a key the terminal
-    // will never see is not an operation this process can perform — so the loader runs, and its verdict is reported.
+    // will never see is not an operation this process can perform: so the loader runs, and its verdict is reported.
     this.host.refreshKeybindings = () => {
       try {
         const loaded = loadKeybindings();
@@ -230,7 +230,7 @@ class LiveSession {
         return { bindings: new Map(), errors: [] };
       }
     };
-    // A TEAMMATE IS AN AGENT IN THIS PROCESS, so this is the terminal's own spawner — imported here rather than
+    // A TEAMMATE IS AN AGENT IN THIS PROCESS, so this is the terminal's own spawner: imported here rather than
     // copied. A member with no agent is a line in a file nobody reads.
     this.host.spawnTeammates = async (teamName, members) => {
       try {
@@ -717,7 +717,7 @@ export class SessionServer {
   /** Stop accepting peers, leaving the local pipe alone. */
   closeNetwork() {
     // TAKE THE MAPPING BACK DOWN. A rule left behind is a port on the router pointing at a listener that no
-    // longer exists — small, but it is not ours to leave, and a reader who stops sharing expects the door shut.
+    // longer exists: small, but it is not ours to leave, and a reader who stops sharing expects the door shut.
     if (this.forward && this.forward.state === 'open' && this.forward.handle) {
       const { port, via, handle } = this.forward;
       import('./forward.js').then(({ closeForward }) => closeForward(port, via, handle)).catch(() => { /* expires on its own */ });
@@ -792,7 +792,7 @@ export class SessionServer {
   _onConnection(socket, connOpts = {}) {
     socket.setNoDelay(true);
     // MARKED SO `closeNetwork` CAN FIND IT. Stopping the share has to drop the peers that are already connected,
-    // and the local pipe must survive it — so the two kinds of connection are told apart here, once.
+    // and the local pipe must survive it: so the two kinds of connection are told apart here, once.
     socket._hncodePeer = connOpts.network === true;
     let buf = '';
     let bound = null;   // the session this connection is watching
@@ -840,7 +840,7 @@ export class SessionServer {
         let msg;
         try { msg = JSON.parse(line); } catch { send({ type: 'error', error: 'not JSON' }); continue; }
 
-        // THE HANDSHAKE COMES FIRST AND IS NOT ENCRYPTED — there is no key yet.
+        // THE HANDSHAKE COMES FIRST AND IS NOT ENCRYPTED: there is no key yet.
         if (msg.type === 'auth') {
           if (!needsAuth) { writeLine({ type: 'authed', ok: true }); continue; }
           if (sessionKey) { writeLine({ type: 'authed', ok: true }); continue; }
@@ -937,7 +937,7 @@ export class SessionServer {
       }
       case 'set_name': {
         // THE READER SAID WHAT TO CALL THEM. A window connects before the reader has been asked, so the name
-        // usually arrives after the connection — and a roster that cannot be renamed is a roster of blanks.
+        // usually arrives after the connection: and a roster that cannot be renamed is a roster of blanks.
         const live = session();
         live.attach(socket, msg.name);
         ctx.reply(msg.id, true, true);
@@ -954,7 +954,7 @@ export class SessionServer {
       }
       case 'chat': {
         // A LINE FOR THE OTHER PEOPLE, NOT FOR THE MODEL. Published as an event and kept in a short ring so a peer
-        // who joins knows what was just said — but it never enters the transcript the model reads.
+        // who joins knows what was just said: but it never enters the transcript the model reads.
         const live = session();
         const text = String(msg.text || '').slice(0, 2000);
         if (!text.trim()) { ctx.reply(msg.id, false, null, 'chat needs a text'); return; }
@@ -1011,7 +1011,7 @@ export class SessionServer {
       case 'dispatch': {
 // A SLASH COMMAND, RUN THE WAY THE TERMINAL RUNS IT. `dispatch` is the terminal's own function and this
         const live = session();
-// ONE COMMAND AT A TIME. Two overlapping commands would both rewrite the same history — `/compact` twice
+// ONE COMMAND AT A TIME. Two overlapping commands would both rewrite the same history: `/compact` twice
         if (live.running) {
           ctx.reply(msg.id, false, null, 'a turn or command is already running — stop it first');
           return;
@@ -1133,7 +1133,7 @@ export class SessionServer {
           // WHO IS HERE, so the joined window opens a roster that is already filled in.
           people: live.people,
           // WHAT THE ROUTER DID. The HOST polls this after `share_start` to learn whether the port-forward call
-          // opened a port — that call takes seconds, and the dialog was answered before it finished.
+          // opened a port: that call takes seconds, and the dialog was answered before it finished.
           forward: this.forward || { state: 'off', via: '', error: '', external: '' },
           port: this.peerPort || 0,
           addresses: this.shareInfo().addresses,
@@ -1249,7 +1249,7 @@ export class SessionServer {
       case 'approve': {
         const live = session();
         // `target` IS THE APPROVAL'S ID, not the request's. The envelope already uses `id` for
-        // the request, so answering by `id` would resolve the wrong thing — or nothing.
+        // the request, so answering by `id` would resolve the wrong thing: or nothing.
         ctx.reply(msg.id, true, live.answer(msg.target, msg.approved));
         return;
       }
@@ -1281,7 +1281,7 @@ export async function serve(opts = {}) {
     fs.writeFileSync(pidFile, String(process.pid), 'utf8');
   } catch { /* a machine without a writable home still runs a server, just not a single one */ }
   process.stderr.write(`hncode serve: listening on ${at}\n`);
-// THE ELICITATION ROUTE. A server's question goes to the conversation the reader is LOOKING AT —
+// THE ELICITATION ROUTE. A server's question goes to the conversation the reader is LOOKING AT: 
   setElicitationHook(async (req) => {
     const live = [...server.sessions.values()].find((s) => s.attached) || null;
     if (!live) return { action: 'cancel' };

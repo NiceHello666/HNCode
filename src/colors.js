@@ -150,7 +150,7 @@ export const THEME_LABELS = {
 };
 
 /** `auto` is a name you can set without being a palette, so it is listed separately from
- *  the tables — see `setTheme` for how it resolves. */
+ *  the tables: see `setTheme` for how it resolves. */
 export const AUTO_THEME = 'auto';
 
 /** Whether a theme name is one we know. */
@@ -200,7 +200,7 @@ export const C = {
   reset: '\x1b[0m',
   bold: '\x1b[1m',
   dim: '\x1b[2m',
-// Italic (SGR 3). Used for the BODY of a reasoning block — the prose reads as
+// Italic (SGR 3). Used for the BODY of a reasoning block: the prose reads as
   italic: '\x1b[3m',
   endItalic: '\x1b[23m',
   muted: '\x1b[90m',
@@ -220,7 +220,7 @@ export const C = {
   diffAddFg: rgb(133, 208, 143),
   diffDelFg: rgb(255, 176, 168),
   // A code comment. `setTheme` mixes it from the palette's foreground towards its background, so it is quiet without
-  // disappearing — `C.gray` is tuned for the page and vanishes on a diff wash in several themes.
+  // disappearing: `C.gray` is tuned for the page and vanishes on a diff wash in several themes.
   comment: '\x1b[90m',
 // The STRUCTURAL MARKER: the `↳` that says "this belongs to the line above". Derived
   marker: '\x1b[90m',
@@ -252,11 +252,11 @@ export const C = {
   gray: '\x1b[90m',
   white: '\x1b[97m',
   orange: TRUECOLOR ? rgb(255, 140, 0) : '\x1b[38;5;208m',
-// Cyan pushed slightly toward green — used for the Swarm mode badge so it reads
+// Cyan pushed slightly toward green: used for the Swarm mode badge so it reads
   spring: TRUECOLOR ? rgb(0, 215, 175) : '\x1b[38;5;43m',
 // Git branch in the status line: yellow pulled about half way toward white, so
   branch: TRUECOLOR ? rgb(255, 219, 110) : '\x1b[38;5;222m',
-// Shell-mode (`!`) accent — violet, matching kimi-code's shellMode token so the
+// Shell-mode (`!`) accent: violet, matching kimi-code's shellMode token so the
   shellMode: TRUECOLOR ? rgb(189, 147, 249) : '\x1b[38;5;141m',
   bgRed: '\x1b[41m',
   bgGreen: '\x1b[42m',
@@ -321,7 +321,7 @@ export function setTheme(name) {
   appliedTheme = resolved;
 
   // A light page inverts several surface decisions, so everything below needs this. Declared at the top because
-  // the scrollbar and the context bar — set before the diff section — use it too.
+  // the scrollbar and the context bar: set before the diff section: use it too.
   const isLight = t.bg && t.bg[0] > 128;
   // Mix `a` towards `b`: k = 1 is all `a`, k = 0 is all `b`.
   const mix = (a, b, k) => a.map((v, i) => Math.round(v * k + b[i] * (1 - k)));
@@ -368,7 +368,7 @@ export function setTheme(name) {
   // Hover stays visible on this theme's background (bright on dark, dark on light).
   C.hover = '\x1b[1m' + rgb(...(t.hover || [190, 245, 255]));
 
-  // Semantic colors — swap to deep versions on light backgrounds.
+  // Semantic colors: swap to deep versions on light backgrounds.
   if (t.white)  C.white  = rgb(...t.white);
   if (t.gray)   C.gray   = rgb(...t.gray);
   if (t.red)    C.red    = rgb(...t.red);
@@ -393,7 +393,7 @@ export function setTheme(name) {
 // DIFF TINTS, mixed from this theme's own green/red towards its background.
   const green = t.green || [120, 200, 120];
   const red = t.red || [230, 80, 80];
-// ABOUT HALF. Lower mixes disappear into a dark page — the wash has to be obvious without being read, and at
+// ABOUT HALF. Lower mixes disappear into a dark page: the wash has to be obvious without being read, and at
   const line = isLight ? 0.52 : 0.46;
   const word = isLight ? 0.68 : 0.62;
   C.diffAddBg = brgb(...mix(green, t.bg, line));
@@ -401,7 +401,7 @@ export function setTheme(name) {
   C.diffDelBg = brgb(...mix(red, t.bg, line));
   C.diffDelWordBg = brgb(...mix(red, t.bg, word));
   // The sign and the text of a changed line are the same hue as its wash, pulled towards the theme's own foreground
-  // so they read ON that wash — not the theme's plain green/red, which is tuned for the page background.
+  // so they read ON that wash: not the theme's plain green/red, which is tuned for the page background.
   C.diffAddFg = rgb(...mix(green, t.fg, 0.55));
   C.diffDelFg = rgb(...mix(red, t.fg, 0.55));
 
@@ -462,7 +462,7 @@ export function cursorLeft(n) { return `\x1b[${n}D`; }
 export function cursorForward(n) { return `\x1b[${n}C`; }
 export function hideCursor() { return '\x1b[?25l'; }
 export function showCursor() { return '\x1b[?25h'; }
-// Cursor shape: terminals accept DECSCUSR — 2 = block, 4 = underline, 6 = bar(I-beam);
+// Cursor shape: terminals accept DECSCUSR: 2 = block, 4 = underline, 6 = bar(I-beam);
 export function blockCursor() { return '\x1b[2 q'; }
 export function underlineCursor() { return '\x1b[4 q'; }
 export function barCursor() { return '\x1b[6 q'; }

@@ -25,7 +25,7 @@ import readline from 'node:readline';
 //
 //   approval-request  {"id":"ap-…","name":"Bash","args":{…}}  ->  {"id":"ap-…","approved":true}
 //   question-request  {"id":"q-…","questions":[…]}            ->  {"id":"q-…","answers":{…}}
-//   steer             no request — {"type":"steer","text":"…"} injects a line mid-turn, so a
+//   steer             no request: {"type":"steer","text":"…"} injects a line mid-turn, so a
 //                     person can correct a run heading the wrong way without stopping it.
 //
 // Every waiter is keyed by id, so a reply always reaches the request that asked for it.
@@ -63,11 +63,11 @@ function ensureFrontEndReader() {
       try { if (fg && typeof fg.write === 'function') fg.write(msg.text + '\n'); } catch { /* gone */ }
       return;
     }
-    // BACKGROUND A FOREGROUND COMMAND — the terminal's Ctrl+B. The Bash tool hangs a `detach`
+    // BACKGROUND A FOREGROUND COMMAND: the terminal's Ctrl+B. The Bash tool hangs a `detach`
     // hook on the foreground holder when a detach is possible; invoking it moves the child to
     // the task list and the turn continues without it.
     // THE GOAL OF A RUNNING TURN. The window writes the session record, but the child holds its
-    // own copy and would overwrite the file at its next save — so a /goal typed mid-turn would
+    // own copy and would overwrite the file at its next save: so a /goal typed mid-turn would
     // survive the window and vanish from the run. This reaches the live copy instead.
   const isGoalMsg = msg && msg.type === 'goal' && (typeof msg.goal === 'string' || typeof msg.paused === 'boolean');
   if (isGoalMsg) {
@@ -267,7 +267,7 @@ async function cmdDoctorConfig(p) {
   }
 }
 
-// `hncode doctor` — environment self-check. Answers "will hncode actually work in
+// `hncode doctor`: environment self-check. Answers "will hncode actually work in
 // THIS terminal?" for the things that silently break it: too-old Node, a non-TTY
 // or odd terminal, Windows consoles that do not forward mouse sequences, a missing
 // git, an unreadable config. Every line is OK / WARN / FAIL so one paste answers a
@@ -376,7 +376,7 @@ function cmdExport(id) {
 // `hncode restore <path>` reads it back, with `--workspace <dir>` to repoint the imported sessions, `--overwrite` to
 // replace what is already here, and `--dry-run` to see what would happen first.
 //
-// Debug logs and the plugin browser's Chromium profile are deliberately excluded — see EXCLUDED in src/migrate.js.
+// Debug logs and the plugin browser's Chromium profile are deliberately excluded: see EXCLUDED in src/migrate.js.
 async function cmdBackup(dest) {
   const mig = await import('./migrate.js');
   const home = mig.hncodeHome();
@@ -483,7 +483,7 @@ async function mcpToolContext(workspace, args) {
 }
 
 /**
- * `hncode mcp serve` — run hncode as an MCP server.
+ * `hncode mcp serve`: run hncode as an MCP server.
  *
  * `--stdio` (the default) speaks the protocol over stdin/stdout, which is what every
  * `mcp add` uses. `--http` serves streamable-HTTP on a port instead, for a client that
@@ -517,7 +517,7 @@ async function cmdMcpServe(rest, args) {
 }
 
 /**
- * `hncode mcp config` — print the JSON another agent's config file needs.
+ * `hncode mcp config`: print the JSON another agent's config file needs.
  *
  * The shape is the one every client reads (`mcpServers` with `command`/`args`/`env`),
  * so the output can be pasted into Claude Code's, Cursor's or anyone else's config.
@@ -544,11 +544,11 @@ const SUBCOMMANDS = {
   },
   'init': cmdInit,
   'export': cmdExport,
-  // MIGRATION. `export` above writes ONE session as Markdown; these move the whole hncode state — every session,
-  // the settings, skills, plugins, memory — to another machine. Different jobs, so different names.
+  // MIGRATION. `export` above writes ONE session as Markdown; these move the whole hncode state: every session,
+  // the settings, skills, plugins, memory: to another machine. Different jobs, so different names.
   //
   // BOTH ARE `{ run }` ENTRIES, NOT BARE FUNCTIONS. The dispatcher treats a second positional word as the SUBCOMMAND of
-  // the first (`session list`), and for these it is just the path — `backup /tmp/x.hnb` was being read as the subcommand
+  // the first (`session list`), and for these it is just the path: `backup /tmp/x.hnb` was being read as the subcommand
   // `/tmp/x.hnb` of `backup`, which does not exist, so it printed the help and did nothing.
   'backup': { run: cmdBackup },
   'restore': { run: cmdRestore },
@@ -580,7 +580,7 @@ async function cmdServe() {
 }
 
 // ---- control (talk to a running --control session) --------------------------
-// `hncode control status|prompt|interrupt` — the client half of the control
+// `hncode control status|prompt|interrupt`: the client half of the control
 // socket the TUI opens with --control. Prints the JSON reply so a script can
 // parse it; exits non-zero when the running session could not be reached.
 async function cmdControl(sub, arg) {
@@ -605,7 +605,7 @@ async function cmdControl(sub, arg) {
 async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSeconds, maxRetries, images, frontEnd = false, permissionMode = 'ask' }) {
   cfg = resolveModelArg(cfg, modelArg);
   // THE STATUS LINE SPEAKS THE SESSION'S LANGUAGE. `statusTallyText` builds the words a window
-  // prints, and it reads the same `lang` the terminal does — otherwise an English window beside a
+  // prints, and it reads the same `lang` the terminal does: otherwise an English window beside a
   // Chinese terminal would be showing two languages for one conversation.
   try { setStatusLang(cfg.lang); } catch { /* an unknown language falls back to English */ }
   if (maxRetries !== undefined) cfg.maxRetries = maxRetries;
@@ -618,9 +618,9 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   // system_prompt override if any, then the /personal notes, then calm mode.
   let sysText = (cfg.systemPrompt && String(cfg.systemPrompt).trim()) || SYSTEM_PROMPT;
   // The inline-reasoning instruction, only for a model with no reasoning channel of its
-  // own — the same rule the TUI applies (see needsThinkingTags).
+  // own: the same rule the TUI applies (see needsThinkingTags).
   if (needsThinkingTags(cfg)) sysText += '\n\n' + THINKING_TAGS_INSTRUCTION;
-  // PLAN MODE: the SAME two halves the terminal applies — the instruction that asks for a plan
+  // PLAN MODE: the SAME two halves the terminal applies: the instruction that asks for a plan
   // block, and the tool filter that removes the ability to make the changes first. The filter
   // alone leaves the model writing prose about a plan nobody can approve; the instruction alone
   // leaves it free to edit.
@@ -643,7 +643,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     // WRONG in both directions: it silently dropped 700 messages of context the window was
     // nowhere near full of, and it could not help a session that was actually too big, because
     // the one oversized result that made it too big was still inside the 30. Deciding how much
-    // history fits is the agent's job — it measures the window and compacts at a threshold —
+    // history fits is the agent's job: it measures the window and compacts at a threshold: 
     // and a second, smaller cap here only made the two disagree.
     //
     // System messages are dropped: the fresh one above is authoritative.
@@ -676,7 +676,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   //
   // A model has no clock of its own, so the current local time rides along with the turn:
   // "yesterday", "this morning" and "run it at nine" are unanswerable without it. It is a SYSTEM
-  // message, which is the difference between a note about the turn and something the person said —
+  // message, which is the difference between a note about the turn and something the person said: 
   // as a user message it was drawn in the transcript as the person's words and the model quoted
   // it back. It can be turned off: the stamp carries the machine's zone, which is a fingerprint
   // as well as a convenience.
@@ -685,7 +685,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   // THE BLOCK IS ALWAYS SENT. The clock and the place have their own switches, but the affinity
   // does not: every level is an instruction, so there is no state in which it contributes nothing.
   // Gating the whole block on the two switches would have dropped the affinity whenever a reader
-  // turned off the clock — a setting about privacy silently changing how the agent writes.
+  // turned off the clock: a setting about privacy silently changing how the agent writes.
   {
     const { envBlock } = await import('./agent.js');
     const { AFFINITY_INSTRUCTIONS } = await import('./tui.js');
@@ -747,7 +747,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
       const id = `q-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
       process.stdout.write(JSON.stringify({ type: 'question-request', id, questions }) + '\n');
       const answers = await readAnswers(id);
-      // The tool reads `result.answers`, so the map has to be wrapped — returning the bare map
+      // The tool reads `result.answers`, so the map has to be wrapped: returning the bare map
       // made every answer look like a dismissal. A dismissed question stays an empty map, never
       // a vote for the first option.
       return { answers: answers || {} };
@@ -756,7 +756,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
 
   // THE TWO NUMBERS THE STATUS LINE NEEDS, counted here because only this event stream sees them.
   // `stepCount` is model rounds in THIS run. `tokTimes` holds one arrival timestamp per output
-  // token — the same measure the terminal's meter uses: a rate over the last couple of seconds,
+  // token: the same measure the terminal's meter uses: a rate over the last couple of seconds,
   // not an average since the run began, because an average says what the run did rather than
   // whether it is moving now.
   let stepCount = 0;
@@ -810,7 +810,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
           // THE CONTEXT GAUGE IS PART OF THE STREAM NOW.
           //
           // It used to be dropped as a TUI-only display detail, which meant a GUI had no way to
-          // show how full the window was — the one number a long session most needs. It carries
+          // show how full the window was: the one number a long session most needs. It carries
           // two integers and goes out at most once per model call.
           if (e.type === 'context') { line.tokens = e.tokens; line.max = e.max; line.breakdown = e.breakdown; }
           if (e.text) line.text = e.text;
@@ -868,7 +868,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
             // `max` drive the desktop's gauge (which HIDES ITSELF when max is unknown, so a
             // stripped `max` meant the ring never appeared at all), and `breakdown` is the
             // per-category split its panel shows. The same omission left the stats panel
-            // printing a bare "— / ?" for the context row.
+            // printing a bare ": / ?" for the context row.
             'tokens', 'max', 'breakdown',
             'sessionId', 'error', 'chunk',
           ]) {
@@ -885,8 +885,8 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   // THE GOAL TOOL HAS TO WORK HEADLESS. Its store lives in the TUI, so without an install here
   // the desktop's Goal calls read and wrote an empty default: `status` always answered "No goal
   // is set", `set` looked like it worked and nothing was stored, and the desktop could never see
-  // an objective the agent gave itself. The session record owns the field — it is what a resume
-  // reads back — and a set or clear is saved immediately so the value outlives this process.
+  // an objective the agent gave itself. The session record owns the field: it is what a resume
+  // reads back: and a set or clear is saved immediately so the value outlives this process.
   installGoalStore({
     get: () => String(saved.objective || ''),
     set: (goal, owner) => {
@@ -911,13 +911,13 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   if (steerTimer.unref) steerTimer.unref();
   // `--timeout <seconds>`: a wall-clock cap on each turn, so an unattended scripted prompt
   // cannot hang forever on a stuck model or a wedged tool. The timer calls the SAME
-  // interrupt() the TUI's Esc uses — it aborts the in-flight request and kills the tool's
-  // AbortSignal — rather than process.exit, so the session is still saved and the output is
+  // interrupt() the TUI's Esc uses: it aborts the in-flight request and kills the tool's
+  // AbortSignal: rather than process.exit, so the session is still saved and the output is
   // emitted.
   let timedOut = false;
   let timer = null;
   // ARMED PER ROUND, not once for the run. The timer was cleared in the per-turn finally, so after
-  // the first round nothing could stop the run — and a goal that keeps restarting would then spend
+  // the first round nothing could stop the run: and a goal that keeps restarting would then spend
   // quota with no ceiling at all.
   const armTimeout = () => {
     if (!(timeoutSeconds > 0)) return;
@@ -949,7 +949,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     const goalNow = String(saved.objective || '').trim();
     const goalApplies = !!goalNow && !saved.goalPaused && !fatal
       && !agent.stopRequested && !timedOut && !steerInbox.length && goalTurns < GOAL_RESTART_CAP;
-    // A FAILED TURN IS NOT RESTARTED, but the goal STAYS ACTIVE — the same rule the terminal applies. Pausing
+    // A FAILED TURN IS NOT RESTARTED, but the goal STAYS ACTIVE: the same rule the terminal applies. Pausing
     // here made the reader run /goal resume after fixing the cause; the goal itself is what they asked for, and
     // a failed round does not take it away.
     if (goalNow && !saved.goalPaused && fatal) {
@@ -983,19 +983,19 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   // THE COST AND USAGE TRAVEL WITH THE SESSION.
   //
   // The agent accumulates them for the run and nothing wrote them down, so the window's stats
-  // panel and cost row read zeros for every headless session — the numbers existed and were
+  // panel and cost row read zeros for every headless session: the numbers existed and were
   // discarded. This is written once, after the loop, so a goal that continued counts as ONE
-  // round of the conversation — which is what the user started.
+  // round of the conversation: which is what the user started.
   //
   // THE TODO LIST IS SESSION STATE TOO. The terminal keeps it on `session.todos` and restores its
   // panel from there; a headless run kept it only in memory, so the window's panel was filled by
   // the live `todos` event during a turn and then read as empty the moment the conversation was
-  // reopened — the plan vanished exactly when someone came back to look at it.
+  // reopened: the plan vanished exactly when someone came back to look at it.
   if (Array.isArray(agent.ctx && agent.ctx.todoState)) saved.todos = agent.ctx.todoState.slice();
   if (agent.usage && typeof agent.usage === 'object') saved.usage = agent.usage;
   // THE LIMIT TOO, not just the count. `ctxTokens` alone is a numerator with no denominator: the
   // window's ring hides itself when the cap is 0, so every session opened from the rail had no
-  // gauge at all — the one figure that makes the count mean anything was never stored.
+  // gauge at all: the one figure that makes the count mean anything was never stored.
   const storedMax = Number(cfg.maxContextTokens) || Number(saved.ctxMax) || 0;
   if (storedMax > 0) saved.ctxMax = storedMax;
   if (Number.isFinite(agent.ctxReportedTokens) && agent.ctxReportedTokens > 0) {
@@ -1003,7 +1003,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
     saved.ctxReportedOnce = true;
   }
   // THE BREAKDOWN TRAVELS WITH THE SESSION TOO. Without it the window's context panel had nothing
-  // to draw for any conversation that was not mid-turn — the numbers were computed at every step
+  // to draw for any conversation that was not mid-turn: the numbers were computed at every step
   // and dropped when the process exited.
   if (agent.ctxBreakdown && typeof agent.ctxBreakdown === 'object') saved.ctxBreakdown = agent.ctxBreakdown;
   saved.rounds = (Number(saved.rounds) || 0) + 1;
@@ -1013,7 +1013,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   // gone. Recording it with the session is what lets both front ends print it afterwards.
   //
   // THE WHOLE TURN, NOT THE LAST FEW SECONDS. `recentTokRate` prunes its window as it goes, so by
-  // the time a turn ends the window can be empty — it would report nothing for the turn that just
+  // the time a turn ends the window can be empty: it would report nothing for the turn that just
   // finished. The average over the turn is also the figure a reader means by "how fast did that
   // go".
   try {
@@ -1025,7 +1025,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   } catch { /* a missing figure is not a failed save */ }
   // WRITE THE SESSION BEFORE THE TITLE. The title is a decoration and the conversation is the
   // work: a naming request that hangs, or a process killed while it was in flight, must not cost
-  // the reader the turn they just watched. Saving twice — once now, once after the title — is
+  // the reader the turn they just watched. Saving twice: once now, once after the title: is
   // cheap, and the second write only adds the name.
   sess.saveSession(saved);
   // AUTOMATIC NAMING, headless too. The terminal asks the model for a 3-7 word title after the
@@ -1092,7 +1092,7 @@ async function startTui(opts) {
 
 function loadOrCreateSession(opts, cfg) {
   let session = null;
-  // NOTE: these keys must match what parseArgs actually produces — `--continue`
+  // NOTE: these keys must match what parseArgs actually produces: `--continue`
   // yields `args.continue` (not `args.cont`), and `--resume <id>` is normalised
   // to `args.session`. Reading the wrong key silently fell through to "create a
   // new session", which is why --continue looked like it started a fresh one.
@@ -1142,7 +1142,7 @@ export async function main(argv) {
     if (cmd === 'doctor' && !sub) { return await cmdDoctorEnv(); }
     const handler = SUBCOMMANDS[cmd];
     if (handler) {
-      // A `{ needsArgs, run }` entry wants the parsed flags as well as the positional path — the one thing a
+      // A `{ needsArgs, run }` entry wants the parsed flags as well as the positional path: the one thing a
       // module-level table cannot close over, because `args` lives in this function.
       if (typeof handler === 'object' && typeof handler.run === 'function') {
         return await handler.run(args.positional[1], args);
@@ -1185,9 +1185,9 @@ export async function main(argv) {
   //
   // This is a FUNCTION rather than an inline block because the two modes want
   // different timing:
-  //   * headless (`-p`) MUST wait — the prompt runs immediately and its model
+  //   * headless (`-p`) MUST wait: the prompt runs immediately and its model
   //     request has to see the MCP tools in the tool list.
-  //   * the TUI must NOT wait — connecting can take seconds (8s per wedged
+  //   * the TUI must NOT wait: connecting can take seconds (8s per wedged
   //     server), and blocking the first paint for that is unacceptable. The TUI
   //     starts this in the background and reports the result as a notice.
   // Failures are reported but never fatal: an unreachable server must not stop
@@ -1271,7 +1271,7 @@ export async function main(argv) {
       return EXIT.CONFIG;
     }
     // THE MODE COMES FROM THE FLAGS. `--auto` and `-y` were parsed and then dropped: `runPrompt`
-    // never received them, and the approval callback tested `cfg.auto` — a key `config.js` does not
+    // never received them, and the approval callback tested `cfg.auto`: a key `config.js` does not
     // define, so it was always undefined. A window that passed `--auto` still got an approval request
     // for every tool call, which is the opposite of what the mode promises.
     return runPrompt({

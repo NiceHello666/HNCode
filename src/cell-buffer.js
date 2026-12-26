@@ -2,7 +2,7 @@
 // A 2-D cell buffer for overlays: paint the overlay into its own buffer, then composite it
 // onto the frame with `drawFrameBuffer`. `blendCells` preserves the destination cell where
 // the overlay carries a default space, so the transcript beside a card survives.
-// An overlay cell that is a BLANK SPACE does not overwrite what is underneath — it
+// An overlay cell that is a BLANK SPACE does not overwrite what is underneath: it
 // keeps the destination's character. That single rule is the difference between a
 // floating window and a full-screen takeover.
 //
@@ -13,7 +13,7 @@
 
 import { charWidth } from './term.js';
 
-// A cell in a layer. `blank` marks a cell the overlay does not paint — the equivalent
+// A cell in a layer. `blank` marks a cell the overlay does not paint: the equivalent
 // of OpenTUI's DEFAULT_SPACE_CHAR combined with a transparent alpha. Those cells
 // defer to whatever is underneath instead of erasing it.
 export function cell(ch, style, blank = false) {
@@ -29,7 +29,7 @@ const RESET = '\x1b[0m';
  * DISPLAY CELL. `你好` is two characters but eight columns; `😀` is one character and
  * two columns. A layer indexed by character therefore drifts out of step with the
  * screen as soon as it contains anything wide, and every glyph after it lands one
- * or more columns to the left of where the terminal will actually draw it — which is
+ * or more columns to the left of where the terminal will actually draw it: which is
  * how backdrop text ended up showing through the middle of an opaque dialog.
  *
  * The continuation cell holds an empty `ch`, so rendering emits the wide glyph once
@@ -46,7 +46,7 @@ export const BLANK = cell(' ', '', true);
  *
  * A wide (CJK) glyph is ONE cell followed by a continuation cell spanning its second
  * column, so `cells.length` always equals `visualWidth(str)` and index N is always
- * screen column N. Indexing by code point instead — which this used to do — silently
+ * screen column N. Indexing by code point instead: which this used to do: silently
  * desynchronised the layer from the screen for any row containing wide text: the
  * layer came out shorter than the columns it had to cover, so the tail of the row was
  * never overwritten and the transcript underneath showed through the dialog.
@@ -65,7 +65,7 @@ export function parseCells(s) {
       if (m) {
         // A reset ends the current style rather than becoming part of the next one. Both
         // spellings matter: `renderCells` emits `\x1b[0m`, but a row that came from
-        // elsewhere — a shell escape, a plugin, a hand-built string — can carry the bare
+        // elsewhere: a shell escape, a plugin, a hand-built string: can carry the bare
         // `\x1b[m`, and treating that as an ordinary attribute left the old style attached
         // to the next cell. The stale `48;…` then survived every later edit and the row
         // never quite matched itself.
@@ -92,7 +92,7 @@ export function parseCells(s) {
  *
  * A RESET is emitted before each new style run, so the output is IDEMPOTENT: parsing
  * it again reproduces exactly the styles it came from. Without the reset the codes
- * accumulate — a row that was dimmed, re-parsed and re-rendered grew a fresh `\x1b[2m`
+ * accumulate: a row that was dimmed, re-parsed and re-rendered grew a fresh `\x1b[2m`
  * on every pass, and after a few frames a cell's "style" was hundreds of repeated
  * escape codes. That is invisible in a stripped-text check and eventually slows the
  * whole render path down.
@@ -113,7 +113,7 @@ export function renderCells(cells) {
     out += c.ch;
   }
   // Close the LAST run too. Without this the final style stayed open past the end of the
-  // row, and a caller that concatenates rows — `drawFrameBuffer` does, once per line —
+  // row, and a caller that concatenates rows: `drawFrameBuffer` does, once per line: 
   // carried it into the next one: a card drawn over a dimmed or highlighted row tinted
   // every line below it, and the row's own trailing SGR was simply lost.
   if (cur !== null && cur !== '') out += RESET;
@@ -123,7 +123,7 @@ export function renderCells(cells) {
 /**
  * OpenTUI's `blendCells`, reduced to the one rule that matters here.
  *
- * An overlay cell that is BLANK keeps the destination's character — and, since the
+ * An overlay cell that is BLANK keeps the destination's character: and, since the
  * destination has already been dimmed by the time the layer goes on top, that
  * character arrives dimmed. Everything else in the overlay is opaque and wins.
  */
@@ -143,7 +143,7 @@ export function blendCell(overlay, dest) {
  *
  * `overlay` is a cell array (build one with `parseCells` and mark the cells that must
  * stay transparent with `BLANK`), or a plain string for the common case of an opaque
- * overlay. The base row is a string and is never mutated — each call parses its own
+ * overlay. The base row is a string and is never mutated: each call parses its own
  * copy, so compositing several rows cannot make one bleed into the next.
  */
 export function drawFrameBuffer(baseRow, overlay, destX) {

@@ -6,13 +6,13 @@
 // ------------------------
 // A single shared log would need every reader to track its own watermark, and a member that
 // restarts would re-read everything it had already seen. Per-recipient files make "what is
-// waiting for me" a plain read, and marking read is a write to your own file only — no member
+// waiting for me" a plain read, and marking read is a write to your own file only: no member
 // contends with another over the same one.
 //
 // WRITES ARE ATOMIC
 // -----------------
 // Write to a temp file, then rename. `rename` is atomic on every platform we run on, so a
-// reader either sees the whole previous inbox or the whole new one — never a half-written JSON
+// reader either sees the whole previous inbox or the whole new one: never a half-written JSON
 // that parses as nothing and silently drops the mail. This also covers the cross-process case
 // (two hncode sessions in the same team), where an in-process mutex would not.
 import fs from 'node:fs';
@@ -43,7 +43,7 @@ function writeAtomic(file, text) {
 /** Every message in a member's inbox, oldest first. Never throws.
  *
  *  Cached by (mtimeMs, size): the panel renders rosters and traffic per frame,
- *  and waitForMail polls 4x/second — a stat per read replaces the full
+ *  and waitForMail polls 4x/second: a stat per read replaces the full
  *  readFileSync + JSON.parse. Writes go through writeAtomic (rename), which
  *  always changes the mtime, so nothing stale survives. The cached array is
  *  copied on the way out: a caller that mutates the result without writing
@@ -81,7 +81,7 @@ export function readUnread(teamName, agentName) {
  * A monotonic counter for ordering messages ACROSS mailboxes.
  *
  * `timestamp` cannot do it: it has millisecond resolution, and two messages written in the same
- * millisecond in two different inbox files compare equal — the sort then falls back to file position,
+ * millisecond in two different inbox files compare equal: the sort then falls back to file position,
  * which is only meaningful WITHIN one file. That is how a user's two messages appeared above the reply
  * that answered the first of them.
  *
@@ -124,7 +124,7 @@ export function writeToMailbox(teamName, recipientName, { from, text, summary, c
  *
  * `ids` are MESSAGE IDENTITIES (seq, falling back to timestamp for pre-seq boxes), not
  * array positions: the box is re-read here, and a message delivered in between would
- * shift every later index — marking by position would then silence the wrong message,
+ * shift every later index: marking by position would then silence the wrong message,
  * or one that was never delivered at all.
  *
  * When called with no `ids` every message is marked, which is what a caller that
@@ -135,7 +135,7 @@ export function writeToMailbox(teamName, recipientName, { from, text, summary, c
 export function markAllRead(teamName, agentName, ids = null) {
   const box = readMailbox(teamName, agentName);
   let n = 0;
-  // Keyed by `seq` — the same identity removeMail uses. Two messages delivered in
+  // Keyed by `seq`: the same identity removeMail uses. Two messages delivered in
   // the same millisecond share a timestamp (a broadcast and a direct mail landing
   // together), and keying on the timestamp marked the sibling read too, so it was
   // never delivered to the model. Timestamps remain a fallback for boxes written
@@ -173,7 +173,7 @@ export function clearMailbox(teamName, agentName) {
  *
  * A permission RESPONSE is addressed to one member and answers one request, so it must be CONSUMED: a
  * plain read flag is not enough, because the member polls in a loop and would see the same answer again
- * on its next request — authorising a call the person never approved.
+ * on its next request: authorising a call the person never approved.
  *
  * By `seq`, not by index or timestamp: the box is re-read here and a message delivered in between would
  * shift every later index, while two messages in the same millisecond share a timestamp.
@@ -191,7 +191,7 @@ export function removeMail(teamName, agentName, seqs) {
 /**
  * Render unread mail the way a member should see it: as an addressable block, not as prose.
  *
- * The `from` line matters — a teammate's next action is often "reply to whoever asked", and a
+ * The `from` line matters: a teammate's next action is often "reply to whoever asked", and a
  * block of text with no name attached leaves it guessing.
  */
 export function formatInbox(messages) {

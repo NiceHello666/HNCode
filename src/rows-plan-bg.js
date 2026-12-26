@@ -14,7 +14,7 @@ import { renderMdText } from './markdown.js';
  * `width` is the transcript's inner width (the caller already removed the one-column margin); the card lands at
  * `width - 2`.
  *
- * Rows must be `{text, ind, raw}` OBJECTS — that is the contract the caller's `rowToLine` reads. Pushing plain strings
+ * Rows must be `{text, ind, raw}` OBJECTS: that is the contract the caller's `rowToLine` reads. Pushing plain strings
  * here made it read `undefined` and the whole block rendered as blank lines.
  */
 export function planRows(msg, width) {

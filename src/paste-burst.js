@@ -1,23 +1,23 @@
 // Paste-burst detection for terminals without bracketed paste.
 //
 // WHY THIS EXISTS. On Windows especially, a paste often arrives as a rapid stream of ordinary key
-// events — characters, Enter, Tab — rather than one paste event. Without detection, that stream
+// events: characters, Enter, Tab: rather than one paste event. Without detection, that stream
 // submits on every newline in the pasted text (Enter means "send" in the composer), and a shortcut
 // bound to a character (a `?` draft, a `!` shell toggle) fires mid-paste on text the user never
 // typed. Both read as the editor being broken.
 //
 // THE SHAPE. A pure state machine, in the same sense the terminal's own paste handling is: no DOM,
-// no timer of its own — the caller feeds it character events and a periodic tick, and applies what
+// no timer of its own: the caller feeds it character events and a periodic tick, and applies what
 // comes back. Decisions it can return:
 //
-//   hold     — the first character of a possible burst: keep it back for a moment, because a burst
+//   hold: the first character of a possible burst: keep it back for a moment, because a burst
 //              that gets classified as typing after being shown is worse than a one-frame delay.
-//   buffer   — a burst is in progress: accumulate instead of inserting.
-//   typed    — an ordinary keystroke: insert it as normal typing.
-//   paste    — the burst is over and it WAS a paste: the accumulated string is one paste.
+//   buffer: a burst is in progress: accumulate instead of inserting.
+//   typed: an ordinary keystroke: insert it as normal typing.
+//   paste: the burst is over and it WAS a paste: the accumulated string is one paste.
 //
 // WHAT COUNTS AS A BURST. Speed, not content: more characters than typing reaches inside the window,
-// or a control character arriving mid-stream. The thresholds are generous on purpose — a fast typist
+// or a control character arriving mid-stream. The thresholds are generous on purpose: a fast typist
 // must never see their words held back, so the bar is above what ten fingers can do.
 
 /**
@@ -76,8 +76,8 @@ export function createPasteBurst() {
       return { decision: Decision.Buffer };
     }
     if (held !== null) {
-      // A SECOND character inside the window. Two fast characters are still ordinary typing — the
-      // bar for calling it a paste is the COUNT, not the pair — so both are released as typing.
+      // A SECOND character inside the window. Two fast characters are still ordinary typing: the
+      // bar for calling it a paste is the COUNT, not the pair: so both are released as typing.
       const c = held;
       held = null;
       if (now - heldAt > WINDOW_MS) return { decision: Decision.Typed, char: c + ch };
@@ -140,7 +140,7 @@ export function createPasteBurst() {
   /**
    * Non-text input (arrow keys, chords) must not land inside a pending burst.
    *
-   * A HELD CHARACTER IS RELEASED AS TYPING — the reader moved to edit, so the withheld char belongs in
+   * A HELD CHARACTER IS RELEASED AS TYPING: the reader moved to edit, so the withheld char belongs in
    * the buffer before the arrow acts. AN ACTIVE BURST IS KEPT: arrows inside a pasted block are part of
    * the paste's newline navigation being emulated, and flushing it early would split one paste in two.
    * Only a call to `flushIfDue` closes an active burst.

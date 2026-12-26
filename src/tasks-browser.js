@@ -145,7 +145,7 @@ export function renderTasksBrowser(state, cols, rows) {
   if (state.pendingStop) {
     // The confirm prompt is a toolbar too: Y / N / Esc each do something, so each
     // gets a clickable span. `c` tracks the column so the spans land exactly on the
-    // rendered words — the original drew `N/esc cancel` as one run, so the two keys
+    // rendered words: the original drew `N/esc cancel` as one run, so the two keys
     // share the single "cancel" label and are measured as one span.
     const prefix = ' ' + C.orange + C.bold + uiText('Stop') + C.reset + ' ' + C.white + state.pendingStop + C.reset + '? ';
     let c = visWidth(prefix);
@@ -198,7 +198,7 @@ export function renderTasksBrowser(state, cols, rows) {
       const selected = i === state.selectedIndex;
       // Hover highlight, mirroring the rest of the TUI: the row under the pointer is
       // tinted by the generic hover pass in tui.js (composeFrame), which needs a
-      // hitbox to aim at — those are recorded in state._taskHits below.
+      // hitbox to aim at: those are recorded in state._taskHits below.
       const hot = state.hoverIndex === i;
       const ptr = selected ? C.cyan + '\u276f ' + C.reset : (hot ? C.hover + '\u276f ' + C.reset : '  ');
       // A sub-task is drawn under its parent, indented, so a swarm reads as one unit of work with
@@ -216,7 +216,7 @@ export function renderTasksBrowser(state, cols, rows) {
     });
   }
   // Click targets. Coordinates are FRAME cells: line 0 is the header, line 1 is the
-  // list box's TOP RULE, so the first content row is line 2 — using `1 + i` put the
+  // list box's TOP RULE, so the first content row is line 2: using `1 + i` put the
   // hitboxes one row high, which highlighted the border instead of the task and made
   // a click select the wrong row. Columns match the box interior (`│` + 1 cell of
   // padding), and `col1` is the LAST included column.

@@ -1,5 +1,5 @@
 /**
- * `gitGraph`: commit lanes, drawn the way `git log --graph` draws them —
+ * `gitGraph`: commit lanes, drawn the way `git log --graph` draws them: 
  * newest commit on top, one column per branch, connector rows where history
  * splits. Lenient: an unreadable statement is dropped and recorded in
  * `warnings`.
@@ -160,7 +160,7 @@ function parseGitGraph(src) {
                 warnings.push(`dropped, unreadable statement: "${st}"`);
                 continue;
             }
-            // An unnamed merge shows no id — the `⇐ branch` marker already says
+            // An unnamed merge shows no id: the `⇐ branch` marker already says
             // what it is, and an invented id would collide with authored ones.
             const attrs = commitAttrs(after);
             heads[cur] = commits.length;

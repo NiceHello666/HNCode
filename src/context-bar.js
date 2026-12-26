@@ -4,7 +4,7 @@
 // WHY A BAR AND NOT A NUMBER
 // -------------------------
 // `context: 12% (1.2k/97.7k)` says how full the window is and nothing about what filled
-// it. The bar answers the question people actually have — "why is this getting full" — by
+// it. The bar answers the question people actually have: "why is this getting full": by
 // making the composition readable: a session that grew from tool output looks different
 // from one that grew from long answers, without reading a single figure.
 //
@@ -13,7 +13,7 @@
 // Two passes, because plain rounding is wrong in both directions:
 //
 //   1. Every non-zero segment is guaranteed ONE column. Without this, a segment holding
-//      0.3% of the window rounds to zero columns and disappears — and "thinking is a small
+//      0.3% of the window rounds to zero columns and disappears: and "thinking is a small
 //      share" is exactly the fact a user is looking for.
 //   2. The remaining columns are shared proportionally by LARGEST REMAINDER. Rounding each
 //      share independently gives a total that is off by one or two, so the bar either falls
@@ -24,13 +24,13 @@
 // Each segment says as much about itself as fits, because the segments are often only a
 // few columns wide and there are three different things it could say:
 //
-//   1. `name + value` when the segment is wide enough for both — `ast 4.4k`
-//   2. the name alone when only that fits — `ast`
+//   1. `name + value` when the segment is wide enough for both: `ast 4.4k`
+//   2. the name alone when only that fits: `ast`
 //   3. nothing at all when not even the abbreviation does
 //
 // Steps 2 and 3 are not dead ends: every segment's columns are returned as a hit span, so
 // pointing at one prints its full name and value in the row below the bar. That is why step
-// 3 is acceptable — the information stays one pointer away.
+// 3 is acceptable: the information stays one pointer away.
 
 import { C } from './colors.js';
 import { visualWidth } from './term.js';
@@ -46,14 +46,14 @@ export const SEGMENTS = [
   { key: 'tools', name: 'tool results', fill: C.ctxTools },
 ];
 
-// `labelFor` closes over `compactTokens`, which is declared below — hoisted function
+// `labelFor` closes over `compactTokens`, which is declared below: hoisted function
 // declarations make that safe, and keeping the forms next to the metadata is what stops the
 // on-bar label and the hover caption from drifting apart.
 //
 // There is no abbreviation: `ast` says nothing to somebody who does not already know what
 // the bar is, and a full word that does not fit is handled by DROPPING it, not by
 // shortening it into a private code. The three-step degradation in `paintBar` is what makes
-// that affordable — a wide segment gets `assistant 4.4k`, a narrow one gets `assistant`, and
+// that affordable: a wide segment gets `assistant 4.4k`, a narrow one gets `assistant`, and
 // a very narrow one gets nothing and relies on the hover caption instead.
 for (const seg of SEGMENTS) {
   seg.labelFor = (tokens) => {
@@ -113,7 +113,7 @@ function shareLargestRemainder(values, width) {
  * The bar and its readout, filling exactly `width` columns together.
  *
  * THE READOUT GETS ITS SPACE FIRST, AND THE BAR IS WHAT GIVES UP. Laying it out the other
- * way round — bar across the full row, readout painted on top of the free segment — means
+ * way round: bar across the full row, readout painted on top of the free segment: means
  * the readout disappears the moment the window fills, because a full window has no free
  * segment at all. That is the one moment the figure matters most, and it was the one moment
  * it could not be seen.
@@ -130,7 +130,7 @@ function shareLargestRemainder(values, width) {
  * @param {string} [readout] the caller's own wording, e.g. `context: 12% (11.7k/97.7k)`.
  *   Preferred over the derived one because it is what the status line already said; when the
  *   row is too narrow for it, the derived form takes over, and failing that just the
- *   percentage — a readout that is always SOMETHING beats one that is sometimes absent.
+ *   percentage: a readout that is always SOMETHING beats one that is sometimes absent.
  * @returns {{ text: string, hits: Array<{col0: number, col1: number, data: string}> }}
  *   `text` occupies exactly `width` columns; `hits` cover the bar's segments only.
  */
@@ -171,13 +171,13 @@ export function renderContextBar(segments, usedTokens, window, width, readout) {
  *   the free segment, so nothing is painted into it here.
  * @param {number[]} values tokens per segment, driving each label.
  * @param {string} readout the text set after the bar, on the page background rather than on
- *   any fill — so it is legible at every fill level, including a completely full bar.
+ *   any fill: so it is legible at every fill level, including a completely full bar.
  * @param {number} width the whole row, bar plus readout.
  */
 /**
  * Pad a string to `width` DISPLAY COLUMNS.
  *
- * `String.prototype.padEnd` counts characters, and a Chinese character is two columns —
+ * `String.prototype.padEnd` counts characters, and a Chinese character is two columns: 
  * so padding a Chinese label to a column count with it leaves the row short by one column
  * per character, and every segment after it shifts left. The figure at the end of the row
  * is what falls off the screen.
@@ -218,7 +218,7 @@ function paintBar(cols, freeCols, _unused, values, readout, width) {
   // background colour behind the figures would be a band nobody asked for.
   //
   // `at` is the bar's visible width and the row is `width` wide, so the gap is whatever is
-  // left minus the figures — at least one column, which is what keeps `11.7k/97` from reading
+  // left minus the figures: at least one column, which is what keeps `11.7k/97` from reading
   // as a continuation of a segment's fill.
   const gap = Math.max(1, width - at - visualWidth(readout));
   out += C.reset + ' '.repeat(gap) + C.white + readout;
@@ -243,11 +243,11 @@ export function formatReadout(used, window, freeCols) {
  * A token count as a compact string: `1200` -> `1.2k`, `97000` -> `97k`, `3400000` -> `3.4M`.
  *
  * Deliberately the SAME shape `fmtTokensShort` produces for the working row, because both appear
- * in one frame — the context bar and the live turn counter would otherwise disagree about the same
+ * in one frame: the context bar and the live turn counter would otherwise disagree about the same
  * quantity. Two rules:
  *
  *   * one decimal while it carries information, dropped when it is a zero (`97000` is `97k`, not
- *     `97.0k` — the trailing `.0` is three characters saying nothing);
+ *     `97.0k`: the trailing `.0` is three characters saying nothing);
  *   * K/M/B/T suffixes, with only the kilo lower-case, so `3.4M` here and `3.4M` on the working row
  *     read as one vocabulary.
  *

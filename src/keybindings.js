@@ -1,11 +1,11 @@
-// User keybindings — remap a key to another key, or to a slash command.
+// User keybindings: remap a key to another key, or to a slash command.
 //
 // WHY AN ALIAS TABLE AND NOT A PLUGIN-STYLE HANDLER LIST
 // -----------------------------------------------------
 // The TUI dispatches keys in one large switch whose cases are also the ONLY place the
 // key's meaning is defined. Rewriting that switch into a registry would be a much larger
 // change than the feature is worth, and it would put a layer between every keystroke and
-// the handler — on the one path where latency is visible.
+// the handler: on the one path where latency is visible.
 //
 // So a binding is an ALIAS: it names a target the switcher already understands.
 //
@@ -13,7 +13,7 @@
 //   command   -> the slash command to run     ("ctrl-e" = "/theme")
 //
 // One key, one target, applied before dispatch. That covers what people actually rebind
-// for — a key their terminal eats, a chord they prefer, a command they run constantly —
+// for: a key their terminal eats, a chord they prefer, a command they run constantly: 
 // with no change to the dispatch path and no way for a binding to leave the UI in a
 // state the switcher does not know how to handle. A key with no binding passes through
 // untouched, which is what keeps the default experience identical.
@@ -22,7 +22,7 @@
 // -----------------------------------
 // Bindings live in ~/.hncode/keybindings.json, read per keypress rather than cached: it is
 // a small file, the read costs microseconds, and it means an edit takes effect immediately
-// instead of after a restart. A malformed file is reported ONCE and then ignored — a typo
+// instead of after a restart. A malformed file is reported ONCE and then ignored: a typo
 // must not silently swallow every key the user presses.
 
 import { uiText, t, getUiLang } from './i18n.js';
@@ -38,7 +38,7 @@ export function keybindingsFile(home) {
 
 // Names people will reasonably write, mapped to the tokens the tokenizer emits. Without
 // this, `ctrl+o` (how every other tool spells it) would not match `c-o`, and the binding
-// would silently do nothing — the worst outcome for a config feature.
+// would silently do nothing: the worst outcome for a config feature.
 const KEY_ALIASES = {
   return: 'enter', cr: 'enter',
   esc: 'escape',
@@ -59,7 +59,7 @@ const MODIFIERS = {
  * `ctrl+o` -> `c-o`, `Return` -> `enter`, `C-T` -> `c-t`.
  *
  * A spec that names only modifiers, or ends on the separator (`ctrl+`), is malformed and
- * returns '' — the caller treats that as an error. Returning a made-up token instead would
+ * returns '': the caller treats that as an error. Returning a made-up token instead would
  * create a binding the tokenizer can never emit, which is a key that silently does nothing.
  */
 export function normalizeKey(spec) {
@@ -116,7 +116,7 @@ const isCommand = (s) => typeof s === 'string' && s.trim().startsWith('/');
  * The TUI resolves EVERY special keystroke through this, and a readFileSync per key
  * (an ENOENT open is still a syscall; with AV scanning on Windows it is milliseconds)
  * sat directly in the input path. The cache returns the parsed result unchanged while
- * the file's stat is unchanged, so an edit still takes effect immediately — the stat
+ * the file's stat is unchanged, so an edit still takes effect immediately: the stat
  * is the only thing a keystroke pays for.
  */
 let _kbCache = null;   // { file, mtimeMs, size, out }
@@ -132,7 +132,7 @@ export function loadKeybindings(home) {
     return out;
   } catch {
     // Absent/unstatable: parse anyway so the error reporting below still runs,
-    // and drop the cache — the file may have just been deleted.
+    // and drop the cache: the file may have just been deleted.
     _kbCache = null;
     return readKeybindingsFile(file);
   }

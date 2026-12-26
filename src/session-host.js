@@ -121,7 +121,7 @@ export class SessionHost {
     s.swarm = !!st.swarm;
     s.todos = st.todos || [];
     // THE QUEUE TRAVELS WITH THE SESSION. A line typed while a turn ran was held in memory only, so a restart lost
-    // it — the reader had already decided what to say next and had nothing to show for it.
+    // it: the reader had already decided what to say next and had nothing to show for it.
     s.queued = Array.isArray(st.queued) ? st.queued.slice() : [];
     // PREWALK is session state like focus/swarm: a resumed session keeps the arm and the handoff.
     s.prewalk = !!st.prewalk;

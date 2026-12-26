@@ -3,7 +3,7 @@
 // WHY THIS EXISTS
 // ---------------
 // A direct TCP listener only reaches another machine when the router forwards to it. On a home network that means
-// the reader opens the router's admin page, finds the port-forward screen and adds a rule — which most people
+// the reader opens the router's admin page, finds the port-forward screen and adds a rule: which most people
 // will not do, and which is why "share this conversation" only ever worked on the same LAN.
 //
 // WHAT IT CANNOT DO. Symmetric NAT and carrier-grade NAT give no port that maps back to this machine at all;
@@ -29,7 +29,7 @@ const SEARCH_TARGETS = [
  * Find the router's IGD control endpoint, or '' when it does not answer.
  *
  * ONE DATAGRAM, MANY REPLIES. Every IGD on the network answers each search target, so the replies are collected for
- * the whole window rather than taken one at a time — the first response is sometimes a device that advertises the
+ * the whole window rather than taken one at a time: the first response is sometimes a device that advertises the
  * service and refuses the call.
  */
 function discover(timeoutMs = 2500) {

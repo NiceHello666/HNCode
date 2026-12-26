@@ -3,12 +3,12 @@
 // WHY THESE ARE SEPARATE FROM TaskList / TaskStop
 // ----------------------------------------------
 // `TaskStop` cancels a background task by task_id, and for an agent that means aborting
-// its controller — the whole run dies. There was no way to do the thing a person actually
+// its controller: the whole run dies. There was no way to do the thing a person actually
 // asks for while watching a subagent work: tell it something, and let it continue. And
 // there was no way to stop ONE subagent of a swarm without stopping the turn that started
 // them, because `TaskStop` needs a task id that only the background path creates.
 //
-// These tools address agents by AGENT id (or run id, or task id — whichever the caller
+// These tools address agents by AGENT id (or run id, or task id: whichever the caller
 // has), which is the identifier `Agent` prints and `AgentSwarm` reports, so the model can
 // act on what it just started without a lookup table.
 //

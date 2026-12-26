@@ -2,18 +2,18 @@
 //
 // WHY THIS IS A SEPARATE MODULE
 // -----------------------------
-// The RESOLVER — which model to switch to, whether the target is a real configured model, and when a
-// turn is "in implementation" — is pure logic that a test can call without starting a TUI. The TUI
+// The RESOLVER: which model to switch to, whether the target is a real configured model, and when a
+// turn is "in implementation": is pure logic that a test can call without starting a TUI. The TUI
 // only owns the moment of the switch.
 //
 // WHAT "IMPLEMENTATION" MEANS HERE
 // --------------------------------
 // The planning model does the investigation and reads; the handoff happens at the first WRITE-side
 // tool call of the turn, because that is the point where the cheap model's editing is all that is
-// left — and switching a moment earlier would hand the cheap model the investigation too.
+// left: and switching a moment earlier would hand the cheap model the investigation too.
 //
 // ONE-SHOT PER ARM. `used` is set once the switch has happened for an armed prewalk, so the planning
-// model is not put back on every turn — `/prewalk restart` re-arms it.
+// model is not put back on every turn: `/prewalk restart` re-arms it.
 
 /** Tool names that mark implementation: the model is about to change code or run commands. */
 export const IMPLEMENT_TOOLS = new Set(['Write', 'Edit', 'NotebookEdit', 'Bash']);

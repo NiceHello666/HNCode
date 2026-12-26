@@ -82,7 +82,7 @@ export class WsConn {
    * Parse one WS frame from the front of `buf`.
    *
    * Returns null when the frame is incomplete; otherwise `{ consumed, data }` with `data` the
-   * UTF-8 string. `fatal` marks a frame that cannot be parsed at all — the connection is then
+   * UTF-8 string. `fatal` marks a frame that cannot be parsed at all: the connection is then
    * dropped rather than the parser guessing a length, which could swallow the frames after it.
    */
   _parseFrame(buf) {
@@ -189,8 +189,8 @@ export class WsConn {
  * Attach a WebSocket upgrade handler to an http.Server.
  *
  *   opts.path        the URL path to accept (default '/api/ws')
- *   opts.onConnection(conn) — called for each accepted connection
- *   opts.onUpgrade(req)     — optional; return a string to reject (sent as the HTTP status
+ *   opts.onConnection(conn): called for each accepted connection
+ *   opts.onUpgrade(req): optional; return a string to reject (sent as the HTTP status
  *                              for the upgrade), or null/undefined to accept.
  */
 export function attachWebSocket(server, opts = {}) {

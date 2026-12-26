@@ -34,10 +34,10 @@ export function classSgr(st, role, fallback) {
 }
 /**
  * Render art to ANSI-coloured lines. Spans that carry author classes are
- * styled from `art.classDefs` (best effort — see `resolveClassStyle`),
+ * styled from `art.classDefs` (best effort: see `resolveClassStyle`),
  * overriding the role theme; everything else follows `theme`.
  *
- * A convenience over mapping `art.styled` yourself — reach for that directly
+ * A convenience over mapping `art.styled` yourself: reach for that directly
  * when your TUI has its own styling model.
  */
 export function toAnsi(art, theme = DEFAULT_THEME) {

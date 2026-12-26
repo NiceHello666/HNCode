@@ -19,7 +19,7 @@
 //                coloured by that subagent's phase, in STATUS_BAR_ORDER
 //
 // This module is PURE: it takes a snapshot and returns lines. No timers, no
-// state — the TUI owns the member list and calls renderSwarmProgress().
+// state: the TUI owns the member list and calls renderSwarmProgress().
 
 import { C } from './colors.js';
 import { visualWidth } from './term.js';
@@ -104,7 +104,7 @@ export function normalizeMember(m, i) {
     phase,
     // Carried through, not dropped: `renderCell` reads it for the bar, and omitting it
     // here meant every cell fell back to the placeholder ratio no matter what the agent
-    // reported — the wire carried a real figure and the renderer never saw one.
+    // reported: the wire carried a real figure and the renderer never saw one.
     ratio: typeof src.ratio === 'number' && Number.isFinite(src.ratio) ? src.ratio : null,
     latestText: collapseWhitespace(src.latestText || src.text || ''),
     label: src.label || '',
@@ -114,7 +114,7 @@ export function normalizeMember(m, i) {
 
 // Overall status of the swarm: failed wins over aborted over working/completed.
 // `members` is normally an array, but this is also reachable from a rebuilt session
-// where it can be null — guard rather than crash the whole render.
+// where it can be null: guard rather than crash the whole render.
 export function totalStatus(members, flags = {}) {
   if (flags && flags.failed) return 'failed';
   if (flags && flags.aborted) return 'aborted';
@@ -187,7 +187,7 @@ function renderCell(member, cellWidth) {
   const label = info.label;
   // A working cell with no ratio from its agent shows a near-empty bar, not a confident
   // half. `0.5` was a fixed placeholder: every running agent drew the same half-filled bar
-  // for its whole life, which read as "halfway done" and was simply untrue — a swarm of
+  // for its whole life, which read as "halfway done" and was simply untrue: a swarm of
   // seven showed seven identical 50% bars and then jumped straight to 100%.
   const ratio = member.phase === 'completed' ? 1
     : member.phase === 'queued' ? 0
@@ -293,7 +293,7 @@ export function renderSwarmProgress(snapshot, width, opts = {}) {
 
 // Derive a member list from the progress lines the AgentSwarm tool appends to a
 // task's output (`[n/m] finished`). Used as the fallback when the caller has no
-// richer per-subagent data — e.g. rebuilding the block after a session reload.
+// richer per-subagent data: e.g. rebuilding the block after a session reload.
 export function membersFromOutput(output, total) {
   const text = String(output || '');
   // Each line names its agent, and the agent it names is the one it is about:
@@ -327,7 +327,7 @@ export function membersFromOutput(output, total) {
   const highest = Math.min(MAX_MEMBERS, Math.max(0, ...started, ...doneSet, ...ratioOf.keys()));
   const n = Math.min(MAX_MEMBERS, Math.max(total || 0, bareDone, highest));
   // The lines no name claims are the OLD format's only evidence of who finished, so they are
-  // attributed to the agents that have not spoken for themselves — counting from the front
+  // attributed to the agents that have not spoken for themselves: counting from the front
   // and skipping any agent that announced itself, rather than refusing to attribute them at
   // all whenever a single named line is present.
   let unattributed = Math.max(0, bareDone - doneSet.size);
@@ -344,7 +344,7 @@ export function membersFromOutput(output, total) {
       : started.has(idx) ? 'working'
         : 'queued';
     const out = { phase, latestText: '' };
-    // `ratioOf` only ever holds a finite value, so the extra `isFinite` test was dead — and
+    // `ratioOf` only ever holds a finite value, so the extra `isFinite` test was dead: and
     // it turned a genuine 0 into `null`, which the renderer reads as "no figure at all".
     if (ratioOf.has(idx) && !completed) out.ratio = ratioOf.get(idx);
     return out;

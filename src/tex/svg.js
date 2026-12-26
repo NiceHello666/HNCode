@@ -7,7 +7,7 @@
  * `cases` needs are the font's own bracket and brace glyphs stretched to the height they must span.
  *
  * The layout is not this module's business: `layout.js` has already measured the formula in font units, so
- * this only has to place what it is given. That is deliberate — the terminal bitmap and the SVG come out of
+ * this only has to place what it is given. That is deliberate: the terminal bitmap and the SVG come out of
  * ONE layout, so a picture on screen and an SVG exported from it cannot disagree.
  */
 import { loadBundledFont } from './font.js';

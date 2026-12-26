@@ -1,6 +1,6 @@
 // Creating, joining and leaving a team.
 //
-// A team is a roster on disk plus a task list. Nothing here runs an agent — that is the runner's
+// A team is a roster on disk plus a task list. Nothing here runs an agent: that is the runner's
 // job, and keeping the two apart means the bookkeeping can be reasoned about (and tested)
 // without spawning anything.
 import fs from 'node:fs';
@@ -31,7 +31,7 @@ export function createTeam({ teamName, description = '', leadName = TEAM_LEAD_NA
     return { ok: false, error: `team "${name}" already exists (${existing.members.length} member(s)). Pick another name, or delete it first.` };
   }
 
-  // NO members yet. The first one added becomes the lead — see addMember — so a team is not
+  // NO members yet. The first one added becomes the lead: see addMember: so a team is not
   // born with a placeholder on it, and "the first team member" is not quietly the second.
   const team = {
     name,
@@ -51,7 +51,7 @@ export function createTeam({ teamName, description = '', leadName = TEAM_LEAD_NA
 /**
  * Put a member on the roster.
  *
- * Returns the member record. Re-adding an existing name updates it instead of duplicating —
+ * Returns the member record. Re-adding an existing name updates it instead of duplicating: 
  * which is what re-spawning a teammate that died should do, and a duplicate would make every
  * name-addressed message ambiguous.
  */
@@ -72,7 +72,7 @@ export function addMember(teamName, { name, agentType = 'general', model = '', t
   // One sanitized name is one inbox FILE: `Bob` and `bob`, or `a-b` and `a_b`,
   // fold to the same path and would silently SHARE a mailbox, receiving each
   // other's mail. A new member whose folded name collides with an existing one
-  // is refused — the caller picks a distinct name instead.
+  // is refused: the caller picks a distinct name instead.
   const folded = sanitizeName(memberName);
   const clash = others.find((m) => sanitizeName(m.name) === folded);
   if (clash) {
@@ -87,7 +87,7 @@ export function addMember(teamName, { name, agentType = 'general', model = '', t
     // RANK, not trade. `agentType` says what a member does; this says where it sits.
     //
     // ALWAYS `member`. The first person added was made `lead`, on the reasoning that a team with no
-    // leader is not a team — but that got it backwards for the only caller there is: `/team add`
+    // leader is not a team: but that got it backwards for the only caller there is: `/team add`
     // recruits someone to DO the work, and the person typing is already in charge. Labelling the first
     // recruit a lead made it believe nobody had assigned it anything and that no message could have
     // arrived, which is exactly what it then reported.
@@ -174,7 +174,7 @@ export function findMember(teamName, name) {
  * Record a member's permission mode: `ask` | `auto` | `yolo`.
  *
  * Stored on the roster rather than broadcast as a message, because the mode is a property of the member
- * that has to survive a restart — a respawn reads it here. A running member keeps the hook it was built
+ * that has to survive a restart: a respawn reads it here. A running member keeps the hook it was built
  * with, so a change takes effect next time it starts; that is stated in the panel's flash message rather
  * than left to surprise someone.
  *
@@ -224,7 +224,7 @@ export function rosterOf(teamName) {
 /**
  * The name of the member who leads this team.
  *
- * Falls back to the default name for a team written before `leadName` existed — nothing
+ * Falls back to the default name for a team written before `leadName` existed: nothing
  * about such a team can be improved by guessing a different leader.
  */
 export function leadOf(teamName) {
@@ -238,18 +238,18 @@ export function leadOf(teamName) {
 /**
  * Mail for the team's lead that it has not read yet.
  *
- * "THE LEAD" IS A NAME, NOT NECESSARILY A ROSTERED AGENT. `createTeam` records `leadName` — `team-lead` by
- * default — and `addMember` gives every recruit the plain `member` role. Labelling the first recruit a lead
+ * "THE LEAD" IS A NAME, NOT NECESSARILY A ROSTERED AGENT. `createTeam` records `leadName`: `team-lead` by
+ * default: and `addMember` gives every recruit the plain `member` role. Labelling the first recruit a lead
  * was tried and reversed: `/team add` recruits someone to DO the work, and the person typing is already in
  * charge, so a self-styled lead believed nobody had assigned it anything.
  *
  * `leadName` may still match a member on the roster, and when it does that member IS the lead and has a full
- * agent identity — `agentId`, `agentType`, `cwd`, a phase, its own inbox. Sending it an instruction is the
+ * agent identity: `agentId`, `agentType`, `cwd`, a phase, its own inbox. Sending it an instruction is the
  * normal way to command the team.
  *
  * `TEAM_LEAD_NAME` is a separate thing: the fixed alias the USER'S OWN sends carry (`/team msg`,
  * the panel composer) and that harness notices use as their `from` (`disbandTeam`). A teammate
- * cannot be named it — `addMember` refuses — so mail under that alias is always the user's own
+ * cannot be named it: `addMember` refuses: so mail under that alias is always the user's own
  * words, which is why the reader skips it. Both names are otherwise collected, because a member
  * may be addressed under the lead's roster name or the alias.
  */
@@ -265,7 +265,7 @@ export function readLeadInbox(teamName) {
       // "hello" to the lead and being handed `team-lead: hello` as unread team traffic is the model
       // reading the person's own instruction as though an agent had sent it.
       //
-      // The test is the SENDER being the alias — NOT the lead being the user. The lead is a
+      // The test is the SENDER being the alias: NOT the lead being the user. The lead is a
       // rostered agent; a message FROM it is real mail and is kept.
       if (m.from === TEAM_LEAD_NAME) continue;
       out.push({ ...m, _to: n });
@@ -292,7 +292,7 @@ export function markLeadInboxRead(teamName, messages) {
  * The lead's unread mail as one block of text, or '' when there is none.
  *
  * `mark` decides whether reading it counts as seeing it. The caller that FEEDS it to the model
- * passes true — the model has now seen it — while a reader that only counts messages passes
+ * passes true: the model has now seen it: while a reader that only counts messages passes
  * false, or the count would empty the box before anyone read it.
  */
 export function formatLeadInbox(teamName, { mark = false } = {}) {
@@ -325,8 +325,8 @@ export function formatRoster(team) {
     // `phase` when it is there; `isActive` for a member written by an older build.
     const phase = m.phase || (m.isActive === false ? 'idle' : 'starting');
     const state = isLead ? 'lead' : phase;
-    // Unread mail from SOMEONE ELSE. The lead's count is reported rather than hidden — a
-    // teammate waiting for an answer is what the roster should show — but the user's own sends
+    // Unread mail from SOMEONE ELSE. The lead's count is reported rather than hidden: a
+    // teammate waiting for an answer is what the roster should show: but the user's own sends
     // are excluded, or `readRoster` reports a message the user just typed as mail they received.
     const unread = readUnread(team.name, m.name).filter((x) => x.from !== TEAM_LEAD_NAME).length;
     const bits = [state];

@@ -1,9 +1,9 @@
-// Memory tool — the agent records a durable note for FUTURE sessions.
+// Memory tool: the agent records a durable note for FUTURE sessions.
 //
 // Distinct from /personal: that file is the USER's standing preferences and the
 // agent must never write it. This tool writes MEMORY.md, which is the agent's own
 // scratchpad, injected into the system prompt on later turns (see config.js's
-// readMemory). The point is to stop rediscovering the same facts every session —
+// readMemory). The point is to stop rediscovering the same facts every session: 
 // build quirks, a command that works here, a decision the user already made.
 
 import { appendMemory, removeMemory, readMemoryRaw, memoryFile } from '../config.js';

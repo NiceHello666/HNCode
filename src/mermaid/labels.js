@@ -29,7 +29,7 @@ export const asciiUpper = (s) => s.replace(/[a-z]/g, (c) => c.toUpperCase());
  * column short of its own border; NUL also collides with the `CONT` sentinel
  * and is dropped after layout has already paid for its cell; ESC would inject
  * ANSI into the caller's scrollback. `decodeEntityBody` refuses to decode an
- * entity into one — this closes the same hole for literals.
+ * entity into one: this closes the same hole for literals.
  */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: the point is to match them
 const CONTROLS = /[\0-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g;
@@ -142,7 +142,7 @@ export function stripMarkdown(s) {
 }
 /**
  * Inline formatting tags that carry no meaning in a terminal. Anything else
- * that looks like a tag — `Vec<String>`, `<id>` — is left alone.
+ * that looks like a tag: `Vec<String>`, `<id>`: is left alone.
  */
 const HTML_FORMAT_TAGS = new Set([
     'b',

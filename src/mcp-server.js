@@ -1,10 +1,10 @@
-// MCP SERVER MODE — hncode as an MCP server, so another agent can drive it.
+// MCP SERVER MODE: hncode as an MCP server, so another agent can drive it.
 //
 // WHY THIS EXISTS
 // ---------------
 // The client half (src/mcp.js) connects hncode to OTHER people's MCP servers and uses
-// their tools. This is the other direction: hncode exposes ITS tools — Read, Edit, Bash,
-// Grep, Glob and the rest — to another agent, over the same protocol.
+// their tools. This is the other direction: hncode exposes ITS tools: Read, Edit, Bash,
+// Grep, Glob and the rest: to another agent, over the same protocol.
 //
 // The point is not novelty. A user who already has their editor open in Claude Code or
 // Cursor can point it at the project they are working on and let it use hncode's tools
@@ -28,7 +28,7 @@
 // NAMES ARE PREFIXED
 // ------------------
 // The other agent already has tools of its own, and a bare `Read` would collide with
-// theirs — or with a tool they expose under a name hncode also uses. Every tool is
+// theirs: or with a tool they expose under a name hncode also uses. Every tool is
 // offered as `hncode_<name>`, and the prefix is stripped on the way in. A client that
 // wants the bare names can ask for them (`--no-prefix`).
 //
@@ -47,7 +47,7 @@ import { combinedTools, getTool } from './tools/index.js';
 
 // The protocol revisions this server speaks, newest first. A client asks for one in
 // `initialize`; the server answers with the same version when it knows it, and with its
-// own latest when it does not — which is what the spec allows and what every client
+// own latest when it does not: which is what the spec allows and what every client
 // handles.
 export const SUPPORTED_PROTOCOL_VERSIONS = [
   '2025-06-18',
@@ -126,7 +126,7 @@ function normaliseSchema(parameters) {
  * The result of one tool call, in the shape MCP defines.
  *
  * A tool that returns a plain string becomes one text block. A tool that returns a
- * structured result — `{ text, media }`, which is how an image travels — keeps both:
+ * structured result: `{ text, media }`, which is how an image travels: keeps both:
  * the text block and the image blocks, so the calling agent SEES the picture.
  */
 export function contentBlocks(result) {
@@ -213,7 +213,7 @@ export async function handleRequest(req, opts = {}) {
       const payload = toolListPayload(mode, prefix);
       // Pagination: the spec allows a server to page, and a client that follows
       // `nextCursor` must be answered with one. hncode's toolbelt is small enough to
-      // send in one page, so there is never a cursor — but a client that sends a cursor
+      // send in one page, so there is never a cursor: but a client that sends a cursor
       // gets an empty list rather than an error, which is what the spec asks for.
       const cursor = params && params.cursor;
       if (cursor) return ok(id, { tools: [] });
@@ -229,8 +229,8 @@ export async function handleRequest(req, opts = {}) {
       // A TOOL THAT WAS NOT OFFERED CANNOT BE CALLED.
       //
       // The list is the contract: a client is told what exists and calls that. Without
-      // this check a client could name a tool that was never listed — `hncode_Bash` in the
-      // read-only set, for instance — and the server would run it. The set that was
+      // this check a client could name a tool that was never listed: `hncode_Bash` in the
+      // read-only set, for instance: and the server would run it. The set that was
       // offered is what decides, not what the tool table happens to contain.
       if (!selectableTools(mode).some((t) => t.name === name)) {
         return fail(id, INVALID_PARAMS,
@@ -278,7 +278,7 @@ export async function handleLine(line, opts = {}) {
 /**
  * Serve MCP over stdin/stdout.
  *
- * The framing is newline-delimited JSON — NOT the Content-Length headers of LSP. Mixing
+ * The framing is newline-delimited JSON: NOT the Content-Length headers of LSP. Mixing
  * the two is the classic way this breaks, and the comment belongs where somebody will
  * look when it does.
  *
@@ -311,7 +311,7 @@ export function serveStdio(opts = {}) {
   //
   // A `data` listener alone does not keep the event loop alive when stdin is a pipe: Node
   // treats an un-resumed, un-ended stdin as nothing to wait for, finds no other work, and
-  // exits — the server printed its banner and died before the client said anything. The
+  // exits: the server printed its banner and died before the client said anything. The
   // resume is what holds the loop open until the client closes the connection.
   try { process.stdin.resume(); } catch { /* already flowing */ }
   return {
@@ -325,7 +325,7 @@ export function serveStdio(opts = {}) {
  * Serve MCP over streamable-HTTP.
  *
  * One POST per JSON-RPC message. The reply is JSON, unless the client asked for an SSE
- * stream, in which case it is the same message wrapped in a `data:` frame — which is
+ * stream, in which case it is the same message wrapped in a `data:` frame: which is
  * what the spec's streamable transport allows.
  *
  * A GET opens an SSE stream for server-initiated messages; this server has none, so the

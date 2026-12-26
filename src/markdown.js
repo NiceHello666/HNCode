@@ -31,7 +31,7 @@ import { hyperlinkText } from './osc8.js';
 let mermaidMod = null;
 let mermaidLoading = null;
 
-// The repaint hook. The renderer is PURE — it draws and returns
+// The repaint hook. The renderer is PURE: it draws and returns
 let mermaidReady = null;
 
 /** Ask to be repainted when the mermaid module finishes loading. */
@@ -297,7 +297,7 @@ export function renderMdText(text, width, fg, codeFg) {
       } else {
         out.push(rule('─'.repeat(Math.max(1, width))));
       }
-// Fenced code block CONTENT is plain body text — the default terminal colour, not the theme's cyan. The cyan is
+// Fenced code block CONTENT is plain body text: the default terminal colour, not the theme's cyan. The cyan is
       for (const cl of buf) out.push(col(expandTabs(cl).slice(0, width), C.white));
       // Closing rule, matching the opening one.
       out.push(rule('─'.repeat(Math.max(1, width))));
@@ -356,7 +356,7 @@ export function renderTable(out, header, body, colCount, width, fg) {
     if (!text) return [''];
     return wrapWords(text, Math.max(1, w));
   };
-// A cell renders its INLINE MARKDOWN (bold, code, links) — a table of `**name**` and `` `value` `` used to show the
+// A cell renders its INLINE MARKDOWN (bold, code, links): a table of `**name**` and `` `value` `` used to show the
   const styled = (text, w, bold) => {
     const paint = bold ? C.white + C.bold : C.gray;
     const md = inlineMarkdown(String(text == null ? '' : text), C.gray, bold ? C.white : C.gray);
@@ -416,7 +416,7 @@ export function markdownLineToRows(line, width, fg, codeFg, isContinuation) {
     }
     return out;
   }
-  // Unordered/ordered list — bold the bullet, keep content plain. Also handles task checkboxes.
+  // Unordered/ordered list: bold the bullet, keep content plain. Also handles task checkboxes.
   {
     const task = /^(\s*)([-*+]\s+)?\[( |x|X)\]\s+(.*)$/.exec(t);
     if (task && !isContinuation) {
@@ -512,7 +512,7 @@ export function stripMathDelimiters(tex) {
 export function placeTex(tex, room) {
   const capable = mathImageCapable();
   if (!capable) return null;
-  // Loaded on first use — see loadTex. Until it lands the caller draws the Unicode layout, which is the same fallback
+  // Loaded on first use: see loadTex. Until it lands the caller draws the Unicode layout, which is the same fallback
   // used when a formula cannot be placed as a picture.
   const T = loadTex();
   if (!T) return null;

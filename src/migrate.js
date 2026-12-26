@@ -10,7 +10,7 @@
 // -------------------
 // A session records `workspace` as an absolute path, and one saved on another machine points at a directory that does not
 // exist here. The import therefore does not silently keep it: it either keeps the old path (for a machine with the same
-// layout) or maps it onto a directory the user names. `tool-results` is dropped for the same reason — those files are
+// layout) or maps it onto a directory the user names. `tool-results` is dropped for the same reason: those files are
 // referred to by absolute path from inside session histories, so copying the directory alone would leave every pointer
 // aimed at a path that no longer exists.
 import fs from 'node:fs';
@@ -21,7 +21,7 @@ import { INDEX_ENTRY, renderIndex, parseIndex, mapPath } from './migrate-index.j
 
 /** The root every path here is relative to. `HNCODE_HOME` wins, like everywhere else in the program. */
 // The last four bytes of an archive. Latin-1 rather than UTF-8 so a reader does not have to agree with a decoder about
-// how many bytes a character took — this is a tag, not text.
+// how many bytes a character took: this is a tag, not text.
 export const MARKER = 'HNB1';
 
 export function hncodeHome() {
@@ -97,7 +97,7 @@ export function fmtBytes(n) {
 /**
  * What an export WOULD include: one entry per portable item that exists, with its size.
  *
- * Returned rather than printed so a caller can show a summary before writing anything — a 190 MB archive is worth
+ * Returned rather than printed so a caller can show a summary before writing anything: a 190 MB archive is worth
  * confirming.
  */
 export function planExport(home = hncodeHome()) {
@@ -122,7 +122,7 @@ export function planExport(home = hncodeHome()) {
  * Write a migration archive.
  *
  * FORMAT: a one-line JSON manifest followed by a newline, then every file's bytes back to back. No dependency, no
- * compression, and the manifest is readable with `head -1` — which matters when the only thing available on the target
+ * compression, and the manifest is readable with `head -1`: which matters when the only thing available on the target
  * machine is the hncode that is not installed yet.
  *
  *   {"version":1,"createdAt":...,"home":...,"items":[{name,kind,size}],"files":[{path,size,offset}]}
@@ -138,7 +138,7 @@ export function planExport(home = hncodeHome()) {
  * Write a migration archive.
  *
  * FORMAT: the files' bytes back to back, then a JSON manifest, then an 8-byte little-endian length and the marker
- * `HNB1`. The manifest goes LAST on purpose — its offsets are from the start of the file, so writing it first would
+ * `HNB1`. The manifest goes LAST on purpose: its offsets are from the start of the file, so writing it first would
  * mean knowing every size before a single byte was copied, and padding the numbers to a guessed width so the header
  * length could not move. Writing it last makes both problems disappear.
  *
@@ -174,7 +174,7 @@ export function writeArchive(out, opts = {}) {
     if (!m) continue;
     let meta = { id: m[1], title: '', workspace: '' };
     try {
-      // The file is small enough to read whole here — this is the export, not a frame.
+      // The file is small enough to read whole here: this is the export, not a frame.
       const s = JSON.parse(fs.readFileSync(f.abs, 'utf8'));
       meta = { id: s.id || m[1], title: s.title || '', workspace: s.workspace || '' };
     } catch { /* a session that will not parse is still listed by id */ }
@@ -289,7 +289,7 @@ export function readArchiveManifest(from) {
  *   `workspace: "/some/dir"`  every imported session is pointed at that directory
  *   omitted                   the original paths are kept (right for a machine with the same layout)
  *
- * Only `workspace` is rewritten. Everything else a session holds — messages, tool arguments, todos — is conversation,
+ * Only `workspace` is rewritten. Everything else a session holds: messages, tool arguments, todos: is conversation,
  * and rewriting paths inside it would corrupt what the model was told.
  *
  * @param {string} from archive path
@@ -319,7 +319,7 @@ export function readArchive(from, opts = {}) {
   };
   try {
     // THE INDEX IS READ FIRST, because it decides where every session lands. It travels as an ordinary entry, so a
-    // person can extract it, correct the paths and put it back — or hand `--index <file>` an edited copy from outside.
+    // person can extract it, correct the paths and put it back: or hand `--index <file>` an edited copy from outside.
     let index = null;
     if (opts.index !== false) {
       const entry = manifest.files.find((f) => f.path === INDEX_ENTRY);
@@ -356,7 +356,7 @@ export function readArchive(from, opts = {}) {
 
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       const buf = readEntry(f);
-      // A SESSION IS REWRITTEN, NOT COPIED VERBATIM — its `workspace` is an absolute path from another machine.
+      // A SESSION IS REWRITTEN, NOT COPIED VERBATIM: its `workspace` is an absolute path from another machine.
       if (isSession && (rewriteTo || mapping.length)) {
         try {
           const s = JSON.parse(buf.toString('utf8'));

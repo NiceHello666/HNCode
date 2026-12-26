@@ -37,7 +37,7 @@
 //              with a cache-busting query and calls dispose + the collected
 //              unregister functions of the previous load, so an edited plugin
 //              takes effect without restarting hncode. (Exception: a `patch` on a
-//              module that is ALREADY loaded this session still needs a restart —
+//              module that is ALREADY loaded this session still needs a restart: 
 //              the load hook only sees modules imported after it runs.)
 //
 //   export const provides = ['signature-db'];
@@ -50,16 +50,16 @@ import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { addSkillFromText, listSkills, deleteSkill } from './skills.js';
 import { addPatch, listPatchTargets, clearPatches, LEGACY_SEAMS, installPatchLoader } from './patch.js';
-// THEME_NAMES only. colors.js has no imports of its own, so this cannot create a cycle —
+// THEME_NAMES only. colors.js has no imports of its own, so this cannot create a cycle: 
 // which matters because this module is loaded very early, by bootstrap.
 import { THEME_NAMES } from './colors.js';
 // The shared message table. i18n.js has no imports of its own, so this cannot close a cycle
-// either — and both front ends read this same table, which is what makes a plugin's own copy
+// either: and both front ends read this same table, which is what makes a plugin's own copy
 // appear translated in the terminal and the window without two registrations.
 import { registerPluginMessages } from './i18n.js';
 
 // ---------------------------------------------------------------------------
-// Internal registries — these are the "live" state that plugins mutate.
+// Internal registries: these are the "live" state that plugins mutate.
 // ---------------------------------------------------------------------------
 
 const registeredTools = [];
@@ -72,7 +72,7 @@ const registeredWidgets = [];
 const registeredPatches = {};      // { seam: [fn] }  mixin-style patches keyed by seam name
 
 // ---------------------------------------------------------------------------
-// Services — the composition seam between plugins.
+// Services: the composition seam between plugins.
 //
 // `api.provide(name, value)` publishes a value under a name and `api.inject` /
 // `api.get(name)` reads it, so plugin B can build on plugin A without importing
@@ -82,7 +82,7 @@ const registeredPatches = {};      // { seam: [fn] }  mixin-style patches keyed 
 const services = new Map();
 
 // ---------------------------------------------------------------------------
-// Per-plugin bookkeeping — one unit per plugin whose install() ran, in load order.
+// Per-plugin bookkeeping: one unit per plugin whose install() ran, in load order.
 //
 // Every register* call funnels its unregister function into the CURRENT unit, so
 // a plugin author gets teardown for free instead of collecting disposers by hand
@@ -100,7 +100,7 @@ function track(dispose) {
 }
 
 // ---------------------------------------------------------------------------
-// Plugin notices — what loaded, what failed, and anything a plugin reports.
+// Plugin notices: what loaded, what failed, and anything a plugin reports.
 //
 // A plugin author's instinct is console.log/error, and that used to be the only channel.
 // The TUI owns the screen, so those messages went to a terminal the user cannot see while
@@ -135,7 +135,7 @@ function fmtArgs(args) {
  * without knowing anything about the UI. Everything reaches the chat AND mirrors to the
  * terminal, so a plugin author watching stderr still sees it.
  *
- * It is CALLABLE as well as carrying methods — `api.log('x')` and `api.log.warn('x')`
+ * It is CALLABLE as well as carrying methods: `api.log('x')` and `api.log.warn('x')`
  * both work, exactly like `console`. The alternative, exposing the four methods as
  * `api.log` / `api.info` / `api.warn` / `api.error`, was what the type definitions had
  * claimed and the host never provided: `api.info(...)` was `undefined`, so a plugin
@@ -158,11 +158,11 @@ function makeLogger(sink) {
  * The notice queue is what the TUI drains onto its own transcript, so in the TUI those are the messages the
  * user sees. `console.*` was called ALONGSIDE it, and that is wrong whenever the TUI is running: the TUI
  * owns stdout and paints the whole screen itself, so a raw `console.log` lands wherever the cursor happens
- * to be — mid-frame, on top of the composer, wherever. It showed up most visibly after `/reload`, because
+ * to be: mid-frame, on top of the composer, wherever. It showed up most visibly after `/reload`, because
  * that is when every plugin re-runs its load-time logging in one burst.
  *
  * Outside the TUI there is no screen to paint and no queue being drained, so the console IS the right
- * destination — headless runs and tests rely on it.
+ * destination: headless runs and tests rely on it.
  *
  * `tuiActive` is set by the TUI once it takes over the screen, and cleared on exit.
  */
@@ -178,7 +178,7 @@ export function setPluginLoggerTui(active) {
  *
  * Plugin code runs inside `import()` and `install(api)`, where `console.log` is the natural thing to write.
  * While the TUI owns stdout those writes land on the painted frame, so they are captured and re-emitted as
- * notices instead — the same channel plugin errors already use.
+ * notices instead: the same channel plugin errors already use.
  *
  * Returns the restore function; it MUST be called (a `finally` in every caller), or every later console
  * write in the process would be swallowed.
@@ -266,7 +266,7 @@ const API = {
   //   onBeforeRequest, onAfterRequest,
   //   onToolExecute, onToolResult, onNewMessage, onSessionSave
   // An unknown name is accepted (a plugin may use its own event, and hncode never
-  // fires it) — see HOOK_NAMES in the SDK for the set the host actually emits.
+  // fires it): see HOOK_NAMES in the SDK for the set the host actually emits.
   registerHook(name, fn) {
     if (!name || typeof fn !== 'function') {
       throw new Error('registerHook: name and fn are required');
@@ -283,7 +283,7 @@ const API = {
 
   // Merge default config values. These are applied in resolveConfig after
   // all built-in defaults and before user config overrides. Returns an unregister
-  // function that drops the keys this call added — the values live in a shared
+  // function that drops the keys this call added: the values live in a shared
   // object, so unloading has to remove them by key.
   registerConfig(defaults) {
     const keys = Object.keys(defaults || {});
@@ -299,7 +299,7 @@ const API = {
   // Publish a value other plugins can `inject` / `get`. Declare the same names in
   // the module's `provides` export: the loader reads that (not this call) to work
   // out the load order, because ordering must be known BEFORE any install runs.
-  // A duplicate name is an error rather than a silent overwrite — two plugins
+  // A duplicate name is an error rather than a silent overwrite: two plugins
   // fighting over one name is the failure a dependency system exists to prevent.
   provide(name, value) {
     const key = String(name == null ? '' : name).trim();
@@ -365,13 +365,13 @@ const API = {
   /**
    * Hand over the copy this plugin's UI shows.
    *
-   * `table` is `{ 'my.key': { zh: '…', en: '…' } }` — the shape hncode's own strings use. The
+   * `table` is `{ 'my.key': { zh: '…', en: '…' } }`: the shape hncode's own strings use. The
    * entries go into the same table both front ends read, so `t('zh', 'my.key')` and a window's
    * `data-i18n="my.key"` both resolve without the plugin knowing which surface is running.
    *
    * The translation of a plugin's own words has to travel WITH the plugin: hncode has never seen
    * those strings, so it cannot translate them. Returns an unregister function, and the loader
-   * calls it on unload — a disabled plugin's text must not stay in the table.
+   * calls it on unload: a disabled plugin's text must not stay in the table.
    */
   registerMessages(table) {
     const owner = (currentUnit && currentUnit.name) || 'plugin';
@@ -400,7 +400,7 @@ const API = {
 
   // The /files browser, driven from a plugin. `filter` narrows the tree the same way
   // `/files <filter>` does. Returns whether the browser actually opened, so a plugin can
-  // tell a headless host (or an empty workspace) from a real success — a plugin that opens
+  // tell a headless host (or an empty workspace) from a real success: a plugin that opens
   // a panel and then waits for the user is broken if nothing appeared.
   openFileTree(filter) { return _host.openFileTree ? !!_host.openFileTree(filter) : false; },
   /** Close the file-tree browser if it is open. */
@@ -413,7 +413,7 @@ const API = {
   getTheme() { return _host.getTheme ? _host.getTheme() : null; },
   /**
    * Switch the colour theme. Returns false for an unknown name or a host that cannot
-   * repaint — the check is here rather than in the host so a plugin gets a straight answer
+   * repaint: the check is here rather than in the host so a plugin gets a straight answer
    * instead of a screen that half-changed.
    */
   setTheme(name) {
@@ -424,7 +424,7 @@ const API = {
 
   // ----- Subagents -----
   /**
-   * The subagents running RIGHT NOW. A finished agent is not listed — it is no longer
+   * The subagents running RIGHT NOW. A finished agent is not listed: it is no longer
    * controllable, and its result is already in the conversation.
    */
   subagents() { return _host.subagents ? _host.subagents() : []; },
@@ -443,7 +443,7 @@ const API = {
 
   // ----- Keybinds -----
   /**
-   * Whether a shortcut is already claimed — by a built-in, by another plugin, or by the
+   * Whether a shortcut is already claimed: by a built-in, by another plugin, or by the
    * user's own keybindings file. `registerKeybind` silently overwrites, so a plugin that
    * wants to be polite checks first.
    */
@@ -490,12 +490,12 @@ const API = {
   // ----- Patching (behaviour injection into hncode's own code) -----
   // Two target kinds, one method:
   //
-  //   1. A SYMBOL target — "file.js#name" or "file.js#Class.method". This wraps
+  //   1. A SYMBOL target: "file.js#name" or "file.js#Class.method". This wraps
   //      the named export/class method in hncode's src/. Works for ANY symbol;
   //      the wrapper is installed by rewriting that module's source at load time
   //      (see patch.js). The handler is { before?, after?, around? }.
   //
-  //   2. A legacy SEAM — one of the nine abstract seams ('systemPrompt',
+  //   2. A legacy SEAM: one of the nine abstract seams ('systemPrompt',
   //      'llmRequest', …). The handler is the old chain function (ctx, next).
   //      Kept so plugins written against the original API keep working.
   //
@@ -549,7 +549,7 @@ const API = {
 //
 // NOTHING IS REMOVED FROM `api`. Every method above keeps its place, because plugins in the wild
 // call it directly and a move would break them without saying so. The namespaces are views onto
-// the same functions — one implementation, two ways to reach it.
+// the same functions: one implementation, two ways to reach it.
 
 /** Which surface plugins are running on: 'tui' or 'gui'. Host sets it; defaults to 'tui'. */
 let _surface = 'tui';
@@ -766,7 +766,7 @@ function orderByInject(candidates) {
  * this normally has nothing to guess. Each plugin's own `dispose(api)` runs FIRST
  * (while its registrations still exist, which is what lets it flush state through
  * them), then the collected unregister functions, then the registries are cleared
- * as a safety net — a plugin that threw mid-install leaves partial registrations
+ * as a safety net: a plugin that threw mid-install leaves partial registrations
  * that no disposer covers.
  * Returns { unloaded, failed } for the caller to report: `unloaded` are the plugin
  * names that were torn down, `failed` the teardown errors.
@@ -820,11 +820,11 @@ export function listPluginServices() { return [...services.keys()]; }
 //   - or a default export with an `install` method
 //
 // `opts.fresh` re-imports each file with a cache-busting query so an EDITED plugin
-// takes effect without restarting the process — the ESM cache would otherwise hand
+// takes effect without restarting the process: the ESM cache would otherwise hand
 // back the module instance loaded last time. Used by the reload path only.
 export async function loadPlugins(dir, opts = {}) {
   // Falls back to the user's plugin directory. `PLUGIN_DIR` was referenced here
-  // but never defined — any loadPlugins() without a dir (the /reload path when
+  // but never defined: any loadPlugins() without a dir (the /reload path when
   // no pluginDir is configured) died with a ReferenceError.
   const pluginDir = dir || pluginsDir();
   if (!fs.existsSync(pluginDir)) return [];
@@ -833,7 +833,7 @@ export async function loadPlugins(dir, opts = {}) {
   // upward well past the plugin directory. An installed plugin has no package.json
   // of its own, and whatever the search finds higher up cannot be touched, so the
   // loader parses each plugin as CommonJS first, detects module syntax, re-parses it
-  // as ESM, and prints MODULE_TYPELESS_PACKAGE_JSON — once per plugin, on every
+  // as ESM, and prints MODULE_TYPELESS_PACKAGE_JSON: once per plugin, on every
   // launch, over the screen the TUI has not taken over yet. Plugins are ESM by
   // definition (see the header), so state the type once at the plugin root and the
   // loader stops guessing. An existing package.json is left alone: it may be the
@@ -854,8 +854,8 @@ export async function loadPlugins(dir, opts = {}) {
   for (const f of failed) notice('warn', f);
 
   // Two layouts, because both are in the wild and the install path only produces one:
-  //   plugins/foo.js            — a single-file plugin
-  //   plugins/foo/index.js      — a plugin directory (this is what /plugins install
+  //   plugins/foo.js: a single-file plugin
+  //   plugins/foo/index.js: a plugin directory (this is what /plugins install
   //                               writes, and what a plugin with helper files needs)
   // Only the flat form used to be scanned, so every plugin installed through the
   // manager was written to disk correctly and then silently never loaded.
@@ -879,13 +879,13 @@ export async function loadPlugins(dir, opts = {}) {
   }
 
   // Phase 1: import every file and read its metadata. Imports come first because the
-  // dependency order is declared in that metadata — the graph cannot be built before
+  // dependency order is declared in that metadata: the graph cannot be built before
   // the modules are read.
   //
   // THE IMPORTS RUN IN PARALLEL, THEN THE LOOP BELOW CONSUMES THEM IN ORDER.
   //
   // Each file is independent, so importing them one at a time made startup pay the SUM of
-  // every plugin's module evaluation — measured at 165ms for eleven plugins, dominated by
+  // every plugin's module evaluation: measured at 165ms for eleven plugins, dominated by
   // the largest one. The order that MATTERS is `inject`, applied in phase 2; the filesystem
   // order only ever decided which warning was printed first.
   //
@@ -928,7 +928,7 @@ export async function loadPlugins(dir, opts = {}) {
 
 if (typeof installFn !== 'function') {
         // Report it to the chat: a file that is present but registers nothing is
-        // the most confusing failure of all — the user sees the file on disk and nothing
+        // the most confusing failure of all: the user sees the file on disk and nothing
         // in the UI, with no hint that the export is missing. `notice` feeds the AI
         // output area; no console line, so it does not leak onto the terminal.
         notice('error', `${f}: no install(api) function found — skipped`);
@@ -950,7 +950,7 @@ if (typeof installFn !== 'function') {
       const fallback = f.includes('/') ? f.split('/')[0] : f.replace(/\.m?js$/, '');
       const name = defMeta.name || defMeta.meta?.name || namedMeta.name || namedMeta.meta?.name || fallback;
       // A plugin MUST declare a version (semver, e.g. "1.0.0"). Omitting it is a
-      // hard load failure, not a silent default — an unversioned plugin cannot be
+      // hard load failure, not a silent default: an unversioned plugin cannot be
       // told apart from a stale one, and remote update checks depend on it.
       const version = defMeta.version || defMeta.meta?.version || namedMeta.version || namedMeta.meta?.version;
       if (!version || typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:[-+].+)?$/.test(version.trim())) {
@@ -1007,7 +1007,7 @@ if (typeof installFn !== 'function') {
       }
       pluginUnits.push(unit);
       // install(api) FIRST, then record it. Pushing before the call reported a plugin as
-      // loaded even when its install() threw — /plugins would list it under Loaded while
+      // loaded even when its install() threw: /plugins would list it under Loaded while
       // none of its tools existed.
       loadedPlugins.push({ id: c.id, name: c.name, version: c.version });
       // The notice goes to the AI output area; no console line, so it does not leak
@@ -1042,12 +1042,12 @@ if (typeof installFn !== 'function') {
  *
  * `loadPlugins` returns the same list, but only to whoever just called it. A page that draws the
  * plugin list needs it at any moment, and "a folder on disk" and "a plugin running in this
- * process" are different states — the first needs a reload to take effect.
+ * process" are different states: the first needs a reload to take effect.
  */
 export function loadedPluginList() { return [...loadedPlugins]; }
 
 // ---------------------------------------------------------------------------
-// Hook runner — called by the core from the TUI / agent loop.
+// Hook runner: called by the core from the TUI / agent loop.
 // ---------------------------------------------------------------------------
 
 
@@ -1164,7 +1164,7 @@ export function renderWidgets() {
 // registerConfig() stored into this object and nothing ever read it.
 export { registeredConfig as pluginConfigDefaults };
 
-// Reset state — useful for tests.
+// Reset state: useful for tests.
 export function _resetPlugins() {
   registeredTools.length = 0;
   registeredCommands.length = 0;

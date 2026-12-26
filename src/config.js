@@ -1,4 +1,4 @@
-// hncode configuration — fully independent of kimi-code-cli.
+// hncode configuration: fully independent of kimi-code-cli.
 
 import os from 'node:os';
 import path from 'node:path';
@@ -58,7 +58,7 @@ export const DEFAULTS = {
   allowExternal: false,
 };
 
-// Provider/model catalog upstream — the same source kimi-code uses. Fetched by
+// Provider/model catalog upstream: the same source kimi-code uses. Fetched by
 export const MODELS_DEV_URL = 'https://models.dev/api.json';
 let catalogCache = null;
 let catalogInFlight = null;
@@ -188,7 +188,7 @@ export const PERSONAL_PROMPT_HEADER =
   'USER PERSONAL PREFERENCES (persistent notes from the user; follow them unless\n'
   + 'the current request says otherwise):';
 
-// Raw file content for one scope (no header) — used by /personal's editor.
+// Raw file content for one scope (no header): used by /personal's editor.
 export function readPersonalPromptRaw(scope, workspace) {
   try { return fs.readFileSync(personalPromptFile(scope, workspace), 'utf8'); } catch { return ''; }
 }
@@ -352,7 +352,7 @@ export function resolveConfig() {
   }
   // No hard-coded provider: fall back to the first one the user configured.
   let providerName = process.env.HNCODE_PROVIDER || root.provider || Object.keys(providers)[0] || DEFAULTS.provider;
-  // THE PATH OVERRIDE CAN PIN A PROVIDER TOO — a repo on another vendor's model entirely.
+  // THE PATH OVERRIDE CAN PIN A PROVIDER TOO: a repo on another vendor's model entirely.
   if (!process.env.HNCODE_PROVIDER && modelPathOverride && modelPathOverride.provider) {
     providerName = String(modelPathOverride.provider);
   }
@@ -390,7 +390,7 @@ export function resolveConfig() {
   }
   protocol = protocol || DEFAULTS.protocol;
 
-// The base URL is used EXACTLY as configured — we only append the API path.
+// The base URL is used EXACTLY as configured: we only append the API path.
 const b = baseUrl.replace(/\/+$/, '');
 // An empty base URL produces a relative endpoint like "/chat/completions",
   const versioned = protocol === 'anthropic' && !/\/v\d+$/.test(b) ? `${b}/v1` : b;
@@ -421,8 +421,8 @@ const b = baseUrl.replace(/\/+$/, '');
     if (!Number.isFinite(n)) return null;
     return Math.max(min, Math.min(max, n));
   };
-  // `sampling` gates the whole group. A provider that rejects `temperature` outright — several refuse it for
-  // reasoning models — needs a switch, not a magic value nobody can find.
+  // `sampling` gates the whole group. A provider that rejects `temperature` outright: several refuse it for
+  // reasoning models: needs a switch, not a magic value nobody can find.
   const samplingOn = process.env.HNCODE_SAMPLING
     ? !/^(0|false|no|off)$/i.test(process.env.HNCODE_SAMPLING)
     : root.sampling !== false;
@@ -448,11 +448,11 @@ const b = baseUrl.replace(/\/+$/, '');
     model, provider: providerName, innerModel,
     baseUrl: b, endpoint, apiKey, protocol,
     // THE KEY POOL, for a session that rotates credentials. Absent when the provider declared one key
-    // or an env var won — the field is only set when there is something to draw from.
+    // or an env var won: the field is only set when there is something to draw from.
     ...(apiKeyPool ? { apiKeyPool } : {}),
     maxContextTokens: maxContext, maxOutputTokens: maxOutput, reasoning, effort,
     // Sampling. `undefined`/null means "do not send it", which is what lets a provider apply its own
-    // default — and what keeps a rejection from becoming a hard failure.
+    // default: and what keeps a rejection from becoming a hard failure.
     temperature: temperature == null ? undefined : temperature,
     topP: topP == null ? undefined : topP,
     presencePenalty: presencePenalty == null ? undefined : presencePenalty,
@@ -475,7 +475,7 @@ const b = baseUrl.replace(/\/+$/, '');
     webHost: process.env.HNCODE_WEB_HOST || root.web_host || '127.0.0.1',
     webPort: tomlPort(process.env.HNCODE_WEB_PORT || root.web_port, 8765),
     webToken: process.env.HNCODE_WEB_TOKEN || root.web_token || '',
-// AFFINITY (/affinity): how much the agent volunteers beyond the task. A PERSONA, not an intensity —
+// AFFINITY (/affinity): how much the agent volunteers beyond the task. A PERSONA, not an intensity: 
     affinity: resolveAffinity(root.affinity),
     lang: (() => {
       const explicit = String(process.env.HNCODE_LANG || root.lang || '').trim().toLowerCase().replace('_', '-');
@@ -491,7 +491,7 @@ const b = baseUrl.replace(/\/+$/, '');
       return 'auto';
     })(),
     subagentModel: process.env.HNCODE_SUBAGENT_MODEL || root.subagent_model || '',
-// SECONDARY MODEL (/secondary-model): the cheap model for side work — /btw,
+// SECONDARY MODEL (/secondary-model): the cheap model for side work: /btw,
     secondaryModel: process.env.HNCODE_SECONDARY_MODEL || root.secondary_model || '',
     // JUDGE MODEL (/settings → Judge model): resolve its own provider and protocol so `effort = "auto"`
     // can classify a request without changing the session model. Empty means use the active model.
@@ -518,8 +518,7 @@ const b = baseUrl.replace(/\/+$/, '');
     autolearn: root.autolearn === true || root.autolearn === 'true',
     autolearnAutoContinue: root.autolearn_auto_continue === true || root.autolearn_auto_continue === 'true',
     autolearnMinToolCalls: Number(root.autolearn_min_tool_calls) > 0 ? Number(root.autolearn_min_tool_calls) : 5,
-// ADVISOR (`advisor_model`): a second model that reviews each step and may leave one note. DEFAULT OFF —
-    advisorModel: process.env.HNCODE_ADVISOR_MODEL || root.advisor_model || '',
+    advisorOn: root.advisor_on === true || root.advisor_on === 'true',
 // FALLBACK CHAIN (`fallback_models`): the models to try when the primary hits a quota wall
     fallbackModels: Array.isArray(root.fallback_models)
       ? root.fallback_models.map((m) => String(m)).filter(Boolean)
@@ -583,15 +582,15 @@ const b = baseUrl.replace(/\/+$/, '');
 // SHIMMER EDGE (`shimmer_edge`): `cosine` gives the sweep a soft LEADING edge
     shimmerEdge: String(root.shimmer_edge || process.env.HNCODE_SHIMMER_EDGE || 'cosine').toLowerCase() === 'linear'
       ? 'linear' : 'cosine',
-    // TITLE DISPLAY (`title_display`): the band at the top of the screen. On by default — a session's name is
-    // how it is recognised in a list and on the window — so this is an opt-out for a terminal with very few rows.
+    // TITLE DISPLAY (`title_display`): the band at the top of the screen. On by default: a session's name is
+    // how it is recognised in a list and on the window: so this is an opt-out for a terminal with very few rows.
     titleDisplay: !(root.title_display === false || root.title_display === 'false'),
     // AUTO TITLE (`auto_title`): whether the model names the session from its first message. Off means the name
     // is only ever what `/title` (or the title band) sets.
     autoTitle: !(root.auto_title === false || root.auto_title === 'false'),
 // MAGIC KEYWORDS (`magic_keywords`): a standalone word in a message changes how that turn runs. ON by default
     magicKeywords: !(root.magic_keywords === false || root.magic_keywords === 'false'),
-// DESKTOP NOTIFICATIONS (`turn_notify`): a toast when a turn finishes. ON by default —
+// DESKTOP NOTIFICATIONS (`turn_notify`): a toast when a turn finishes. ON by default: 
     turnNotify: !(root.turn_notify === false || root.turn_notify === 'false'),
 // WEB SEARCH KEYS (`web_search_api_key`).
     webSearchApiKey: String(root.web_search_api_key || process.env.HNCODE_WEB_SEARCH_API_KEY || '').trim(),
@@ -614,7 +613,7 @@ export function saveConfig(overlay) {
     if (fs.statSync(dir).isFile()) {
       const existing = fs.readFileSync(dir, 'utf8');
       if (existing.trim().length > 0) {
-// Append to existing config instead of overwriting — but only for keys
+// Append to existing config instead of overwriting: but only for keys
         const keys = new Set(entries.map(([k]) => k));
         const lines = existing.split(/\r?\n/);
         const seen = new Set();       // top-level keys already in the file
@@ -668,7 +667,7 @@ export function setConfigString(key, value) {
   let skipping = false;          // inside a multi-line value we are dropping
   let replaced = false;
   const keyRe = new RegExp('^\\s*' + escapeRe(key) + '\\s*=');
-  // Track the index of the first table header — new root-level keys must be
+  // Track the index of the first table header: new root-level keys must be
   // inserted BEFORE any [table] section, or TOML assigns them to the last table.
   let firstTableIdx = -1;
   for (let i = 0; i < lines.length; i++) {
@@ -815,7 +814,7 @@ export function removeProvider(name) {
   const lines = text.split(/\r?\n/);
   const out = [];
   let skipping = false;
-// Table headers may be BARE (`[providers.p]`) or QUOTED (`[providers."p"]`) —
+// Table headers may be BARE (`[providers.p]`) or QUOTED (`[providers."p"]`): 
   const unq = (s) => String(s).replace(/\\(.)/g, '$1');
   const provRe = /^\s*\[providers\.\s*(?:"((?:[^"\\]|\\.)*)"|([^\]]+))\s*\]\s*$/;
   // A models key is `[models."provider/modelId"]`; match the provider prefix.

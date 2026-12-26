@@ -50,16 +50,16 @@ export function renderTitleBar(state, w, hover, maxRows) {
   const PAD = ' ';
   const room = Math.max(1, w - PAD.length);
   const rows = Math.max(1, Math.round(maxRows) || 1);
-  // Wrap the name to the width, keeping ANSI out of it — the colour is applied per row below.
+  // Wrap the name to the width, keeping ANSI out of it: the colour is applied per row below.
   const wrapped = wrapWords(label, room);
   const shownRows = wrapped.slice(0, rows);
   // A name with more rows than the band can show ends in `…` on its last visible row.
   const more = wrapped.length > shownRows.length;
-// THE PLACEHOLDER IS THE SAME COLOUR AS A REAL NAME. Dimming it made a fresh session's band look disabled — as if the
+// THE PLACEHOLDER IS THE SAME COLOUR AS A REAL NAME. Dimming it made a fresh session's band look disabled: as if the
   const h = typeof hover === 'number' ? Math.max(0, Math.min(1, hover)) : (hover ? 1 : 0);
   const textColor = h <= 0 ? C.cyan : h >= 1 ? C.heading : mixEsc(C.cyan, C.heading, h);
   const ruleColor = h <= 0 ? C.border : h >= 1 ? C.cyan : mixEsc(C.border, C.cyan, h);
-// AN ACTIVE COMPACTION MAKES THE RULE BREATHE — the same slow pulse the Working row has, one
+// AN ACTIVE COMPACTION MAKES THE RULE BREATHE: the same slow pulse the Working row has, one
   const pulse = state && state.running && state.compacting
     ? breathePair(C.border, rgbEsc(TITLE_RULE_PEAK), Date.now(), 1800, reducedMotionOn(state))
     : ruleColor;
@@ -147,7 +147,7 @@ export function selectVisibleTodos(todos, max = TODO_MAX_VISIBLE) {
 
 function isLastAtDepth(flat, i) {
   // A row's connector branch closes (`└─`) when no later sibling or child follows it on the
-  // same parent's line — i.e. it is the last entry in its parent's subtree.
+  // same parent's line: i.e. it is the last entry in its parent's subtree.
   const cur = flat[i];
   if (!cur.last) return false;
   for (let k = i + 1; k < flat.length; k++) {

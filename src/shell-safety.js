@@ -2,15 +2,15 @@
 // ask about. Both answers are load-bearing:
 //
 //   * `isReadOnlyCommand` lets a harmless command (`git status`) run without a
-//     prompt in Ask mode — a wrong "yes" runs something the user never approved.
-//   * `isDestructiveCommand` is what still asks in YOLO mode — a wrong "no" runs
+//     prompt in Ask mode: a wrong "yes" runs something the user never approved.
+//   * `isDestructiveCommand` is what still asks in YOLO mode: a wrong "no" runs
 //     `dd of=/dev/sda` silently.
 //
 // Both used to be a single regex tested against the WHOLE command string, which
 // failed in both directions at once:
 //
 //   `\bformat\b` matched the WORD, so `npm run format`, `grep -rn format src/`
-//   and `dotnet format` all looked destructive — and in YOLO mode those prompt.
+//   and `dotnet format` all looked destructive: and in YOLO mode those prompt.
 //   `>\s*/dev/` matched `/dev/null`, the most common redirect in the language.
 //   `\bgit\s+push\b` matched `git push --dry-run`, and `\bgit\s+clean\b` matched
 //   `git clean -n`.
@@ -40,9 +40,9 @@
  * read-only command.
  *
  * Returns { segments, metacharacters, redirects }:
- *   segments       — one entry per command the shell would run
- *   metacharacters — unquoted operator characters seen (for the read-only test)
- *   redirects      — unquoted redirect targets, e.g. ['/dev/null']
+ *   segments: one entry per command the shell would run
+ *   metacharacters: unquoted operator characters seen (for the read-only test)
+ *   redirects: unquoted redirect targets, e.g. ['/dev/null']
  */
 /**
  * Index of the `)` closing the `(` at `open`, or -1.
@@ -112,7 +112,7 @@ export function splitSegments(cmd) {
     }
     // Process substitution `<(…)` / `>(…)`: the shell RUNS the inner command with
     // its output/input on a file descriptor. Like `$(…)`, the inner command is
-    // judged as a segment of its own — otherwise `cat <(rm -rf /)` was one
+    // judged as a segment of its own: otherwise `cat <(rm -rf /)` was one
     // segment whose first word is `cat`.
     if ((c === '<' || c === '>') && s[i + 1] === '(') {
       metacharacters.add(c);
@@ -150,7 +150,7 @@ export function splitSegments(cmd) {
     if (c === '$') {
       // `$(…)` runs a command and its OUTPUT is spliced into this one. The text has to stay
       // in the segment for tokenizing, but the substitution is also a command in its own
-      // right — so it is emitted as a segment of its own. Without that, `npm test $(rm -rf /)`
+      // right: so it is emitted as a segment of its own. Without that, `npm test $(rm -rf /)`
       // was a single segment that the `Bash(npm test *)` prefix rule matched, and
       // isDestructiveCommand never saw `rm` at all.
       if (s[i + 1] === '(') {
@@ -259,7 +259,7 @@ const WRAPPER_VALUE_OPTIONS = new Set([
 // is a nested program that needs the same analysis.
 const NESTED_SHELLS = new Set(['sh', 'bash', 'dash', 'zsh', 'ksh', 'ash', 'fish', 'csh', 'tcsh', 'pwsh', 'powershell']);
 // The flags that make a shell's next word a command string. `/k` runs the string
-// exactly like `/c` — it only keeps the shell open afterwards — so leaving it out
+// exactly like `/c`: it only keeps the shell open afterwards: so leaving it out
 // made `cmd /k <anything>` invisible to every nested-shell rule.
 const SHELL_COMMAND_FLAGS = new Set(['-c', '-command', '/c', '/k', '-cmd']);
 
@@ -277,14 +277,14 @@ function unwrap(words) {
   let i = 0;
   // Bounded, so a crafted chain cannot spin this loop.
   for (let guard = 0; guard < 32 && i < words.length; guard++) {
-    // `FOO=bar cmd` — a variable assignment prefix, per POSIX.
+    // `FOO=bar cmd`: a variable assignment prefix, per POSIX.
     while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) i++;
     if (i >= words.length) break;
     const cmd = basename(words[i]);
     const rest = words.slice(i + 1);
 
     if (CMD_SHELLS.has(cmd)) {
-      // `cmd /c …` — the argument after the flag is the command string.
+      // `cmd /c …`: the argument after the flag is the command string.
       const flagIdx = rest.findIndex((w) => SHELL_COMMAND_FLAGS.has(w.toLowerCase()));
       if (flagIdx >= 0) return { cmd: '', args: [], nested: rest.slice(flagIdx + 1).join(' ') };
       return { cmd, args: rest, nested: null };
@@ -303,7 +303,7 @@ function unwrap(words) {
         const inlineValue = words[j].includes('=');
         j += (!inlineValue && WRAPPER_VALUE_OPTIONS.has(key)) ? 2 : 1;
       }
-      // `timeout 5 rm -rf /` — the duration is a positional operand of the wrapper.
+      // `timeout 5 rm -rf /`: the duration is a positional operand of the wrapper.
       while (j < words.length && /^\d+(\.\d+)?[smhd]?$/.test(words[j])) j++;
       if (j >= words.length) break;
       i = j;
@@ -336,7 +336,7 @@ const CODE_DESTRUCTIVE_RE = /\b(rmtree|unlink|rmdir|remove_tree|shutil\.rm|fs\.r
 
 // Patterns judged against the WHOLE command text, because no single program owns
 // them: a redirect into a block device, a recursive chmod to no permissions, a
-// fork bomb. Kept narrow on purpose — broad patterns here are what produced the
+// fork bomb. Kept narrow on purpose: broad patterns here are what produced the
 // false positives described at the top of this file.
 const TEXT_DESTRUCTIVE_RE = [
   /:\(\)\s*\{[^}]*\};\s*:/,                                  // fork bomb
@@ -350,7 +350,7 @@ const TEXT_DESTRUCTIVE_RE = [
 
 // `rm -rf`, `rm -r -f`, `rm --recursive`: recursion deletes a tree in one go, and
 // `-f` stops asking about each file. Either flag alone is enough to be worth a
-// prompt — this keeps the guarantee the old regex had (it matched `-r` and `-f`
+// prompt: this keeps the guarantee the old regex had (it matched `-r` and `-f`
 // alike, since `\w*[rf]` allowed an empty `\w*`) while dropping its habit of
 // matching those letters anywhere in the line.
 function rmIsDestructive(args) {
@@ -377,7 +377,7 @@ function isMkfs(cmd) { return cmd === 'mkfs' || cmd.startsWith('mkfs.'); }
  * The git SUBCOMMAND from an argv tail.
  *
  * The obvious `args.find(a => !a.startsWith('-'))` returns the first non-flag WORD, which
- * for `git -C /repo push` is `/repo` — the VALUE of `-C`. Every subcommand rule then missed
+ * for `git -C /repo push` is `/repo`: the VALUE of `-C`. Every subcommand rule then missed
  * and `git -C x push`, `git -c core.pager=x reset --hard`, `git -c foo=bar clean` all
  * passed the destructive check. Three flag shapes have to be stepped over:
  *
@@ -471,7 +471,7 @@ function judgeUnwrapped(cmd, args) {
     case 'pwsh': case 'powershell':
       // PowerShell abbreviates parameter names, so `-EncodedCommand` arrives as any
       // prefix of itself (-e, -ec, -enc, -encoded…). The payload is base64 code this
-      // module cannot decode or judge — a "harmless script run" verdict on it would
+      // module cannot decode or judge: a "harmless script run" verdict on it would
       // be a guess, so it asks.
       if (args.some((a) => /^-(?:e|ec|enc|encoded\w*)$/i.test(a))) {
         return 'an EncodedCommand payload cannot be analyzed';
@@ -526,14 +526,14 @@ export function isDestructiveCommand(cmd, depth = 0) {
 
 // A read-only command's every segment is a known query/inspection tool. Anything
 // that MUTATES is not on the list, and anything chained, redirected or substituted
-// is rejected outright — a wrapper could hide a write.
+// is rejected outright: a wrapper could hide a write.
 const READ_ONLY_BINS = new Set([
   'ls', 'dir', 'pwd', 'cd', 'echo', 'cat', 'head', 'tail', 'wc', 'sort', 'uniq',
   'grep', 'rg', 'ag', 'find', 'fd', 'which', 'where', 'whoami', 'hostname',
   'date', 'env', 'printenv', 'stat', 'file', 'du', 'df', 'tree', 'type',
   'jq', 'tr', 'cut', 'diff', 'man', 'help', 'true', 'test',
   'git',   // further restricted to read-only verbs below
-  // NOT here on purpose: node/python/npm/npx/make/docker/kubectl/gh — each can
+  // NOT here on purpose: node/python/npm/npx/make/docker/kubectl/gh: each can
   // execute arbitrary code or mutate state via a flag (`node -e`, `python -c`,
   // `npm install`), so allowing the bare binary would be a hole.
 ]);
@@ -553,7 +553,7 @@ const GIT_WRITE_FLAGS = new Set([
 ]);
 
 // Environment assignments that may prefix a read-only command. Locale/display
-// variables only — they change FORMATTING, not what the program is. Anything
+// variables only: they change FORMATTING, not what the program is. Anything
 // else refuses: `LD_PRELOAD=/tmp/x.so ls` executes code before `ls` even starts,
 // and `PATH=`/`BASH_ENV=`/`NODE_OPTIONS=` swap or inject into the program itself.
 const READ_ONLY_ENV = new Set([
@@ -573,7 +573,7 @@ export function isReadOnlyCommand(cmd) {
   const words = [];
   for (const seg of segments) words.push(...tokenizeWords(seg));
   if (!words.length) return false;
-  // `VAR=value cmd` — the wrapper peel strips assignments happily, so they must
+  // `VAR=value cmd`: the wrapper peel strips assignments happily, so they must
   // be vetted BEFORE the peel, against the whitelist above.
   for (const w of words) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) break;
@@ -603,7 +603,7 @@ export function isReadOnlyCommand(cmd) {
     }
   }
   // A bare `env`/`printenv` prints the environment, but `env rm -rf /` launches a
-  // program — the wrapper peel above turns that into `rm`, which is not in the list.
+  // program: the wrapper peel above turns that into `rm`, which is not in the list.
   return true;
 }
 

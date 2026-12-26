@@ -1,4 +1,4 @@
-// CI / scripting integration — turning a headless run into something a pipeline
+// CI / scripting integration: turning a headless run into something a pipeline
 // can act on.
 //
 // `hncode -p "…"` already prints the reply. What a CI job additionally needs is:
@@ -8,9 +8,9 @@
 //
 // The formats (chosen to match what CI systems and Claude-Code-style tools
 // already understand):
-//   text        — the assistant's reply, as before (default)
-//   json        — ONE object at the end: { ok, reply, toolCalls, files, error }
-//   stream-json — one JSON event per line, terminated by a final `result` event.
+//   text: the assistant's reply, as before (default)
+//   json: ONE object at the end: { ok, reply, toolCalls, files, error }
+//   stream-json: one JSON event per line, terminated by a final `result` event.
 //
 // Exit codes (see EXIT):
 //   0  the run completed and produced an answer
@@ -42,12 +42,12 @@ export function isValidFormat(f) {
 }
 
 // Build the structured result for a finished run.
-//   ok        — completed with a usable answer
-//   reply     — the assistant's final text
-//   toolCalls — names of tools invoked, in order
-//   files     — files the run wrote/edited (from tool ARGS, best-effort)
-//   error     — a fatal error message, when the run failed outright
-//   stopped   — the turn was interrupted
+//   ok: completed with a usable answer
+//   reply: the assistant's final text
+//   toolCalls: names of tools invoked, in order
+//   files: files the run wrote/edited (from tool ARGS, best-effort)
+//   error: a fatal error message, when the run failed outright
+//   stopped: the turn was interrupted
 export function buildResult({ reply, toolCalls, files, error, stopped, durationMs, model, sessionId, timedOut }) {
   const hasReply = typeof reply === 'string' && reply.trim().length > 0;
   const ok = !error && !stopped && hasReply;

@@ -4,7 +4,7 @@
 // -------------------
 // The events used to be an informal set of shapes: the CLI wrote `{"type":"data","text":…}`
 // to stdout and the window read them with a switch. Nothing said which fields each type
-// carries, what a front end may send, or what the answer to a request looks like — so a new
+// carries, what a front end may send, or what the answer to a request looks like: so a new
 // event meant guessing, and a wrong guess was a field that was silently `undefined` on the
 // other side.
 //
@@ -54,7 +54,7 @@ export const EVENTS = {
   // A piece of the tool's output.
   tool_output: { fields: ['id', 'chunk'] },
   // The tool finished. `failed` is true when it did not succeed. `tasks` is a snapshot of the
-  // background-task store at this moment — the window has no other channel for it, and the
+  // background-task store at this moment: the window has no other channel for it, and the
   // `@task:` mention list needs one to offer anything.
   tool_result: { fields: ['id', 'name', 'output', 'failed', 'diff', 'editDiff', 'content', 'text', 'tasks'] },
   // The tool wants the person to type something.
@@ -102,7 +102,7 @@ export const EVENTS = {
   // WHO IS IN THE ROOM. The names changed, so every window redraws its roster.
   people: { fields: ['people'] },
   // SOMETHING A COMMAND SAID. A slash command that runs on the server prints through this, the way a terminal
-  // prints it into the transcript — so a command whose only output is a line of text is not silent in a window.
+  // prints it into the transcript: so a command whose only output is a line of text is not silent in a window.
   notice: { fields: ['text', 'role', 'phase', 'before', 'after', 'summary'] },
   // A BLOCK OF TEXT A COMMAND WANTS READ. `/git`, `/log`, `/diff` and the rest draw into a panel in the terminal;
   // in a window the same lines arrive here, because a notice is a toast that disappears before a diff can be read.
@@ -111,7 +111,7 @@ export const EVENTS = {
   // a picker carries callbacks and half of them are closures over a terminal, so what crosses the wire is what a
   // reader can see. `id` is what the answer names.
   'picker-request': { fields: ['id', 'title', 'items', 'searchable', 'hint'] },
-  // A MULTILINE BUFFER A COMMAND WANTS EDITED — an output style, a keybinding file. The window owns the editing
+  // A MULTILINE BUFFER A COMMAND WANTS EDITED: an output style, a keybinding file. The window owns the editing
   // surface; the command owns what the text means.
   'editor-request': { fields: ['id', 'title', 'text', 'hint'] },
   // AN MCP ELICITATION, AS A FORM. The server asked the READER a question with a JSON schema; the
@@ -125,14 +125,14 @@ export const EVENTS = {
 
 // The requests a front end may make.
 //
-//   submit    — run a turn with this text
-//   dispatch  — run a slash command
-//   interrupt — stop the running turn
-//   enqueue   — queue a line for after the current turn
-//   set_mode  — change the permission mode
-//   approve   — answer a permission request
-//   answer    — answer a question request
-//   ping      — keep the connection alive
+//   submit: run a turn with this text
+//   dispatch: run a slash command
+//   interrupt: stop the running turn
+//   enqueue: queue a line for after the current turn
+//   set_mode: change the permission mode
+//   approve: answer a permission request
+//   answer: answer a question request
+//   ping: keep the connection alive
 export const REQUESTS = {
   // Which conversation this connection is watching. Answered with its current state, so a front
   // end that just connected does not start from an empty window.
@@ -148,7 +148,7 @@ export const REQUESTS = {
   interrupt: { fields: [], result: 'null' },
   enqueue: { fields: ['text'], result: 'boolean' },
   set_mode: { fields: ['mode'], result: 'string' },
-  // A MODE FLAG — plan, focus, swarm, ptc — on the RECORD and on the live state.
+  // A MODE FLAG: plan, focus, swarm, ptc: on the RECORD and on the live state.
   //
   // `set_mode` covers the permission mode only. These four change which tools the model is offered, they live on
   // the session record, and the window used to write them straight to the file: the server keeps its own copy of
@@ -167,7 +167,7 @@ export const REQUESTS = {
   approve: { fields: ['target', 'approved'], result: 'null' },
   answer: { fields: ['target', 'answers'], result: 'null' },
   ping: { fields: [], result: 'string' },
-  // Moving a running foreground command out of the turn's way — the terminal's Ctrl+B.
+  // Moving a running foreground command out of the turn's way: the terminal's Ctrl+B.
   background: { fields: [], result: 'boolean' },
   // Collaboration. `share_start` opens a listener carrying this conversation and answers with what a peer needs
   // to join: the port and the token. A peer then reads `share_info`.
@@ -182,7 +182,7 @@ export const REQUESTS = {
   // message to the model runs a turn, and a message to the room must not.
   chat: { fields: ['text', 'from'], result: 'object' },
   undo: { fields: ['count'], result: 'object' },
-  // THE ANSWER TO A PICKER THE SERVER PUT UP. `target` names the request — the envelope's own `id` belongs to this
+  // THE ANSWER TO A PICKER THE SERVER PUT UP. `target` names the request: the envelope's own `id` belongs to this
   // message, so reusing it answered the wrong one. `index` is which item was chosen, the position rather than the
   // label because two items can carry the same one, and `cancelled` says the reader dismissed it. A picker nobody
   // answers would otherwise leave the command waiting for a reader who has closed the window.
@@ -246,7 +246,7 @@ export function validateRequest(msg) {
   if (msg.op === 'set_mode' && !['ask', 'yolo', 'auto'].includes(msg.mode)) {
     return `unknown mode: ${msg.mode}`;
   }
-  // AN ANSWER NAMES THE REQUEST IT ANSWERS, in `target` — the envelope's own `id` belongs to this message, and
+  // AN ANSWER NAMES THE REQUEST IT ANSWERS, in `target`: the envelope's own `id` belongs to this message, and
   // reading it as the picker's id would answer the wrong one.
   if ((msg.op === 'pick' || msg.op === 'editor_save')
     && !(typeof msg.target === 'string' && msg.target)) {

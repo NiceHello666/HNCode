@@ -2,7 +2,7 @@
  * The raw source in a framed box.
  *
  * What to show when `render` returns `null`, or returns art too wide for the
- * space at hand. Both are the caller's call, so this is theirs to invoke — and
+ * space at hand. Both are the caller's call, so this is theirs to invoke: and
  * theirs to caption, since only they know whether some other view of the
  * diagram exists to point the reader at.
  */

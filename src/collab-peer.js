@@ -1,7 +1,7 @@
 // The joining half of a collaboration connection.
 //
 // The server's own protocol, from the peer's side: TLS with a pinned certificate, the handshake over a fresh
-// nonce, then every frame sealed. Nothing here trusts the network — the certificate is pinned by fingerprint and
+// nonce, then every frame sealed. Nothing here trusts the network: the certificate is pinned by fingerprint and
 // the conversation is unreadable without the token.
 //
 // IT IS NOT A SECOND PROTOCOL IMPLEMENTATION. The server is `src/serve.js`, and this speaks what that speaks:
@@ -84,7 +84,7 @@ export class PeerConn {
         ciphers: 'PSK',
         pskCallback: () => ({ psk, identity: 'hncode' }),
         // THERE IS NO CERTIFICATE TO VERIFY. `rejectUnauthorized` would abort on an empty chain, and the chain
-        // being empty is the point — the identity was proved by the key, during the handshake.
+        // being empty is the point: the identity was proved by the key, during the handshake.
         rejectUnauthorized: false,
       });
       this.socket = socket;
@@ -93,14 +93,14 @@ export class PeerConn {
         if (this.closed) return;
         this.closed = true;
         // EVERY WAITING REQUEST DIES WITH THE HANDSHAKE. `close` has the same sweep, but it returns early once
-        // `closed` is set — and it IS set, right here, before the socket is destroyed. So a failure during the
+        // `closed` is set: and it IS set, right here, before the socket is destroyed. So a failure during the
         // handshake left `pending` untouched and any request already queued behind it waited out its own timeout
         // instead of being told what actually happened.
         for (const [, p] of this.pending) p.reject(new Error(msg));
         this.pending.clear();
         // AND THE HANDSHAKE'S OWN WAITERS GO WITH IT. `_waitFor` holds the messages that arrive while it waits and
         // replays them when it settles. A failed handshake left that timer running, so ten seconds later it fired,
-        // rejected, and PLAYED THE BUFFER BACK — the same events delivered twice, once through the failure and again
+        // rejected, and PLAYED THE BUFFER BACK: the same events delivered twice, once through the failure and again
         // through a waiter that had already been abandoned.
         this._dropEarly();
         try { socket.destroy(); } catch { /* gone */ }
@@ -114,7 +114,7 @@ export class PeerConn {
 
       socket.once('error', (e) => fail(`tls: ${e.message}`));
       socket.once('secureConnect', () => {
-        // The handshake is not encrypted — there is no key yet — and it is the only thing that is not.
+        // The handshake is not encrypted: there is no key yet: and it is the only thing that is not.
         this._waitFor((m) => m.type === 'hello', 10_000)
           .then((hello) => {
             const derived = deriveFromToken(this.token, Buffer.from(String(hello.nonce), 'base64'));
@@ -204,7 +204,7 @@ export class PeerConn {
           resolve(m);
         },
         // THE ABANDON PATH. A handshake that fails has to take its waiters with it: otherwise the timer fires
-        // after the failure and REPLAYS the buffer, so every message held during the connect is delivered twice —
+        // after the failure and REPLAYS the buffer, so every message held during the connect is delivered twice: 
         // once by the failure path and once by a waiter nobody is listening to any more.
         cancel: () => {
           if (settled) return;
