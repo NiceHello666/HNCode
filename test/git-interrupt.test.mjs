@@ -3,7 +3,7 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // `git.js` used `runGit`, which is `spawnSync`. That BLOCKS the event loop for the whole command,
-// and an AbortSignal cannot fire while the loop is held — measured, `spawnSync` accepts a `signal`
+// and an AbortSignal cannot fire while the loop is held, measured, `spawnSync` accepts a `signal`
 // option and ignores it, waiting out the full timeout.
 //
 // So while `git log` ran on a large history the TUI was frozen and Esc did nothing, because the

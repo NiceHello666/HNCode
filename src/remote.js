@@ -312,7 +312,7 @@ export async function installRemoteSkill(name, { repo = DEFAULT_REPO, ref = DEFA
   return { ok: true, name: clean, path: dest, replaced, description: describeSkill(r.text) };
 }
 
-/** Remove an installed skill by name (thin alias so the command reads uniformly). */
+/** Remove an installed skill by name, thin alias so the command reads uniformly. */
 export function removeLocalSkill(name) {
   const clean = normalizeSkillName(name);
   if (!clean) return false;

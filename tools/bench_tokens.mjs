@@ -2,8 +2,8 @@
 //   node tools/bench_tokens.mjs
 //
 // The memo and the ledger both trade a re-measure for cached state, so what matters is
-// not the speedup — it is that the number stays IDENTICAL to the uncached one,
-// including after an in-place content rewrite (what tool-result trimming does).
+// not the speedup, it is that the number stays IDENTICAL to the uncached one
+// including after an in-place content rewrite, what tool-result trimming does.
 import { estimateMessagesTokens, estimateMessageTokens, messageTokens, TokenLedger, forgetMessageTokens } from '../src/term.js';
 import { applyTrim } from '../src/tool-result.js';
 

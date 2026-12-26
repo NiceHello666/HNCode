@@ -15,7 +15,7 @@ export function truncateBuf(buf) {
   const s = String(buf);
   if (s.length <= MAX_OUTPUT_BYTES) return s;
   // The cap is a BYTE budget, but `s.length` is UTF-16 code units. Slicing by
-  // code units both under-counts non-ASCII (a 3-byte CJK char costs 1 unit)
+  // code units both under-counts non-ASCII, a 3-byte CJK char costs 1 unit
   // and can split a surrogate pair, emitting a lone half. Truncate by BYTES
   // and back off to the nearest code-point boundary.
   const bytes = Buffer.byteLength(s, 'utf8');
@@ -194,7 +194,7 @@ export function similarFileHint(missingPath) {
   let entries;
   try { entries = fs.readdirSync(dir); } catch { return ''; }
   const lower = base.toLowerCase();
-  // Levenshtein distance, capped: enough to catch a typo (confg -> config).
+  // Levenshtein distance, capped: enough to catch a typo, confg -> config.
   const lev = (a, b) => {
     const m = a.length, n = b.length;
     if (Math.abs(m - n) > 2) return 3;

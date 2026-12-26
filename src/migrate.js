@@ -287,7 +287,7 @@ export function readArchiveManifest(from) {
  * choices, both explicit:
  *
  *   `workspace: "/some/dir"`  every imported session is pointed at that directory
- *   omitted                   the original paths are kept (right for a machine with the same layout)
+ *   omitted                   the original paths are kept, right for a machine with the same layout
  *
  * Only `workspace` is rewritten. Everything else a session holds: messages, tool arguments, todos: is conversation,
  * and rewriting paths inside it would corrupt what the model was told.

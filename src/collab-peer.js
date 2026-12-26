@@ -249,7 +249,7 @@ export class PeerConn {
     return this._earlyHooks;
   }
 
-  /** One request, one answer. These are the server's own ops — `open`, `submit`, `interrupt`, `approve`. */
+  /** One request, one answer. These are the server's own ops, `open`, `submit`, `interrupt`, `approve`. */
   request(op, payload = {}, timeoutMs = 60_000) {
     return new Promise((resolve, reject) => {
       const id = `p${++this.seq}`;

@@ -5,9 +5,9 @@
 // A restore is a WRITE to a file the user cares about, driven by minutes-old state. The two
 // ways it goes wrong are both destructive and both silent:
 //
-//   * restoring the WRONG version — the index records one entry per file per turn, and the
+//   * restoring the WRONG version, the index records one entry per file per turn, and the
 //     version to restore is the OLDEST one among the turns being rewound, not the newest;
-//   * touching a file it should not — a file that did not exist at that checkpoint must be
+//   * touching a file it should not, a file that did not exist at that checkpoint must be
 //     deleted, and every other file must be left exactly as it is.
 //
 // So the tests drive a real temp directory through the real module, and assert on file

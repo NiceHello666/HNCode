@@ -67,7 +67,7 @@ export function listRuns() {
   return [...runs.values()];
 }
 
-/** Find a run by EITHER its run id or the agent id it belongs to — a caller usually has
+/** Find a run by EITHER its run id or the agent id it belongs to, a caller usually has
  *  one or the other and should not have to know which kind it holds. */
 export function findRun(ref) {
   const key = String(ref == null ? '' : ref).trim();

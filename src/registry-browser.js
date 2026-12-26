@@ -22,7 +22,7 @@
 // `sub` truncates on a narrow terminal.
 //
 // Tabs differ per kind, because the two halves mean different things:
-//   TABS_LOCAL  = what is on disk here (installed skills / plugins on disk)
+//   TABS_LOCAL  = what is on disk here, installed skills / plugins on disk
 //   TABS_REMOTE = what the repo offers, with an `installed` badge when present
 
 import { C } from './colors.js';
@@ -339,7 +339,7 @@ export function renderRegistryBrowser(state, cols, rows) {
 
   // Footer: what the highlighted row would DO, so the effect of Enter is never a
   // surprise. A row already installed says "reinstall", because that is what Enter
-  // does there (and it is the only way to pick up a newer version).
+  // does there, and it is the only way to pick up a newer version.
   const cur = all[sel];
   const action = !cur ? ''
     : cur.disabled ? uiText('Enter does nothing — this entry has no SKILL.md')

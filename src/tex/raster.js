@@ -93,7 +93,7 @@ function emitQuad(pts, x0, y0, cx, cy, x1, y1, toX, toY) {
  * @param {Array<Array<{x:number,y:number,on:boolean}>>} contours Glyph outline in font units.
  * @param {number} scale Font units → pixels.
  * @param {number} offsetX Where the glyph origin lands, in pixels.
- * @param {number} offsetY Where the baseline lands, in pixels (y grows DOWN in the output).
+ * @param {number} offsetY Where the baseline lands, in pixels, y grows DOWN in the output.
  * @param {number} width Bitmap width in pixels.
  * @param {number} height Bitmap height in pixels.
  * @returns {Float32Array} Coverage 0..1 per pixel, row-major.

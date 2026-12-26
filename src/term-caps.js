@@ -38,7 +38,7 @@
  *  on a terminal that answers nothing at all, where it is the price of not guessing. */
 export const PROBE_TIMEOUT_MS = 250;
 
-/** The batch, in the order it is written. DA1 is LAST — it is the sentinel.
+/** The batch, in the order it is written. DA1 is LAST, it is the sentinel.
  *    OSC 11 `?`: report the background colour
  *    CSI ? u: report the Kitty KEYBOARD protocol flags
  *    CSI ? 2026$p: report whether synchronized output is known
@@ -141,7 +141,7 @@ let caps = emptyCaps();
 
 // supportsHyperlinks() memo, keyed on the env object it was asked about (usually
 // `process.env`). A WeakMap so a test that passes a throwaway object leaks nothing;
-// if the caller mutates the env object, delete the cache entry (tests do this).
+// if the caller mutates the env object, delete the cache entry, tests do this.
 const hyperlinkCache = new WeakMap();
 
 /** Everything learned so far. Read by the renderer and the theme picker. */
@@ -340,7 +340,7 @@ function removeSpans(buf, spans) {
  *
  * @returns {{ found: object, rest: string, complete: boolean }}
  *   `found` carries only the fields a reply actually provided; `rest` is the buffer
- *   with every reply removed (the caller keeps the tail it could still use); and
+ *   with every reply removed, the caller keeps the tail it could still use; and
  *   `complete` is true once the DA1 sentinel has been seen.
  */
 export function parseProbeReplies(buf) {

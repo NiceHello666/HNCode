@@ -1,11 +1,11 @@
 // An empty reasoning block: drawn, as one honest row.
 //
 // Why this matters: a thinking block is finalised when a tool call starts, and the
-// next `think` event opens a NEW block. That new block can be empty — the model
+// next `think` event opens a NEW block. That new block can be empty, the model
 // emitted a think event with no text, or the protocol sent a delta frame with none.
 // Three things must hold:
 //
-//   * a FINISHED empty block draws `(no data)` — hiding it made the turn look as if it
+//   * a FINISHED empty block draws `(no data)`, hiding it made the turn look as if it
 //     never reasoned at all, which is a different fact from "reasoned and said nothing";
 //   * a LIVE empty block keeps its spinner, because "thinking, nothing yet" is what is
 //     actually happening;
@@ -59,7 +59,7 @@ test('a block with content renders exactly as before', () => {
 
 test('the empty block STAYS in the transcript, so later text can land in it', () => {
   // The state-preservation contract. Dropping the message would mean the next `think`
-  // opens a second block and the transcript gains a spurious empty entry — and the
+  // opens a second block and the transcript gains a spurious empty entry, and the
   // row cache keys on the message, so removing one mid-stream would invalidate the
   // layout of everything after it.
   const state = makeState({ cfg: cfg(), session: { messages: [] }, opts: {} });
@@ -93,7 +93,7 @@ test('an empty finished block takes one row in the frame', () => {
 });
 
 test('a tool boundary leaves the empty block visible without losing it', () => {
-  // The sequence the user described: think, call a tool (which finalises the block),
+  // The sequence the user described: think, call a tool, which finalises the block,
   // then think again with nothing to say. The second block keeps its spinner while live,
   // and it must still be the block a THIRD think event appends to.
   const state = makeState({ cfg: cfg(), session: { messages: [] }, opts: {} });

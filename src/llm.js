@@ -317,7 +317,7 @@ function buildBody(cfg, messages, streaming = true, opts = {}) {
     // NO PRESENCE PENALTY ON THIS PROTOCOL: it has no equivalent, and an unknown field is an error
     // here rather than something quietly ignored.
     delete body.presence_penalty;
-// Prompt caching: mark the stable prefix (tools + system + conversation head)
+// Prompt caching: mark the stable prefix, tools + system + conversation head
     return JSON.stringify(applyPromptCache('anthropic', body, {
       enabled: cfg.promptCache !== false,
       sessionKey: cfg.sessionId,
@@ -370,7 +370,7 @@ function buildBody(cfg, messages, streaming = true, opts = {}) {
   }));
 }
 
-// tool list used for defs (injected via setTools)
+// tool list used for defs, injected via setTools
 let llmToolsList = [];
 // Only ever store an array: `null`/undefined here would make every later request
 // throw when the defs are built.
@@ -425,7 +425,7 @@ export class LLM {
       ? { ...this.cfg, maxOutputTokens: Number(opts.maxOutputTokens) }
       : this.cfg;
     this.controller = new AbortController();
-    // This instance's tools, unless the caller opted out (internal one-shots).
+    // This instance's tools, unless the caller opted out, internal one-shots.
     const bodyOpts = { ...opts, ...((this._tools && !opts.noTools) ? { tools: this._tools } : {}) };
     try {
 // STREAMED ON THE WIRE, INVISIBLE TO THE READER: an internal request collects its text
@@ -751,7 +751,7 @@ function feedContent(text, onEvent, state) {
   state.inThink = inThink;
 }
 
-// Emit whatever is still held back (a dangling partial tag is plain text).
+// Emit whatever is still held back, a dangling partial tag is plain text.
 function flushContent(onEvent, state) {
   if (state.tagPending) {
     onEvent({ type: state.inThink ? 'think' : 'data', text: state.tagPending });
@@ -978,7 +978,7 @@ function processResponses(d, onEvent, state) {
         }
       } else {
         // done: the item carries the FULL arguments, so emit any that never
-        // streamed (some servers skip the argument deltas for short calls).
+        // streamed, some servers skip the argument deltas for short calls.
         const entry = state.tools.get(id);
         if (entry && !entry.done) {
           if (typeof item.arguments === 'string' && item.arguments && !entry.argsJson) {

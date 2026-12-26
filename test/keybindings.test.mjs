@@ -9,7 +9,7 @@
 // below is one of those two.
 //
 // `normalizeKey` is the whole surface where the first can happen, so it is tested against
-// the spellings a person actually writes — `ctrl+o` as much as `c-o` — rather than only
+// the spellings a person actually writes, `ctrl+o` as much as `c-o`, rather than only
 // the internal form.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -80,7 +80,7 @@ test('a missing file is normal, not an error', () => {
 test('a malformed file is reported ONCE and yields no bindings', () => {
   // The dangerous version of this: parse failure silently treated as "{}" is fine, but
   // reporting it every keypress is not, so the loader returns the errors to the caller and
-  // the CALLER decides. What must not happen is throwing — that would kill the keypress.
+  // the CALLER decides. What must not happen is throwing, that would kill the keypress.
   const home = withHome('{ not json');
   try {
     const r = loadKeybindings(home);

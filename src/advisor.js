@@ -24,7 +24,8 @@ const ADVISOR_TIMEOUT_MS = 8000;
 const BODY_RECENT_LESS = 300;
 
 /** Run one advisor pass over the conversation, on the secondary model or, when none is
- *  set, on the model doing the work. */
+ *  set, on the model doing the work. Reads only the recent tail, and races the request
+ *  against a timer so a slow endpoint never delays the turn. */
 export async function advisorNote(cfg, messages, affinityText = '') {
   if (!cfg || !cfg.advisorOn) return null;
   const name = cfg.secondaryModel || cfg.model;
@@ -40,13 +41,10 @@ export async function advisorNote(cfg, messages, affinityText = '') {
   } catch { return null; }
   if (!advisorCfg || !advisorCfg.endpoint) return null;
 
-// THE TAIL ONLY. The advisor reads what the worker did recently, which is where a mistake is actionable;
   const tail = (Array.isArray(messages) ? messages : []).slice(-CONTEXT_MESSAGES);
   const transcript = tail
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant' || m.role === 'tool'))
     .map((m, i) => {
-      // Recent rows get a wider slice than older ones: the decision the note is
-      // about lives at the end, and a flat cap spends the budget on stale rows.
       const limit = i >= tail.length - 2 ? BODY_LIMIT : BODY_RECENT_LESS;
       let body;
       if (typeof m.content === 'string') {
@@ -55,8 +53,6 @@ export async function advisorNote(cfg, messages, affinityText = '') {
           .replace(/```[\s\S]*?```/g, (b) => b.slice(0, 160) + (b.length > 160 ? ' …\n```' : '\n```'))
           .replace(/\n{2,}/g, '\n');
       } else {
-        // Tool calls: the name and the first argument tell the story; the full args
-        // JSON never fits a 800-char slice anyway.
         const calls = (m.toolCalls || []).map((c) => {
           const a = c.args && (c.args.command || c.args.file_path || c.args.path || c.args.pattern || '');
           return c.name + (a ? ': ' + String(a).slice(0, 120) : '');
@@ -71,8 +67,6 @@ export async function advisorNote(cfg, messages, affinityText = '') {
 
   try {
     const llm = new LLM({ ...advisorCfg, stream: false, maxOutputTokens: 200 });
-    // A slow advisor must never delay the turn: race the request against a timer and
-    // give up on this round's note when the timer wins. No retry — one shot only.
     const out = await Promise.race([
       llm.requestText(
         [

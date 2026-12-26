@@ -5,7 +5,7 @@ function colorDepth() {
   try { return process.stdout.getColorDepth?.() || 0; } catch { return 0; }
 }
 const DEPTH = colorDepth();
-// THE RENDERER IMPORTS THIS FILE TOO (format.js -> text.js -> here), and a browser has no
+// THE RENDERER IMPORTS THIS FILE TOO, format.js -> text.js -> here, and a browser has no
 const HAS_PROCESS = typeof process !== 'undefined' && !!process.env;
 export const TRUECOLOR = DEPTH >= 24 || (HAS_PROCESS && (process.env.COLORTERM === 'truecolor' || /^xterm.*-256color$|.*-truecolor$/.test(process.env.TERM || '')))
   && !(HAS_PROCESS && process.env.HNCODE_NO_TRUECOLOR);

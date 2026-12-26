@@ -1,6 +1,6 @@
 // The tools a model uses to work with a team.
 //
-//   TeamCreate    start a team (the caller becomes its lead)
+//   TeamCreate    start a team, the caller becomes its lead
 //   TeamDelete    dissolve it
 //   SendMessage   talk to a member, or to everyone
 //   TaskCreate    put work on the shared list

@@ -4,7 +4,7 @@
 // ----------
 // The mermaid renderer is loaded on first use, so the first frame of a diagram draws its
 // SOURCE and the module arrives a moment later. The design was "the next frame draws the
-// diagram" — but nothing asked for that frame. The renderer is a pure function and cannot
+// diagram", but nothing asked for that frame. The renderer is a pure function and cannot
 // repaint itself, and no repaint was requested, so the source stayed on screen for the
 // rest of the session: the diagram never appeared at all.
 //

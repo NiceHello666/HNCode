@@ -97,7 +97,7 @@ test('addUsage sums the fields it is given and leaves the rest alone', () => {
 
 test('addUsage counts REQUESTS, not usage events', () => {
   // The completion side arrives once per request in all three protocols, so it is
-  // what the counter keys on — counting events would report an Anthropic request
+  // what the counter keys on, counting events would report an Anthropic request
   // as two.
   let total = {};
   total = addUsage(total, { input: 100 });               // Anthropic's message_start
@@ -143,7 +143,7 @@ test('usageCost charges cache reads at the cache price, not twice', () => {
   const usd = usageCost({ input: 1_000_000, output: 1_000_000, cached: 500_000 }, cost);
   assert.ok(Math.abs(usd - 16.375) < 1e-9, `expected 16.375, got ${usd}`);
   // Without cache pricing, the reads fall back to the plain input rate rather than
-  // being dropped (which would understate the bill).
+  // being dropped, which would understate the bill.
   const noCache = usageCost({ input: 1_000_000, output: 0, cached: 500_000 }, { input: 2 });
   assert.ok(Math.abs(noCache - 2) < 1e-9, `expected 2, got ${noCache}`);
 });

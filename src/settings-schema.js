@@ -295,7 +295,7 @@ export function populatedTabs() {
   return SETTINGS_TABS.filter((t) => settingsForTab(t.id).length > 0);
 }
 
-/** Every key `/set` accepts — including the ones with no row. */
+/** Every key `/set` accepts, including the ones with no row. */
 export function settableKeys() {
   return SETTINGS_SCHEMA
     // A SETTING CAN BE FOR ONE PLATFORM. `shell` only means something on Windows: a POSIX box has one kind of

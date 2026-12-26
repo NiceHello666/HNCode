@@ -1,7 +1,7 @@
 // End-to-end: the desktop's approval dialog must receive the real tool name and arguments, so
 // the person can see exactly what is being approved before answering.
 // LIVE TEST: it spawns the real CLI against the configured model. That makes it slow, it spends
-// tokens, and which tool it reaches for is the model's choice — none of which belongs in a suite
+// tokens, and which tool it reaches for is the model's choice, none of which belongs in a suite
 // that is supposed to answer in seconds for free. Set HNCODE_TEST_LIVE=1 to run it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

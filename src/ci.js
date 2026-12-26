@@ -2,7 +2,7 @@
 // can act on.
 //
 // `hncode -p "…"` already prints the reply. What a CI job additionally needs is:
-//   * a machine-readable final result (did it succeed? what changed?),
+//   * a machine-readable final result, did it succeed? what changed?,
 //   * an exit code that reflects the OUTCOME, not just "the process started",
 //   * a stable JSON envelope it can parse without scraping prose.
 //
@@ -150,7 +150,7 @@ export function startControlServer(handlers, opts = {}) {
   const isPipe = process.platform === 'win32' && sockPath.startsWith('\\\\');
   if (!isPipe) {
     try { fs.mkdirSync(path.dirname(sockPath), { recursive: true }); } catch { /* exists */ }
-    // Remove a stale socket (a crash leaves one behind). Windows named pipes
+    // Remove a stale socket, a crash leaves one behind. Windows named pipes
     // disappear with the process and cannot be stat()ed, hence the guard above.
     try {
       const st = fs.statSync(sockPath);

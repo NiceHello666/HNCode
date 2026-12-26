@@ -4,7 +4,7 @@
 // --------------------
 // SYSTEM_PROMPT, the mode instructions and the compaction handoff are written by this project and read by
 // every turn. They are also invisible: nothing in the interface shows them, so a rule that quietly disappears
-// from one of them cannot be noticed by using the product — only by reading the source. That makes them the
+// from one of them cannot be noticed by using the product, only by reading the source. That makes them the
 // most valuable thing in the repository to pin down.
 //
 // What is asserted is not the wording but the REQUIREMENTS: each rule below exists because its absence
@@ -54,10 +54,10 @@ test('the system prompt stays within the cost every turn pays', () => {
 
 test('every affinity level has a label in both languages', () => {
   // The stored value stays English because /affinity types it and config.toml holds it; only the label a
-  // reader sees is translated. A missing key would draw the raw word — `blunt` in a Chinese interface.
+  // reader sees is translated. A missing key would draw the raw word, `blunt` in a Chinese interface.
   //
   // ASSERTED THROUGH `t`, the function the two front ends actually call. Checking the message table alone
-  // would pass while `uiText` — which looks up a DIFFERENT table, keyed by literal text — returned the key
+  // would pass while `uiText`, which looks up a DIFFERENT table, keyed by literal text, returned the key
   // unchanged, and the picker drew `affinity.blunt` on screen.
   for (const l of AFFINITY_LEVELS) {
     const zh = t('zh', `affinity.${l}`);
@@ -106,7 +106,7 @@ test('affinity levels differ in what they ASK FOR, not just in intensity', () =>
 });
 
 test('affinity is validated at load: an unknown level falls back to normal', () => {
-  // A typo in config.toml must not silently change what the agent volunteers — nor turn the feature off.
+  // A typo in config.toml must not silently change what the agent volunteers, nor turn the feature off.
   // THE REAL LOADER, not a copy of it: a local re-implementation would pass while the loader disagreed.
   const pick = (root) => resolveAffinity(root.affinity);
   assert.equal(pick({ affinity: 'eager' }), 'eager');
@@ -143,7 +143,7 @@ test('the inline-tag instruction requires both tags and forbids variants', () =>
   // llm.js scans for this exact literal. A model that writes a different spelling leaves its reasoning in
   // the answer, where it is rendered as prose.
   assert.match(THINKING_TAGS_INSTRUCTION, /<\|thinking\|>/);
-  // The closing tag puts the slash INSIDE the pipes — `<|/thinking|>` — so a `</thinking>` match would miss it.
+  // The closing tag puts the slash INSIDE the pipes, `<|/thinking|>`, so a `</thinking>` match would miss it.
   assert.ok(THINKING_TAGS_INSTRUCTION.includes('<|/thinking|>'), 'the closing tag is named too');
   assert.match(THINKING_TAGS_INSTRUCTION, /always emit BOTH/);
   assert.match(THINKING_TAGS_INSTRUCTION, /Do not emit any other variant/);

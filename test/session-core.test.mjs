@@ -4,7 +4,7 @@
 // ---
 // A session used to be a pile of closure variables inside startTUI, so only the process that drew
 // it could run it. The web UI had to proxy to a live terminal, and a session whose terminal had
-// closed was readable but not resumable — which is the difference between a viewer and a client.
+// closed was readable but not resumable, which is the difference between a viewer and a client.
 //
 // The core is not a rewrite of runAgent (1020 lines woven through the paint path). It is the
 // INTERFACE: submit, dispatch, interrupt, queue, plus the lifecycle around them. These assertions
@@ -35,7 +35,7 @@ function makeCore(over = {}) {
 
 test('submit runs a turn, and hands the view through', () => {
   // The view must reach runAgent, or a headless run would try to paint through the TUI's painter
-  // — which in the daemon is a function that does not exist.
+  //, which in the daemon is a function that does not exist.
   const { core, calls } = makeCore();
   return core.submit('hello').then((r) => {
     assert.equal(r, 'ran');
@@ -71,7 +71,7 @@ test('dispatch accepts a bare name or a whole line', async () => {
 });
 
 test('dispatch passes the live state and config, not copies', async () => {
-  // A command mutates `state` and `cfg` — `/mode`, `/model`, `/focus` all do. Copies would make
+  // A command mutates `state` and `cfg`, `/mode`, `/model`, `/focus` all do. Copies would make
   // every command appear to work and take effect nowhere.
   const { core, state, calls } = makeCore();
   await core.dispatch('/focus', 'on');

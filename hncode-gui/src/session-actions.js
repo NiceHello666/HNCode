@@ -1,12 +1,12 @@
 // Session-end actions.
 //
 // The last reply in a conversation is where a reader's eye already is, so that is where the
-// actions belong — a row of quiet icons that name themselves on hover. Mirrors the desktop
+// actions belong, a row of quiet icons that name themselves on hover. Mirrors the desktop
 // pattern in Claude Code and DSH.
 //
 // WHAT BELONGS HERE, and why:
-//   copy      — the CLI has /copy, copying the last assistant message. Same operation.
-//   image     — saving the conversation as a PNG is IMPOSSIBLE in a terminal, so a desktop may
+//   copy, the CLI has /copy, copying the last assistant message. Same operation.
+//   image, saving the conversation as a PNG is IMPOSSIBLE in a terminal, so a desktop may
 //               own it. It is the one legitimate GUI-only action here.
 //
 // WHAT DOES NOT: retry (TUI could have it but does not), and undo/compact/fork, which are
@@ -41,7 +41,7 @@ export function createSessionActions({ t, $, state, openCapture, exportMd, copyT
     const bar = el('div', 'session-actions');
     bar.id = 'sessionActions';
 
-    // ICON BUTTONS, the same drawn set (msgIcon) the message rows use — one stroke language, no
+    // ICON BUTTONS, the same drawn set (msgIcon) the message rows use, one stroke language, no
     // font glyphs, nothing that can render as a box. Each keeps its text title for the tooltip.
     const copy = el('button', 'sa-btn');
     copy.type = 'button';
@@ -50,7 +50,7 @@ export function createSessionActions({ t, $, state, openCapture, exportMd, copyT
     copy.addEventListener('click', async () => {
       // THE CLIPBOARD IS THE MAIN PROCESS'S. `navigator.clipboard` throws "Document is not
       // focused" when the window is not the focused one, and the catch turned that into a quiet
-      // "!" — a button that had failed looked exactly like one that had done nothing.
+      // "!", a button that had failed looked exactly like one that had done nothing.
       if (await copyText(reply.text)) {
         copy.replaceChildren(msgIcon('check'));
         copy.classList.add('done');

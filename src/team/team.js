@@ -202,7 +202,7 @@ export function otherMembers(teamName, except) {
  * The roster as a model should read it.
  *
  * One line per member with the state that affects what the reader should do: who is idle (can be
- * given work), who is busy (do not interrupt), what each owns.
+ * given work), who is busy, do not interrupt, what each owns.
  */
 /**
  * The roster as a user or a model should read it, by NAME.

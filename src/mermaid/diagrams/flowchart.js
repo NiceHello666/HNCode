@@ -199,7 +199,7 @@ function parseNode(chars, start, graph) {
     let i = skipSpaces(chars, start);
     const idStart = i;
     // `-` joins the id only when an id char follows, so kebab-case ids parse
-    // while `-->` / `-.` / `--` still terminate (mermaid lexes ids greedily).
+    // while `-->` / `-.` / `--` still terminate, mermaid lexes ids greedily.
     while (i < chars.length &&
         (isIdChar(chars[i]) || (chars[i] === '-' && i + 1 < chars.length && isIdChar(chars[i + 1]))))
         i++;

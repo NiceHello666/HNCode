@@ -1,7 +1,7 @@
 // Glob's depth rule and the fact that its walk does not freeze the process.
 //
 // WHY THIS FILE EXISTS: `*.java` over a drive root took 43 seconds, walked hundreds of thousands of entries, and
-// then reported "No files matched" — the pattern was matched against every file's BASENAME, so the walk went all
+// then reported "No files matched", the pattern was matched against every file's BASENAME, so the walk went all
 // the way down while the pattern could only ever match a top-level name. The scan was simultaneous too slow and
 // wrong, and a synchronous one, so the whole process was dead while it ran.
 import test from 'node:test';

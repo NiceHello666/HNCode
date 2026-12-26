@@ -5,13 +5,13 @@
 // WHY THIS EXISTS
 // ---------------
 // `row-cache.test.mjs` proves the store is bounded and keyed correctly. It cannot prove
-// the TUI USES it — and the failure mode for a cache is to be correct and unused, which
+// the TUI USES it, and the failure mode for a cache is to be correct and unused, which
 // looks exactly like success in a unit test.
 //
 // What is measured here is the thing the cache exists for: re-rendering the same
 // transcript twice must not wrap the same messages twice. A message whose local
-// `_cache` is dropped — as it is for everything more than CACHE_KEEP messages from the
-// tail — is the case that used to re-wrap from scratch, and is the one this exercises.
+// `_cache` is dropped, as it is for everything more than CACHE_KEEP messages from the
+// tail, is the case that used to re-wrap from scratch, and is the one this exercises.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -72,7 +72,7 @@ ok('and the cold pass rendered every message exactly once', afterCold.misses ===
 // ---- a session switch: the same transcript, rebuilt from scratch -------------------
 // This is the case the store exists for. The rows below the window live on message
 // objects that a resume throws away and rebuilds from the log, so their local caches
-// are gone — and before the store existed, every one of them was re-wrapped from
+// are gone, and before the store existed, every one of them was re-wrapped from
 // nothing, on the first frame after every `--continue` and every `/sessions` resume.
 const rebuilt = chat.map((m) => ({ role: m.role, text: m.text }));
 state.chat = rebuilt;
@@ -89,7 +89,7 @@ ok('a rebuilt transcript still finds its rows', resumeHits > 0,
 
 // ---- a WIDTH change must miss everything ------------------------------------------
 // The dangerous failure: serving rows laid out for the old width. Every key differs, so
-// the store must report zero hits on the entry set — and the frame must still be correct.
+// the store must report zero hits on the entry set, and the frame must still be correct.
 const hitsBeforeWidth = cacheStats().hits;
 const atNewWidth = renderChatLines(state, 61);
 const afterWidth = cacheStats();

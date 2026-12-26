@@ -5,7 +5,7 @@
 // The registry's whole value is that its contents ARE the set of agents that can still be
 // acted on. If a settled run lingers, the list lies and a "close" appears to fail; if a
 // live run is missing, there is no way to reach it at all. So the tests are about the
-// LIFECYCLE — register, act, end — and about addressing an agent by whichever id the
+// LIFECYCLE, register, act, end, and about addressing an agent by whichever id the
 // caller happens to hold, since a caller with an agent id and a caller with a task id both
 // reasonably expect to reach the same run.
 //

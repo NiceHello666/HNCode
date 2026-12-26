@@ -5,7 +5,7 @@
 // Sharing a conversation only reaches another machine when the router forwards to it, and asking the router is the
 // difference between "edit your admin page" and "it works". The mechanism is three network calls, none of which can
 // run in CI: an SSDP datagram, a description document, and a SOAP request. What CAN be pinned is the shape of the
-// answer each step depends on — the service block that must be picked over the others, the control path, the
+// answer each step depends on, the service block that must be picked over the others, the control path, the
 // fields a router validates, and the fact that a refusal is REPORTED rather than presented as success.
 
 import test from 'node:test';

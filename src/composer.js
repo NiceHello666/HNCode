@@ -39,7 +39,7 @@ export function expandPastes(text, pastes) {
   });
 }
 
-/** Strip DAMAGED markers — `[paste #N …` fragments a mid-chip edit left behind — and any */
+/** Strip DAMAGED markers, `[paste #N …` fragments a mid-chip edit left behind, and any */
 export function stripDamagedMarkers(text) {
   const s = String(text == null ? '' : text);
   if (!s.includes('[paste #')) return s;

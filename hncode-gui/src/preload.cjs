@@ -78,7 +78,7 @@ contextBridge.exposeInMainWorld('hncode', {
     reload: () => ipcRenderer.invoke('registry:reload'),
     // A SKILL FROM THIS MACHINE. Two entry points, because the reader has two habits: pick a file
     // from a dialog, or drop one onto the page. Both end at the same `skills.importSkill`, and the
-    // dialog opens in the MAIN process — a renderer cannot, and must not, reach the filesystem.
+    // dialog opens in the MAIN process, a renderer cannot, and must not, reach the filesystem.
     pickSkillFile: () => ipcRenderer.invoke('registry:pick-skill'),
     importSkillFiles: (paths) => ipcRenderer.invoke('registry:import-skill', paths),
   },
@@ -105,7 +105,7 @@ contextBridge.exposeInMainWorld('hncode', {
     catalog: () => ipcRenderer.invoke('providers:catalog'),
     // FIVE arguments. The catalog's model table is the fifth, and dropping it here silently
     // turned every install into the bare-id path: no context window, no thinking levels, no
-    // price — the exact failure importing from the catalog exists to prevent.
+    // price, the exact failure importing from the catalog exists to prevent.
     discover: (name, baseUrl, apiKey, protocol, catalogModels) =>
       ipcRenderer.invoke('providers:discover', name, baseUrl, apiKey, protocol, catalogModels),
     removeProvider: (name) => ipcRenderer.invoke('providers:remove', name),
@@ -150,7 +150,7 @@ contextBridge.exposeInMainWorld('hncode', {
     list: () => ipcRenderer.invoke('commands:list'),
   },
   search: {
-    // `/search` — a project-wide grep. The Grep tool runs in the main process, so the hits arrive already
+    // `/search`, a project-wide grep. The Grep tool runs in the main process, so the hits arrive already
     // filtered by the workspace's ignore files.
     grep: (root, query) => ipcRenderer.invoke('search:grep', root, query),
   },
@@ -159,11 +159,11 @@ contextBridge.exposeInMainWorld('hncode', {
   },
   highlight: {
     // THE WINDOW'S THEME GOES WITH THE REQUEST. The tokenizer's palette is chosen per theme, and a light
-    // page needs the light palette's deep cyan and dark orange — the dark theme's bright ones are invisible
+    // page needs the light palette's deep cyan and dark orange, the dark theme's bright ones are invisible
     // on white.
     lines: (lines, lang, theme) => ipcRenderer.invoke('highlight:lines', lines, lang, theme),
   },
-  // The CLI's own diagram renderer — the same layout engine the terminal uses, so a fence looks
+  // The CLI's own diagram renderer, the same layout engine the terminal uses, so a fence looks
   // the same in both front ends. `null` means there is nothing to draw and the caller shows the
   // source instead.
   mermaid: {
@@ -195,7 +195,7 @@ contextBridge.exposeInMainWorld('hncode', {
   git: {
     // The branch of ONE folder, for the rail's meta line. Cached by the renderer per workspace.
     branch: (cwd) => ipcRenderer.invoke('git:branch', cwd),
-    // The +N/-N of that branch against its default (codex GitBranchDiffStats). Same cache shape.
+    // The +N/-N of that branch against its default, codex GitBranchDiffStats. Same cache shape.
     branchStats: (cwd) => ipcRenderer.invoke('git:branchStats', cwd),
   },
   app: {
@@ -228,7 +228,7 @@ contextBridge.exposeInMainWorld('hncode', {
   },
   files: {
     mention: (root, query) => ipcRenderer.invoke('files:mention', root, query),
-    // `/files` — the workspace as a flat list, for the window's own tree.
+    // `/files`, the workspace as a flat list, for the window's own tree.
     tree: (root, query) => ipcRenderer.invoke('files:tree', root, query),
   },
   theme: {
@@ -243,7 +243,7 @@ contextBridge.exposeInMainWorld('hncode', {
   },
   collab: {
     share: (opts) => ipcRenderer.invoke('collab:share', opts),
-    // What the share looks like now — polled once after starting, because the router call finishes later.
+    // What the share looks like now, polled once after starting, because the router call finishes later.
     shareInfo: () => ipcRenderer.invoke('collab:shareInfo'),
     stopSharing: () => ipcRenderer.invoke('collab:stopSharing'),
     join: (opts) => ipcRenderer.invoke('collab:join', opts),

@@ -1,7 +1,7 @@
 // The agent can FORGET a note, not only add one.
 //
-// WHY THIS EXISTS: the tool could only append. A rule that stopped being true — a build command that moved, a
-// convention the user reversed — stayed in MEMORY.md and kept steering later sessions, which is worse than no rule
+// WHY THIS EXISTS: the tool could only append. A rule that stopped being true, a build command that moved, a
+// convention the user reversed, stayed in MEMORY.md and kept steering later sessions, which is worse than no rule
 // at all. The user asked for the ability to remove, so the behaviour is pinned here.
 //
 // A NOTE IS ONE LINE starting with `- `, and removal is by MATCHING TEXT: the caller knows what a note SAYS, and

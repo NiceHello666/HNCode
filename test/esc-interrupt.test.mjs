@@ -2,15 +2,15 @@
 //
 // WHY THIS FILE EXISTS
 // --------------------
-// The help text has always said so — `Press Esc to interrupt the current turn`, and a shortcut list
-// reading `Esc … interrupt the turn` — but only Ctrl+C was wired to `agent.interrupt()`. Pressing Esc
+// The help text has always said so, `Press Esc to interrupt the current turn`, and a shortcut list
+// reading `Esc … interrupt the turn`, but only Ctrl+C was wired to `agent.interrupt()`. Pressing Esc
 // while a tool ran did nothing at all, which is precisely when it is wanted: a Bash command taking
 // longer than expected, a screen walk over a large tree.
 //
 // The chain has four links and only the first was missing:
 //   Esc -> agent.interrupt() -> toolAbort.abort() -> the tool's abort listener -> kill the child
 //
-// So these tests cover the whole chain, not just the key binding — a key bound to a method that
+// So these tests cover the whole chain, not just the key binding, a key bound to a method that
 // aborts a signal no tool listens to would look correct and stop nothing.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -56,7 +56,7 @@ test('the Bash tool stops its child when that signal fires', async () => {
   // The command is 120 seconds and the abort fires at 500ms. The gap is the point: "the call
   // returned" can then only mean the child was killed, because waiting it out is impossible inside
   // any sane test timeout. An earlier version used 15 seconds with a 10-second bound, which failed
-  // under a loaded `node --test` run — reporting machine load as a defect.
+  // under a loaded `node --test` run, reporting machine load as a defect.
   const running = spec.execute({ command: 'node -e "setTimeout(()=>{},120000)"', timeout: 300 }, ctx);
   setTimeout(() => ctrl.abort(), 500);
   const out = String(await running);

@@ -93,7 +93,7 @@ export function listSkills() {
   return out;
 }
 
-// Read a skill's body (front-matter stripped). Returns null when not found.
+// Read a skill's body, front-matter stripped. Returns null when not found.
 export function readSkill(name) {
   const n = normalizeSkillName(name);
   if (!n) return null;
@@ -239,7 +239,7 @@ async function findSkillFiles(owner, repo, dirPath, ref, insecure, depth = 0) {
 }
 
 /**
- * Install every skill in a GitHub repository (or a subdirectory of one).
+ * Install every skill in a GitHub repository, or a subdirectory of one.
  *
  * Returns { ok: true, installed: [{ name, path, replaced }], skipped: [name] } or { ok: false, error }.
  * A name that is already present is REPLACED: the same rule `/import-skill` uses.

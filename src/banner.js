@@ -166,7 +166,7 @@ export function bannerCells(scale = SCALE) {
   return out;
 }
 
-/** The mark as plain rows at a given scale — no colour, for tests and callers that only want the shape. */
+/** The mark as plain rows at a given scale, no colour, for tests and callers that only want the shape. */
 export function bannerShape(scale = SCALE) {
   return bannerCells(scale).map((row) => {
     let line = '';

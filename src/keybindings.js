@@ -138,7 +138,7 @@ export function loadKeybindings(home) {
   }
 }
 
-/** The uncached parse (the body of the old loadKeybindings). */
+/** The uncached parse, the body of the old loadKeybindings. */
 function readKeybindingsFile(file) {
   const out = { bindings: new Map(), errors: [], file };
   let raw;

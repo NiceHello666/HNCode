@@ -5,7 +5,7 @@
 // The xterm colour cube has six levels per channel, and a saturated hue often lands in a range where the ramp
 // between the base colour and a shade of it quantises into TWO palette entries. A continuous mix is then not a
 // gradient at all: the base colour, then the lit colour, and the reader sees one square light up and then the
-// next — the same complaint that sent the geometry fix looking, arriving for a different reason.
+// next, the same complaint that sent the geometry fix looking, arriving for a different reason.
 //
 // So on such a terminal the light is drawn in BANDS: real, different palette entries, each one a level of
 // brightness the terminal can actually show. `HNCODE_NO_TRUECOLOR` forces that path, which is also what a reader

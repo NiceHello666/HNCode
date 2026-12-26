@@ -121,7 +121,7 @@ export function ruleMatches(parsed, toolName, args) {
   return false;
 }
 
-// The decision for one call: 'deny' | 'ask' | 'allow' | null (no rule matched).
+// The decision for one call: 'deny' | 'ask' | 'allow' | null, no rule matched.
 export function decideFromRules(rules, toolName, args) {
   const list = rules || {};
   const test = (key) => {

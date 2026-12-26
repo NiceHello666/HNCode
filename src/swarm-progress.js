@@ -180,7 +180,7 @@ function renderBar(ratio, cells, color) {
 
 // One cell:  `001 [####----] Working…  <latest text>`
 // The cell is truncated to EXACTLY `cellWidth` visible columns, so joining cells
-// with a gap cannot overflow the row (kimi truncates every cell the same way).
+// with a gap cannot overflow the row, kimi truncates every cell the same way.
 function renderCell(member, cellWidth) {
   const idx = String(member.index).padStart(3, '0');
   const info = phaseInfo(member.phase);

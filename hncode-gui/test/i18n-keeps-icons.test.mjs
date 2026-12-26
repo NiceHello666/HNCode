@@ -4,7 +4,7 @@
 // ----------
 // `applyLang` wrote the translation with `n.textContent = …`, and `textContent` replaces EVERY child. The rail's
 // buttons carry an SVG as well as a word, so the first time a language was applied the icons were gone: seven
-// icons in the markup, none on screen, and no error anywhere — the buttons simply had their labels and nothing
+// icons in the markup, none on screen, and no error anywhere, the buttons simply had their labels and nothing
 // else. A renderer cannot tell the difference between "no icon was written" and "the icon was removed after".
 
 import test from 'node:test';

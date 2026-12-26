@@ -12,7 +12,7 @@
 // something the person typed.
 //
 // SETTINGS (config.toml): `autolearn` arms the mode, `autolearn_auto_continue` enables the hidden
-// capture turn (off means only the standing guidance in the system prompt), `autolearn_min_tool_calls`
+// capture turn, off means only the standing guidance in the system prompt, `autolearn_min_tool_calls`
 // is the threshold of tool calls a turn must make to count as substantive.
 
 import { skillsDir } from './skills.js';

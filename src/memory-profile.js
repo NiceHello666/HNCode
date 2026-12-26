@@ -7,8 +7,8 @@
 // unanswerable without knowing WHICH content is large, because "the session" is not one
 // thing: the same conversation exists in several forms at once:
 //
-//   * `session.messages`   what gets sent to the model (text + tool args + tool results)
-//   * `state.chat`         what the renderer draws (a DIFFERENT array of rows)
+//   * `session.messages`   what gets sent to the model, text + tool args + tool results
+//   * `state.chat`         what the renderer draws, a DIFFERENT array of rows
 //   * `session.transcript` the display-only record that is written to disk
 //
 // and within `messages` the bytes are not where a count of rows suggests. Measured on a
@@ -19,14 +19,14 @@
 // strings.
 //
 // Modelled on jcode's `jcode-base/src/session/memory_profile.rs`, which records the same
-// split plus the extremes (largest single block), because a profile without a maximum
+// split plus the extremes, largest single block, because a profile without a maximum
 // hides the one item that actually caused the problem.
 //
 // Pure and read-only: it measures, it never trims, loads or rewrites anything.
 
 import { uiText } from './i18n.js';
 
-/** Content larger than this is counted separately — a single 16 KB block is the shape of
+/** Content larger than this is counted separately, a single 16 KB block is the shape of
  *  a runaway, while 16 KB spread evenly is nothing. */
 const LARGE_BLOB_BYTES = 16 * 1024;
 
@@ -174,7 +174,7 @@ export function renderMemoryProfile(p, opts = {}) {
   const lines = [];
   const total = p.totalBytes || 0;
   // The document size is reported in the same table, so it must NOT join the percentage
-  // base: it is a different measure of the same data (serialised vs in-memory), and
+  // base: it is a different measure of the same data, serialised vs in-memory, and
   // including it produced totals over 100%.
   const contentBase = (p.messages.contentBytes || 0) + (p.transcript.bytes || 0) + (p.chat.bytes || 0);
   // Rounding to 2 places on a few HUNDRED bytes made "5 bytes / 5 bytes" print as

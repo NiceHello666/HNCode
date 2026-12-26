@@ -4,7 +4,7 @@
 // --------
 // An EXPLICIT choice is never second-guessed: HNCODE_LANG first, then a `lang` key in
 // config.toml (which /lang writes). Only when neither says anything does the system's own
-// region decide — a first launch on a Chinese machine used to come up in English, and the
+// region decide, a first launch on a Chinese machine used to come up in English, and the
 // user had to know that /lang existed to fix it.
 //
 // "Chinese" means a `zh` region: `zh`, `zh-CN`, `zh-TW`, `zh_CN`. Everything else is

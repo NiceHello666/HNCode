@@ -2,8 +2,8 @@
 //
 // WHY
 // ---
-// Three things can start an install — the startup check, the 30-minute interval and
-// `/update` — and the in-process guard spans only the VERSION QUERY, because
+// Three things can start an install, the startup check, the 30-minute interval and
+// `/update`, and the in-process guard spans only the VERSION QUERY, because
 // `checkAndUpdate` returns as soon as npm is spawned. `/update` did not consult that guard at
 // all, and a second hncode session shares nothing with the first except the filesystem.
 // `npm install -g` does not lock the global prefix, so two racing installs write into the
@@ -58,7 +58,7 @@ test('releasing lets the next claim through', () => {
 });
 
 test('a stale lock is broken rather than blocking updates forever', () => {
-  // A crashed process must not disable updates permanently — that is a worse failure than
+  // A crashed process must not disable updates permanently, that is a worse failure than
   // the rare double install the lock exists to prevent.
   withTempHome((home) => {
     const staleAt = new Date(Date.now() - 20 * 60 * 1000).toISOString();
@@ -96,8 +96,8 @@ test('O_EXCL is atomic: processes that collide produce exactly one winner', asyn
   //
   // The rendezvous is a WALL-CLOCK instant, and that is the fragile part: on a loaded machine
   // (a full `node --test` run) eight cold Node starts spread out enough that the last worker
-  // arrives after the winner has already exited. It then finds no lock and wins too — correctly,
-  // since the lock is free — and the test reported "3 claimed the lock" for a lock that never
+  // arrives after the winner has already exited. It then finds no lock and wins too, correctly
+  // since the lock is free, and the test reported "3 claimed the lock" for a lock that never
   // misbehaved. So each worker now reports WHEN it claimed, and the assertion is applied to the
   // workers that really arrived together. The count of winners is exactly one among those; a late
   // worker is not evidence of anything.

@@ -122,7 +122,7 @@ export function orderRanks(byRank, edges, ranks) {
     if (bestCrossings === 0)
         return;
     for (let it = 0; it < 8; it++) {
-        // Alternate sweeping down (sort by parents) and up (sort by children).
+        // Alternate sweeping down (sort by parents) and up, sort by children.
         const rows = it % 2 === 0 ? byRank.slice(1) : byRank.slice(0, -1).reverse();
         const neigh = it % 2 === 0 ? parents : children;
         for (const row of rows) {
@@ -374,7 +374,7 @@ function placeTd(ranks, maxRank, byRank, sizes, graph, placed) {
             });
         });
         // Walk left to right with a cursor over the free head-row cells: each
-        // entry lands at its slot (or past the previous label), its own label
+        // entry lands at its slot, or past the previous label, its own label
         // going right when the next slot leaves room, else left when the cells
         // behind the cursor allow. Overflow falls back to the legacy rule.
         const cols = [];

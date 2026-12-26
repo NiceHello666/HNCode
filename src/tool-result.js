@@ -45,8 +45,8 @@ export const DEFAULT_TRIM_THRESHOLD = 0.5;
 // elided.
 //
 // A DIFFERENT denominator from `trim_threshold` above, on purpose. The threshold asks
-// whether the request is too big for the window (a share of the WINDOW); this asks how much
-// of the removable output stays (a share of the TOOL TEXT). Measuring this against the
+// whether the request is too big for the window, a share of the WINDOW; this asks how much
+// of the removable output stays, a share of the TOOL TEXT. Measuring this against the
 // request was tried and reverted: at a 1M window the budget then exceeded all the elidable
 // text, so `/trim 0.6` could not trim anything at all.
 //
@@ -69,7 +69,7 @@ export function spillDir(sessionId) {
 }
 
 // Write `text` to disk and return the preview + path, or null when the write
-// fails (a read-only disk must not fail the tool call).
+// fails, a read-only disk must not fail the tool call.
 export function spillResult(sessionId, toolCallId, text) {
   try {
     const dir = spillDir(sessionId);

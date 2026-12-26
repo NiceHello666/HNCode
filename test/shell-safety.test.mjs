@@ -3,7 +3,7 @@
 // Why this file exists: `isDestructiveCommand` is the only thing that still asks
 // before a command runs in YOLO mode, and `isReadOnlyCommand` is what lets a
 // command run WITHOUT asking in Ask mode. Both used to be one regex over the whole
-// command string, and it was wrong in both directions at once — it prompted for
+// command string, and it was wrong in both directions at once, it prompted for
 // `npm run format` and `2>/dev/null`, and waved through `dd of=/dev/sda`,
 // `crontab -r` and `docker system prune -af`.
 //
@@ -11,8 +11,8 @@
 // `rm -rf` reaches the shell as `sudo rm -rf`, `sh -c "rm -rf"`, `timeout 5 rm
 // -rf`, `find -exec rm`, `xargs rm`, and inside a `&&` chain. Every one of them
 // must be caught, because a rule that only knows the bare spelling is a rule a
-// model can step around by accident. Conversely the near-misses — the WORD
-// `format` in an argument, the redirect to `/dev/null`, a `--dry-run` — must NOT
+// model can step around by accident. Conversely the near-misses, the WORD
+// `format` in an argument, the redirect to `/dev/null`, a `--dry-run`, must NOT
 // be caught, because each false positive is a prompt the user has already said
 // yes to.
 
@@ -31,7 +31,7 @@ test('splitSegments splits on unquoted control operators only', () => {
   assert.deepEqual(splitSegments('a || b').segments, ['a ', ' b']);
   assert.deepEqual(splitSegments('a ; b').segments, ['a ', ' b']);
   assert.deepEqual(splitSegments('a | b').segments, ['a ', ' b']);
-  // A pipe inside quotes is DATA, not an operator — the old metacharacter test
+  // A pipe inside quotes is DATA, not an operator, the old metacharacter test
   // rejected the whole command, which is why a quoted pattern never auto-ran.
   const q = splitSegments('grep "a|b" src/');
   assert.deepEqual(q.segments, ['grep "a|b" src/']);

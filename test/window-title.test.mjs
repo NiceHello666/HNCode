@@ -3,7 +3,7 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // The OS title (OSC 0) was written at four unrelated sites and NONE of them ran at startup.
-// A session that already had a title — i.e. any resumed session — opened with whatever the
+// A session that already had a title, i.e. any resumed session, opened with whatever the
 // shell had left on the window, and the name only appeared once something CHANGED it
 // (`/title`, or a fresh auto-naming on a new session). So the title you generated looked
 // lost on the next launch.
@@ -69,8 +69,8 @@ test('one place owns the escape sequence', () => {
 });
 
 test('the title is set at STARTUP, so a resumed session adopts its name', () => {
-  // The reported bug. The write must happen during SETUP — right after the alternate screen
-  // is entered — and not merely somewhere later in the file. A title set before the alt
+  // The reported bug. The write must happen during SETUP, right after the alternate screen
+  // is entered, and not merely somewhere later in the file. A title set before the alt
   // screen belongs to the previous screen's frame.
   //
   // The window is bounded on purpose: call sites exist far below this point (in `/title`, in

@@ -67,7 +67,7 @@ let catalogInFlight = null;
 export const AFFINITY_LEVELS = ['eager', 'friendly', 'focused', 'calm', 'blunt'];
 export const AFFINITY_ALIASES = { off: 'calm', low: 'focused', normal: 'friendly', high: 'eager' };
 
-/** Sizes of the five levels, biggest first — the same order as AFFINITY_LEVELS. */
+/** Sizes of the five levels, biggest first, the same order as AFFINITY_LEVELS. */
 export const AFFINITY_RANK = { eager: 5, friendly: 4, focused: 3, calm: 2, blunt: 1 };
 
 /** Validate a stored affinity value: a level, an old alias, or the default. */
@@ -193,7 +193,7 @@ export function readPersonalPromptRaw(scope, workspace) {
   try { return fs.readFileSync(personalPromptFile(scope, workspace), 'utf8'); } catch { return ''; }
 }
 
-// Save one scope. Empty text REMOVES the file (so nothing is injected).
+// Save one scope. Empty text REMOVES the file, so nothing is injected.
 export function writePersonalPrompt(scope, workspace, text) {
   const file = personalPromptFile(scope, workspace);
   const value = String(text == null ? '' : text);
@@ -357,7 +357,7 @@ export function resolveConfig() {
     providerName = String(modelPathOverride.provider);
   }
   // If no model was named but models exist, adopt the first one under the
-  // active provider (so the status line always has a model to show).
+  // active provider, so the status line always has a model to show.
   if (!model) {
     const first = Object.keys(models).find((k) => (models[k].provider || '') === providerName)
       || Object.keys(models)[0];
@@ -464,7 +464,7 @@ const b = baseUrl.replace(/\/+$/, '');
       ask: Array.isArray(root.permissions && root.permissions.ask) ? root.permissions.ask.map(String) : [],
       deny: Array.isArray(root.permissions && root.permissions.deny) ? root.permissions.deny.map(String) : [],
     },
-// A user-supplied system prompt (set via /set-system-prompt). Empty means
+// A user-supplied system prompt, set via /set-system-prompt. Empty means
     systemPrompt: process.env.HNCODE_SYSTEM_PROMPT || root.system_prompt || '',
 // The prompt knobs added alongside it, all editable from /settings › Prompt. Separate
     appendSystemPrompt: process.env.HNCODE_APPEND_SYSTEM_PROMPT || root.append_system_prompt || '',
@@ -534,7 +534,7 @@ const b = baseUrl.replace(/\/+$/, '');
     // SCHEDULED PROMPTS (/schedule): cron-like entries that queue a prompt on a
     // running session. Stored as TOML inline tables under [schedule.<id>].
     schedule: (root.schedule && typeof root.schedule === 'object') ? root.schedule : {},
-// Plugin directory (default: ~/.hncode/plugins). Loaded on every launch so
+// Plugin directory, default: ~/.hncode/plugins. Loaded on every launch so
     pluginDir: (() => {
       const v = process.env.HNCODE_PLUGINS || root.plugins_dir;
       if (v === 'false' || v === false || v === '' || v === null || v === undefined) return v === 'false' || v === false || v === '' ? '' : path.join(homeDir(), '.hncode', 'plugins');
@@ -746,7 +746,7 @@ function renderTomlString(key, value) {
   if (value.includes('\n')) {
     // Inside """…""" a backslash must be escaped; quotes are fine unless tripled.
     const body = value.replace(/\\/g, '\\\\').replace(/"""/g, '\\"\\"\\"');
-    // `"""` then a newline (discarded by the parser), then the value, then the
+    // `"""` then a newline, discarded by the parser, then the value, then the
     // closing delimiter on the same line as the value's last line.
     return [`${key} = """`, ...body.split('\n')].join('\n') + '"""';
   }
@@ -794,7 +794,7 @@ export function addProvider(name, { base_url, api_key, protocol, known, catalog 
   }
   while (out.length && out[out.length - 1].trim() === '') out.pop();
   out.push('');
-// Escape backslashes BEFORE quotes (the other order double-escapes), and quote
+// Escape backslashes BEFORE quotes, the other order double-escapes, and quote
   const q = (v) => `"${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
   out.push(`[providers.${q(name)}]`);
   if (base_url) out.push(`base_url = ${q(base_url)}`);
@@ -900,7 +900,7 @@ export function addModel(provider, modelId, opts = {}) {
   const lines = [`[models.${q(key)}]`, `provider = ${q(provider)}`, `model = ${q(modelId)}`];
   if (opts.display_name) lines.push(`display_name = ${q(opts.display_name)}`);
   // Persist the context window discovered from /v1/models so resolveConfig can
-  // size the context bar per model (not a global 128k).
+  // size the context bar per model, not a global 128k.
   if (opts.contextLength) lines.push(`context_length = ${Number(opts.contextLength)}`);
   if (opts.maxTokens) lines.push(`max_tokens = ${Number(opts.maxTokens)}`);
 // Per-model output limit (from models.dev `limit.output`, or a provider's
@@ -1196,7 +1196,7 @@ export async function fetchModels({ baseUrl, apiKey, protocol, throwOnError = fa
     return arr.map((m) => ({
       id: String(m.id || m.name || ''),
       display: m.display_name || m.displayName || '',
-      // Capability hints (servers vary in what they expose).
+      // Capability hints, servers vary in what they expose.
       contextLength: m.context_length || m.contextLength || m.context_window || undefined,
       maxTokens: m.max_tokens || undefined,          // NEW: per-model token limit from /v1/models
       maxOutputTokens: m.max_output_tokens || m.maxOutputTokens || undefined,
@@ -1257,7 +1257,7 @@ export function effortOptions(cfg, modelKeyName) {
   return withAuto(['off', 'on'], cfg, modelKeyName);
 }
 
-/** Put `auto` right after `off` — the position it occupies in omp's ladder. */
+/** Put `auto` right after `off`, the position it occupies in omp's ladder. */
 function withAuto(list, cfg, modelKeyName) {
   if (list.includes('auto')) return list;
   if (!autoEffortGrades(cfg, modelKeyName).length) return list;

@@ -2,7 +2,7 @@
 //
 // WHY THIS FILE EXISTS
 // --------------------
-// `computeCompactSplit` and the trim below it had NO test at all — 856 green tests said
+// `computeCompactSplit` and the trim below it had NO test at all, 856 green tests said
 // nothing about them. Two defects lived in that gap: a `droppedCount` whose declaration was
 // deleted while two references survived (a ReferenceError on every compaction, with no
 // `onEvent` reaching the UI), and a `lead` prefix that duplicated the system prompt whenever
@@ -31,7 +31,7 @@ function fakeAgent(messages, usedTokens = 100000) {
 
 // The trim lives on the prototype as `applyCompactionSplit`, so these tests drive the REAL
 // implementation. An earlier version of this file re-implemented the four lines instead and
-// stayed green when the duplicate-system-prompt bug was reintroduced — the copy carried its
+// stayed green when the duplicate-system-prompt bug was reintroduced, the copy carried its
 // own guard, which is exactly how a test of a restatement fails. Do not inline it again.
 function applyTrim(agent, summary = 'SUMMARY') {
   const before = agent.messages.length;
@@ -84,7 +84,7 @@ test('a multi-message system block is not duplicated either', () => {
 });
 
 test('a cut that keeps everything does not duplicate the system prompt', () => {
-  // The reachable duplication. `split` falls back to 0 when NO boundary is legal — an
+  // The reachable duplication. `split` falls back to 0 when NO boundary is legal, an
   // assistant that issued a tool call with an unanswered result is the ordinary way that
   // happens. `keep` is then the whole array, so a `lead` prefix restates the block: the
   // request carries the system prompt twice, on every compacted turn from then on.
@@ -119,7 +119,7 @@ test('the trim adds the summary and the continuation note, in that order', () =>
   ]);
   applyTrim(a);
   const tail = a.messages.slice(-2);
-  // Both are harness text wrapped as a system reminder, and both are USER messages — a
+  // Both are harness text wrapped as a system reminder, and both are USER messages, a
   // `system` summary was skipped by the TUI's rebuild and filtered by the session save, which
   // is what made the old shape pure data loss.
   assert.deepEqual(tail.map((m) => m.role), ['user', 'user']);
@@ -151,7 +151,7 @@ test('the trimmed history is shorter than what it replaced', () => {
 test('the compacted event payload uses a value the trim actually returns', () => {
   // The ReferenceError regression: `droppedCount` was referenced by the `compacted` event and
   // the PostCompact hook payload after its declaration was deleted. That is a class of error
-  // `node --check` cannot see — the file parses and throws only at runtime, on a path no test
+  // `node --check` cannot see, the file parses and throws only at runtime, on a path no test
   // reached. Asserting the identifier is BOUND catches it without a live LLM.
   const src = fs.readFileSync(new URL('../src/agent.js', import.meta.url), 'utf8');
   const at = src.indexOf("type: 'compacted'");
@@ -159,7 +159,7 @@ test('the compacted event payload uses a value the trim actually returns', () =>
   const around = src.slice(at, at + 400);
   assert.match(around, /dropped: droppedCount/, 'the payload names the dropped count');
   // Both counts must come from the trim's RETURN VALUE. `kept` used to be read as `keep.length` at this
-  // call site, where `keep` is a local of `applyCompactionSplit` — a ReferenceError raised inside `run()`,
+  // call site, where `keep` is a local of `applyCompactionSplit`, a ReferenceError raised inside `run()`
   // which reached unhandledRejection and exited the whole TUI the moment compaction fired.
   assert.match(src, /const \{ split, dropped: droppedCount, kept \} = this\.applyCompactionSplit/,
     'both counts are destructured from applyCompactionSplit');

@@ -2,9 +2,9 @@
 //
 // WHY
 // ---
-// A prompt is a paragraph. It was shown as the paragraph truncated to forty characters — which
+// A prompt is a paragraph. It was shown as the paragraph truncated to forty characters, which
 // told the user nothing except that it did not fit, and pushed the label out of line with every
-// other row — and Enter opened a ONE-LINE form, so editing it meant driving a text box the size
+// other row, and Enter opened a ONE-LINE form, so editing it meant driving a text box the size
 // of a single row with no way to reach the line below.
 //
 // These assertions go through `dispatch('/settings')` rather than rebuilding the picker's items.

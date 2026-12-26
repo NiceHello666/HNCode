@@ -3,7 +3,7 @@
 // WHAT BROKE
 // ----------
 // The renderer wrapped the SOURCE text first and parsed the inline markdown afterwards. A
-// marker that straddled the break — `**bold**` split across two lines — then matched no
+// marker that straddled the break, `**bold**` split across two lines, then matched no
 // pattern, so the asterisks were printed exactly as they were written. The reader saw a
 // literal `**` in the middle of a sentence.
 //

@@ -90,7 +90,7 @@ export function frontmatterTitle(src) {
     }
     return null;
 }
-/** Per-char flags: 1 where the char lies inside a double-quoted span (quotes included). */
+/** Per-char flags: 1 where the char lies inside a double-quoted span, quotes included. */
 export function quoteMask(chars) {
     const mask = new Uint8Array(chars.length);
     let inQuotes = false;

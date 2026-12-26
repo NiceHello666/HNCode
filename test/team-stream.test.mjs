@@ -3,7 +3,7 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // "I also can't see what the member or the lead calls." The roster said `working` and nothing else, so
-// a member running tests for forty seconds looked exactly like one that had hung — and a member that
+// a member running tests for forty seconds looked exactly like one that had hung, and a member that
 // had actually hung looked no different from one that was fine. The agent already emitted every event
 // describing its work; `runTeammate` dropped them all on the floor.
 //
@@ -90,7 +90,7 @@ test('a display hook cannot fail a member\'s turn', async () => {
     opts.messages.push({ role: 'assistant', content: 'still finished' });
   });
   assert.ok(seen.length > 0);
-  // The turn completed — the throw would have propagated otherwise.
+  // The turn completed, the throw would have propagated otherwise.
   const mail = mailbox.readMailbox(T, 'team-lead');
   assert.ok(mail.length > 0, 'the member answered despite the hook');
 });
@@ -108,7 +108,7 @@ test('the panel keeps the tool AND the text, not one or the other', () => {
   ];
   for (const e of events) panel.noteActivity(p, e);
 
-  // ONE CONVERSATION PER MEMBER, in order — the shape Claude Code uses
+  // ONE CONVERSATION PER MEMBER, in order, the shape Claude Code uses
   // (`displayedMessages = viewedAgentTask.messages`), not a single "latest activity" object.
   const log = p.chat.w1;
   assert.deepEqual(log.map((e) => e.kind), ['think', 'text', 'tool'], 'every entry is kept, in order');
@@ -117,7 +117,7 @@ test('the panel keeps the tool AND the text, not one or the other', () => {
 });
 
 test('a streaming answer grows ONE entry, not one per delta', () => {
-  // A bubble per delta would put a new line on every few characters and make the pane unreadable —
+  // A bubble per delta would put a new line on every few characters and make the pane unreadable
   // the opposite of what a transcript is for.
   const p = panel.makeTeamPanel(T);
   for (const chunk of ['Hmm', ', let me', ' check', '.']) {
@@ -168,7 +168,7 @@ test('the rendered panel shows both the tool and the text', () => {
 test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 test('spawn forwards the relay to onEvent as a stream event', () => {
-  // The middle link. runner's `onStream` reaching the UI is not enough — spawnMany must turn it into
+  // The middle link. runner's `onStream` reaching the UI is not enough, spawnMany must turn it into
   // an `onEvent` the TUI can see. Testing only the ends left this hop unverified: a mutation that
   // stubbed `onStream: () => {}` inside spawn passed every other assertion in this file.
   const src = fs.readFileSync(new URL('../src/team/spawn.js', import.meta.url), 'utf8');

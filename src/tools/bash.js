@@ -195,7 +195,7 @@ see the output of individually — a chained failure hides which step failed.`;
     let shell;
     // THE READER'S CHOICE OF SHELL, WHEN THE HOST HAS ONE.
     //
-    // Windows PowerShell 2 never reports a child as finished (a known Node defect on that combination), so a
+    // Windows PowerShell 2 never reports a child as finished, a known Node defect on that combination, so a
     // machine that cannot upgrade needs cmd.exe: and that has to be a setting, not a guess. The host passes it
     // down; absent, the search finds the best available shell as before.
     try { shell = shellSpawnArgs(command, { shell: ctx && ctx.shell }); } catch (e) { return `Error: ${e.message}`; }
@@ -234,7 +234,7 @@ see the output of individually — a chained failure hides which step failed.`;
     //
 
     //
-    // Decoding is STREAMING (a multi-byte char can be split across chunks), and
+    // Decoding is STREAMING, a multi-byte char can be split across chunks, and
     // sanitizing runs over complete LINES rather than the whole accumulated text.
     // The old form re-ran the escape regexes over everything received so far on
     // EVERY chunk: O(n²) over the run, plus a fresh full-length string per chunk

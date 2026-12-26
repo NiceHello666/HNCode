@@ -55,7 +55,7 @@ export const spec = {
     if (!fs.statSync(base).isDirectory()) return `Error: --path is not a directory: ${fromDir}`;
 
 const alts = expandBraces(args.pattern);
-    // Each alt is already anchored (globToRegexSource includes ^ and $), so
+    // Each alt is already anchored, globToRegexSource includes ^ and $, so
     // join them into one anchored alternation. The previous code inferred the
     // anchors by slicing the first/last char off globRegex(), which was fragile:
     // a brace pattern has per-alt anchors that slicing stripped into the wrong

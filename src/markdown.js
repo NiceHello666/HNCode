@@ -326,7 +326,7 @@ export function renderTable(out, header, body, colCount, width, fg) {
   const cols = Math.max(header.length, colCount, ...body.map((r) => r.length));
   const B = C.border;
   const val = (r, c) => (r && r[c] !== undefined ? String(r[c]) : '');
-  // Per-column natural width (visual columns), reserving 2 padding each side.
+  // Per-column natural width, visual columns, reserving 2 padding each side.
   const natural = Array.from({ length: cols }, (_, c) => {
     let m = 0;
     const consider = (v) => { m = Math.max(m, visualCol(v)); };
@@ -334,7 +334,7 @@ export function renderTable(out, header, body, colCount, width, fg) {
     for (const r of body) consider(val(r, c));
     return m;
   });
-  // Cap total table width to the available width (minus borders).
+  // Cap total table width to the available width, minus borders.
   const availInner = Math.max(cols, width - (cols + 1));
   const totalNatural = natural.reduce((a, b) => a + 2 + b, 0);
   let widths;

@@ -8,14 +8,14 @@
 // the ~340 exported functions: was unreachable from a plugin. This module makes
 // every symbol patchable by rewriting the target module's SOURCE at load time.
 //
-// HOW IT WORKS (and why it is safe)
+// HOW IT WORKS, and why it is safe
 // ---------------------------------
 // ESM exports are read-only bindings, so a plugin cannot monkey-patch them at
 // runtime (verified: `Cannot assign to read only property`). But a module CAN
 // reassign its OWN bindings, and Node's `module.registerHooks({ load })` lets us
 // rewrite a module's source as it is loaded. So for each requested target we:
 //
-//   1. leave the original declaration untouched (no body parsing at all), and
+//   1. leave the original declaration untouched, no body parsing at all, and
 //   2. append a small footer that reassigns the symbol through our wrapper:
 //        foo = __hncodePatch("file.js#foo", foo);
 //        Klass.prototype.m = __hncodePatch("file.js#Klass.m", Klass.prototype.m);
@@ -84,10 +84,10 @@ export function addPatch(target, handler) {
   };
 }
 
-/** All registered target ids (for /plugins-style introspection). */
+/** All registered target ids, for /plugins-style introspection. */
 export function listPatchTargets() { return [...registry.keys()]; }
 
-/** Remove every handler (used by _resetPlugins and tests). */
+/** Remove every handler, used by _resetPlugins and tests. */
 export function clearPatches() { registry.clear(); }
 
 // ---------------------------------------------------------------------------
@@ -242,7 +242,7 @@ export function installPatchLoader() {
   return loaderActive;
 }
 
-/** Whether the load hook is actually active (installed AND usable). index.js uses
+/** Whether the load hook is actually active, installed AND usable. index.js uses
  *  this to decide whether plugins still need loading: if patching is disabled,
  *  bootstrap already loaded them, so it must NOT be treated as "installed". */
 export function isLoaderInstalled() { return loaderActive; }

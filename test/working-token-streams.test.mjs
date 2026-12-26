@@ -3,7 +3,7 @@
 // WHY
 // ---
 // A turn's output is not just the answer. It thinks, then it calls tools, and a tool's arguments
-// are model output in full — a Write's file content can dwarf the prose around it. Only `data` was
+// are model output in full, a Write's file content can dwarf the prose around it. Only `data` was
 // counted, so during a step that reasoned first and then wrote a file the number sat almost still
 // and only settled when the `usage` event arrived, after the tool had already run.
 //
@@ -33,7 +33,7 @@ test('the answer, the reasoning and the tool arguments all count', () => {
 
 test('the tool\'s OUTPUT does not count', () => {
   // `tool_output` is the tool running, and a `tool_result` is the next request's input. Neither
-  // is a token this model produced — the distinction the tok/s meter already makes.
+  // is a token this model produced, the distinction the tok/s meter already makes.
   assert.doesNotMatch(src, /countOutputTokens\(estimateTokens(Float)?\(e\.(output|result)\)\)/);
 });
 
@@ -93,7 +93,7 @@ test('the counter never goes backwards across the steps of a turn', () => {
   count(350); at('tool_args');
   settle(700); at('usage 700');
 
-  // Step 2: the same shape again — this is where a per-step counter restarts.
+  // Step 2: the same shape again, this is where a per-step counter restarts.
   count(20); at('think');
   count(100); at('tool_args');
   settle(850); at('usage 850');

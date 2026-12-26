@@ -3,7 +3,7 @@
 //
 // Why this is tested: the /provider picker grew an `onCtrlR` handler (re-fetch the
 // provider's models) and an `onDelete` handler, but neither appeared in its hint
-// line, so both features were invisible — a listener with no advertised shortcut is
+// line, so both features were invisible, a listener with no advertised shortcut is
 // the same as no feature. The hint row is also CLIPPED (not wrapped) at the terminal
 // width, so a hint that runs too long drops its tail off the right edge; the test
 // pins the length so the keys stay visible at the narrowest width the UI targets.
@@ -67,7 +67,7 @@ test('every picker handler is named in its hint', () => {
 
 test('the hint fits the narrowest terminal it is designed for', () => {
   // The hint row is clipped (not wrapped) at the terminal width, so it must fit the
-  // narrowest terminal the UI targets. That is 60 columns — the frame's own floor is
+  // narrowest terminal the UI targets. That is 60 columns, the frame's own floor is
   // 20 (tui.js `Math.max(20, cols)`), but that is a crash guard, not a usable layout,
   // and no real terminal is narrower than 60. The guessable keys (arrows, Esc,
   // "type to search") are what gets dropped first if a hint runs long.

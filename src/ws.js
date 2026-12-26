@@ -11,7 +11,7 @@
 // the client half cannot be relied on either.
 //
 // This is deliberately the smallest subset a local front end needs: text messages in, text
-// messages out, ping/pong, close. No fragmentation (the peer never fragments), no binary,
+// messages out, ping/pong, close. No fragmentation, the peer never fragments, no binary,
 // no compression. Compression is NOT negotiated, so the peer sends plain frames.
 //
 // WHAT IS NOT HERE, AND WHY
@@ -232,7 +232,7 @@ export function attachWebSocket(server, opts = {}) {
 
 /**
  * Is the incoming request a WebSocket upgrade for our path? Lets an http server's normal request
- * handler skip it (the upgrade event is handled separately).
+ * handler skip it, the upgrade event is handled separately.
  */
 export function isUpgradeRequest(req) {
   const up = String(req.headers.upgrade || '').toLowerCase();

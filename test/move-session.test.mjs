@@ -7,7 +7,7 @@
 //   session = newSession;      // a local reassignment of the PARAMETER
 //
 // `dispatch`'s `session` is a parameter, so that assignment died with the call. The caller
-// keeps its own `session` binding — the one `startTUI` closes over — so every later
+// keeps its own `session` binding, the one `startTUI` closes over, so every later
 // `saveSession(session)` wrote the OLD object, still carrying the old workspace. The file
 // for the new id was written once with the right directory; the live session the TUI kept
 // saving was the one from before the move. That is the report: after /move, the session is

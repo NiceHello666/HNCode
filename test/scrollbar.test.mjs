@@ -124,7 +124,7 @@ test('every rail row is reachable, top to bottom', () => {
 //     kept the thumb colour and the row looked like two squares instead of one and a
 //     half;
 //   * `dimRange` implements the modal backdrop by adding faint (`ESC[2m`), which fades
-//     the FOREGROUND only — so with the thumb colour in the background, opening a picker
+//     the FOREGROUND only, so with the thumb colour in the background, opening a picker
 //     left the thumb's background half at full brightness while the whole screen receded.
 
 test('the painted rows are contiguous and the rest is track', () => {
@@ -140,7 +140,7 @@ test('the painted rows are contiguous and the rest is track', () => {
 });
 
 test('an open overlay dims a filled row, not just its glyphs', () => {
-  // `ESC[2m` — what a modal backdrop's "faint" is — affects the FOREGROUND only. A cell
+  // `ESC[2m`, what a modal backdrop's "faint" is, affects the FOREGROUND only. A cell
   // painted with a BACKGROUND therefore used to stay at full brightness while every character
   // around it receded. The context bar is the clearest case: it is read as a row of colour
   // with almost no text, so it was the one part of the screen that ignored the dim
@@ -172,7 +172,7 @@ test('an open overlay dims a filled row, not just its glyphs', () => {
     return composeFrame(st, 100, 30);
   };
   const barFills = [C.ctxSystem, C.ctxPrompt, C.ctxAssistant, C.ctxThinking, C.ctxTools, C.ctxFree];
-  // The bar is the second-to-last row of the frame, always — it sits below the composer.
+  // The bar is the second-to-last row of the frame, always, it sits below the composer.
   // Located that way rather than by "the first row containing a bar fill": several other rows
   // carry backgrounds of their own (the composer's box, a panel's surface), so a content
   // search lands on one of those and then asserts about a row that was never the bar.
@@ -187,12 +187,12 @@ test('an open overlay dims a filled row, not just its glyphs', () => {
   const present = barFills.filter((f) => plainBar.includes(f));
   assert.ok(present.length > 0, `the bar carries at least one fill: ${JSON.stringify(plainBar.slice(0, 80))}`);
 
-  // With an overlay open, the bar must be FAINT — every cell carrying the faint — and it
+  // With an overlay open, the bar must be FAINT, every cell carrying the faint, and it
   // must still be a BAR: the fills that separate one segment from the next have to survive.
   //
   // Whether the fill ITSELF is darkened depends on the colour depth, and that is deliberate.
   // At 256 colours the segment blues live in the 6x6x6 cube's lowest two steps, and scaling
-  // them toward the page quantises distinct segments onto the same index — measured, five of
+  // them toward the page quantises distinct segments onto the same index, measured, five of
   // six fills stay distinct at 0.85x and four at 0.72x. A dimmed bar that has lost two of its
   // five segments is worse than one whose fills are unchanged and whose glyphs are faint, so
   // below truecolor the fill is left alone and only `ESC[2m` is applied.
@@ -231,7 +231,7 @@ test('an open overlay dims a filled row, not just its glyphs', () => {
 // ---------------------------------------------------------------------------
 // The geometry above is only half of it: the rail is painted a row at a time while the body is composed, and
 // it used to be addressed by TRANSCRIPT row. On any session longer than the window that put every visible row
-// outside the rail's range and the bar vanished — which is the bug this pins.
+// outside the rail's range and the bar vanished, which is the bug this pins.
 
 test('the rail is drawn in the visible window, wherever the window is', () => {
   const cfg = {
@@ -247,7 +247,7 @@ test('the rail is drawn in the visible window, wherever the window is', () => {
   const session = { id: 's', workspace: '/w', model: 'p/m', messages };
   // A rail cell carries its own foreground and background, so the painted glyph is readable as-is. The colour
   // may be 256-colour (`38;5;n`) or truecolor (`38;2;r;g;b`) depending on the theme, so the pattern takes
-  // either form — pinning it to 256 colours made this test fail on every truecolor theme.
+  // either form, pinning it to 256 colours made this test fail on every truecolor theme.
   const FG = '\\u001b\\[38;(?:5;\\d+|2;\\d+;\\d+;\\d+)m';
   const BG = '\\u001b\\[48;(?:5;\\d+|2;\\d+;\\d+;\\d+)m';
   const barChars = (frame, bodyH, screenTop) => frame.lines.slice(screenTop, screenTop + bodyH).map((line) => {

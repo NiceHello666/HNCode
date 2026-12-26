@@ -70,10 +70,10 @@ function prefixContentLength(messages, end) {
 let _prefixDecision = { key: '', cacheable: false };
 
 // Attach Anthropic `cache_control` breakpoints to a request body IN PLACE-safe
-// fashion (returns a new body). Breakpoints are placed:
-//   1. on the LAST tool definition (caches the whole tool block),
-//   2. on the system prompt (caches tools + system together),
-//   3. on the last message of the stable prefix (caches the conversation head).
+// fashion, returns a new body. Breakpoints are placed:
+//   1. on the LAST tool definition, caches the whole tool block,
+//   2. on the system prompt, caches tools + system together,
+//   3. on the last message of the stable prefix, caches the conversation head.
 // Marking the tail first and working backwards keeps the total <= MAX_BREAKPOINTS.
 //
 // `cacheEnd` is the index of the last message that belongs to the stable prefix,

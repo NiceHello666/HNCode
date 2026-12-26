@@ -5,7 +5,7 @@
 // Submitting a prompt that began with `@` was routed to a teammate instead of the model: the
 // composer had a shortcut where `@name message` was written straight into that member's mailbox.
 // It refused anything it could not read as a name plus text, so the two uses of `@` collided on
-// the one the file list already owned — typing `@src/tui.js` answered "Use `@name message` to
+// the one the file list already owned, typing `@src/tui.js` answered "Use `@name message` to
 // send straight to a member." and the prompt never reached the model.
 //
 // The shortcut is gone. Telling a member something is `/team msg <name> <text>`, which is the
@@ -13,8 +13,8 @@
 // in how likely each was to swallow a path.
 //
 // WHY THE ASSERTIONS READ THE SOURCE: the shortcut lived inside `submit`, a closure of
-// `startTUI`, so nothing can import it. What is checked instead is the property that failed —
-// `@` no longer returns early out of `submit` — plus the two routes that must survive it.
+// `startTUI`, so nothing can import it. What is checked instead is the property that failed
+// `@` no longer returns early out of `submit`, plus the two routes that must survive it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -62,7 +62,7 @@ test('the workspace file list still owns `@`', () => {
 });
 
 test('a message to a member still has a route', () => {
-  // Removing the shortcut would otherwise remove the ability to steer a member mid-turn — the one
+  // Removing the shortcut would otherwise remove the ability to steer a member mid-turn, the one
   // thing it did that the model cannot. `/team msg` is that route and it must stay.
   assert.match(src, /verb === 'msg' \|\| verb === 'message' \|\| verb === 'tell'/,
     '/team msg remains');

@@ -2,12 +2,12 @@
 //
 // WHY THIS FILE EXISTS
 // --------------------
-// `keyArgument` did `v.split('\n')[0]` — it took the first line of the argument and dropped
+// `keyArgument` did `v.split('\n')[0]`, it took the first line of the argument and dropped
 // everything after it with no indication. A three-command script therefore displayed exactly like a
 // one-command script, and the reader had no way to tell the head of a long command from a short one.
 //
 // The marker has to be RIGHT in both directions: present when lines were dropped, and ABSENT when
-// they were not. A command ending in a newline — how a heredoc is written — split into a trailing
+// they were not. A command ending in a newline, how a heredoc is written, split into a trailing
 // empty element, and counting it claimed `(+1 line)` for a command with no second line at all. That
 // is the same defect as the silent drop, pointing the other way.
 import assert from 'node:assert/strict';
@@ -88,7 +88,7 @@ test('expanding shows a long single-line command in full', () => {
 
 test('expanding keeps a multi-line command on its own lines', () => {
   // Newlines are honoured rather than flattened. `wrapAnsiWords` alone turns them into spaces, so the
-  // script would come back as one reflowed line — and the reason to expand is to read the script.
+  // script would come back as one reflowed line, and the reason to expand is to read the script.
   const out = expandedRow({ command: 'set -e\nnpm ci\nnpm test' });
   assert.ok(out.includes('set -e\nnpm ci\nnpm test'), 'the line breaks survive');
   assert.doesNotMatch(out, /\(\+\d+ lines?\)/, 'and nothing is elided');
@@ -107,7 +107,7 @@ test('collapsing is unchanged, so the default row is still one line', () => {
 
 test('an expanded multi-line command renders as separate rows', async () => {
   // The test above checks the STRING `formatToolLine` returns, which already carries newlines. What
-  // turns that string into rows is `messageLines`, and it is not exported — so the newline handling
+  // turns that string into rows is `messageLines`, and it is not exported, so the newline handling
   // can only be checked by composing a frame and counting. That is also the honest check: the rows are
   // what the user sees.
   const { composeFrame } = await import('../src/tui.js');

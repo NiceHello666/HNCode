@@ -4,11 +4,11 @@
 // --------------------
 // `runTurn` is declared at module level; `generateTitle` is declared inside `startTUI`. The
 // two are in DIFFERENT scopes, so `runTurn` calling `generateTitle(...)` threw
-// `ReferenceError: generateTitle is not defined` — on EVERY turn, because the guard that
+// `ReferenceError: generateTitle is not defined`, on EVERY turn, because the guard that
 // decides whether to name a session is `!session.title`, which a failed naming leaves true.
 //
 // The exception reached the `unhandledRejection` handler, which saves and `process.exit(1)`s.
-// So a cosmetic failure — labelling a session — killed the process mid-turn, and the only
+// So a cosmetic failure, labelling a session, killed the process mid-turn, and the only
 // trace was a line in ~/.hncode/exit.log naming a file and a line but not the reason the name
 // was unreachable.
 //
@@ -17,7 +17,7 @@
 //
 // A GENERAL "no module-level function calls a startTUI name" SCAN WAS TRIED AND REMOVED.
 // `dispatch` destructures `notice`/`openPicker` out of its `h` PARAMETER and `runTurn`
-// destructures `view`, so a call of a same-named local is correct — and a regex cannot
+// destructures `view`, so a call of a same-named local is correct, and a regex cannot
 // separate that from a call of `startTUI`'s closure. It flagged ten legitimate calls, and an
 // assertion that fails on correct code gets deleted, which protects less than not writing it.
 //
@@ -36,7 +36,7 @@ const START = lines.findIndex((l) => /^export async function startTUI\(/.test(l)
 assert.ok(START > 0, 'startTUI is declared at module level');
 
 /**
- * Names declared directly inside `startTUI` (indent 2) — functions AND variables.
+ * Names declared directly inside `startTUI` (indent 2), functions AND variables.
  *
  * The variables matter for a class of bug the function-only scan cannot see: `const sessHost = host` is an
  * OBJECT, so a module-level function writing `sessHost.persistState()` reaches a name that does not exist out
@@ -82,7 +82,7 @@ function bodyOf(fn) {
 
 test('the harness found the two scopes it asserts about', () => {
   // A control. If `startTUI` moved or the regex stopped matching, every assertion below would
-  // pass vacuously — the failure mode this file exists to prevent.
+  // pass vacuously, the failure mode this file exists to prevent.
   const inner = startTUINames();
   assert.ok(inner.size > 50, `startTUI's inner functions were found (${inner.size})`);
   assert.ok(inner.has('generateTitle'), 'generateTitle is one of them');
@@ -107,11 +107,11 @@ test('startTUI attaches the naming implementation to the host', () => {
 
 test('a naming failure cannot end the turn', () => {
   // `SessionHost.generateTitle` contains a makeTitle that REJECTS, but not a throw while the
-  // argument object is BUILT — which is the shape this crash took. The call is wrapped so a
+  // argument object is BUILT, which is the shape this crash took. The call is wrapped so a
   // missing or broken implementation degrades to "unnamed session", not process exit.
   const runTurn = moduleLevelFunctions().find((f) => f.name === 'runTurn');
   const body = bodyOf(runTurn);
-  // The CALL site, not the declaration of the guard flag — the flag is declared far earlier.
+  // The CALL site, not the declaration of the guard flag, the flag is declared far earlier.
   const at = body.indexOf('sessHost.generateTitle(');
   assert.ok(at > 0, 'the namer is called in runTurn');
   const before = body.slice(Math.max(0, at - 200), at);
@@ -139,13 +139,13 @@ test('SessionHost.generateTitle cannot itself throw', async () => {
 test('no module-level function calls a startTUI-only name', () => {
   // The two crashes this guards against, both of which exited the process via
   // `unhandledRejection`: `runTurn` calling `generateTitle()` (session naming) and then
-  // `submit()` (the queue drain), plus `dispatch` calling `refreshKeybindings()` — the last one
+  // `submit()` (the queue drain), plus `dispatch` calling `refreshKeybindings()`, the last one
   // never fired only because nobody edited their keybindings in that build.
   //
   // An earlier version of this scan was removed for false positives: `dispatch` destructures
   // `notice` out of its `h` parameter, and a regex cannot tell that from a closure call. The fix
-  // is to RESOLVE what each function binds — its parameters, its destructured locals, and
-  // anything the module level declares — and only then flag an unresolved name.
+  // is to RESOLVE what each function binds, its parameters, its destructured locals, and
+  // anything the module level declares, and only then flag an unresolved name.
   const inner = startTUINames();
   // The names that are OBJECTS created inside startTUI and handed to module-level code through `host`. A
   // `x.prop` on one of these reaches a binding that does not exist out there; on anything else it is an
@@ -168,11 +168,11 @@ test('no module-level function calls a startTUI-only name', () => {
   for (const fn of moduleLevelFunctions()) {
     const body = bodyOf(fn);
     // Names THIS function binds: its parameters and its own declarations. A call of one of
-    // these is a local — which is exactly the case that made the blunt scan unusable.
+    // these is a local, which is exactly the case that made the blunt scan unusable.
     const local = new Set();
     for (const m of body.matchAll(/(?:const|let|var|function|class)\s+([A-Za-z0-9_]+)/g)) local.add(m[1]);
     // Destructuring binds EVERY name inside the braces, and `const { notice } = h` is how a
-    // module-level function legitimately reaches a closure name — the case that made the first
+    // module-level function legitimately reaches a closure name, the case that made the first
     // version of this scan useless. One pattern per form: `const { a, b } = h` and
     // `const { a } = h`. The leading `const`/`let` is required so an object LITERAL in the body
     // is not mistaken for bindings.
@@ -194,7 +194,7 @@ test('no module-level function calls a startTUI-only name', () => {
       scanned++;
       if (new RegExp(`(^|[^A-Za-z0-9_$.])${n}\\s*\\(`).test(body)) problems.push(`${fn.name}() -> ${n}()`);
       // AND THE OBJECT FORM. `sessHost.persistState()` reaches the same missing binding, but the pattern above
-      // requires a call with no dot in front, and this one has a dot AFTER the name — which is how `/goal`
+      // requires a call with no dot in front, and this one has a dot AFTER the name, which is how `/goal`
       // shipped throwing `sessHost is not defined` with this file reporting a clean scan.
       //
       // Only names that ARE objects: a bare `x.` in the body is also a property read on some unrelated local
@@ -235,7 +235,7 @@ test('the scan would have caught the crashes it guards', () => {
 
 test('a function NESTED in startTUI cannot read a runTurn local either', () => {
   // The hole in the scan above: it covers module-level functions, but `spawnTeammates` is nested
-  // inside `startTUI`, so it was never examined. That is exactly where the crash was — it read
+  // inside `startTUI`, so it was never examined. That is exactly where the crash was, it read
   // `viewCur`, a local of `runTurn`, and threw from inside the tool relay.
   //
   // A nested function sees startTUI's locals plus the module scope, and NOTHING else: not another
@@ -243,7 +243,7 @@ test('a function NESTED in startTUI cannot read a runTurn local either', () => {
   const startBody = src.slice(src.indexOf('export async function startTUI('));
   const runTurnBody = src.slice(src.indexOf('async function runTurn('), src.indexOf('export async function startTUI('));
 
-  // What runTurn binds that startTUI does not — those are the unreachable ones.
+  // What runTurn binds that startTUI does not, those are the unreachable ones.
   const theirs = new Set();
   const params = /async function runTurn\(([\s\S]*?)\)\s*\{/.exec(runTurnBody);
   if (params) for (const p of params[1].split(',')) {
@@ -264,8 +264,8 @@ test('a function NESTED in startTUI cannot read a runTurn local either', () => {
   for (const m of src.matchAll(/^(?:export )?(?:async )?function ([A-Za-z0-9_]+)/gm)) ours.add(m[1]);
   for (const m of src.matchAll(/^(?:export )?(?:const|let|var|class) ([A-Za-z0-9_]+)/gm)) ours.add(m[1]);
 
-  // A name is only a problem when startTUI does NOT bind it AND the reference is a MEMBER ACCESS —
-  // `viewCur.renderSoon()` — rather than a call. That is the shape of the real crash, and restricting
+  // A name is only a problem when startTUI does NOT bind it AND the reference is a MEMBER ACCESS
+  // `viewCur.renderSoon()`, rather than a call. That is the shape of the real crash, and restricting
   // to it is what keeps the scan quiet: a bare `messages(` or `agent(` is a local call far more often
   // than a scope leak.
   const exclusive = [...theirs].filter((n) => n.length >= 5 && !ours.has(n) && n !== 'runTurn');
@@ -273,7 +273,7 @@ test('a function NESTED in startTUI cannot read a runTurn local either', () => {
   // A member access is `name.something`. Built by concatenation, not a template literal: inside a
   // template, `\\s` becomes `\s` and the pattern stops matching a space.
   //
-  // COMMENTS ARE STRIPPED FIRST. Without that the scan matches the full stops in English prose — a
+  // COMMENTS ARE STRIPPED FIRST. Without that the scan matches the full stops in English prose, a
   // comment reading "the user bubble." or "agent.run()" is a sentence, not a scope leak. Four names
   // were flagged this way and none of them was a bug.
   const leaks = exclusive

@@ -1,6 +1,6 @@
 // The sampling parameters: they exist, they are reachable, and they behave the way the docs claim.
 //
-// WHY THIS FILE EXISTS: the values were read by `llm.js` and produced by nothing for a long time — a field that
+// WHY THIS FILE EXISTS: the values were read by `llm.js` and produced by nothing for a long time, a field that
 // looked wired up on both ends and had no source. These tests pin the source, the shape, and the three decisions
 // that are easy to "simplify" back into a bug: empty means absent (not zero), off means send nothing, and a
 // non-number must not stop the program from starting.

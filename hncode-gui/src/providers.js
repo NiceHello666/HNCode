@@ -1,7 +1,7 @@
 // Provider pane, kept in its own module.
 //
-// It is the one settings page with real editing state — a key that is masked until Edit, edits
-// that accumulate until Save — and that state plus its rendering is more than belongs inline in
+// It is the one settings page with real editing state, a key that is masked until Edit, edits
+// that accumulate until Save, and that state plus its rendering is more than belongs inline in
 // app.js, where every edit risked the surrounding wiring.
 //
 // TWO RULES, both about not lying to the reader:
@@ -19,7 +19,7 @@ const el = (tag, cls, text) => {
 
 /**
  * Everything the pane needs from the host: the bridge, the strings, the draft store, and the
- * confirm dialog — deleting a provider takes its models with it, so it has to ask first, and the
+ * confirm dialog, deleting a provider takes its models with it, so it has to ask first, and the
  * dialog belongs to the window rather than to this pane.
  */
 export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved }) {
@@ -105,7 +105,7 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
 
       // THE KEY IS ONE FIELD: masked until it is touched. A password input alone hid the value it was prefilled
       // with, so the field looked empty and the only way to check a key was to retype it; a plain text field puts
-      // a credential on screen for whoever walks past. Focus is the compromise — the value is readable exactly
+      // a credential on screen for whoever walks past. Focus is the compromise, the value is readable exactly
       // while the reader is working in it.
       const keyRow = el('div', 'provider-row');
       keyRow.appendChild(el('label', '', t('settings.apiKey')));
@@ -151,7 +151,7 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
         refresh.disabled = true;
         refresh.textContent = t('provider.discovering');
         // SAVED FIRST, BECAUSE DISCOVERY READS THE FILE. The panel holds a draft, and the base URL, the protocol
-        // and the key a reader just typed are all in it — asking the endpoint from the draft is the only way the
+        // and the key a reader just typed are all in it, asking the endpoint from the draft is the only way the
         // refresh tests what is on screen rather than what was there before the edit.
         //
         // The key is safe to pass now: the field carries the real value, not a mask. `|| undefined` still means
@@ -179,8 +179,8 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
         const found = await bridge.models.discover(p.name, p.baseUrl, p.key || '', p.protocol, catalogModels)
           .catch(() => ({ ok: false, count: 0 }));
         refresh.disabled = false;
-        // AN EMPTY ANSWER IS SAID AS ONE. The models that were already there are still there — discovery wrote
-        // nothing — so telling the reader "0 found" reads as if the table had been emptied.
+        // AN EMPTY ANSWER IS SAID AS ONE. The models that were already there are still there, discovery wrote
+        // nothing, so telling the reader "0 found" reads as if the table had been emptied.
         refresh.textContent = !found || !found.ok
           ? t('provider.discoverFailed')
           : (found.empty ? t('provider.discoverEmpty') : t(found.source === 'catalog' ? 'provider.discoveredCatalog' : 'provider.discovered', { n: found.count }));
@@ -197,11 +197,11 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
   /**
    * Adding a provider, with the SAME TWO PATHS the terminal offers.
    *
-   *   catalog — pick an entry from models.dev. Its base URL arrives with the entry and its wire
+   *   catalog, pick an entry from models.dev. Its base URL arrives with the entry and its wire
    *             format is detected from the SDK the catalog records, so the only thing to type
    *             is the key. The desktop had only the custom path, so adding DeepSeek meant
    *             knowing its base URL by heart.
-   *   custom  — name, base URL, protocol and key, all entered by hand.
+   *   custom, name, base URL, protocol and key, all entered by hand.
    *
    * Nothing is written until Add is pressed, in either path.
    */
@@ -215,7 +215,7 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
       b.classList.toggle('on', b.dataset.value === which);
     });
     // The catalog supplies the URL and the wire format, so those fields are hidden while it is
-    // in use — showing them filled and greyed would suggest they could be overridden.
+    // in use, showing them filled and greyed would suggest they could be overridden.
     $('#npCatalogField').hidden = which !== 'catalog';
     $('#npUrlField').hidden = which === 'catalog';
     $('#npProtocolField').hidden = which === 'catalog';
@@ -305,7 +305,7 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
       catalog: fromCatalog ? chosenEntry.id : undefined,
     });
     // Discover the models straight away, like the terminal does. Without this the provider exists
-    // but the model picker is empty until an id is typed by hand — the provider is configured and
+    // but the model picker is empty until an id is typed by hand, the provider is configured and
     // still unusable. A failure here is not fatal: a private gateway may expose no /v1/models, and
     // the provider is already written.
     const note = $('#providerNote');
@@ -340,7 +340,7 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
         baseUrl: p.baseUrl,
         protocol: p.protocol,
         // An empty key means "unchanged": writing '' would erase a working credential. An ERASE is a separate
-        // flag — the backend deletes the provider's block and writes it back without the field, which is the one
+        // flag, the backend deletes the provider's block and writes it back without the field, which is the one
         // path that removes a stored credential.
         apiKey: p.clearKey ? undefined : (p.key || undefined),
         clearKey: p.clearKey || undefined,
@@ -357,7 +357,7 @@ export function createProviderPane({ bridge, t, state, $, askConfirm, onSaved })
     //
     // `load()` above refreshes this pane only: which providers exist, and what they are called. The
     // composer's picker holds the models it was given when the window opened, so a provider added here
-    // stayed invisible there until the next launch — the one moment a user is certain it worked and sees
+    // stayed invisible there until the next launch, the one moment a user is certain it worked and sees
     // nothing new. This callback is what makes the two lists agree again.
     if (!failed && onSaved) {
       try { await onSaved(); } catch { /* the picker keeps what it has */ }

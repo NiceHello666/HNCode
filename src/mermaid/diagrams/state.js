@@ -158,7 +158,7 @@ function compositeName(body) {
     const id = takeTags(body.split('<<')[0].trim()).id;
     return id === '' || /\s/.test(id) ? null : { id, label: id };
 }
-/** `state "Label" as id` or `state id <<choice>>` — the non-composite forms. */
+/** `state "Label" as id` or `state id <<choice>>`, the non-composite forms. */
 function parseStateDecl(rest, graph) {
     if (rest === '')
         return true;

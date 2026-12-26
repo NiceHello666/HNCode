@@ -1,5 +1,5 @@
 // Edit tool: mirrors the hncode Edit tool schema & behavior.
-// Snippet-based exact replacement (old_string -> new_string), NOT a whole-file rewrite,
+// Snippet-based exact replacement, old_string -> new_string, NOT a whole-file rewrite,
 // so edits stay token-cheap (unlike kimi-code-cli's whole-file Edit).
 
 import fs from 'node:fs';
@@ -80,7 +80,7 @@ CRLF endings need those in a multi-line match.`,
     let p;
     try { p = resolvePath(args.path, ctx); } catch (e) { return e.message; }
     // A Jupyter notebook is JSON, not text: a snippet edit corrupts it. Point the
-    // model at the notebook-aware tool instead (mirrors Claude Code errorCode 5).
+    // model at the notebook-aware tool instead, mirrors Claude Code errorCode 5.
     if (String(p).toLowerCase().endsWith('.ipynb')) {
       return `Error: ${args.path} is a Jupyter notebook, and its .ipynb is JSON — a text replacement would corrupt it. Use NotebookEdit instead: \`{ path: ${JSON.stringify(args.path)}, action: "list" }\` to see the cells, then action "replace" with the cell index.`;
     }
@@ -223,7 +223,7 @@ CRLF endings need those in a multi-line match.`,
       }
       // STALENESS: the range must sit inside a region this turn actually Read and
       // that still matches. Same guarantee as the substring path, checked here
-      // directly (no old_string to search for).
+      // directly, no old_string to search for.
       const stale = checkStaleRange(p, lines, start, end, ctx);
       if (stale) return stale;
 
@@ -395,7 +395,7 @@ CRLF endings need those in a multi-line match.`,
     // Only the post-edit excerpt returned below refreshes the Read snapshot. An unrelated part of the file is not
     // made trusted merely because this replacement succeeded.
     const occurrences = replace_all ? count : 1;
-    // Publish the diff for the UI (same contract as the line-range path above).
+    // Publish the diff for the UI, same contract as the line-range path above.
     // `startLine` comes from the actual match offset, so a snippet that starts
     // mid-line or a file with repeated lines still anchors the context rows at
     // the place that was really edited.
@@ -499,7 +499,7 @@ function buildEditDiff({ fileLines, oldText, newText, startLine, filePath }) {
   // otherwise: an edit that grew the file by three shifted every context row, so the diff showed line
   // numbers that did not exist where it claimed, or repeated ones that did.
   //
-  // `net` is the number of lines the edit added (negative when it shrank the file), so every line below
+  // `net` is the number of lines the edit added, negative when it shrank the file, so every line below
   // the replaced block moves by exactly that much.
   // AN EMPTY REPLACEMENT IS ZERO LINES, NOT ONE. `''.split('\n')` is `['']`, so a deletion counted itself as
   // a one-line replacement and `net` came out 0 instead of -1: the AFTER context was then numbered as if
@@ -560,7 +560,7 @@ function nearestLineHint(content, oldStr) {
 //   1. LOCAL: the snippet being replaced still carries the exact content the caller
 //      quoted. Match already happened by value before this guard runs, so passing
 //      means the edited lines themselves are exactly what the model saw: safe.
-//   2. REGION: the snippet is ambiguous locally (or the caller wants a re-vouch), so
+//   2. REGION: the snippet is ambiguous locally, or the caller wants a re-vouch, so
 //      look for a Read region that CONTAINS the target and whose hash still matches
 //      what was Read. A whole-file Read is one such region covering every line.
 //   3. REJECT: neither tier vouches: the file moved under the caller somewhere the

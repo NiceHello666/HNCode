@@ -203,7 +203,7 @@ if (key === 'S' || key === 'm' || key === 'p') {
         const hasVal = nx !== undefined && !nx.startsWith('-');
         if (hasVal) { out[short[key]] = argv[i + 1]; i++; }
         else if (key === 'S') { out.session = true; }  // "-S" with no id => pick interactively
-        // '-m' / '-p' with no usable value: leave unset (same as a missing arg).
+        // '-m' / '-p' with no usable value: leave unset, same as a missing arg.
       } else out[short[key]] = true;
     } else {
       out.positional.push(a);
@@ -935,7 +935,7 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   // goal set from the desktop never continued past the first reply. The rules match the
   // terminal's, for the same reasons: never after a failure (that re-spends quota on a request
   // the endpoint refused), never after the user stopped it, never when a message is already
-  // queued (that IS the next turn).
+  // queued, that IS the next turn.
   // A CAP, because nobody is watching a headless run. The terminal's loop is bounded only by
   // the user clearing the goal; here a model that never clears would spend quota unattended,
   // so the run stops after this many restarts and leaves the objective set for inspection.

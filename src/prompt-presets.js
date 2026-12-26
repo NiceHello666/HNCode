@@ -228,7 +228,7 @@ Verification is the last step of every task, not an optional one: run something 
     id: 'deepseek',
     label: 'DeepSeek',
     sub: 'rules stated with their reason (evidence: DeepSeek API docs, thinking mode)',
-    // EVIDENCE: DeepSeek API docs (thinking_mode + tool_calls). Two documented facts
+    // EVIDENCE: DeepSeek API docs, thinking_mode + tool_calls. Two documented facts
     // drive this preset:
     //   1. CoT is returned in a separate `reasoning_content` field, sibling to
     //      `content`, and thinking is ON by default (effort high). So the reasoning

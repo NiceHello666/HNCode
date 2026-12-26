@@ -6,7 +6,7 @@
 // acts on is the frame the user is looking at).
 //
 // `startTUI` builds its handlers inside a closure, so the wiring is asserted at the
-// source level — the same technique stream-wiring.test.mjs uses.
+// source level, the same technique stream-wiring.test.mjs uses.
 //
 // tui.js is CRLF, so nothing below may anchor on a literal newline: function bodies are
 // cut out by brace matching instead, and every assertion is an index comparison inside
@@ -76,7 +76,7 @@ test('the tick is captured AFTER the write, not before', () => {
 test('the mouse path settles a pending frame before reading pointer geometry', () => {
   // `hitAt` reads the hitbox list and `mouseToCell` reads `_bodyScreenTop`; both are
   // produced by composeFrame. A click can land in the window between a state change and
-  // its `renderSoon()`, and the frame that paint produces can be superseded — so acting
+  // its `renderSoon()`, and the frame that paint produces can be superseded, so acting
   // on the geometry without settling it can act on a row the user never sees.
   const handle = body('handleMouse(t)');
   assert.ok(handle.includes('flushFrame()'), 'handleMouse must settle a pending frame');
@@ -94,7 +94,7 @@ test('flushFrame only paints when something is actually pending', () => {
 
 test('a hitbox dispatched directly is still settled first', () => {
   // `dispatchHit` is reached from the mouse path today, but a hitbox carries a ROW
-  // RANGE — geometry that means nothing before the frame that produced it is on screen.
+  // RANGE, geometry that means nothing before the frame that produced it is on screen.
   // Asserted here so a future direct call site cannot skip the contract.
   const dispatch = body('dispatchHit(hb)');
   assert.ok(dispatch.includes('flushFrame()'),
@@ -105,7 +105,7 @@ test('a hitbox dispatched directly is still settled first', () => {
 test('the scrollbar drag reads geometry, changes it, then paints', () => {
   // `state._sb` is the scrollbar rectangle of the frame on screen. It is only correct
   // because the mouse path settles the pending paint first, so the read has to come
-  // before the change and the repaint after it — otherwise the next drag move works
+  // before the change and the repaint after it, otherwise the next drag move works
   // from a frame that was never shown.
   const drag = body('scrollFromThumb(rowF)');
   ordered(drag, 'const sb = state._sb', 'state.scroll =', 'the geometry must be read before it is changed');

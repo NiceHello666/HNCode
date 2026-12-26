@@ -209,11 +209,11 @@ function isWideByDefault(c) {
 //
 // Default: follow the LOCALE. A CJK locale is the standard reason a terminal treats
 // EAW=A as wide, and it is the only signal available before anything is drawn: the
-// code page does not say (a UTF-8 Windows console still renders them wide), and no
+// code page does not say, a UTF-8 Windows console still renders them wide, and no
 // terminal query reports it.
 let ambiguousWide = null;   // lazily resolved so a test can set the env first
 
-/** EAW=A ranges (Unicode 15), ascending — `inRanges` binary-searches this. */
+/** EAW=A ranges (Unicode 15), ascending, `inRanges` binary-searches this. */
 const AMBIGUOUS = [
   [0x00A1, 0x00A1], [0x00A4, 0x00A4], [0x00A7, 0x00A8], [0x00AA, 0x00AA],
   [0x00AD, 0x00AE], [0x00B0, 0x00B4], [0x00B6, 0x00BA], [0x00BC, 0x00BF],
@@ -854,7 +854,7 @@ const msgTokMemo = new WeakMap();
 //
 // The memo is a WeakMap keyed on the MESSAGE OBJECT, which gives two properties for
 // free: it cannot leak (a dropped message takes its entry with it) and it cannot
-// collide (two equal messages are still two objects).
+// collide, two equal messages are still two objects.
 //
 // Correctness: the one place a stored message changes underneath us: 
 // --------------------------------------------------------------------
@@ -956,7 +956,7 @@ export class TokenLedger {
     return this.tokens;
   }
 
-  /** Forget everything — call after an in-place edit of an already-counted message. */
+  /** Forget everything, call after an in-place edit of an already-counted message. */
   reset() {
     this.tokens = 0;
     this._counted = 0;

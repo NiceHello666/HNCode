@@ -35,7 +35,7 @@ export const MIN_PANEL_LINES = 3;
  * The box's height in rows, given the terminal height.
  *
  * Mirrors kimi's `collapsedBodyLimit`: at most a THIRD of the terminal, at least
- * MIN_PANEL_LINES. Returns the TOTAL rows the box occupies (borders included), and
+ * MIN_PANEL_LINES. Returns the TOTAL rows the box occupies, borders included, and
  * 0 when there is nothing to show so the caller can skip it entirely.
  */
 export function btwPanelHeight(state, terminalRows, width) {

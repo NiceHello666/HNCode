@@ -1,7 +1,7 @@
 // Which tools generated code may reach.
 //
 // WHY THIS FILE EXISTS: PTC's callTool reaches EVERY registered tool except PTC itself and a
-// shell — a plugin's tools included, with no declaration needed. Bash stays denied because a shell
+// shell, a plugin's tools included, with no declaration needed. Bash stays denied because a shell
 // inside the sandbox would reach the whole machine. A plugin tool with `programmatic` set is just
 // an ordinary registered tool; the flag is not required.
 import test from 'node:test';

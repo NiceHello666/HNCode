@@ -2,7 +2,7 @@
 //
 // WHY THIS EXISTS: a short-circuit bug shipped in 0.6.3. `showHint` was declared inside one branch and read
 // from another, guarded by `!cur.freeText && ... showHint`. `&&` evaluates left to right, so for an ORDINARY
-// question the left side was true and the right side threw ReferenceError — and the process handler turns that
+// question the left side was true and the right side threw ReferenceError, and the process handler turns that
 // into exit(1). The whole TUI died the moment a model asked a normal question. The free-text case survived,
 // which is exactly why it passed review: the one shape that was tested was the one that did not crash.
 //
@@ -52,7 +52,7 @@ test('a free-text question renders a field and no option list', () => {
   const painted = renderQuestion({ question: 'Name it?', header: 'C', options: [], freeText: true });
   assert.match(painted, /Name it\?/, 'the question is shown');
   assert.match(painted, /type your answer/, 'the field carries its placeholder');
-  // The tab bar ALWAYS shows Other — it is a destination of its own. What must NOT be here is the
+  // The tab bar ALWAYS shows Other, it is a destination of its own. What must NOT be here is the
   // OPTION LIST: an editable row drawn as `Other:`, which would put a choice beside the field.
   assert.doesNotMatch(painted, /Other:/, 'there is no option list beside the field');
 });

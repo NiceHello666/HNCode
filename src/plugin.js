@@ -76,7 +76,7 @@ const registeredPatches = {};      // { seam: [fn] }  mixin-style patches keyed 
 //
 // `api.provide(name, value)` publishes a value under a name and `api.inject` /
 // `api.get(name)` reads it, so plugin B can build on plugin A without importing
-// its file (which would break the moment A is edited or reloaded). This is what
+// its file, which would break the moment A is edited or reloaded. This is what
 // makes `inject` load ordering meaningful: the names are the graph's edges.
 // ---------------------------------------------------------------------------
 const services = new Map();
@@ -115,7 +115,7 @@ function notice(level, text) {
   pendingNotices.push({ level, text: String(text == null ? '' : text) });
 }
 
-/** Take and clear the pending notices — the TUI drains this after loading. */
+/** Take and clear the pending notices, the TUI drains this after loading. */
 export function takePluginNotices() {
   const out = pendingNotices.slice();
   pendingNotices.length = 0;
@@ -214,7 +214,7 @@ function bumpToolGeneration() { _toolGeneration++; }
 export function pluginToolGeneration() { return _toolGeneration; }
 
 const API = {
-  // Register a new tool (same shape as built-in tool specs).
+  // Register a new tool, same shape as built-in tool specs.
   // Returns an unregister function.
   registerTool(spec) {
     if (!spec || typeof spec !== 'object' || !spec.name) {
@@ -323,7 +323,7 @@ const API = {
   get(name) { return services.get(String(name == null ? '' : name).trim()); },
   /** Whether a service is available right now. */
   has(name) { return services.has(String(name == null ? '' : name).trim()); },
-  /** Like get(), but throws when the service is missing — use it in install() when
+  /** Like get(), but throws when the service is missing, use it in install() when
    *  the plugin cannot work at all without it. */
   require(name) {
     const key = String(name == null ? '' : name).trim();
@@ -455,7 +455,7 @@ const API = {
   getConfig(key) { return _host.getConfig ? _host.getConfig(key) : undefined; },
   setConfig(key, val) { if (_host.setConfig) _host.setConfig(key, val); },
   // Persist a config value to disk so it survives restarts. The host does the
-  // actual TOML write (plugins must not import ../src). Returns true on success.
+  // actual TOML write, plugins must not import ../src. Returns true on success.
   persistConfig(key, val) {
     if (_host.persistConfig) return _host.persistConfig(key, val);
     if (_host.setConfig) { _host.setConfig(key, val); return true; } // best-effort in-memory only
@@ -849,7 +849,7 @@ export async function loadPlugins(dir, opts = {}) {
 
   // Tear the previous load down properly instead of just resetting the registries:
   // that is what lets a plugin release a timer or a child process, and what makes
-  // `loadPlugins` safe to call on a live process (the reload path).
+  // `loadPlugins` safe to call on a live process, the reload path.
   const { failed } = await unloadPlugins();
   for (const f of failed) notice('warn', f);
 
@@ -1011,7 +1011,7 @@ if (typeof installFn !== 'function') {
       // none of its tools existed.
       loadedPlugins.push({ id: c.id, name: c.name, version: c.version });
       // The notice goes to the AI output area; no console line, so it does not leak
-      // onto the terminal (the TUI owns the screen at this point).
+      // onto the terminal, the TUI owns the screen at this point.
       notice('info', `loaded ${c.name}${c.version && c.version !== '0.0.0' ? ' v' + c.version : ''}`);
     } catch (e) {
       // Undo whatever this plugin managed to register BEFORE it threw, so a broken
@@ -1069,7 +1069,7 @@ export async function runPatch(seam, ctx, base) {
 // Synchronous variant of runPatch for hot paths that cannot await (render loop,
 // header/body construction before fetch). Same chain semantics; the last built-in
 // behavior is `base`. Patches that register here must NOT be async or they will be
-// skipped (a sync seam cannot await a Promise).
+// skipped, a sync seam cannot await a Promise.
 export function runPatchSync(seam, ctx, base) {
   const arr = registeredPatches[seam];
   if (!arr || !arr.length) return typeof base === 'function' ? base(ctx) : base;

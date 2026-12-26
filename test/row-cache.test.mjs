@@ -4,8 +4,8 @@
 // ---------------
 // The TUI cached rendered rows on the message objects, and evicted by POSITION:
 // `CACHE_KEEP` counted messages from the tail. So a long session discarded the caches of
-// its oldest thousands while keeping the most recent 300 however small they were — the
-// bound tracked messages, not memory — and scrolling back re-rendered everything from
+// its oldest thousands while keeping the most recent 300 however small they were, the
+// bound tracked messages, not memory, and scrolling back re-rendered everything from
 // scratch. It also could not survive a session switch, because the message objects it
 // lived on are thrown away and rebuilt from the log, so every `--continue` and every
 // `/sessions` resume started cold.
@@ -13,10 +13,10 @@
 // Two things have to hold for the replacement to be better, and both are pinned here:
 //
 //   1. Eviction is by USE. The entries worth keeping are the ones being read, not the ones
-//      written most recently — a FIFO would evict the message you are looking at.
+//      written most recently, a FIFO would evict the message you are looking at.
 //   2. The key covers every layout input. A key that missed one would serve rows drawn
 //      for a different width or a different toggle, which is a MIS-DRAWN frame rather than
-//      a stale one — a much worse failure, and one no test of "does it hit" would catch.
+//      a stale one, a much worse failure, and one no test of "does it hit" would catch.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -117,7 +117,7 @@ test('the store is bounded', () => {
 
 test('eviction is by USE, not by age', () => {
   // The load-bearing property. A FIFO (or an insertion-ordered Map with no touch) would
-  // evict the entry that was most recently WRITTEN — which, on a transcript, is the
+  // evict the entry that was most recently WRITTEN, which, on a transcript, is the
   // message the user is looking at right now.
   resetRowCache();
   const old = key({ id: 'old' });
@@ -126,7 +126,7 @@ test('eviction is by USE, not by age', () => {
   for (let i = 0; i < ROW_CACHE_LIMIT; i++) rowCacheSet(key({ id: `n${i}` }), i);
   assert.equal(rowCacheGet(old), undefined, 'precondition: `old` was evicted for being stale');
 
-  // Now: `hot` written first, then a burst, then `hot` read — a read must save it.
+  // Now: `hot` written first, then a burst, then `hot` read, a read must save it.
   resetRowCache();
   const hot = key({ id: 'hot' });
   rowCacheSet(hot, 'hot-value');

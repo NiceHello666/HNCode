@@ -7,7 +7,7 @@
 // it bit, and none of it was visible from the TUI:
 //
 //   * a session file grew past the V8 string limit, so saving silently stopped working
-//     for an hour and a half (only a line in ~/.hncode/session-errors.log);
+//     for an hour and a half, only a line in ~/.hncode/session-errors.log;
 //   * three intact conversations became unlistable because their transcript pushed the
 //     metadata key out of the head reader's reach;
 //   * an MCP server that never connected, so its tools simply were not there;
@@ -33,7 +33,7 @@ export const SEVERITY_ORDER = ['error', 'warn', 'ok', 'info'];
 
 const MARK = { error: '✖', warn: '!', ok: '✔', info: '·' };
 
-/** One check's outcome. `fix` is the actionable half — a finding with no remedy is noise. */
+/** One check's outcome. `fix` is the actionable half, a finding with no remedy is noise. */
 function check(name, severity, detail, fix) {
   return { name, severity, detail: String(detail == null ? '' : detail), fix: fix || '' };
 }

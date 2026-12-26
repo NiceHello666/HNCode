@@ -3,20 +3,23 @@
 // prompt history with per-search dedup and cursor state separate from the
 // plain Up/Down recall (state.historyIdx).
 
-/** Open a history search seeded from the current composer text. */
+/** Open a history search seeded from the current composer text. `cursor` starts past the
+ *  newest entry so the first step moves onto it, `tried` dedups exact texts, `draft` and
+ *  `caret` are what a cancel restores. */
 export function openHistorySearch(state) {
   state.historySearch = {
     query: String(state.input || ''),
-    cursor: (state.history || []).length,        // one past the newest: stepHistorySearch moves first
+    cursor: (state.history || []).length,
     matches: [],
-    tried: new Set(),                            // exact texts already offered this search
-    draft: state.input || '',                    // composer text to restore on cancel
+    tried: new Set(),
+    draft: state.input || '',
     caret: state.caret || 0,
   };
   stepHistorySearch(state, 0);
 }
 
-/** Move the search cursor. dir>0 toward older entries, dir<0 back toward newer. */
+/** Move the search cursor. dir>0 toward older entries, dir<0 back toward newer. A text
+ *  already offered this search is skipped. */
 export function stepHistorySearch(state, dir) {
   const hs = state.historySearch;
   if (!hs) return;
@@ -25,7 +28,7 @@ export function stepHistorySearch(state, dir) {
   for (let i = hs.cursor + (dir >= 0 ? -1 : 1); i >= 0 && i < hist.length; i += (dir >= 0 ? -1 : 1)) {
     const text = String(hist[i] || '');
     if (!q || text.toLowerCase().includes(q)) {
-      if (q && hs.tried.has(text)) continue;     // already offered in this search
+      if (q && hs.tried.has(text)) continue;
       hs.cursor = i;
       hs.tried.add(text);
       state.input = text;

@@ -5,12 +5,12 @@
 // --------------------
 // Two faults, found together.
 //
-//   1. The diff was the replaced block ALONE — a quote with no surroundings. A four-line block
+//   1. The diff was the replaced block ALONE, a quote with no surroundings. A four-line block
 //      looks identical at many sites in a real file (several small functions, two nearby `}`), so
 //      neither the model nor the user could tell which one was edited, or that the edit landed
 //      where it was meant to.
 //   2. Both renderers had their own THREE-line window. Building the UI rows by splicing the
-//      context into the old/new text and handing that to the LCS differ mis-paired the lines —
+//      context into the old/new text and handing that to the LCS differ mis-paired the lines
 //      the two sides had different shapes, so five unchanged context rows came out as `-`/`+`
 //      pairs, i.e. the diff claimed the surrounding code had been deleted and re-added.
 import assert from 'node:assert/strict';
@@ -42,7 +42,7 @@ test('the tool publishes the lines around the change', async () => {
   assert.equal(diff.context.before.length, 5, 'five lines above');
   assert.equal(diff.context.after.length, 5, 'five lines below');
 
-  // The right lines, numbered as they are in the file (the change is on line 7).
+  // The right lines, numbered as they are in the file, the change is on line 7.
   assert.deepEqual(diff.context.before.map((c) => c.n), [2, 3, 4, 5, 6]);
   assert.deepEqual(diff.context.after.map((c) => c.n), [8, 9, 10, 11, 12]);
   assert.match(diff.context.before[4].text, /V6/);
@@ -94,7 +94,7 @@ test('a change near the top of the file does not invent lines above it', async (
 });
 
 test('a change near the end does not invent lines below it', async () => {
-  // The file ends with a newline, so there IS one more line (the empty one after it) — the point
+  // The file ends with a newline, so there IS one more line, the empty one after it, the point
   // is that nothing is invented beyond what the file actually holds.
   const diff = await editOnce({ count: 6, target: 6, oldString: 'const TARGET = 6;', newString: 'const TARGET = 60;' });
   assert.equal(diff.context.before.length, 5);
@@ -107,7 +107,7 @@ test('both renderers use the SAME window size', async () => {
   // Drift here is invisible until someone compares the two, so it is asserted directly: the model's tool result and
   // the screen must agree about how much context a change deserves.
   //
-  // The UI's window constant lives in src/diff.js — the renderer reads it from there — while the tool's is its own.
+  // The UI's window constant lives in src/diff.js, the renderer reads it from there, while the tool's is its own.
   const { lineDiff } = await import('../src/diff.js');
   const src = fs.readFileSync(path.resolve('src/diff.js'), 'utf8');
   const edit = fs.readFileSync(path.resolve('src/tools/edit.js'), 'utf8');

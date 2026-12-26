@@ -217,7 +217,7 @@ export function copyTextAsync(text) {
  * channel it offers for exactly this.
  *
  * SENT AS A LAST RESORT ONLY. A local terminal that honours the escape would double-write the
- * clipboard (harmless but surprising), and one that does not honour it prints base64 garbage on
+ * clipboard, harmless but surprising, and one that does not honour it prints base64 garbage on
  * screen. So the caller reaches here only after the native copy failed, and only when the session
  * smells remote: TMUX, or SSH_CONNECTION set, and not both off.
  *
@@ -366,7 +366,7 @@ function helperRun(script, timeoutMs) {
 
 // ---------------------------------------------------------------- read
 // Base64 both ways: decoding PowerShell's stdout as UTF-8 garbled non-ASCII
-// text (its pipe encoding follows the console code page), so instead of reading
+// text, its pipe encoding follows the console code page, so instead of reading
 // text we read base64 ASCII and decode it ourselves.
 function readOnce() {
   if (win()) {
@@ -420,13 +420,13 @@ export async function readText(timeoutMs = HELPER_CMD_MS) {
 // helper is unavailable do we fall back to a one-shot PowerShell.
 //
 // The probe prints a tagged result that can be parsed cheaply:
-//   F::<path>   a copied file path (one line per file)
+//   F::<path>   a copied file path, one line per file
 //   T::<base64> base64-encoded clipboard text
 //   I::<path>   a clipboard image saved to a temp png
 //   (empty)     nothing usable on the clipboard
 //
 // NOTE: no `-join` here. A backtick-n inside the JS string produced a broken
-// PowerShell expression (silently returned nothing), which made FILE pastes fall
+// PowerShell expression, silently returned nothing, which made FILE pastes fall
 // back to the slow cold spawn. Emitting one F:: line per file is simpler and
 // also supports multi-file copies.
 /**

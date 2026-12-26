@@ -20,7 +20,7 @@
 // Node API, a malformed config, or a broken plugin directory degrades to "no
 // patches / no plugins", never to "hncode won't launch".
 
-// Set once plugins have been loaded (by bootstrap or by index.js), so index.js
+// Set once plugins have been loaded, by bootstrap or by index.js, so index.js
 // does not load them a second time and trip "tool already registered".
 let pluginsLoaded = false;
 export function pluginsAlreadyLoaded() { return pluginsLoaded; }

@@ -81,7 +81,7 @@ export function headSha(cwd, short = true) {
 
 // Parsed `git status --porcelain=v1`. Each entry:
 //   { x, y, path, origPath }: x = index status, y = worktree status
-// `??` is untracked, `!!` is ignored (not reported by default here).
+// `??` is untracked, `!!` is ignored, not reported by default here.
 export function status(cwd) {
   const r = runGit(['status', '--porcelain=v1', '-z', '--untracked-files=all'], cwd);
   if (!r.ok) return { ok: false, error: r.error || r.stderr.trim() || 'git status failed', entries: [] };
@@ -303,7 +303,7 @@ export function summary(cwd) {
 }
 
 // Compact statusline info: the branch plus the working-tree diff totals.
-// Returns null when not a repo (the caller then renders nothing).
+// Returns null when not a repo, the caller then renders nothing.
 //
 // The counts come from `git diff --shortstat` run twice (unstaged + staged) so
 // the numbers describe the UNCOMMITTED work: which is what a "+12 -3" badge on

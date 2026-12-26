@@ -2,7 +2,7 @@
 //
 // THE BUG THIS PINS: `applySetting` writes every key generically (`cfg[key] = value`) and then maps the ones whose
 // field name differs. `title_display` and `auto_title` were declared in the schema but never mapped, so the file
-// changed, `cfg.title_display` changed, and `cfg.titleDisplay` — the field the frame composer reads — did not. The
+// changed, `cfg.title_display` changed, and `cfg.titleDisplay`, the field the frame composer reads, did not. The
 // setting looked like it had no effect.
 import assert from 'node:assert/strict';
 import test from 'node:test';

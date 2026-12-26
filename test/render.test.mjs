@@ -1,7 +1,7 @@
 // Rendering-equivalence tests.
 //
 // The renderer has several caches that make an incremental result STALE if their
-// validity check is wrong, and stale output is invisible in normal use — it just
+// validity check is wrong, and stale output is invisible in normal use, it just
 // shows the wrong thing. So the contract tested here is always the same shape:
 // "the optimized path must produce byte-identical output to the unoptimized one".
 //
@@ -37,7 +37,7 @@ const strip = (lines) => lines.map((l) => String(l).replace(/\x1b\[[0-9;]*m/g, '
 const FAINT = '\x1b[2m';
 const ESC = '\x1b';
 // THE BACKDROP'S DIMMED FILL. The dim is stated in COLOURS now (the fade's endpoint,
-// the page pulled darker), not in faint — a terminal that applies faint to the
+// the page pulled darker), not in faint, a terminal that applies faint to the
 // background as well made the last fade frame snap darker. `fillOf` extracts the
 // background fill a row carries.
 const DIMMED_PAGE = [0, 14, 20];   // dark theme: bg [0,18,26] toward = 0.7525
@@ -66,7 +66,7 @@ function columnsOf(row, chars) {
   return hits;
 }
 
-// True when any cell in columns [l, r] was written with faint in front of it — i.e.
+// True when any cell in columns [l, r] was written with faint in front of it, i.e.
 // whether the row carries a dim INSIDE the panel rather than only around it.
 function faintBetween(ansiRow, l, r) {
   let c = 0;
@@ -88,7 +88,7 @@ function faintBetween(ansiRow, l, r) {
 }
 
 // The panel's bounds, read from its HITBOXES rather than from glyphs. The panel has no
-// border any more, so there is nothing in the text to measure — the `pickerBody` hit is
+// border any more, so there is nothing in the text to measure, the `pickerBody` hit is
 // what defines its columns and rows, and it is the same rectangle a click uses.
 function panelBounds(frame) {
   const hits = frame.hitboxes.filter((h) => h.kind === 'pickerBody');
@@ -254,7 +254,7 @@ function fullRender(state, w, h) {
 }
 
 test('a pending tool row renders end-to-end through renderChatLines (no state ReferenceError)', () => {
-  // Regression: formatToolLine — reached via renderChatLines → messageLines —
+  // Regression: formatToolLine, reached via renderChatLines → messageLines
   // read `state.shimmerEdge` from a scope where `state` does not exist. The
   // throw happened exactly when a tool call started painting its "Using …" row,
   // and the process-level unhandledRejection handler exited the TUI silently.
@@ -272,8 +272,8 @@ test('a pending tool row renders end-to-end through renderChatLines (no state Re
 
 test('the statusline shows the git badge: branch + diff counts', () => {
   // Regression: the pushPart refactor kept BUILDING the badge but dropped
-  // `parts.push(badge)` — the branch and `+N -N` were computed and thrown away,
-  // so the statusline quietly lost its diff counts (with no error anywhere).
+  // `parts.push(badge)`, the branch and `+N -N` were computed and thrown away
+  // so the statusline quietly lost its diff counts, with no error anywhere.
   const st = stateWith(chat(3));
   st._gitInfo = { branch: 'dev', insertions: 12, deletions: 3, changed: 2 };
   const rows = strip(composeFrame(st, 100, 30).lines);
@@ -291,14 +291,14 @@ test('the statusline shows the git badge: branch + diff counts', () => {
 });
 
 test('the picker renders as a popup over the transcript, not a full-screen takeover', () => {
-  // The picker used to OWN the body: blank rows above/below and no chat at all —
+  // The picker used to OWN the body: blank rows above/below and no chat at all
   // the transcript vanished for what is often a two-item confirm. It is now a filled
   // panel painted over the chat, with click hitboxes that distinguish "inside the
   // panel" (absorbed) from "outside" (dismisses).
   //
   // The panel has NO border: its boundary is a solid BACKGROUND block. Every
-  // box-drawing glyph (`╭ ╮ ╰ ╯ ─ │`) is East Asian Ambiguous — 1 column in our width
-  // model, 2 on a CJK terminal — so a framed card was drawn wider than computed and
+  // box-drawing glyph (`╭ ╮ ╰ ╯ ─ │`) is East Asian Ambiguous, 1 column in our width
+  // model, 2 on a CJK terminal, so a framed card was drawn wider than computed and
   // the wall landed past the card's own edge.
   const st = stateWith(chat(6));
   st.picker = {
@@ -315,7 +315,7 @@ test('the picker renders as a popup over the transcript, not a full-screen takeo
   const tIdx = plain.findIndex((r) => r.includes('Pick one'));
   assert.ok(tIdx > 0, `title missing: ${JSON.stringify(plain.slice(0, 12))}`);
   assert.ok(plain.some((r) => r.includes('> Alpha')), 'the selected row renders');
-  // It hugs its content with margin — not full width.
+  // It hugs its content with margin, not full width.
   assert.ok(plain[tIdx].startsWith(' '), 'the panel is inset, not spanning the terminal');
 
   // No frame anywhere on the panel. Only the panel's OWN columns are checked: the
@@ -329,7 +329,7 @@ test('the picker renders as a popup over the transcript, not a full-screen takeo
     assert.ok(!/[╭╮╰╯│]/.test(inside), `row ${r} must have no border glyph: ${JSON.stringify(inside)}`);
   }
 
-  // The transcript stays visible AROUND the panel (this is the whole point).
+  // The transcript stays visible AROUND the panel, this is the whole point.
   const above = plain.slice(0, panelRows[0]).filter((r) => r.trim());
   assert.ok(above.length > 0, 'transcript rows stay visible above the popup');
 
@@ -339,7 +339,7 @@ test('the picker renders as a popup over the transcript, not a full-screen takeo
   assert.ok(itemHits.every((h) => h.row >= 0 && h.row < 30 && h.col1 >= h.col0));
   const kinds = frame.hitboxes.map((h) => h.kind);
   assert.ok(kinds.includes('pickerBody'), 'the panel absorbs inner clicks');
-  // hitAt/resolveHoverHit iterate BACKWARD (last registered wins), so the precise item
+  // hitAt/resolveHoverHit iterate BACKWARD, last registered wins, so the precise item
   // hits must come AFTER the row-wide panel hit to win the overlap.
   assert.ok(kinds.indexOf('pickerBody') < kinds.indexOf('pickerItem'),
     'the row-wide panel hit must be registered before the precise item hits');
@@ -376,7 +376,7 @@ test('the card covers only its own columns; the transcript beside it survives', 
       const right = plain[i].slice(b.col1 + 1);
       assert.ok(right.length === 0 || right.trim().length > 0,
         `cols=${cols} row ${i}: the panel erased the transcript to its right (${JSON.stringify(right)})`);
-      // ...and the row is still exactly the frame width (the splice preserved it).
+      // ...and the row is still exactly the frame width, the splice preserved it.
       assert.equal(visualWidth(plain[i]), cols, `cols=${cols} row ${i}: width changed`);
     }
   }
@@ -384,7 +384,7 @@ test('the card covers only its own columns; the transcript beside it survives', 
 
 test('the picker keeps the composer, the todo panel and the queue visible', () => {
   // A picker is a POPUP. The old layout treated every modal as a takeover, so
-  // opening /model dropped the composer — the box you were about to type into —
+  // opening /model dropped the composer, the box you were about to type into
   // and with it the todo panel. That is why a two-item menu felt like the app had
   // restarted: the whole bottom of the screen changed.
   //
@@ -401,7 +401,7 @@ test('the picker keeps the composer, the todo panel and the queue visible', () =
 
 test('a true takeover still replaces the composer (the picker is not the only change)', () => {
   // The counterpart to the test above, so the fix cannot be read as "stop hiding
-  // the composer" — editor/form/panel own the body and must keep hiding it.
+  // the composer", editor/form/panel own the body and must keep hiding it.
   const shapes = {
     editor: { title: 'E', hint: 'h', text: 'line one', caretRow: 0, caretCol: 0, top: 0, notice: '' },
     form: { title: 'F', fields: [{ label: 'a', value: '' }], fieldIdx: 0, type: 'openai', types: ['openai'], hideType: false, labelW: 8, hint: 'h' },
@@ -418,7 +418,7 @@ test('a true takeover still replaces the composer (the picker is not the only ch
 test('the panel composites: the rows behind it stay visible, greyed', () => {
   // `lines[row] = boxRow` painted the dialog's own blank padding over every row it
   // floats above, so the transcript under the panel was erased and replaced by
-  // spaces — a full-screen takeover wearing a border. The panel now splices: the text
+  // spaces, a full-screen takeover wearing a border. The panel now splices: the text
   // is opaque on its background, and what surrounds it keeps the transcript.
   const st = stateWith(chat(3));
   st.picker = { title: 'Pick one', items: [{ label: 'Alpha' }], sel: 0, searchable: false };
@@ -447,7 +447,7 @@ test('the panel composites: the rows behind it stay visible, greyed', () => {
 });
 
 test('every row behind the panel is greyed, and the panel keeps its own colours', () => {
-  // The panel is modal, and a modal is made by the SURROUNDINGS receding — not by the
+  // The panel is modal, and a modal is made by the SURROUNDINGS receding, not by the
   // panel going grey. Dimming the panel's interior would mute the thing the user has
   // to read and act on.
   //
@@ -471,7 +471,7 @@ test('every row behind the panel is greyed, and the panel keeps its own colours'
   // (1) The composer and the status line are part of the backdrop.
   //
   // The composer is FOUND BY ITS SURFACE, not by a border: it draws no `╭─╮` any more, so the old glyph search
-  // picked the last framed row on screen — the panel itself — and the assertion failed on a frame that was correct.
+  // picked the last framed row on screen, the panel itself, and the assertion failed on a frame that was correct.
   //
   // The surface is DIMMED here, so its colour no longer equals `C.composerBg`; what identifies it is a FILLED row
   // below the panel that the panel does not own. The status line and the context bar are the only others.
@@ -498,7 +498,7 @@ test('every row behind the panel is greyed, and the panel keeps its own colours'
   }
   assert.ok(checked >= 3, `expected several panel rows, checked ${checked}`);
 
-  // (3) A dimmed backdrop cell keeps the colour the transcript gave it — the dim is
+  // (3) A dimmed backdrop cell keeps the colour the transcript gave it, the dim is
   // PREPENDED to the cell's own style rather than replacing it. The row must be one that
   // actually carries a foreground escape; the rows immediately around a centred panel are
   // often blank padding, which carries none and would make this vacuous.
@@ -510,7 +510,7 @@ test('every row behind the panel is greyed, and the panel keeps its own colours'
   assert.ok(withText >= 0, 'some backdrop row outside the panel carries text');
   assert.ok(isDimmedFill(raw[withText]) || raw[withText].includes(FAINT), 'that backdrop row is dimmed');
   // The escapes between the dim and the foreground are allowed for: a cell can carry bold (`\x1b[1m`) as well, and
-  // the title band at the top of the frame is exactly such a cell — dim, then bold, then its colour.
+  // the title band at the top of the frame is exactly such a cell, dim, then bold, then its colour.
   const FGSRC = '\\x1b\\[(?:38;[25];[0-9;]+|9[0-7])m';
   assert.ok(new RegExp(`\\x1b\\[2m(?:\\x1b\\[[0-9;]*m)*${FGSRC}`).test(raw[withText])
     || new RegExp(`${FGSRC}(?:\\x1b\\[[0-9;]*m)*\\x1b\\[2m`).test(raw[withText])
@@ -551,7 +551,7 @@ test('an anchored popup opens at the pointer and stays inside the frame', () => 
 
 test('the panel stays visibly centred however long its content is', () => {
   // The width cap used to be `w - 2`, so a long row drove the margins to zero and
-  // the panel spanned the terminal — which stops reading as a centred popup and starts
+  // the panel spanned the terminal, which stops reading as a centred popup and starts
   // reading as a takeover. It must keep breathing room both sides.
   //
   // "Centred" allows a one-column difference: the panel is an odd number of columns
@@ -577,7 +577,7 @@ test('the panel stays visibly centred however long its content is', () => {
 
 test('every row stays exactly the terminal width with a popup open', () => {
   // The splice walks columns itself, so a miscounted wide glyph or an ANSI-aware
-  // measurement would drag the row sideways — and a row that is one column short
+  // measurement would drag the row sideways, and a row that is one column short
   // smears stale text into the frame on the next differential repaint.
   for (const cols of [40, 60, 76, 90, 120]) {
     const st = stateWith(chat(3));
@@ -592,7 +592,7 @@ test('every row stays exactly the terminal width with a popup open', () => {
 });
 
 test('the panel fully covers its own columns; no background shows inside it', () => {
-  // The panel is composited as a cell LAYER so the transcript BESIDE it survives — but
+  // The panel is composited as a cell LAYER so the transcript BESIDE it survives, but
   // the panel itself is opaque. Two things can go wrong and both are checked here:
   //
   //   * a panel row that does not cover all of its columns (the blank pad rows used to
@@ -628,7 +628,7 @@ test('the panel fully covers its own columns; no background shows inside it', ()
   // The panel's own content is intact, not overwritten by the background either.
   assert.ok(plain.some((r) => r.includes('CARDTITLE')), 'the panel title survived');
 
-  // The transcript BESIDE the panel is still there — that is what the layer is for.
+  // The transcript BESIDE the panel is still there, that is what the layer is for.
   // Asserted as "not blanked" rather than "contains digits": the row beside the panel
   // may be a chat box's border rule (`╰────`), which carries no digits at all and is
   // still perfectly good evidence that the surrounding transcript survived.
@@ -653,8 +653,8 @@ function cellStyles(ansiRow) {
       const m = /^\x1b\[[0-9;?]*[a-zA-Z]/.exec(s.slice(i));
       if (m) {
         // Only `\x1b[0m` ends the style here. This is a text helper for the comparisons
-        // below; `parseCells` — which the renderer itself uses, and which must handle both
-        // reset spellings — is not reimplemented here, because two helpers with different
+        // below; `parseCells`, which the renderer itself uses, and which must handle both
+        // reset spellings, is not reimplemented here, because two helpers with different
         // reset rules disagree about where a style run begins, and that disagreement shows
         // up as a changed cell count rather than as a colour difference.
         if (m[0] === `${ESC}[0m`) cur = '';
@@ -671,8 +671,8 @@ function cellStyles(ansiRow) {
 }
 
 // The CHARACTER at each VISUAL column of an ANSI row. Indexing the string directly is
-// wrong once the row holds CJK — a two-column glyph makes character index and column
-// part ways — and the gutter assertion is about columns, so it must not.
+// wrong once the row holds CJK, a two-column glyph makes character index and column
+// part ways, and the gutter assertion is about columns, so it must not.
 function cellChars(ansiRow) {
   const s = String(ansiRow);
   const out = [];
@@ -693,7 +693,7 @@ function cellChars(ansiRow) {
 
 test('dimming the backdrop keeps every colour it already had', () => {
   // The first dimming implementation emitted `C.dim + ch + C.reset` per cell. The
-  // reset closed each cell, so every cell after the first lost its foreground — a row of
+  // reset closed each cell, so every cell after the first lost its foreground, a row of
   // cyan user markers went grey after one character. Stripping the escapes hides this
   // completely, which is why it is pinned here on the raw string.
   //
@@ -718,7 +718,7 @@ test('dimming the backdrop keeps every colour it already had', () => {
   // The dimmed rows must still carry their text, at the same columns. The per-cell colour
   // comparison this used to make is covered, and more directly, by the scrollbar suite: it
   // asserts that the fills the bar had at full brightness are GONE from the dimmed row. That
-  // is the property that actually broke — a fill surviving the dim — and checking it here
+  // is the property that actually broke, a fill surviving the dim, and checking it here
   // too only duplicated it against a second, differently-parsed copy of the row.
   for (const r of [titleIdx - 3, titleIdx - 2]) {
     assert.ok(faintBetween(withPicker[r], 0, withPicker[r].length - 1)
@@ -744,7 +744,7 @@ test('the panel itself is NOT dimmed, and the backdrop around it is', () => {
   const titleRow = raw.find((r) => r.includes('Pick one'));
   assert.ok(!faintBetween(titleRow, b.col0, b.col1), 'the panel interior must not be dimmed');
   // The backdrop beside it: dimmed, or the modal has no focus. The column directly
-  // against the panel is the GUTTER — a deliberate blank — so the dimming is asserted
+  // against the panel is the GUTTER, a deliberate blank, so the dimming is asserted
   // one column further out, which is real backdrop.
   const styles = cellStyles(titleRow);
   const dimmedStyle = (s) => s.includes('E[2m') || /48;2;0;1[34];(?:19|20|21)m/.test(s);
@@ -761,7 +761,7 @@ test('the backdrop is dimmed on EVERY row, including a fresh session\'s blank fi
   // The regression: a transcript's blank filler rows are EMPTY strings, not runs of
   // spaces, so any pass that works in COLUMNS saw zero columns on them and did nothing.
   // The frame is only padded to full width by `fitAnsi` at the very END of composeFrame,
-  // which runs AFTER the backdrop dimming — so on a fresh session, where most of the
+  // which runs AFTER the backdrop dimming, so on a fresh session, where most of the
   // body is filler, the dimming silently skipped those rows and the modal backdrop came
   // out undimmed. That is the whole focus effect of a popup, so this is not cosmetic.
   for (const messages of [[], [{ role: 'user', text: 'hi' }]]) {
@@ -787,7 +787,7 @@ test('the backdrop is dimmed on EVERY row, including a fresh session\'s blank fi
 });
 
 test('the panel is centred on the TERMINAL, not on the transcript area', () => {
-  // It used to centre inside `origin + room` — the region left over once the composer,
+  // It used to centre inside `origin + room`, the region left over once the composer
   // todo panel and status line had taken their rows. That region is not the middle of
   // the screen, so the panel sat visibly HIGH, and the taller the bottom chrome the
   // higher it drifted.
@@ -815,7 +815,7 @@ test('the panel is centred on the TERMINAL, not on the transcript area', () => {
 
 test('every panel row covers the panel columns, whatever its content is', () => {
   // Without a frame there are no walls to line up, so the invariant becomes "every row
-  // fills the same columns with the panel background" — which is what `panelGaps`
+  // fills the same columns with the panel background", which is what `panelGaps`
   // measures, and where an under-padded row or a miscounted wide glyph would show up.
   const st = stateWith(chat(3));
   st.picker = {
@@ -835,7 +835,7 @@ test('every panel row covers the panel columns, whatever its content is', () => 
   // Every panel row is exactly as wide as the panel, whether it holds short content, a
   // long CJK label, or nothing at all. This replaces the old border-alignment check:
   // without a frame there are no walls to line up, so the invariant becomes "every row
-  // fills the same columns with the panel background" — which is what `panelGaps`
+  // fills the same columns with the panel background", which is what `panelGaps`
   // measures, and where an under-padded row or a miscounted wide glyph would show up.
   assert.deepEqual(panelGaps(frame), [], 'every panel row must cover the panel\'s columns');
 
@@ -851,7 +851,7 @@ test('a one-column gutter separates the panel from the transcript beside it', ()
   // The card composites over the transcript and its own padding sits INSIDE its box, so
   // without a gutter the last glyph before the panel lands in the column directly against
   // the panel's edge and reads as clipped by it. One blank column each side is the fix,
-  // and it has to hold on EVERY row the card covers — including the rows where the
+  // and it has to hold on EVERY row the card covers, including the rows where the
   // transcript behind it happens to be full of text.
   const st = stateWith(chat(6));
   st.picker = { title: 'Pick one', items: [{ label: 'Alpha' }], sel: 0, searchable: false };
@@ -872,8 +872,8 @@ test('blanking the gutter never shifts the row, even when a wide glyph straddles
   // (the glyph before it already covers both columns). So clearing only ONE half of a
   // pair made the row come out a column short: the half left behind stopped being
   // emitted, the blanked half emitted a single space, and everything after it slid one
-  // column to the LEFT. The visible symptom was the scrollbar — pinned to the last
-  // column — being drawn one column inward on exactly the rows where a CJK glyph
+  // column to the LEFT. The visible symptom was the scrollbar, pinned to the last
+  // column, being drawn one column inward on exactly the rows where a CJK glyph
   // straddled the gutter, which is what this pins.
   //
   // The transcript is built so wide glyphs land on the gutter column for many rows, and
@@ -898,7 +898,7 @@ test('blanking the gutter never shifts the row, even when a wide glyph straddles
 
 test('the popup never hides anything underneath it', () => {
   // The blunt version of the composite test: whatever the popup covers, the rows it
-  // covers must still carry their own content — no run of blank padding where the
+  // covers must still carry their own content, no run of blank padding where the
   // transcript used to be. Compared against the SAME state without the popup, so
   // this fails if the box ever overwrites a row instead of splicing into it.
   const base = stateWith(chat(4));
@@ -916,7 +916,7 @@ test('the popup never hides anything underneath it', () => {
 test('scrolling does not change what is rendered (metrics memo is transparent)', () => {
   // The memo skips pass 1 (the row-count walk) when the transcript is unchanged.
   // A scroll changes only the viewport, so the output must match a full recompute
-  // exactly — a stale rowStart would splice the wrong rows together.
+  // exactly, a stale rowStart would splice the wrong rows together.
   for (const scroll of [0, 1, 100, 5000, 999999]) {
     for (const spin of [0, 3]) {
       const st = stateWith(chat(30));

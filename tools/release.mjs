@@ -3,7 +3,7 @@
  * The whole release, in the order the pieces depend on each other.
  *
  *   1. the CLI's version is the source of truth; the GUI copies it
- *   2. the GUI is BUILT first — a broken build must not leave a published npm package behind
+ *   2. the GUI is BUILT first, a broken build must not leave a published npm package behind
  *   3. the installer and its update manifest are uploaded to the release the updater points at
  *   4. only then is the CLI published to npm
  *

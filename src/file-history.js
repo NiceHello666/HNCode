@@ -107,7 +107,7 @@ export function beginTurn(sessionId) {
 // called immediately before the agent writes, so what is captured is the state
 // before any of this turn's changes.
 //
-// Returns true when a backup was taken (or already existed for this turn).
+// Returns true when a backup was taken, or already existed for this turn.
 export function recordBeforeWrite(sessionId, filePath) {
   const abs = path.resolve(filePath);
   const doc = readIndex(sessionId);

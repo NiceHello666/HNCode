@@ -1,6 +1,6 @@
 // /hooks is a REFERENCE: it lists every event the core emits, not only the ones with something configured.
 //
-// WHY: with an empty config the old panel printed one line — "No hooks configured." — and two file paths, leaving
+// WHY: with an empty config the old panel printed one line, "No hooks configured.", and two file paths, leaving
 // the whole screen blank. A reader could not tell what events existed, so the panel did not answer the question
 // that made them open it. Claude Code's /hooks lists the full set; this pins that behaviour.
 import assert from 'node:assert/strict';

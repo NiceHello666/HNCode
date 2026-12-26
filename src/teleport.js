@@ -99,7 +99,7 @@ export function rewriteWorkspace(session, from, to) {
  */
 function replaceInString(text, oldPath, newPath) {
   const normText = norm(text);
-  // The whole-string case is by far the most common (a path ARGUMENT). The tail may
+  // The whole-string case is by far the most common, a path ARGUMENT. The tail may
   // carry a trailing separator the normalisation removed, which is dropped with it:
   // `D:\old\proj\` becomes the new path, not the new path plus a stray slash.
   if (normText === oldPath) return toStyle(newPath);

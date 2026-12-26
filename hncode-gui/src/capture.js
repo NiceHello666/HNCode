@@ -84,8 +84,8 @@ export function createCapture({ t, $, state, saveImage, exportMd }) {
       await exportMd(rows, ($('#convoTitle').textContent || '').trim());
     } else {
       // The main process screenshots a hidden window that renders these rows through the SAME
-      // code the transcript uses, so the picture is the conversation as it looks — bubbles,
-      // markdown, tool cards — instead of a redrawing that only shares the text.
+      // code the transcript uses, so the picture is the conversation as it looks, bubbles
+      // markdown, tool cards, instead of a redrawing that only shares the text.
       await saveImage(rows);
     }
     close();

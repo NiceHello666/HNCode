@@ -2,7 +2,7 @@
 //
 // WHY A TEST FOR PALETTES
 // -----------------------
-// A theme that omits a field does not fail — `setTheme` guards each assignment, so the
+// A theme that omits a field does not fail, `setTheme` guards each assignment, so the
 // missing colour silently stays whatever the PREVIOUSLY applied theme put there. That makes
 // a half-specified theme look correct until you happen to switch away from one specific
 // theme, which is the worst way for it to fail. These assertions are about coverage and
@@ -35,7 +35,7 @@ test('every theme applies and leaves the palette fully set', () => {
 
 test('every theme defines every field', () => {
   // Read the TABLE, not `C`: `C` is the applied palette, so a field that was never set
-  // reads as whatever the previously applied theme left there — the very bug this catches.
+  // reads as whatever the previously applied theme left there, the very bug this catches.
   // `THEMES` is not exported, so the source is parsed; the assertion is about the text.
   const src = readFileSync(new URL('../src/colors.js', import.meta.url), 'utf8');
   const body = /^const THEMES = \{([\s\S]*?)\n\};/m.exec(src);
@@ -53,7 +53,7 @@ test('every theme defines every field', () => {
 
 test('no two palettes are the same', () => {
   // A duplicate is a theme the user can pick and see no change. `auto` is excluded because
-  // it RESOLVES to light or dark — on a dark terminal it IS dark, by design.
+  // it RESOLVES to light or dark, on a dark terminal it IS dark, by design.
   const seen = new Map();
   for (const name of colors.THEME_NAMES) {
     if (name === 'auto') continue;
@@ -111,7 +111,7 @@ test('/settings offers exactly the themes that exist', () => {
 });
 
 test('currentTheme reports the CONCRETE theme auto resolved to', () => {
-  // The render cache keys on this, so `auto` has to report the palette actually in force —
+  // The render cache keys on this, so `auto` has to report the palette actually in force
   // reporting `auto` would make a light/dark switch look like no change at all.
   colors.setLightBackground(false);
   colors.setTheme('auto');

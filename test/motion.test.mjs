@@ -2,7 +2,7 @@
 // their wiring into state and config.
 //
 // Why these are tested separately: each is a visual change that no existing
-// transcript test catches — a reduced-motion mode that still rotates, or a sweep that
+// transcript test catches, a reduced-motion mode that still rotates, or a sweep that
 // slams to full on its leading edge, would look wrong in a way `node --check` and the
 // layout tests cannot see.
 
@@ -39,7 +39,7 @@ test('reduced motion is OFF by default', () => {
 });
 
 test('reduced motion reads from state, then config, then the environment', () => {
-  // State wins (it is what /reduced-motion writes).
+  // State wins, it is what /reduced-motion writes.
   assert.equal(reducedMotionOn(stateFor({ reducedMotion: true, cfg: { reducedMotion: false } })), true);
   assert.equal(reducedMotionOn(stateFor({ reducedMotion: false, cfg: { reducedMotion: true } })), false);
   // Config is next.
@@ -63,7 +63,7 @@ test('a reduced-motion spinner is a constant dot, never a rotating braille glyph
   for (let tick = 0; tick < 40; tick++) {
     glyphs.add(spinnerFrame({ ...st, spin: tick }).glyph);
   }
-  // Over a full cycle, exactly ONE glyph — the dot. The rotating braille would cycle
+  // Over a full cycle, exactly ONE glyph, the dot. The rotating braille would cycle
   // through ten.
   assert.deepEqual([...glyphs], ['●']);
 });
@@ -71,7 +71,7 @@ test('a reduced-motion spinner is a constant dot, never a rotating braille glyph
 test('the dot breathes: it is dim for roughly half the cycle and lit for the other', () => {
   const st = stateFor({ cfg: { reducedMotion: true } });
   // The cycle is 2000ms and the tick is 80ms, so 25 ticks per HALF (lit then dim).
-  // Tick 30 is firmly in the dim half — far enough from either boundary that the
+  // Tick 30 is firmly in the dim half, far enough from either boundary that the
   // test is not fragile against minor timing changes.
   assert.equal(spinnerFrame({ ...st, spin: 0 }).dim, false);
   assert.equal(spinnerFrame({ ...st, spin: 30 }).dim, true, 'second half of the cycle is dim');
@@ -112,7 +112,7 @@ test('cosine and linear differ only in the shape of the ramp', () => {
   const mid = -half / 2;
   const c = sweepSettle(mid, half, 'cosine');
   const l = sweepSettle(mid, half, 'linear');
-  // Linear is exactly halfway at the midpoint; cosine is not (that is the point of it).
+  // Linear is exactly halfway at the midpoint; cosine is not, that is the point of it.
   assert.ok(Math.abs(l - 0.5) < 1e-9, `linear midpoint should be 0.5, got ${l}`);
   assert.notEqual(c, l, 'the two edges must differ');
   // Both agree on the two ends.
@@ -140,10 +140,10 @@ test('the transition is smooth: no step larger than a third of the range', () =>
 
 test('framesPerChar grows with the half-sweep and is bounded by it', () => {
   // The measure that decides whether a sweep reads as a fade. It approaches ticks/2
-  // as the band grows, so the tick count alone caps the smoothness — which is why the
+  // as the band grows, so the tick count alone caps the smoothness, which is why the
   // parameter has to be checked rather than eyeballed.
   assert.ok(framesPerChar(10) >= 3, `a 10-char row must get 3+ frames, got ${framesPerChar(10).toFixed(2)}`);
-  // The OLD 6-tick setting gave 2.0 frames — a snap, and the reason the animation
+  // The OLD 6-tick setting gave 2.0 frames, a snap, and the reason the animation
   // looked wrong. The new setting must be strictly smoother.
   assert.ok(framesPerChar(10, 6) <= 2.1, `the old 6-tick setting was a snap, got ${framesPerChar(10, 6).toFixed(2)}`);
   assert.ok(framesPerChar(10) > framesPerChar(10, 6), 'the new setting must be smoother than the old');
@@ -197,12 +197,12 @@ test('a pending tool row animates and stops once the tool finishes', async () =>
   assert.ok(/\x1b\[/.test(line), 'the pending name carries colour escapes (it is animating)');
 
   // The light takes its phase from the WALL CLOCK, so the row animates as time passes rather than as
-  // `spin` advances. Sampling in a tight loop would therefore see one render and prove nothing — an
+  // `spin` advances. Sampling in a tight loop would therefore see one render and prove nothing, an
   // earlier version varied `spin` and failed for exactly that reason once the phase moved to real time.
   //
   // The sampling must also be dense enough for the CYCLE, which is short: `Bash` is four characters, so
   // its light crosses in 0.18s and rests 0.5s. Sampling every 60ms over eight iterations took in nearly
-  // a whole second but could easily miss the crossing entirely — that is a test measuring its own
+  // a whole second but could easily miss the crossing entirely, that is a test measuring its own
   // aliasing, not the animation. One sample per animation FRAME covers the crossing by construction.
   const renders = new Set();
   const frames = Math.ceil(cycleMs(4) / FRAME_MS);
@@ -223,7 +223,7 @@ test('a pending tool row animates and stops once the tool finishes', async () =>
 
 test('formatToolLine survives with no state in scope (regression)', () => {
   // formatToolLine used to read `state.shimmerEdge` directly, but it is a
-  // module-level function — `state` only exists inside startTUI's closure. The
+  // module-level function, `state` only exists inside startTUI's closure. The
   // ReferenceError fired the moment an agent tool call painted its first "Using …"
   // row, surfaced as an unhandledRejection, and the process handler exited the whole
   // TUI with no visible error. The edge is a parameter now, like spin/pulseStart.
@@ -238,7 +238,7 @@ test('the edge option changes the sweep shape', async () => {
   // It used to render 40 frames of each edge and require them to differ. That held only while the light
   // slid continuously, so some sample straddled a colour boundary in the 256-colour palette. The light now
   // steps one character at a time, so a sweep has far fewer positions and the sampled frames came out
-  // identical — a palette artefact, not a change in behaviour. Asserting the rendered frame would make the
+  // identical, a palette artefact, not a change in behaviour. Asserting the rendered frame would make the
   // test depend on where the samples happen to land.
   const n = 13;
   const BAND = bandCharsFor(n) / n;
@@ -294,7 +294,7 @@ test('the start animation is 0.125s of typing and 0.125s of colour', () => {
   // both phases would be slow and flaky for a property that is two constants and one comparison.
   //
   // THE CUTOFF IS THE THING THAT BREAKS. It used to be its own literal (`>= 1000`) beside a separate
-  // `DUR`, so halving one alone left the preview exiting at the wrong moment — either cutting the colour
+  // `DUR`, so halving one alone left the preview exiting at the wrong moment, either cutting the colour
   // sweep short or painting frames of the pulse while `startAnim` was still set.
   const source = fs.readFileSync(new URL('../src/tui.js', import.meta.url), 'utf8');
   const a = source.indexOf('// ---- turn-start animation ----');

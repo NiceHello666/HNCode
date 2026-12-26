@@ -1,4 +1,4 @@
-// Paste-burst state machine (ported from codex-rust paste_burst.rs).
+// Paste-burst state machine, ported from codex-rust paste_burst.rs.
 // Windows terminals without bracketed paste deliver a paste as a rapid stream of
 // Char/Enter/Tab key events; this buffers the burst and flushes it as one paste
 // so Enter inside it becomes a newline instead of a submit.
@@ -8,24 +8,28 @@ export const PASTE_BURST_MIN_CHARS = 3;
 export const PASTE_ENTER_SUPPRESS_WINDOW_MS = 120;
 // Two plain chars faster than this begin a burst.
 export const PASTE_BURST_CHAR_INTERVAL_MS = 8;
-// Idle time that ends an active burst (longer than the interval: terminal pacing jitters).
+// Idle time that ends an active burst, longer than the interval: terminal pacing jitters.
 export const PASTE_BURST_ACTIVE_IDLE_TIMEOUT_MS = 60;
 
+/** What the caller does with one key: BEGIN starts buffering and the caller retro-grabs
+ *  recent chars, APPEND puts the char in the buffer, HOLD saves a first fast char that
+ *  must not be committed yet, COMMIT is an ordinary insert. */
 const DECISION = {
-  BEGIN: 'begin',           // start buffering; caller must retro-grab recent chars
-  APPEND: 'append',         // burst active; char goes into the buffer
-  HOLD: 'hold',             // first fast char saved; caller must not commit it yet
-  COMMIT: null,             // not a paste; caller inserts normally
+  BEGIN: 'begin',
+  APPEND: 'append',
+  HOLD: 'hold',
+  COMMIT: null,
 };
 
 export class PasteBurst {
+  /** `pendingFirst` is the held first fast char, `{ ch, at }`. */
   constructor() {
     this.lastCharAt = 0;
     this.burstCount = 0;
     this.suppressUntil = 0;
     this.buffer = '';
     this.active = false;
-    this.pendingFirst = null; // { ch, at }
+    this.pendingFirst = null;
   }
 
   _note(now) {

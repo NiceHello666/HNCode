@@ -3,7 +3,7 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // `/team msg <name> <text>` wrote the message and the team never appeared to answer. The reply WAS
-// written — to `team-lead`'s inbox — but the only reader of that inbox was `formatLeadInbox`, called at
+// written, to `team-lead`'s inbox, but the only reader of that inbox was `formatLeadInbox`, called at
 // the START of a turn. So the sequence was:
 //
 //   the person sends an instruction  -> the member is woken and replies -> the reply lands on disk
@@ -12,8 +12,8 @@
 // From the user's side that is indistinguishable from a dead team, and no amount of formatting or
 // hiding makes it better: the conversation IS what they asked to see.
 //
-// The fix is a callback. `SendMessage` writes the mailbox as before — that file is still the source of
-// truth, and still what `formatLeadInbox` delivers at the next turn — and ADDITIONALLY calls
+// The fix is a callback. `SendMessage` writes the mailbox as before, that file is still the source of
+// truth, and still what `formatLeadInbox` delivers at the next turn, and ADDITIONALLY calls
 // `ctx.onLeadMail`, which the TUI turns into a transcript row as it happens.
 //
 // What is pinned here is the WIRING, because every link of it fails silently: a missing callback
@@ -86,7 +86,7 @@ test('the TUI turns it into a transcript row, in full', () => {
   // The row is the point: a notice alone scrolls away and is truncated.
   assert.match(body, /addChat\(/, 'the message becomes a chat row');
   // AND IT MUST BE THE IN-SCOPE `addChat`, not `viewCur.addChat`. `viewCur` is a local of `runTurn`,
-  // and `spawnTeammates` lives inside `startTUI` — reading it there threw
+  // and `spawnTeammates` lives inside `startTUI`, reading it there threw
   // "viewCur is not defined" from inside the tool relay, which reached unhandledRejection and killed
   // the TUI mid-turn. `node --check` cannot see it: the reference is syntactically valid.
   assert.doesNotMatch(body, /viewCur\.addChat/, 'and the in-scope addChat, not runTurn\'s viewCur');
@@ -99,7 +99,7 @@ test('the TUI turns it into a transcript row, in full', () => {
 
 test('the notice names the sender and stays short', () => {
   // The transcript may be scrolled away; the notice is the interruption. It is a POINTER, so a short
-  // version is right here — unlike the transcript row, which is the message itself.
+  // version is right here, unlike the transcript row, which is the message itself.
   const at = tuiSrc.indexOf('onLeadMail: (mail) =>');
   const body = tuiSrc.slice(at, at + 3000);
   assert.match(body, /notice\(`\$\{mail\.from\}/, 'the notice leads with the sender');

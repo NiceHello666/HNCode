@@ -1,4 +1,4 @@
-// Composer undo stack (kimi-code undo-stack.ts port).
+// Composer undo stack, kimi-code undo-stack.ts port.
 // structuredClone snapshots pushed before each mutating edit; a single undo
 // pops the most recent snapshot back into the composer.
 

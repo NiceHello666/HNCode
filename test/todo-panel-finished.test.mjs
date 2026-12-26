@@ -3,17 +3,17 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // The panel shows what is LEFT to do. Once every item is done it has stopped being that, and it costs
-// four or more rows of a panel that can never change again — while a session that runs several plans
+// four or more rows of a panel that can never change again, while a session that runs several plans
 // accumulates one dead list per plan, because each stays until the model sends the next one.
 //
 // HIDING IS NOT ENOUGH. The first version only stopped drawing the panel. The array survived, so a
 // completed plan was persisted with the session, handed back to the model as `cfg.todoState` on the next
-// turn, and restored on resume — three places describing finished work as current. The list is now
+// turn, and restored on resume, three places describing finished work as current. The list is now
 // dropped at the two points it can enter: the model's update, and a session restore.
 //
 // TWO CALLERS MUST AGREE. `todoPanelHeight` reserves rows in the layout and `renderTodoPanel` draws
 // them; both ask `todoListFinished`. If they ever disagreed the frame would reserve three rows and draw
-// none, or draw rows into space the layout gave to something else — either way every row below the panel
+// none, or draw rows into space the layout gave to something else, either way every row below the panel
 // shifts, and the bug reads as a rendering glitch rather than as a stale panel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -113,7 +113,7 @@ test('nothing of the panel is drawn once the list is finished', () => {
 test('the space the panel gives up goes to the content above it', () => {
   // The measurable consequence, and the reason the height and the renderer must agree.
   //
-  // THE CONTENT IS TOP-ALIGNED, so the panel disappearing does not MOVE it — the panel is drawn under the
+  // THE CONTENT IS TOP-ALIGNED, so the panel disappearing does not MOVE it, the panel is drawn under the
   // transcript, so what changes is how much of the transcript is visible and where the composer sits. Measuring
   // the chat's row therefore measures nothing now; what the reclaimed height buys is the next line of output.
   const frameWith = (statuses, chat) => {
@@ -149,7 +149,7 @@ test('the space the panel gives up goes to the content above it', () => {
 
 test('todosAllComplete is the array form of the same question', () => {
   // Two representations, one rule. The array form is what the update path needs, because at that point
-  // there is no `state` yet — only the list the model just sent.
+  // there is no `state` yet, only the list the model just sent.
   const done = ['done', 'done'].map((s, i) => ({ title: `t${i}`, status: s }));
   assert.equal(todosAllComplete(done), true);
   assert.equal(todosAllComplete(['done', 'pending'].map((s, i) => ({ title: `t${i}`, status: s }))), false);

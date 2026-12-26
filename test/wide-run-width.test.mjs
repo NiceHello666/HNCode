@@ -1,7 +1,7 @@
 // The bytes the terminal receives must occupy exactly the columns the grid holds.
 //
 // A wide glyph takes two columns in the grid and two in the terminal, so the two have to
-// agree on WHICH glyphs are wide — and a run has to start on a character's FIRST half
+// agree on WHICH glyphs are wide, and a run has to start on a character's FIRST half
 // rather than on the spacer beside it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,7 +46,7 @@ test('a row with wide characters is written at exactly its own width', () => {
   paintRows(screen, [row], stylePool);
 
   const plain = firstRow(diffScreens(null, screen, [], {}));
-  // The row is padded to the full width, so the written run is exactly that wide — a run
+  // The row is padded to the full width, so the written run is exactly that wide, a run
   // narrower than the row would leave the previous frame's characters showing.
   assert.equal(writtenWidth(plain), W,
     `the written run fills the row: ${writtenWidth(plain)} vs ${W}`);
@@ -75,7 +75,7 @@ test('a run that starts in the second half of a wide character still lands right
 
   const plain = firstRow(diffScreens(a, b, [], {}));
   // A RUN STARTS AT A GLYPH'S FIRST HALF, NOT AT THE UNCHANGED TEXT BEFORE IT. The diff repaints
-  // the changed span only, so a row's leading `中文` stays on screen instead of being rewritten —
+  // the changed span only, so a row's leading `中文` stays on screen instead of being rewritten
   // what the test has to prove is that the span BEGINS on a whole glyph and that everything from
   // there to the end reads correctly, not that the whole row was resent.
   assert.ok(after.endsWith(plain.trimEnd()),

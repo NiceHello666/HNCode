@@ -66,7 +66,7 @@ export function hyperlinkText(s) {
   let at = 0;
   for (const sp of spans) {
     out += str.slice(at, sp.start);
-    // The plain text inside the link STAYS as it is (possibly ANSI-coloured); only the OSC 8
+    // The plain text inside the link STAYS as it is, possibly ANSI-coloured; only the OSC 8
     // wrapper is added. `\x1b]8;;URL\x1b\\` opens, `\x1b]8;;\x1b\\` closes: the ST terminator,
     // which every terminal that implements OSC 8 accepts.
     out += `\x1b]8;;${sp.url}\x1b\\` + str.slice(sp.start, sp.end) + `\x1b]8;;\x1b\\`;

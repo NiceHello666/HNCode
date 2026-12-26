@@ -6,8 +6,8 @@
 // ---------------
 // `src/term-caps.js` has parser unit tests and `term-caps.test.mjs` passes whether or
 // not the TUI does anything with the result. The entire value of asking the terminal is
-// in the wiring — the synchronized-output wrapper, the Kitty keyboard sequence, and the
-// theme that has to match the terminal's background — so this runs the real startup
+// in the wiring, the synchronized-output wrapper, the Kitty keyboard sequence, and the
+// theme that has to match the terminal's background, so this runs the real startup
 // against a scripted terminal that answers the queries, then reads back what was
 // actually written to stdout.
 //

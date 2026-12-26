@@ -3,7 +3,7 @@
 //   node tools/check_row_cache.mjs
 //
 // `row-cache.test.mjs` proves the store is bounded and keyed correctly. It cannot prove
-// the TUI USES it, and the failure mode for a cache is to be correct and unused — which
+// the TUI USES it, and the failure mode for a cache is to be correct and unused, which
 // looks exactly like success in a unit test. So this drives the real renderer over a
 // transcript larger than the local-cache window and measures what actually happened.
 //

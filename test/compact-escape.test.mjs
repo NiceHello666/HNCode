@@ -2,7 +2,7 @@
 //
 // WHAT BROKE
 // ----------
-// `/compact` sets `state.running` while it summarises, but it has NO agent — the summariser
+// `/compact` sets `state.running` while it summarises, but it has NO agent, the summariser
 // is its own one-shot LLM request. Two escape branches exist for a running state, and the
 // earlier one required `state.agent`:
 //
@@ -13,7 +13,7 @@
 //   if (t.key === 'escape' && state.running && …) { if (state.agent) interrupt(); return; }
 //
 // Inside that branch `state.agent` was null, nothing was interrupted, and it returned
-// having done NOTHING. Esc was dead for the whole summariser round trip — the operation a
+// having done NOTHING. Esc was dead for the whole summariser round trip, the operation a
 // user most wants to stop, since it can take a minute on a long history.
 //
 // The fix: that branch also aborts the summariser and sets the flag the /compact handler

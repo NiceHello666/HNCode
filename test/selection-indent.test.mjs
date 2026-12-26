@@ -2,14 +2,14 @@
 //
 // WHY THIS FILE EXISTS
 // --------------------
-// Every chat row is drawn with one column of left margin — the `PAD` the renderer prepends — so a drag
+// Every chat row is drawn with one column of left margin, the `PAD` the renderer prepends, so a drag
 // that begins at the left edge of the text paints that space too. Copying a reply then puts a leading
 // space on the clipboard, on every line of a multi-paragraph answer.
 //
 // THE RULE IS ONE COLUMN, ALWAYS. An earlier attempt measured a per-row "indent width" and skipped all
 // of it: a tool row's ` ● ` bullet, a user box's `│ > ` wall. That was wrong, and the tests below say so.
 // Those columns are part of what the row DRAWS, and a selection beginning on one of them is a selection
-// the user made deliberately. The margin is different only because it is not content at all — so the
+// the user made deliberately. The margin is different only because it is not content at all, so the
 // rule is "column 0 is never selection", applied to every row whatever sits there.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +39,7 @@ function selectedColumns(row) {
   const pageRgb = page ? [Number(page[1]), Number(page[2]), Number(page[3])] : [0, 0, 0];
   const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
   // THE SELECTION IS THE NEAREST ANCHOR, not "anything within a distance". Every row now carries the PAGE
-  // colour as its base, and a selection blended over the page sits only ~15 away from the plain selection —
+  // colour as its base, and a selection blended over the page sits only ~15 away from the plain selection
   // closer to it than a fixed threshold can distinguish from the page itself. Comparing the two distances is
   // what tells them apart: a cell is selected when it is nearer the selection colour than the page.
   const isSel = (rgb) => {
@@ -68,7 +68,7 @@ function selectedColumns(row) {
  * Render one message under a selection, and hand back the line matching `re`.
  *
  * The selection is placed on the row the message ACTUALLY lands on, found first. A user message is
- * drawn in a box, so its content row is several rows down — anchoring every case at row 0 selected
+ * drawn in a box, so its content row is several rows down, anchoring every case at row 0 selected
  * nothing for it, and the assertion then read as a failure of the rule rather than of the test.
  *
  * One row only: a cross-row drag makes `c1` infinite, which is a separate case where a zero-width
@@ -84,7 +84,7 @@ function rowFor(msg, re, { col0 = 0, col1 = 50 } = {}) {
   const screenRow = bare.findIndex((l) => re.test(strip(l)));
   assert.ok(screenRow >= 0, `the row matching ${re} is present`);
 
-  // The TRANSCRIPT row carrying that text — found from the same rows the painter sees, because a
+  // The TRANSCRIPT row carrying that text, found from the same rows the painter sees, because a
   // message's rows are not one-to-one with messages: a user message is a three-row box whose content
   // sits on row 1. Selecting row 0 highlighted the top border and left the text alone, which read as a
   // broken rule rather than a mis-targeted test.
@@ -124,7 +124,7 @@ test('the rest of the text is still fully selectable', () => {
 
 test('ONE column is skipped, not the row\'s whole indent', () => {
   // The correction. A tool row is drawn as ` ● Used Bash (…)`: the margin is column 0, the bullet is
-  // column 1. Skipping the bullet as well — which the first attempt did, by measuring the row's prefix —
+  // column 1. Skipping the bullet as well, which the first attempt did, by measuring the row's prefix
   // silently drops a character the user dragged across.
   const row = rowFor(
     { role: 'tool', toolName: 'Bash', toolArgs: { command: 'ls' }, pending: false },

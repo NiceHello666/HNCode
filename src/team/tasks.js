@@ -7,7 +7,7 @@
 // The list is what members read to decide what to do next: "is anything unclaimed", "am I
 // blocking someone". That question spans the whole list, so keeping it in one file makes the
 // common read a single parse instead of a directory walk with a parse per entry. A team's list
-// is small (tens of entries); it is not a work queue with thousands of items.
+// is small, tens of entries; it is not a work queue with thousands of items.
 //
 // CLAIMING IS A COMPARE-AND-SWAP
 // ------------------------------

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { isFailureResult, failureReason } from '../src/tool-status.js';
 
 test('a refused Edit is a failure', () => {
-  // The exact shape Edit returns when its staleness guard fires — this is the one the desktop's
+  // The exact shape Edit returns when its staleness guard fires, this is the one the desktop's
   // own regex used to miss, so the card showed a green dot over text saying it refused.
   assert.equal(isFailureResult('Edit rejected: read the file first', 'Edit'), true);
 });

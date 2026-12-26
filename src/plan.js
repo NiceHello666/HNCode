@@ -50,9 +50,9 @@ export function filesReferenced(plan) {
     found.push(p);
   };
 
-  // 1. backticked spans (the prompt asks for files in backticks)
+  // 1. backticked spans, the prompt asks for files in backticks
   for (const m of text.matchAll(/`([^`\n]+)`/g)) push(m[1]);
-  // 2. bare tokens that look like paths (covers un-backticked mentions)
+  // 2. bare tokens that look like paths, covers un-backticked mentions
   for (const m of text.matchAll(/(?:^|[\s(])((?:[\w.@-]+\/)+[\w.@-]+|\b[\w.-]+\.[a-z0-9]{1,8}\b)/gi)) push(m[1]);
   return found;
 }

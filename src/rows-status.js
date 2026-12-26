@@ -37,7 +37,7 @@ export function compactionRows(msg, width, expanded, spin) {
     head = bullet + col(uiText('Compaction complete'), C.green + C.bold) + detail + hint;
   } else if (canceled) {
     // TWO paths reach this card: the user interrupted (no reason), and the summariser
-    // itself failed (reason carried). A failure must not read as the user's own action.
+    // itself failed, reason carried. A failure must not read as the user's own action.
     const failed = !!msg.reason;
     head = bullet
       + col(uiText(failed ? 'Compaction failed' : 'Compaction cancelled'), (failed ? C.orange : C.yellow) + C.bold)

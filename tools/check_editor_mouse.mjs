@@ -1,4 +1,4 @@
-// Drive the REAL editor: open it, type, drag across the text with the mouse, and check the selection appears —
+// Drive the REAL editor: open it, type, drag across the text with the mouse, and check the selection appears
 // then right-click and check the menu offers Copy / Cut / Paste / Select all.
 //
 // The handlers live inside `startTUI`, so nothing here can call them directly: the only honest test pushes

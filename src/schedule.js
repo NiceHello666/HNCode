@@ -358,7 +358,7 @@ export function markRun(schedule, ids, minuteKey) {
 // disk, a session closed and reopened within the same minute would fire the entry a
 // second time.
 
-/** Where the run history lives — beside the config, so a test HOME gets its own. */
+/** Where the run history lives, beside the config, so a test HOME gets its own. */
 export function historyFile(configFile) {
   return path.join(path.dirname(String(configFile)), 'schedule-state.json');
 }
@@ -380,7 +380,7 @@ export function writeHistory(configFile, history) {
   } catch { return false; }
 }
 
-/** `2026-9-30T9:5` — LOCAL time, since a cron expression is local by definition. */
+/** `2026-9-30T9:5`, LOCAL time, since a cron expression is local by definition. */
 export function minuteKeyOf(d) {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}T${d.getHours()}:${d.getMinutes()}`;
 }
@@ -407,7 +407,7 @@ export function dueWithHistory(schedule, history, now) {
   return out;
 }
 
-/** Panel lines for /schedule — history included when it is available. */
+/** Panel lines for /schedule, history included when it is available. */
 export function describeSchedules(schedule, history) {
   const rows = listSchedules(schedule);
   if (!rows.length) {

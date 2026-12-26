@@ -66,7 +66,7 @@ export function experimentState(cfg, env = process.env) {
   return out;
 }
 
-/** Just the enabled names, sorted — what a panel or a log line shows. */
+/** Just the enabled names, sorted, what a panel or a log line shows. */
 export function enabledExperiments(cfg, env) {
   const st = experimentState(cfg, env);
   return Object.keys(st).filter((k) => st[k]).sort();
@@ -77,7 +77,7 @@ export function enabledExperiments(cfg, env) {
  *
  * Written as a pure function of (current, changes) so the caller does not have to
  * know how the config is shaped, and so the "turn one off" direction is testable:
- * an explicit `false` is KEPT (it records a deliberate choice), while an unknown
+ * an explicit `false` is KEPT, it records a deliberate choice, while an unknown
  * name is dropped rather than written into the file.
  */
 export function mergeExperiments(current, changes) {

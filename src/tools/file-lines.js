@@ -1,5 +1,5 @@
 // FileLines tool: reports how many lines a file has. Line count ONLY: it never
-// returns file content (use Read for that). This lets an agent size a file
+// returns file content, use Read for that. This lets an agent size a file
 // cheaply before deciding whether/where to Read it.
 
 import fs from 'node:fs';

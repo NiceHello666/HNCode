@@ -4,7 +4,7 @@
 // --------------------
 // `undo` cuts the message list back to just before the chosen prompt and filters the transcript and shell history
 // to match. The filter was `Number(ev.anchor) < cutAt`, and `Number(undefined)` is NaN: every comparison against
-// NaN is false, so an event that carried no anchor at all was DROPPED — a rewind quietly erased parts of the
+// NaN is false, so an event that carried no anchor at all was DROPPED, a rewind quietly erased parts of the
 // transcript that had nothing to do with the turns being removed. An event with no position cannot be shown to
 // belong to those turns, so it is kept.
 

@@ -3,7 +3,7 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // `installGoalStore` is a module-level singleton. `startTUI` fills it in for the terminal; the server process never
-// starts a terminal, so the store stayed empty — `getGoal()` answered '', `Goal {action:'set'}` wrote into a no-op
+// starts a terminal, so the store stayed empty, `getGoal()` answered '', `Goal {action:'set'}` wrote into a no-op
 // and `clear` found nothing to clear. A goal in a desktop session simply did not exist, while the model was being
 // told it did.
 //
@@ -65,7 +65,7 @@ test('the user\'s goal is not erased by clear, and the loop stands down', async 
 });
 
 test('installing a binding is what makes the tool non-inert', async () => {
-  // Without `installGoalBinding` the singleton answers '' — the state the server was in.
+  // Without `installGoalBinding` the singleton answers '', the state the server was in.
   const mod = await import('../src/tools/goal.js');
   installGoalStore({ get: () => '', set: () => {}, owner: () => 'agent' });
   assert.match(mod.spec.execute({ action: 'status' }), /No goal is set/);

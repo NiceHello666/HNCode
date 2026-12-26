@@ -3,7 +3,7 @@
 // WHAT WAS LOST
 // -------------
 // `session.messages` holds what the MODEL is sent, so anything that exists only on screen
-// has no home there — a notice, a warning, a compaction result, a plan card, a
+// has no home there, a notice, a warning, a compaction result, a plan card, a
 // background-task card, a reasoning block. `reconstructChat` rebuilds the transcript from
 // `convRowFor`, which handles three roles, so every other one vanished on resume: the
 // `[turn took 3.2s]` receipts, the "Stopped:" warnings, the compaction summary, the plan you
@@ -14,7 +14,7 @@
 //
 // `rich` is deliberately absent: those rows are command OUTPUT (/diff, /log, /cost), and
 // replaying them shows a snapshot of a moment that has passed. `bash` and `tool_result` are
-// absent too — `session.shellHistory` already covers them, and recording twice would double
+// absent too, `session.shellHistory` already covers them, and recording twice would double
 // every `!cmd`.
 //
 // This drives the real `reconstructChat`, and the persistence half through a real session
@@ -56,7 +56,7 @@ const textOf = (rows) => rows.map((r) => String(r.text == null ? '' : r.text));
 
 test('a notice recorded after the second answer comes back after it', () => {
   // `anchor` is the number of real messages that preceded the row, so anchor 2 means
-  // "after the first exchange, before the second question" — the slot it was shown in.
+  // "after the first exchange, before the second question", the slot it was shown in.
   const chat = reconstructChat(sessionWith([
     { anchor: 2, ts: 1, row: { role: 'system', text: '[turn took 3.2s]' } },
   ]));
@@ -126,7 +126,7 @@ test('a malformed transcript entry does not take the resume down', () => {
 // ---------------------------------------------------------------------------
 
 test('a display row survives a save and load unchanged', () => {
-  // The loss was never the write — `serializableSession` copies every key — it was that
+  // The loss was never the write, `serializableSession` copies every key, it was that
   // nothing was ever put in the array. This pins the round trip that makes it real.
   const rows = [
     { anchor: 2, ts: 1, row: { role: 'system', text: '[turn took 3.2s]' } },

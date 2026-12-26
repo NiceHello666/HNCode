@@ -22,7 +22,7 @@ const TTL_MS = 6 * 60 * 60 * 1000;
 // currency -> { rate, source, at }. A plain Map, so a test can inspect or clear it.
 const cache = new Map();
 
-/** Currencies /cost accepts. USD is the native one (models.dev prices in it). */
+/** Currencies /cost accepts. USD is the native one, models.dev prices in it. */
 export const SUPPORTED_CURRENCIES = ['USD', 'CNY'];
 
 /** `'cny'`/`'￥'` -> `'CNY'`; returns '' when unrecognised. */

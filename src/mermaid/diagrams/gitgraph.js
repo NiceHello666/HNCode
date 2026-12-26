@@ -115,7 +115,7 @@ function parseGitGraph(src) {
     const forkAt = [null];
     const commits = [];
     const warnings = [];
-    /** Newest commit index per lane — the fork point for branches cut from it. */
+    /** Newest commit index per lane, the fork point for branches cut from it. */
     const heads = [null];
     let cur = 0;
     let auto = 0;

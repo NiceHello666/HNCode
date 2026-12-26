@@ -36,7 +36,7 @@ function logSessionError(op, detail) {
 }
 
 export function newId() {
-  // compact, mostly-sorted id (like a timestamp+rand ULID-ish)
+  // compact, mostly-sorted id, like a timestamp+rand ULID-ish
   return Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex');
 }
 
@@ -388,7 +388,7 @@ function _readMetaOnce(file) {
     // Non-empty check from the SAME buffered head: true when a real "role" line
     // follows the messages-array opening. Mirrors hasMessages().
     const nonEmpty = !!(cut >= 0 && /"role"/.test(text.slice(cut)));
-    // Take everything BEFORE the messages array (which is the metadata block),
+    // Take everything BEFORE the messages array, which is the metadata block,
     // then close the truncated JSON object.
     const head = cut > 0 ? text.slice(0, cut) : text;
     try {

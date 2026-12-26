@@ -5,7 +5,7 @@
 // An edit was made with a range that was off by one: the range covered a line the
 // replacement did not, so that line was written a second time. The file then held a
 // duplicate, the duplicate looked like damage, and the repair restated another neighbour
-// — the duplicates multiplied until the file was unusable.
+//, the duplicates multiplied until the file was unusable.
 //
 // The cause was almost never the content. It was a range computed from line numbers read
 // BEFORE the previous edit, which had shifted them. So the rule the tool now carries is

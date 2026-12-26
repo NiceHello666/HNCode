@@ -4,7 +4,7 @@
 // conversation be "saved" while making it unrecoverable:
 //
 //   1. `recordTranscriptRow` APPENDED the live reasoning block on every streamed chunk
-//      instead of assigning it, and the block already held the whole chain — so the
+//      instead of assigning it, and the block already held the whole chain, so the
 //      stored text grew as O(n^2/chunk). A 5000-character chain arriving five characters
 //      at a time became 2.5 MB. One file on the developer's machine reached 533 MB, and
 //      JSON.stringify throws past ~512 MB, so every save in that session failed.
@@ -12,14 +12,14 @@
 //   2. `serializableSession` wrote `transcript` BEFORE `messages`, and the metadata head
 //      reader gives up after 4 MB without ever reaching the `"messages"` key. A session
 //      whose transcript passed 4 MB therefore returned no metadata at all, and a null
-//      entry is SKIPPED by the listing — three intact conversations were invisible to
+//      entry is SKIPPED by the listing, three intact conversations were invisible to
 //      /sessions, /all-sessions, the web rail and `--continue`.
 //
 //   3. Nothing recovered a file that already had the old layout, which is what those
 //      three were.
 //
 // Each test drives the REAL write or read path. A save/load round trip alone cannot see
-// failure 1 — whatever was stored does round-trip, only its size is wrong.
+// failure 1, whatever was stored does round-trip, only its size is wrong.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -231,7 +231,7 @@ test('a save that cannot complete is recorded so the UI can say so', () => {
   clearSaveFailure();
   assert.equal(lastSaveFailure(), null, 'clean to start with');
   // A session with no id is refused silently by design; force a real failure instead
-  // with a store path that cannot be created (a file where a directory must be).
+  // with a store path that cannot be created, a file where a directory must be.
   const blocked = path.join(store, 'not-a-dir');
   fs.writeFileSync(blocked, 'x', 'utf8');
   saveSession({ ...BASE, id: 'wont-save' }, path.join(blocked, 'sessions'));
@@ -255,7 +255,7 @@ test('a later successful save clears the recorded failure', () => {
  *  far was appended again, so the value is C[:L1]+C[:L2]+...+C[:Ln] ending in C.
  *
  *  The chunks are IRREGULAR on purpose. Real streaming deltas vary in size, and that is
- *  what distinguishes the bug's tower from a merely periodic string — the recovery uses
+ *  what distinguishes the bug's tower from a merely periodic string, the recovery uses
  *  the number of distinct growth steps as its signal, so a test built from equal chunks
  *  would not model the input it has to accept. `sizes` is a repeating pattern of chunk
  *  lengths, mirroring how a provider streams a few characters at a time. */
@@ -274,7 +274,7 @@ function amplified(chain, sizes = [5, 3, 11, 7, 2, 13, 4, 9]) {
   return stored;
 }
 
-/** A non-repeating chain of the given length — real prose never repeats exactly, and the
+/** A non-repeating chain of the given length, real prose never repeats exactly, and the
  *  periodic case is covered separately below. */
 function textOf(len) {
   const words = ['read', 'the', 'file', 'and', 'check', 'the', 'rendering', 'path', 'then',
@@ -318,8 +318,8 @@ test('reasoning that was never amplified is left alone', () => {
 });
 
 test('genuinely repetitive reasoning is not trimmed away', () => {
-  // The dangerous case. A PERIODIC text is also a tower — every prefix of it is a prefix of
-  // its tail — so the walk tiles it and the rebuild succeeds. Without the amplification
+  // The dangerous case. A PERIODIC text is also a tower, every prefix of it is a prefix of
+  // its tail, so the walk tiles it and the rebuild succeeds. Without the amplification
   // floor the recovery would hand back one period and delete the rest of a real answer from
   // a model that repeated itself.
   const period = 'the same sentence, over and over. ';

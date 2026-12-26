@@ -58,7 +58,7 @@ test('the large-count format agrees with Claude Code', () => {
   // not read differently in the two tools.
   //
   // The old rule switched to whole thousands at 10k and had no unit above `k`, so 1.2M displayed as
-  // `1235k` — the reader had to count digits to see the size.
+  // `1235k`, the reader had to count digits to see the size.
   assert.match(working(12400), /\[10m 50s \|\s*[^\w\s]*\s*12\.4k tokens\]/, 'a decimal is kept past 10k');
   assert.match(working(1234567), /\[10m 50s \|\s*[^\w\s]*\s*1\.2M tokens\]/, 'a million gets its own unit');
   assert.doesNotMatch(working(1234567), /1235k/, 'and not a k-count that has to be converted');
@@ -66,7 +66,7 @@ test('the large-count format agrees with Claude Code', () => {
 });
 
 test('a value that rounds up to the next unit is shown in that unit', () => {
-  // 999999 is 999.999k, which rounds to `1000k` — and `1000k` is `1m`. Leaving it as `1000k` makes
+  // 999999 is 999.999k, which rounds to `1000k`, and `1000k` is `1m`. Leaving it as `1000k` makes
   // the reader do the conversion the formatter exists to do for them.
   assert.match(working(999999), /\[10m 50s \|\s*[^\w\s]*\s*1M tokens\]/);
   assert.doesNotMatch(working(999999), /1000k/);
@@ -134,7 +134,7 @@ test('summing stream deltas does not inflate the count', () => {
 });
 
 test('the elapsed tail is built in one place', () => {
-  // Three rows draw it — the steady row, the reduced-motion row and the start animation — plus
+  // Three rows draw it, the steady row, the reduced-motion row and the start animation, plus
   // the final `[turn took …]`. Four call sites of one helper is what keeps them from drifting.
   const src = fs.readFileSync(new URL('../src/tui.js', import.meta.url), 'utf8')
     + fs.readFileSync(new URL('../src/format.js', import.meta.url), 'utf8');
@@ -153,7 +153,7 @@ test('a token count of exactly 1 is the only singular', () => {
 });
 
 test('every token formatter in the product agrees on the same value', () => {
-  // THREE functions render token counts into ONE frame — the working row (fmtTokensShort), the
+  // THREE functions render token counts into ONE frame, the working row (fmtTokensShort), the
   // /ctx and /usage readouts (fmtTokens), and the context bar's segments and caption
   // (compactTokens). They had drifted apart twice: 1024-based units next to 1000-based ones made
   // `97k` and `94.7k` for the same count, and a trailing `.0` survived in two of them.

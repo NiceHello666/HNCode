@@ -176,7 +176,7 @@ export function updateBackground(version = '', onSettled = null) {
       return;
     }
 
-    // stderr lands in a file (survives this process); when the file cannot be
+    // stderr lands in a file, survives this process; when the file cannot be
     // opened, fall back to a pipe and the in-memory capture below.
     const logFile = updateLogFile();
     let logFd = null;

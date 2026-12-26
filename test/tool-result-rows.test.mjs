@@ -4,7 +4,7 @@
 // --------------------
 // A Write now answers with the file it wrote, and Edit with the region it changed. Neither belongs under the tool
 // line: the Write row already streamed that content, and an Edit's diff already shows the change in place. The
-// renderer has to draw NOTHING for a successful call of either — an empty body used to leave a dangling `↳ ` in the
+// renderer has to draw NOTHING for a successful call of either, an empty body used to leave a dangling `↳ ` in the
 // transcript, which reads as a card that failed to render.
 //
 // A FAILURE is the opposite case: the text is the reason the call did not land, and it is the only place the reason

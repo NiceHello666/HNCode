@@ -2,13 +2,13 @@
 //
 // Why this file exists: the loader used to run plugins in directory order, kept no
 // record of what each one registered, and had no way to take a plugin back out. All
-// three failures are silent — a dependent plugin starts before its dependency and
+// three failures are silent, a dependent plugin starts before its dependency and
 // simply does not work, and a reloaded plugin leaves its previous registrations
 // behind. Neither shows up as an error anywhere, so they are tested here.
 //
 // Testing principle: each plugin is a real file on disk loaded through the real
 // loader. A stubbed loader would not exercise import ordering, the metadata exports
-// or the ESM cache — which is where the reload bug lives.
+// or the ESM cache, which is where the reload bug lives.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -208,7 +208,7 @@ export function dispose() { record('dispose'); }
   assert.deepEqual(listPluginServices(), []);
 
   // Order matters: dispose() runs while the registrations still exist, and the
-  // onDispose callback after it — both are how a plugin flushes state out.
+  // onDispose callback after it, both are how a plugin flushes state out.
   assert.deepEqual(fs.readFileSync(logFile, 'utf8').trim().split('\n'), ['dispose', 'onDispose']);
 });
 
@@ -225,7 +225,7 @@ export function install(api) { api.registerCommand({ name: 'version1', run: () =
 export function install(api) { api.registerCommand({ name: 'version2', run: () => 2 }); }
 `), 'utf8');
 
-  // Without `fresh`, Node hands back the cached module and nothing changes — the
+  // Without `fresh`, Node hands back the cached module and nothing changes, the
   // reason the reload path passes the flag.
   await loadPlugins(dir);
   assert.ok(pluginCommands.some((c) => c.name === 'version1'), 'a plain reload reuses the cached module');

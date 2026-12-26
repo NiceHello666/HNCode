@@ -5,7 +5,7 @@
 // The provider reported 1,048,942 input tokens while the app's own gauge said 682k. The part that could
 // be explained was the tools: `usedTokens()` charged `toolFilter.length * 8` and only when a filter was
 // set, so an ordinary turn added NOTHING for the schemas it sent. Measured, the 68 registered tools
-// come to about 15 900 tokens — the flat 8 was off by 29×.
+// come to about 15 900 tokens, the flat 8 was off by 29×.
 //
 // The rest of the gap was NOT explained, and the provider's own figure was tried and rejected: it
 // disagreed with the app by hundreds of thousands for reasons nobody could identify, and a gauge that
@@ -66,7 +66,7 @@ test('the request overhead includes the measured tool cost', () => {
   const withoutTools = estimateRequestOverhead(system, { toolFilter: ['A', 'B', 'C'] });
 
   // The MEASUREMENT REPLACES the flat charge. Comparing the two totals therefore shows the difference
-  // between them — 15855 − 24 — and not 15855: with no measurement the fallback still charges 3 × 8.
+  // between them, 15855 − 24, and not 15855: with no measurement the fallback still charges 3 × 8.
   const flat = 3 * 8;
   assert.equal(withTools - withoutTools, 15855 - flat,
     'the measured figure replaces the flat one rather than adding to it');
@@ -76,7 +76,7 @@ test('the request overhead includes the measured tool cost', () => {
 });
 
 test('without a measurement, the old estimate is kept as a fallback', () => {
-  // Better than nothing, and it is exactly the old behaviour — so a caller that has not measured its
+  // Better than nothing, and it is exactly the old behaviour, so a caller that has not measured its
   // tools does not silently start reporting ZERO overhead.
   const a = estimateRequestOverhead('x', { toolFilter: ['A', 'B'] });
   const b = estimateRequestOverhead('x', { toolFilter: [] });
@@ -84,7 +84,7 @@ test('without a measurement, the old estimate is kept as a fallback', () => {
 });
 
 test('a zero measurement is respected, not treated as missing', () => {
-  // `0` is a legitimate measurement — a subagent with no tools — and must not fall through to the
+  // `0` is a legitimate measurement, a subagent with no tools, and must not fall through to the
   // flat estimate, which would invent an overhead for tools that were never sent.
   const zero = estimateRequestOverhead('x', { toolDefTokens: 0, toolFilter: ['A', 'B'] });
   const fallback = estimateRequestOverhead('x', { toolFilter: ['A', 'B'] });

@@ -4,7 +4,7 @@
 // Two things are pinned here, and both are behaviour a user notices immediately:
 //
 //   * the release of Ctrl+Shift+M has to reach the handler, which every other key's release
-//     deliberately does not do — a second event for one press is how a menu opens twice;
+//     deliberately does not do, a second event for one press is how a menu opens twice;
 //   * the transcript is INSERTED into the draft, never written over it. Dictating a
 //     correction into a half-written message is the common case, and replacing what is
 //     already there is the one thing a dictation key must never do.
@@ -26,7 +26,7 @@ test('the release of c-s-m is reported, and only the release of c-s-m', () => {
 });
 
 test('every other key still drops its release', () => {
-  // `c-s-v` uses the same modifier, and its release must stay invisible — otherwise one tap
+  // `c-s-v` uses the same modifier, and its release must stay invisible, otherwise one tap
   // pastes twice.
   const up = tokenize('\x1b[118;6:3u').tokens;
   assert.ok(!up.some((t) => t.key === 'c-s-v'), `no token on release: ${JSON.stringify(up)}`);
@@ -58,7 +58,7 @@ test('the caret is remembered when the key goes down, not read when it comes up'
 test('holding the key does not start a second dictation', () => {
   // A held key arrives once as a press and then as the terminal's own auto-repeat. Each
   // repeat used to look like a fresh press, so the handler opened the microphone again on
-  // every one — which is the notice that fills the screen while the key is held.
+  // every one, which is the notice that fills the screen while the key is held.
   const press = tokenize('\x1b[109;6u').tokens;
   const repeat = tokenize('\x1b[109;6:2u').tokens;
   const release = tokenize('\x1b[109;6:3u').tokens;

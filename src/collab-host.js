@@ -8,7 +8,7 @@
 // has to expose THAT session, not a second one that happens to live in the same process.
 //
 // So this module owns only the wire: the TLS-PSK listener, the nonce handshake, the sealed frames and
-// the request validation, all identical to what serve.js speaks (both use collab-crypto and protocol.js).
+// the request validation, all identical to what serve.js speaks, both use collab-crypto and protocol.js.
 // What each op DOES is delegated to `onRequest(msg, ctx)` supplied by the TUI, which is the only code
 // that knows the live session.
 //

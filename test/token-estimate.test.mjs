@@ -4,7 +4,7 @@
 // --------------------
 // The estimator was `ascii / 4 + nonAscii`, the "four characters per token" folklore. That holds for
 // English prose and for nothing else this application sends. Measured against the real tokenizer it was
-// off by up to 35% in the direction that matters — an UNDERCOUNT, so the context gauge read low and
+// off by up to 35% in the direction that matters, an UNDERCOUNT, so the context gauge read low and
 // compaction fired late.
 //
 // The cause is that BPE merges COMMON SUBSTRINGS, and how much depends on the shape of the text:
@@ -17,7 +17,7 @@
 // project has no dependencies and `o200k_base` is a data file, so the numbers are recorded here rather
 // than pulled from a tokenizer at test time.
 //
-// The previous version of this test compared the estimator against the OLD class-average formula —
+// The previous version of this test compared the estimator against the OLD class-average formula
 // that is, against the thing being replaced. A test that says "the new formula matches the old formula"
 // cannot notice that the old formula was 20% out on code and JSON. These counts are the real ones.
 import test from 'node:test';
@@ -61,12 +61,12 @@ const REAL = {
 };
 
 test('every content type this app sends is close to the real tokenizer', () => {
-  // THE ACCURACY IS `estimateTokens`'s — the entry point that measures a WHOLE string.
+  // THE ACCURACY IS `estimateTokens`'s, the entry point that measures a WHOLE string.
   //
   // There are two estimators on purpose. `estimateTokens` prices a whole string by SEGMENT, which is what
   // `o200k` does and which lands within a few percent of the real tokenizer. `estimateTokensFloat` prices a
   // FRAGMENT by character class, because a stream delta starts and ends mid-word and a segment rule cannot be
-  // applied to one — the fragment estimator is what makes a chunked sum agree with a one-shot measurement, and
+  // applied to one, the fragment estimator is what makes a chunked sum agree with a one-shot measurement, and
   // its accuracy is not what the gauge depends on.
   //
   // The bar is 30% for the samples where `o200k` merges a RUN of tokens: `function renderTeamPanel` is one run cut
@@ -135,7 +135,7 @@ test('the class-average formula the rewrite replaced was also out — on CJK and
     return letters / 4.2 + digits / 3.0 + punct / 2.6 + space / 3.0 + wide;
   };
   // The samples the class-average rule got badly wrong, measured: Chinese prose 1.57x, minified JSON 0.52x,
-  // tool schema 1.23x, English prose 1.17x. `paths and flags` is NOT among them — the rule happens to be right
+  // tool schema 1.23x, English prose 1.17x. `paths and flags` is NOT among them, the rule happens to be right
   // there (0.96x), and listing it here would have asserted something false.
   for (const name of ['Chinese prose', 'minified JSON', 'tool schema', 'English prose']) {
     const { text, tokens } = REAL[name];
@@ -155,8 +155,8 @@ test('the two entry points measure DIFFERENT things, and each is right for its o
   // class. They are deliberately different, because a stream delta starts and ends mid-word and the segment
   // rule cannot be applied to one.
   //
-  // What must hold is that the FRAGMENT estimator is additive — a chunked sum equals a one-shot measurement of
-  // the same text under the same rule — because that is what the running output counter relies on.
+  // What must hold is that the FRAGMENT estimator is additive, a chunked sum equals a one-shot measurement of
+  // the same text under the same rule, because that is what the running output counter relies on.
   return import('../src/term.js').then(({ estimateTokensFloat, estimateTokensByClass }) => {
     const text = 'The quick brown fox jumps over the lazy dog and keeps running. '.repeat(20);
     let sum = 0;
@@ -170,7 +170,7 @@ test('CJK costs about one token per character', () => {
   // The one place the old formula was close, and it must stay close: it is the largest per-character rate.
   //
   // `o200k` charges FOUR characters of Chinese as THREE tokens (1.45 characters per token), so the honest
-  // expectation is 3 — the old formula's one-per-character was itself an overcount here.
+  // expectation is 3, the old formula's one-per-character was itself an overcount here.
   const zh = '你好世界';
   assert.ok(Math.abs(estimateTokensFloat(zh) - 3) < 0.5);
 });

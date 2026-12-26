@@ -12,7 +12,7 @@ export const DEFAULT_THEME = {
 const rgb = (hex, sgr) => `${sgr};2;${[1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join(';')}`;
 /**
  * The truecolor SGR a class style gives a span of the given role, or
- * undefined when the style says nothing about it (fall back to the theme).
+ * undefined when the style says nothing about it, fall back to the theme.
  * `stroke` colors borders, `color` text; `fill` backs every painted cell,
  * with a black/white foreground picked for contrast when none was declared.
  * A style that colors nothing for this role keeps `fallback` (the theme's

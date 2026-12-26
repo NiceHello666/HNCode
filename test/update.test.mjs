@@ -4,7 +4,7 @@
 // --------------------
 // `updateBackground` used to resolve `{ ok: true }` the instant `spawn` returned, with
 // `stdio: 'ignore'`. So a detached npm that could not write the global prefix, or could not
-// reach the registry, said so to nobody — and `/update` told the user the update was
+// reach the registry, said so to nobody, and `/update` told the user the update was
 // installing. Verified at the time by installing a package that does not exist: it still
 // reported success.
 //
@@ -26,7 +26,7 @@ const {
 
 test('a leading v does not hide an update', () => {
   // `parseSemver` ran the regex against the raw string, so `v0.6.0` did not parse and
-  // `isNewer` answered false — an update that would never be detected if a registry ever
+  // `isNewer` answered false, an update that would never be detected if a registry ever
   // echoed the tag with its `v`.
   assert.equal(isNewer('v0.6.0', '0.5.1'), true);
   assert.equal(isNewer('V0.6.0', '0.5.1'), true);
@@ -60,7 +60,7 @@ test('same version is never an update, either way round', () => {
 
 test('an unreadable version is never an update', () => {
   // The registry being unreachable must not look like "up to date" AND must not look like an
-  // update — it is a third state, and `checkAndUpdate` reports it as `none`.
+  // update, it is a third state, and `checkAndUpdate` reports it as `none`.
   assert.equal(isNewer('', '0.5.1'), false);
   assert.equal(isNewer('nonsense', '0.5.1'), false);
   assert.equal(isNewer('0.5.1', ''), false);

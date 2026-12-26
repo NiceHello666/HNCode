@@ -1,4 +1,4 @@
-// Tests for pointer behaviour around an open overlay (a picker / context menu).
+// Tests for pointer behaviour around an open overlay, a picker / context menu.
 //
 // Why this file exists: the overlay is painted OVER the frame, but the hitboxes were
 // registered while the transcript / composer / status line were drawn, so controls
@@ -7,7 +7,7 @@
 //   * a pointer inside the card at a row that lines up with the composer or the status
 //     line resolved to THAT control, so the hover tint was applied to text behind the
 //     popup and showed through it (the popup is opaque, so this reads as a glitch);
-//   * a CLICK there ran the control behind the card — clicking a menu row could place
+//   * a CLICK there ran the control behind the card, clicking a menu row could place
 //     the caret in the composer instead.
 //
 // Testing principle: assert on the HITBOX SET, since that is what both the click

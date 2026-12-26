@@ -60,14 +60,14 @@ export function moneyAmount(v, currency = 'USD') {
   return n.toFixed(2);
 }
 
-/** `$12.34` / `¥86.51` — the amount with its symbol in front. */
+/** `$12.34` / `¥86.51`, the amount with its symbol in front. */
 export function formatCost(amount, currency = 'USD') {
   const n = Number(amount);
   if (!Number.isFinite(n)) return 'unknown';
   return `${currency === 'CNY' ? '¥' : '$'}${moneyAmount(n, currency)}`;
 }
 
-/** A tiny ASCII line chart for a numeric series (context growth over steps). */
+/** A tiny ASCII line chart for a numeric series, context growth over steps. */
 export function sparkChart(values, width, height) {
   const series = (values || []).filter((v) => Number.isFinite(v));
   if (series.length < 2) return [];
@@ -105,7 +105,7 @@ export function usagePercent(used, max) {
   return Math.min(100, Math.max(0, Math.floor((used / max) * 100)));
 }
 
-/** `1h 2m 3s` — every non-zero unit, seconds always shown. */
+/** `1h 2m 3s`, every non-zero unit, seconds always shown. */
 export function fmtDuration(ms) {
   ms = Math.max(0, Math.floor(ms));
   const sec = Math.floor(ms / 1000) % 60;

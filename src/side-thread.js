@@ -122,7 +122,7 @@ export class SideThread {
    * @param {object} opts
    *   basePrompt  the system prompt the main session uses
    *   history     the messages forked from the session (see forkMessages)
-   *   tools       the tool names that actually work here (defaults to the read-only set)
+   *   tools       the tool names that actually work here, defaults to the read-only set
    *   model       label of the model the side answers run on (for display)
    */
   constructor(opts = {}) {
@@ -135,7 +135,7 @@ export class SideThread {
     this.error = null;
   }
 
-  /** How many entries were forked in — for the panel, so the context is visible. */
+  /** How many entries were forked in, for the panel, so the context is visible. */
   get forked() {
     return this.history.length;
   }

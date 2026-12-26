@@ -4,7 +4,7 @@
 // -------------------
 // 1. The client follows the tools/list CURSOR. A server with more tools than one page
 //    returns a page and a `nextCursor`; a client that stops at the first page registers
-//    only part of the server's toolbelt — the bug Claude Code and Cursor both have.
+//    only part of the server's toolbelt, the bug Claude Code and Cursor both have.
 //
 // 2. The client NEGOTIATES the protocol version instead of assuming one. A server that
 //    only speaks an older revision used to fail the handshake outright.

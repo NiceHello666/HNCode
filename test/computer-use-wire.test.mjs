@@ -5,7 +5,7 @@
 //
 // 1. A BAD WINDOW HANDLE IS ANSWERED IN A SENTENCE. The handle is interpolated into a
 //    PowerShell script, so a non-numeric one used to come back as a parser error quoting
-//    the script line — 427 characters of noise with no mention of the argument. The model
+//    the script line, 427 characters of noise with no mention of the argument. The model
 //    had to read past it to find out it had passed the wrong thing.
 //
 // 2. A SCREENSHOT ATTACHES THE IMAGE. Returning only the path made the model spend a
@@ -13,7 +13,7 @@
 //    on disk. A tool result may carry a `media` array, which the agent hands to the
 //    provider as a real image part.
 //
-// The handle checks are pure — they never touch a desktop — so they are tested here.
+// The handle checks are pure, they never touch a desktop, so they are tested here.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -11,7 +11,7 @@
 // Two failure modes are worth pinning, and neither throws on its own:
 //
 //   * a namespace that VANISHES on the wrong surface turns a mistake into `undefined is not a
-//     function` — the plugin author cannot tell a typo from a surface mismatch;
+//     function`, the plugin author cannot tell a typo from a surface mismatch;
 //   * a namespace that SILENTLY DOES NOTHING on the wrong surface is worse: the plugin appears
 //     to install, and the rail row it registered never appears.
 //

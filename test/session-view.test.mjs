@@ -2,7 +2,7 @@
 //
 // WHY
 // ---
-// runAgent is 1020 lines and used to reach for `state`, `renderFrame()` and `addChat()` directly —
+// runAgent is 1020 lines and used to reach for `state`, `renderFrame()` and `addChat()` directly
 // which is what tied a session to the process that drew it, and why a session whose terminal had
 // closed could never be continued from the web UI.
 //
@@ -20,7 +20,7 @@ const src = fs.readFileSync(new URL('../src/tui.js', import.meta.url), 'utf8');
 const lines = src.split(/\r?\n/);
 
 // runAgent's body, located by its declaration rather than by a line number that drifts.
-// The body is everything until the next top-level function, found by scanning — a hardcoded
+// The body is everything until the next top-level function, found by scanning, a hardcoded
 // end marker is a line number in disguise, and this file has already outlived several.
 // The body moved to module level as `runTurn`; runAgent is a forwarder now.
 const start = lines.findIndex((l) => /^(export )?async function runTurn\(/.test(l));
@@ -31,7 +31,7 @@ assert.ok(end > start, 'the end of runAgent was located');
 const body = lines.slice(start, end).join('\n');
 
 test('runAgent draws only through the view', () => {
-  // Comments name the old functions on purpose (they explain what each block does), so the
+  // Comments name the old functions on purpose, they explain what each block does, so the
   // assertion is about CODE.
   const code = body.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   const leaks = [
@@ -60,7 +60,7 @@ test('a headless view can answer every method runAgent calls', () => {
 
 test('every view method the adapter exposes is callable without a terminal', () => {
   // `tuiView` binds a real TUI. The methods it hands back must not throw when the thing they wrap
-  // is absent — a headless run has no `openPicker`, and a push to a hub that never started must
+  // is absent, a headless run has no `openPicker`, and a push to a hub that never started must
   // be a no-op rather than an exception.
   const v = tuiView({});
   for (const name of Object.keys(HEADLESS_VIEW)) {
@@ -75,7 +75,7 @@ test('every view method the adapter exposes is callable without a terminal', () 
 
 test('a note and an error are distinguishable', () => {
   // `appErr` in the TUI is `notice(m, 'error')`. Folding it into `note` would have shown every
-  // failure — a denied tool, a teammate that never started — as an ordinary message.
+  // failure, a denied tool, a teammate that never started, as an ordinary message.
   const seen = [];
   const v = tuiView({ notice: (text, kind) => seen.push([text, kind]) });
   v.note('something happened');
@@ -88,7 +88,7 @@ test('a note and an error are distinguishable', () => {
 
 test('the hub is read late, not captured', () => {
   // `startWeb` assigns `hub` long after the adapter is built. A captured copy would be the null
-  // that existed at construction, so every push would silently no-op — the web UI would look
+  // that existed at construction, so every push would silently no-op, the web UI would look
   // connected and never update.
   let hub = null;
   const v = tuiView({ get hub() { return hub; } });

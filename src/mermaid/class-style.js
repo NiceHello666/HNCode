@@ -21,7 +21,7 @@ function normalizeColor(v) {
     return NAMED_COLORS[s] ?? null;
 }
 /**
- * The merged style of a span's classes (later classes win), or null when
+ * The merged style of a span's classes, later classes win, or null when
  * nothing terminal-expressible was declared.
  */
 export function resolveClassStyle(classes, classDefs) {

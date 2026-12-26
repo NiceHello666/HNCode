@@ -104,13 +104,13 @@ export const TOOL_STEP_MS = 90;
 /** How far outside the row the light starts and ends, in characters. */
 export const ENTRY_EXIT_CHARS = 10;
 
-/** The margin for a row of `n` characters: the target ten, or the light's half-width if that is larger — but CAPPED so */
+/** The margin for a row of `n` characters: the target ten, or the light's half-width if that is larger, but CAPPED so */
 export function lightMargin(n) {
   const half = totalHalf(Math.max(1, n));
   return Math.max(1, Math.min(ENTRY_EXIT_CHARS, Math.max(half, Math.ceil(Math.max(1, n) / 4))));
 }
 
-/** The crossing time for a row of `count` characters — ONE FULL ROUND, entry and exit included. */
+/** The crossing time for a row of `count` characters, ONE FULL ROUND, entry and exit included. */
 export function crossMs(count, stepMs = STEP_MS) {
   const cells = Math.max(1, count) + 2 * lightMargin(count);
   return cells * stepMs * (SWEEP_TICKS / 10);
@@ -243,7 +243,7 @@ export function bandCharsFor(n) {
   return Math.max(3, n / 2);
 }
 
-/** Frames each character spends inside the band — the smoothness measure. */
+/** Frames each character spends inside the band, the smoothness measure. */
 export function framesPerChar(n, ticks = SWEEP_TICKS) {
   const BAND = bandCharsFor(n) / n;
   return (BAND * ticks) / (1 + BAND * SWEEP_TRAVEL_PAD);
@@ -374,7 +374,7 @@ export function easeOut(elapsed, dur, kind = 'out-cubic', reduced = false) {
   return 1 - Math.pow(1 - x, 3);
 }
 
-/** How many rows of a panel should be visible `elapsedMs` after it opened — the height animation */
+/** How many rows of a panel should be visible `elapsedMs` after it opened, the height animation */
 export function openRows(elapsedMs, total, dur = 120) {
   const n = Math.max(0, Math.round(total) || 0);
   if (!n) return 0;

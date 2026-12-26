@@ -125,7 +125,7 @@ For two or three differently-shaped tasks use separate \`Agent\` calls — thoug
 
     const type = SUBAGENT_TYPES[args.subagent_type] ? args.subagent_type : DEFAULT_SUBAGENT_TYPE;
 
-    // Build the work list: resumes first (kimi launches them before new items).
+    // Build the work list: resumes first, kimi launches them before new items.
     const jobs = [
       ...plan.resumeMap.map(([agentId, prompt]) => ({ kind: 'resume', agentId, prompt })),
       ...plan.prompts.map((prompt) => ({ kind: 'new', prompt })),

@@ -121,7 +121,7 @@ export function projectMcpFile(workspace) {
   return path.join(workspace || process.cwd(), '.hncode', 'mcp.json');
 }
 
-// Merge global + project server definitions (project wins on a name clash).
+// Merge global + project server definitions, project wins on a name clash.
 // Returns { servers: {name: def}, errors: [string] }. Never throws.
 //
 // Project-scope defs are tagged `_project: true`. They spawn whatever command the
@@ -177,7 +177,7 @@ export function loadMcpConfig(workspace) {
 
 // The transport a server definition names, normalised to one of three words.
 //
-// "http" and "streamable-http" are the same thing (the newer transport). "sse" is the
+// "http" and "streamable-http" are the same thing, the newer transport. "sse" is the
 // older one: the client opens a GET stream and POSTs its messages to a separate
 // endpoint the server hands back. A definition with a `url` and no `type` is
 // streamable-HTTP, which is what every current client writes.
@@ -698,9 +698,9 @@ export async function connectAll(config, registerTool, opts = {}) {
   const toolCount = results.reduce((n, r) => n + (r.toolCount || 0), 0);
   return { servers: results, toolCount };
 }
-// Disconnect every connected server (kills stdio children). HTTP needs nothing.
+// Disconnect every connected server, kills stdio children. HTTP needs nothing.
 
-// Disconnect every connected server (kills stdio children). HTTP needs nothing.
+// Disconnect every connected server, kills stdio children. HTTP needs nothing.
 export function disconnectAll(connections) {
   for (const c of connections || []) {
     if (c && c.transport && c.transport.child) {

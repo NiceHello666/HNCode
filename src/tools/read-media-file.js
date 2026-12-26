@@ -13,7 +13,7 @@ import { resolvePath } from './utils.js';
 // Bytes, not a bit count. Raised well past the old 20MB/64KB limits: the point of
 // this tool is to LOOK at things, and a modern screenshot or photo routinely
 // exceeds them. Override with HNCODE_MEDIA_MAX_BYTES when a provider has its own
-// ceiling (most cap a single image at 5MB after base64).
+// ceiling, most cap a single image at 5MB after base64.
 const DEFAULT_MAX_BYTES = 50 * 1024 * 1024;
 function maxBytes() {
   const v = Number(process.env.HNCODE_MEDIA_MAX_BYTES);

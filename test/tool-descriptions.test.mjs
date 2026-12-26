@@ -3,7 +3,7 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // A tool description is paid for on EVERY request, whether or not the tool is ever called: it is part of the
-// schema sent with the conversation. So the cost is real, but the fix is not "write less" — a rule that only a
+// schema sent with the conversation. So the cost is real, but the fix is not "write less", a rule that only a
 // parameter carries is read at the moment that argument is filled in, which is later and weaker than the
 // description. What is genuinely wasted is the SAME rule stated in both places.
 //
@@ -75,7 +75,7 @@ test('Write keeps its warning: overwriting destroys what was not read', () => {
 
 test('Memory says what it is for AND what it is not for', () => {
   // A memory tool that only lists examples gets used for the current task's progress, which is the one thing
-  // it must not hold — that is TodoList's job and this file outlives the task.
+  // it must not hold, that is TodoList's job and this file outlives the task.
   const d = descOf(memorySpec);
   assert.match(d, /FUTURE sessions/);
   assert.match(d, /Not for:/);
@@ -93,7 +93,7 @@ test('AgentSwarm keeps the permission rule and the one-call rule', () => {
 
 test('Bash points at the dedicated tools instead of doing their job', () => {
   // A shell `cat` or `grep` returns text but registers no read snapshot, so the edit that follows is refused as
-  // stale — and its output never renders as a diff. Naming the alternative is what prevents that.
+  // stale, and its output never renders as a diff. Naming the alternative is what prevents that.
   const d = descOf(bashSpec);
   assert.match(d, /use Read, Grep and Edit/, 'it names the tools to prefer');
   assert.match(d, /fails loudly/, 'and asks for output that shows what broke');

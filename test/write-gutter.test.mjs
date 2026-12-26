@@ -4,7 +4,7 @@
 // ----------
 // The preview pads its gutter to the width of the TOTAL line count, so `1` and `10` start
 // their file text in the same column. Crossing 9 -> 10 therefore changes the SHAPE of every
-// row — but not its text. The layout cache keyed on the text, so it declared the message
+// row, but not its text. The layout cache keyed on the text, so it declared the message
 // unchanged, kept the previous frame's rows, and the narrower gutter stayed on screen under
 // the rows now being drawn. What a reader saw was the numbers stepping one column to the
 // right while the old ones were still there.

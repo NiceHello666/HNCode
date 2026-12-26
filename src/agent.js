@@ -329,7 +329,7 @@ function toolResultLimitsEnabled() {
 }
 
 /** A tool's return value, as the STRING the model can be sent. */
-/** Settle `promise`, or reject as soon as `signal` aborts — whichever happens first. */
+/** Settle `promise`, or reject as soon as `signal` aborts, whichever happens first. */
 function raceWithAbort(promise, signal) {
   if (!signal) return promise;
   if (signal.aborted) return Promise.reject(new Error('aborted'));
@@ -490,7 +490,7 @@ export class Agent {
     this._ttsrNotice = null;
     this._ttsrRetries = 0;
     this.onToolStart = onToolStart; // (name, args) => void (for headless/TTY overlays)
-// Ensure the LLM client knows the bare tool specs (the client wraps them per-protocol).
+// Ensure the LLM client knows the bare tool specs, the client wraps them per-protocol.
 const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
       ? combinedTools().filter((t) => cfg.toolFilter.includes(t.name))
       : combinedTools()
@@ -579,7 +579,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
     if (this._summaryLlm) { try { this._summaryLlm.abort(); } catch {} }
   }
 
-/** Switch the model for the REST of this turn (prewalk handoff). */
+/** Switch the model for the REST of this turn, prewalk handoff. */
   switchModel(name) {
     const want = String(name || '').trim();
     if (!want) return null;
@@ -857,7 +857,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
         const before = usedNow;
         this._compactedThisTurn = true;
         // SHELL HOOK: PreCompact: a chance to back up the transcript before the
-        // older half is summarized away. Never blocks (the trim must go ahead).
+        // older half is summarized away. Never blocks, the trim must go ahead.
         await runShellHooks(this.hookConfig, 'PreCompact',
           { tokens: usedNow, messages: this.messages }, this.cfg.workspace);
 // Tell the TUI the trim is under way. Summarizing is a full model
@@ -1109,7 +1109,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
 // Gate + execute + hooks for ONE call, with no message bookkeeping: the
       const prepareToolCall = async (tc) => {
         // Tag output produced by THIS tool call so onOutput can route it to the
-        // right "Using …" row (a turn can run several tools in sequence).
+        // right "Using …" row, a turn can run several tools in sequence.
         this._currentToolId = tc.id;
 
         if (this.noDelegation && DELEGATION_TOOLS.includes(tc.name)) {
@@ -1191,7 +1191,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
 // Plugin hook: onToolResult fires with the tool's output. A hook may return a
         const hookOut = await runHooks('onToolResult', tc.name, result, this.ctx);
         if (typeof hookOut === 'string') result = hookOut;
-        // SHELL HOOK: PostToolUse. Never blocks (the tool already ran); a
+        // SHELL HOOK: PostToolUse. Never blocks, the tool already ran; a
         // failure is logged. This is where "format after every edit" lives.
         await runShellHooks(this.hookConfig, 'PostToolUse',
           { toolName: tc.name, toolArgs: tc.args, toolResult: result }, this.ctx.cwd || this.cfg.workspace);

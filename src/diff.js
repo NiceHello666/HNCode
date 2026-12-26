@@ -13,7 +13,7 @@ export function paintCode(text, lang, bg, inComment = false) {
   return { text: bg + raw.replace(/\x1b\[0m/g, `\x1b[0m${bg}`) + '\x1b[39m', inComment: result.inComment };
 }
 
-/** Align two line arrays into `same` / `del` / `add` steps (longest common subsequence). */
+/** Align two line arrays into `same` / `del` / `add` steps, longest common subsequence. */
 export function alignLines(a, b) {
   const n = a.length;
   const m = b.length;

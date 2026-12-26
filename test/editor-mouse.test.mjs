@@ -2,7 +2,7 @@
 //
 // WHY THIS IS A SUBPROCESS TEST: the mouse handlers live inside `startTUI`'s closure, so nothing can call them
 // directly. The only honest check is to push real terminal input into a real TUI and read the result off a
-// screen model — which is what these two scripts do. They were written because three separate bugs shipped in
+// screen model, which is what these two scripts do. They were written because three separate bugs shipped in
 // this area (a drag that never reached its handler, a menu with no editor actions, and a menu that would not
 // close after a click) while every unit test stayed green.
 

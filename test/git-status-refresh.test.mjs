@@ -3,8 +3,8 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // The count used to update on a 15s timer that deliberately STOOD DOWN during a turn, plus once at
-// turn end. The reasoning was sound as far as it went — mid-turn the agent is about to write more
-// files, so a poll returns a value that is stale on arrival — but the consequence was that a long
+// turn end. The reasoning was sound as far as it went, mid-turn the agent is about to write more
+// files, so a poll returns a value that is stale on arrival, but the consequence was that a long
 // turn showed an unchanging `+0 -0` while dozens of files were edited, and the real figures appeared
 // only after everything had finished.
 //
@@ -13,7 +13,7 @@
 // where the refresh now happens, and it is the only mid-turn one.
 //
 // The properties below are about WHERE the call is made and whether it survives the guard, because
-// the git numbers themselves would be correct either way — it is their freshness on screen that is
+// the git numbers themselves would be correct either way, it is their freshness on screen that is
 // under test.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -39,7 +39,7 @@ test('a completed step refreshes the git info', () => {
 });
 
 test('the refresh is forced, so the mid-turn guard does not swallow it', () => {
-  // Without `force` this call would be dropped by `if (!force && state.running) return` — the very
+  // Without `force` this call would be dropped by `if (!force && state.running) return`, the very
   // guard that exists to stop the timer, and which applies to every caller.
   assert.match(toolResultHandler(), /refreshGitInfo\(state, \{ force: true \}\)/,
     'the per-step call passes force: true');

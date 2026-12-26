@@ -1,12 +1,12 @@
 // Tests for the semantic stream buffer.
 //
-// The contract that matters is NOT "it eventually shows all the text" — that is easy
+// The contract that matters is NOT "it eventually shows all the text", that is easy
 // and a naive implementation passes it. It is:
 //
 //   1. no character is lost or duplicated, whatever the burst pattern;
 //   2. arrival ORDER is preserved across kinds (reasoning before the answer it
 //      preceded, region boundaries exactly where they were queued);
-//   3. the reveal is SMOOTHER than the arrivals that fed it — that is the whole point,
+//   3. the reveal is SMOOTHER than the arrivals that fed it, that is the whole point
 //      and it is the only claim a user can actually see;
 //   4. a burst cannot be dumped in one frame, and an idle gap cannot bank a budget;
 //   5. `flush()` empties everything, because a turn that ends must not leave text
@@ -70,7 +70,7 @@ test('no character is lost or duplicated, across a bursty feed', () => {
 
 test('reasoning and answer text keep their arrival order', () => {
   // Both kinds share one queue, so a reasoning block cannot overtake the answer text
-  // that came after it — and the region boundary lands exactly where it was queued.
+  // that came after it, and the region boundary lands exactly where it was queued.
   const clock = makeClock();
   const b = new StreamBuffer({ now: clock.now });
   const ops = [];
@@ -98,7 +98,7 @@ test('the reveal is smoother than the arrivals that fed it', () => {
   const clock = makeClock();
   const b = new StreamBuffer({ now: clock.now });
   let revealed = 0;
-  // Sizes deliberately uneven: 5, 60, 5, 60, ... — the stair-step a coalescing provider
+  // Sizes deliberately uneven: 5, 60, 5, 60..., the stair-step a coalescing provider
   // produces when a small delta follows a big one.
   for (let i = 0; i < 24; i++) {
     const n = i % 2 === 0 ? 5 : 60;

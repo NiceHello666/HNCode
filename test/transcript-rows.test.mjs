@@ -4,7 +4,7 @@
 // --------------------
 // Joining a shared conversation showed an empty room. Two faults, one symptom:
 //
-//   1. `share_start` took the session id from the window's message. With no id — or a stale one — the share named
+//   1. `share_start` took the session id from the window's message. With no id, or a stale one, the share named
 //      nothing, and a peer bound to nothing.
 //   2. `share_info` sent `live.messages`: the RAW stored records. A window draws ROWS, where a tool result is
 //      resolved against the call that produced it and the prompt's system messages are not part of the

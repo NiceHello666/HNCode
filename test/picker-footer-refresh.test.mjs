@@ -2,7 +2,7 @@
 //
 // WHAT BROKE
 // ----------
-// A picker's footer describes the SELECTED ROW — `/model` uses it for the thinking level of the model under the
+// A picker's footer describes the SELECTED ROW, `/model` uses it for the thinking level of the model under the
 // cursor. Moving the cursor recomputed it; typing in the search box did not. Typing resets `sel` to 0 and filters
 // the list, so the footer kept describing the model a keystroke ago: search for a model with no thinking control,
 // and the row still offered `high` from the one you filtered away from. Choosing it then sent a level the model
@@ -73,7 +73,7 @@ test('picking a model recomputes the footer before reading its level', () => {
   assert.ok(refreshAt > 0, 'the footer is recomputed after the model changes');
   assert.ok(readAt > 0, 'the level is read from the footer');
   assert.ok(refreshAt < readAt, 'recomputed BEFORE it is read, or the previous model\'s level is carried over');
-  // This branch lives in `dispatch`, which is MODULE level — a bare `refreshPickerFooter()` here is a
+  // This branch lives in `dispatch`, which is MODULE level, a bare `refreshPickerFooter()` here is a
   // ReferenceError that kills the process mid-turn. It goes through the host, like every other name
   // `dispatch` reaches from inside `startTUI`; `sessHost` is exactly the binding it must NOT name.
   assert.ok(!/sessHost\.refreshPickerFooter\(\)/.test(after.slice(0, readAt)), 'reached through the host h, not sessHost');

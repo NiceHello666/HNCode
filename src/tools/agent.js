@@ -6,7 +6,7 @@
 //
 // Supports, like kimi:
 //   prompt / description        the task
-//   subagent_type               profile name (we keep a small catalog)
+//   subagent_type               profile name, we keep a small catalog
 //   resume                      continue an earlier subagent by agent id
 //   run_in_background           start a background task and return its id
 //   fork                        start from a snapshot of THIS conversation
@@ -81,7 +81,7 @@ async function runSubagent({ cfg, type, prompt, history, signal, onEvent, onProg
   const subCfg = {
     ...cfg,
     systemPrompt: systemPromptFor(type, cfg, SYSTEM_PROMPT),
-    // The profile narrows the toolbelt (explore / plan / researcher are read-only)
+    // The profile narrows the toolbelt, explore / plan / researcher are read-only
     // and the delegation tools are removed unconditionally: a subagent must not
     // start another agent. `noDelegation` is the hard backstop in agent.js for the
     // case where the model emits a call for a tool it no longer has.
@@ -151,7 +151,7 @@ async function runSubagent({ cfg, type, prompt, history, signal, onEvent, onProg
   } finally {
     if (onSubagentAbort) signal.removeEventListener('abort', onSubagentAbort);
   }
-  // SHELL HOOK: SubagentStop. The subagent finished (or was interrupted); the
+  // SHELL HOOK: SubagentStop. The subagent finished, or was interrupted; the
   // parent-side hook can log/archive it. Never blocks.
   // `hookConfig` may be the raw `{event:[…]}` map or a `{hooks:{…}}` wrapper
   // (agent.js normalises it to the wrapper): accept either.
@@ -357,7 +357,7 @@ ${availableTypes()}`,
     let detachedId = null;
     const resetForeground = () => { if (ctx && ctx._foreground && ctx._foreground.detach) ctx._foreground = null; };
     // Start the run BEFORE the detach hook is installed, so the hook's closure can
-    // reference the in-flight promise (it waits on it to record the result).
+    // reference the in-flight promise, it waits on it to record the result.
     // `onProgress` feeds the parent's live-output sink (ctx.onOutput), which the
     // agent tags with THIS tool call's id: the same path Bash uses, so the TUI
     // renders the subagent's stream under the `Using Agent` row and Ctrl+O folds it.

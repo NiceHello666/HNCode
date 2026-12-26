@@ -3,7 +3,7 @@
 // One bug made the whole config unreadable: `model = ""` followed by any [table] threw
 // "unterminated basic string", because the triple-quote lookahead CONSUMED the quotes it was
 // testing. A config in that state reads as "no config", so every provider and model entry
-// silently disappears — the failure looks like data loss, not a parse error.
+// silently disappears, the failure looks like data loss, not a parse error.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';

@@ -4,7 +4,7 @@
  * The diagram engine measures a box in columns so its border lands on the right
  * cell. `src/term.js` already answers that question for the rest of the UI, with
  * the same grapheme clustering, so this module delegates rather than carrying a
- * second Unicode table (the upstream one is 25 KB).
+ * second Unicode table, the upstream one is 25 KB.
  */
 import { visualWidth } from '../term.js';
 /** Columns occupied by one grapheme cluster. */

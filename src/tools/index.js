@@ -75,7 +75,7 @@ const builtinTools = [
 
 // Combined list: built-ins + plugin-registered tools. Plugin tools appear after
 // built-ins so their names are visible, but built-in names take precedence in
-// the byName lookup (first one wins).
+// the byName lookup, first one wins.
 export function combinedTools() {
   return [...builtinTools, ...pluginTools];
 }

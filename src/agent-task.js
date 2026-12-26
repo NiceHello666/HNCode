@@ -89,7 +89,7 @@ export function createTask(ctx, kind, options = {}) {
     stopReason: undefined,
     timeoutMs: options.timeoutMs,
     // Output is buffered here and exposed through `output` below. Kept as chunks
-    // so the decoder can run lazily (a chatty task costs nothing until read).
+    // so the decoder can run lazily, a chatty task costs nothing until read.
     _chunks: options._chunks || [],
     _bytes: 0,
     // THE NOTIFICATION CALLBACK TRAVELS WITH THE TASK.
@@ -266,7 +266,7 @@ export const STATUS_LABEL = {
   lost: 'lost',
 };
 
-// Colour token for a status (the TUI maps it to a theme colour).
+// Colour token for a status, the TUI maps it to a theme colour.
 export function statusColor(status) {
   if (status === 'running') return 'green';
   if (status === 'completed') return 'gray';
@@ -276,10 +276,10 @@ export function statusColor(status) {
 // ---- background-task transcript card (mirrors kimi-code) --------------------
 // A background task reports its lifecycle as a one-line card in the transcript:
 //
-//     ● agent task completed in background (review the diff)
-//     ✗ bash task failed in background (npm test · exit 1)
+//     ● agent task completed in background, review the diff
+//     ✗ bash task failed in background, npm test · exit 1
 //
-// `phase` drives the bullet colour (started / completed / failed); `headline`
+// `phase` drives the bullet colour, started / completed / failed; `headline`
 // and the dim `detail` carry the rest. Ported from kimi-code's
 // formatBackgroundTaskTranscript (apps/kimi-code/src/tui/utils/background-task-status.ts)
 // so the two tools read the same way.

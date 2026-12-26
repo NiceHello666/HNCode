@@ -2,8 +2,8 @@
 //
 // WHY THIS FILE EXISTS
 // --------------------
-// On a four-character tool name the light's shoulder — the part of the band where a character is neither lit nor
-// dark — was 0.75 characters wide, narrower than the distance between two characters. A neighbour of the character
+// On a four-character tool name the light's shoulder, the part of the band where a character is neither lit nor
+// dark, was 0.75 characters wide, narrower than the distance between two characters. A neighbour of the character
 // being lit therefore never sat in the shoulder at all: it was either fully lit or fully dark, and the sweep read as
 // one square lighting up and then the next. That is the "逐个字符过去" a reader described.
 //

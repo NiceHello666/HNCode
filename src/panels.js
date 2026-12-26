@@ -39,34 +39,28 @@ function hoverFade(amount, rest, peak) {
 
 // ---- title strip ----------------------------------------------------------
 
-/** The title strip along the top of the screen. */
+/** The title strip along the top of the screen. The placeholder reads as a real name,
+ *  the left margin matches the transcript, the name wraps to the width with colour applied
+ *  per row, and an overflowing name ends in an ellipsis. */
 export function renderTitleBar(state, w, hover, maxRows) {
   const title = String(state.sessionTitle || '').trim();
-  // A NAMELESS SESSION IS NOT A BLANK BAND. `Untitled` says the strip is there and can be clicked; an empty row reads
-  // as a rendering gap.
   const label = title || 'Untitled';
   const out = [];
-  // ONE LEADING SPACE, matching the transcript's own left margin so the name lines up with the messages below.
   const PAD = ' ';
   const room = Math.max(1, w - PAD.length);
   const rows = Math.max(1, Math.round(maxRows) || 1);
-  // Wrap the name to the width, keeping ANSI out of it: the colour is applied per row below.
   const wrapped = wrapWords(label, room);
   const shownRows = wrapped.slice(0, rows);
-  // A name with more rows than the band can show ends in `…` on its last visible row.
   const more = wrapped.length > shownRows.length;
-// THE PLACEHOLDER IS THE SAME COLOUR AS A REAL NAME. Dimming it made a fresh session's band look disabled: as if the
   const h = typeof hover === 'number' ? Math.max(0, Math.min(1, hover)) : (hover ? 1 : 0);
   const textColor = h <= 0 ? C.cyan : h >= 1 ? C.heading : mixEsc(C.cyan, C.heading, h);
   const ruleColor = h <= 0 ? C.border : h >= 1 ? C.cyan : mixEsc(C.border, C.cyan, h);
-// AN ACTIVE COMPACTION MAKES THE RULE BREATHE: the same slow pulse the Working row has, one
   const pulse = state && state.running && state.compacting
     ? breathePair(C.border, rgbEsc(TITLE_RULE_PEAK), Date.now(), 1800, reducedMotionOn(state))
     : ruleColor;
   for (let i = 0; i < shownRows.length; i++) {
     let line = shownRows[i];
     if (i === shownRows.length - 1 && more) {
-      // Trim one column so the ellipsis fits inside the width instead of pushing the row over.
       line = fitAnsi(line, room - 1).trimEnd() + '…';
     }
     out.push(fitAnsi(PAD + col(line, textColor + C.bold), w));
@@ -335,23 +329,20 @@ export function queuePanelHeight(state) {
   return panelRows(state, 'queue', target, true, state._queueOpenAt);
 }
 
-/** The queue band: a top divider (the drag handle), a `Queue · N` header, dim indexed rows */
+/** The queue band: a top divider, the drag handle, a `Queue · N` header, dim indexed rows.
+ *  The hint footer owns the band's single `└` branch, so rows are numbered rather than
+ *  branched. Once the queue drained there is nothing live to draw. */
 export function renderQueuePanel(state, w, hoverTop, dragTop) {
   const queued = state.queued || [];
   const want = queued.length ? queueRowCount(state) : 0;
   const target = queued.length ? 3 + want : 0;
-  // Same as the todo panel: once the queue drained, the frame composer draws the last
-  // snapshot while `panelRows` folds the height away, so there is nothing live to draw.
   if (target <= 0) return [];
   const cap = panelRows(state, 'queue', target, true, state._queueOpenAt);
   if (cap <= 0) return [];
 
   const out = [];
-  // Top divider: separates the transcript from the queue block, same as the todo panel
-  // above it and the composer below it. It is the drag handle; the header is not.
   const ruleColor = dragTop ? C.scrollThumbActive : hoverFade(hoverTop, C.border, C.hover);
   out.push(col('─'.repeat(w), ruleColor));
-  // The header carries only its name and count; the key hints live ONCE on the footer line.
   out.push(col(uiText('  Queue'), C.cyan + C.bold) + col(`  ·  ${queued.length}`, C.gray));
 
   const rows = queued.slice(0, want);
@@ -359,7 +350,6 @@ export function renderQueuePanel(state, w, hoverTop, dragTop) {
     const item = rows[i];
     const text = typeof item === 'string' ? item : String((item && item.text) || '');
     const single = text.replace(/\s+/g, ' ').trim();
-    // Indexed, not branched: the single `└` belongs to the hint line that closes the band.
     const lead = `    ${i + 1}. `;
     const leadW = visualCol(lead);
     out.push(col(lead, C.gray) + col(fitAnsi(single, Math.max(1, w - leadW - 1)), C.white));

@@ -8,7 +8,7 @@
 //
 // Math fences and mermaid blocks are the two exceptions: the CLI typesets them into a bitmap
 // through a TeX/Mermaid pipeline, and this renderer shows the fence's source in a labelled block
-// until an equivalent browser-side renderer is wired in. That is honest — the content is there —
+// until an equivalent browser-side renderer is wired in. That is honest, the content is there
 // where silently drawing nothing would not be.
 //
 // NOTHING FROM THE MODEL IS INSERTED AS HTML. Every branch builds DOM nodes and sets textContent,
@@ -25,8 +25,8 @@ function el2(tag, cls, text) {
 // THE MARKDOWN RENDERER HAS ITS OWN COPY, and it is the only translated text in this file.
 //
 // `renderMarkdown` is called from the transcript before `app.js` has a language in hand, so the
-// lookup is INJECTED rather than imported — that keeps this module free of the i18n table and of
-// the module cycle it would create (i18n → app → markdown). English is the fallback, which is
+// lookup is INJECTED rather than imported, that keeps this module free of the i18n table and of
+// the module cycle it would create, i18n → app → markdown. English is the fallback, which is
 // what a caller that never injects gets.
 let tr = (key, fallback) => fallback;
 
@@ -36,7 +36,7 @@ export function setMarkdownLang(fn) { tr = typeof fn === 'function' ? fn : tr; }
 // MERMAID, LOADED ONCE AND CONFIGURED FOR THE THEME.
 //
 // The import is dynamic and happens on the first diagram: the bundle is ~3MB and a conversation with no
-// diagrams should not pay for it. It is a local file under `node_modules`, not a CDN — a desktop window
+// diagrams should not pay for it. It is a local file under `node_modules`, not a CDN, a desktop window
 // must not need the network to draw a reply it already has.
 let mermaidPromise = null;
 
@@ -147,7 +147,7 @@ async function paintDiagram(box, source) {
     const art = n.querySelector('svg');
     if (art) {
       // AT ITS OWN SIZE, EVERY TIME. mermaid writes `width="100%"` and I used to add `max-width: 100%`
-      // inline on top — the SVG was then squeezed to the card while its viewBox kept the aspect ratio,
+      // inline on top, the SVG was then squeezed to the card while its viewBox kept the aspect ratio
       // so a wide timeline came out as a band of pale lines a few pixels tall. The natural size from the
       // viewBox is what makes it legible; the box scrolls.
       const vb = (art.getAttribute('viewBox') || '').split(/[\s,]+/);
@@ -191,7 +191,7 @@ function loadKatex() {
  *
  * `display` is the difference KaTeX itself draws: a display formula is laid out on its own line at full
  * size, an inline one sits in the sentence. `throwOnError: false` is what keeps an unsupported command
- * from leaving a red error string in the middle of a reply — it renders the source in the formula font
+ * from leaving a red error string in the middle of a reply, it renders the source in the formula font
  * instead, which the reader can still read.
  */
 async function paintFormula(node, tex, display) {
@@ -215,7 +215,7 @@ async function paintFormula(node, tex, display) {
     } catch { continue; }
     n.classList.add('md-tex-drawn');
     n.textContent = '';
-    // KATEX OUTPUT is its own DOM, built from the formula — the same trust boundary as mermaid's.
+    // KATEX OUTPUT is its own DOM, built from the formula, the same trust boundary as mermaid's.
     n.innerHTML = html;
   }
 }
@@ -224,7 +224,7 @@ async function paintFormula(node, tex, display) {
 //
 // `\begin{algorithm}` and `\begin{algorithmic}` are LaTeX document environments from the `algorithms`
 // bundle: numbered steps, a caption, indentation, `\State` and `\Repeat`. KaTeX and MathJax both refuse
-// them — correctly, they typeset formulas — so a model writing an algorithm produced a wall of red parse
+// them, correctly, they typeset formulas, so a model writing an algorithm produced a wall of red parse
 // errors. `pseudocode.js` exists for exactly this: it reads those environments and lays them out as HTML,
 // with the math inside them handed to KaTeX.
 let pseudocodePromise = null;
@@ -264,8 +264,8 @@ function isPseudocode(tex) {
 /**
  * The formula inside its display delimiters, without them.
  *
- * A fence labelled `latex` usually holds what would go in a document — `\[ … \]`, `$$ … $$`, or a
- * `\begin{equation}` — and KaTeX takes only the expression. It sees a `\[` it did not expect and answers
+ * A fence labelled `latex` usually holds what would go in a document, `\[ … \]`, `$$ … $$`, or a
+ * `\begin{equation}`, and KaTeX takes only the expression. It sees a `\[` it did not expect and answers
  * with a parse error, so the reader gets a paragraph of red TeX instead of the formula.
  */
 function stripMathDelimiters(tex) {
@@ -291,7 +291,7 @@ function stripMathDelimiters(tex) {
  * Typeset an algorithm into its node.
  *
  * THE OPTIONAL ARGUMENT IS STRIPPED. `\begin{algorithmic}[1]` means "number every line", which is what
- * `lineNumber: true` does anyway — and this library's parser rejects the bracket form outright.
+ * `lineNumber: true` does anyway, and this library's parser rejects the bracket form outright.
  */
 async function paintPseudocode(node, tex) {
   let lib = null;
@@ -344,7 +344,7 @@ function fenceLang(info) {
 /**
  * Inline spans: `code`, **bold**, *italic*, ~~strike~~, [text](url), $math$.
  *
- * One pass with a single alternation, so a `**` inside backticks stays literal — the code branch
+ * One pass with a single alternation, so a `**` inside backticks stays literal, the code branch
  * matches first and consumes it.
  */
 // NO MERMAID RENDERER for the same reason there is no math one: the CLI draws diagrams as a
@@ -409,7 +409,7 @@ function inlineInto(parent, text) {
  *
  * A cached tree is a photograph taken mid-flight: the mermaid boxes and the formulas are still showing
  * their source, because their painters had not answered when the tree was cached. Every clone needs
- * them restarted — the renderer results are memoised, so this costs a lookup.
+ * them restarted, the renderer results are memoised, so this costs a lookup.
  */
 export function wakeAsyncBlocks(root) {
   if (!root || !root.querySelectorAll) return;
@@ -464,8 +464,8 @@ function codeBlock(source, lang) {
     return wrap;
   }
   if (['math', 'tex', 'latex'].includes(lang)) {
-    // THE DELIMITERS COME OFF. A display-math fence usually holds `\[ … \]` or `$$ … $$` — the marks that
-    // would introduce the formula in a document — and KaTeX takes the formula itself: it answers "expected
+    // THE DELIMITERS COME OFF. A display-math fence usually holds `\[ … \]` or `$$ … $$`, the marks that
+    // would introduce the formula in a document, and KaTeX takes the formula itself: it answers "expected
     // a math expression" for a `\[` it was not expecting, which is the red text a reader sees instead of
     // the formula.
     const body = stripMathDelimiters(source);
@@ -479,8 +479,8 @@ function codeBlock(source, lang) {
   if (lang) pre.dataset.lang = lang;
   // HIGHLIGHTED BY THE TERMINAL'S TOKENIZER, and still one piece of text: the spans carry
   // colour, the characters are unchanged, so a reader selecting the block gets exactly the
-  // source. The colour arrives from main (the CLI owns the palette), so the plain text is
-  // painted first and replaced — a code block that waited blank would be worse.
+  // source. The colour arrives from main, the CLI owns the palette, so the plain text is
+  // painted first and replaced, a code block that waited blank would be worse.
   const plain = el2('span');
   plain.textContent = source;
   pre.appendChild(plain);
@@ -617,7 +617,7 @@ export function renderMarkdown(src) {
 
     // A task item is a list item with a checkbox. THE BOX IS CSS (see .md-task-box): a bordered
     // square that every font draws identically, with a rotated-corner check when done. The text
-    // content stays empty — a bracket pair in text reads as prose, and a glyph depends on the font.
+    // content stays empty, a bracket pair in text reads as prose, and a glyph depends on the font.
     const task = /^\s*[-*+]\s+\[( |x|X)\]\s+(.*)$/.exec(line);
     if (task) {
       flush();

@@ -22,7 +22,7 @@ import { kittyTransmit, kittyPlace, kittyImageId } from './kitty.js';
  * Ex per cell height. A formula is set to the same size as the text around it by matching the x-HEIGHT, not
  * the em: a terminal cell is about twice as tall as it is wide, and a font's em is roughly twice its
  * x-height, so one ex per cell height lands the two on the same scale. dsh-tui uses 0.5 of the cell height
- * for body text and 0.72 for display math (src/math/layout.ts there); 0.55 is the display value here.
+ * for body text and 0.72 for display math, src/math/layout.ts there; 0.55 is the display value here.
  */
 const EX_PER_CELL_HEIGHT = 0.55;
 /** Margin around the ink, in pixels. A bracket's arms sit exactly on the box edge, so this is not optional. */

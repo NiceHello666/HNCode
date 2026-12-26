@@ -24,9 +24,9 @@
 // into environment variables the command can read directly:
 //
 //   HNCODE_EVENT            event name (PreToolUse, …)
-//   HNCODE_TOOL_NAME        tool name (tool events only)
-//   HNCODE_TOOL_ARGS        JSON of the tool args (tool events only)
-//   HNCODE_FILE             best-effort path argument (tool events only)
+//   HNCODE_TOOL_NAME        tool name, tool events only
+//   HNCODE_TOOL_ARGS        JSON of the tool args, tool events only
+//   HNCODE_FILE             best-effort path argument, tool events only
 //   HNCODE_PROMPT           the user's prompt (UserPromptSubmit)
 //   HNCODE_CWD              working directory the command runs in
 //
@@ -228,7 +228,7 @@ export function runHookCommand(entry, event, payload, cwd) {
         stdout: out, stderr: err, exitCode: code,
       });
     });
-    // Feed the payload as JSON on stdin (some hooks prefer parsing it).
+    // Feed the payload as JSON on stdin, some hooks prefer parsing it.
     try {
       if (child.stdin) {
         child.stdin.end(JSON.stringify({ event, ...(payload || {}) }));
@@ -240,7 +240,7 @@ export function runHookCommand(entry, event, payload, cwd) {
 // Run every hook for `event`. Returns
 //   { blocked, reason, results: [...] }
 // `blocked` is true only when a PreToolUse hook failed: that is the one event
-// whose exit code changes control flow (the tool must not run).
+// whose exit code changes control flow, the tool must not run.
 export async function runShellHooks(config, event, payload, cwd) {
   const list = (config && config.hooks && config.hooks[event]) || [];
   if (!list.length) return { blocked: false, reason: '', results: [] };

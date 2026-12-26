@@ -41,7 +41,7 @@
  *
  * Returns { segments, metacharacters, redirects }:
  *   segments: one entry per command the shell would run
- *   metacharacters: unquoted operator characters seen (for the read-only test)
+ *   metacharacters: unquoted operator characters seen, for the read-only test
  *   redirects: unquoted redirect targets, e.g. ['/dev/null']
  */
 /**
@@ -370,7 +370,7 @@ function rmIsDestructive(args) {
   }
   return recursive || force;
 }
-/** `mkfs`, `mkfs.ext4`, `mkfs.xfs` — the whole family. */
+/** `mkfs`, `mkfs.ext4`, `mkfs.xfs`, the whole family. */
 function isMkfs(cmd) { return cmd === 'mkfs' || cmd.startsWith('mkfs.'); }
 
 /**

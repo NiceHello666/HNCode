@@ -5,7 +5,7 @@
 // ---------------
 // Streamed text does not go straight to the transcript: it goes through the paced
 // StreamBuffer (src/stream-buffer.js), which decouples ARRIVAL from REVEAL. That layer
-// has its own unit tests, and they all passed while the TUI was losing characters —
+// has its own unit tests, and they all passed while the TUI was losing characters
 // because the loss was in the WIRING, not in the buffer:
 //
 //   streamBuf.pushText(e.text);   // the return value is the text due RIGHT NOW
@@ -15,7 +15,7 @@
 // the buffer's queue when they come back. A caller that ignores the return value drops
 // them for good. Measured on a one-chunk reply: the first 32 characters of the answer
 // never appeared, which also swallowed the leading prose and the `<|plan|>` tag of a
-// Plan-mode reply — so Plan mode saw no plan at all.
+// Plan-mode reply, so Plan mode saw no plan at all.
 //
 // A source-level assertion ("does the handler apply the returned ops?") would pin the
 // SHAPE of the fix without pinning the behaviour, so this harness runs the real thing:
@@ -102,7 +102,7 @@ const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'hncode-check-ws-'));
 fs.mkdirSync(path.join(home, '.hncode'), { recursive: true });
 fs.writeFileSync(path.join(home, '.hncode', 'config.toml'), '');
 // THE FILE THE TOOL READS. The Read call in the streamed reply names src/config.js, and it
-// runs for real — without the file on disk the tool returns an ENOENT error, the agent sees
+// runs for real, without the file on disk the tool returns an ENOENT error, the agent sees
 // a failed result, and it spends the rest of the turn re-reading the file instead of ever
 // reaching the plan.
 fs.mkdirSync(path.join(workspace, 'src'), { recursive: true });
@@ -117,7 +117,7 @@ process.stdout.getWindowSize = () => [COLS, ROWS];
 process.stdout.columns = COLS;
 process.stdout.rows = ROWS;
 // The composer/keys only work on a TTY; the READABLE side is a real pipe here, which is
-// enough — keys are pushed into it below.
+// enough, keys are pushed into it below.
 Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
 
 // ---- the provider ---------------------------------------------------------------
@@ -139,7 +139,7 @@ const handler = async (url, init) => {
   }
   const enc = new TextEncoder();
   // THE TOOL CALL ONLY ONCE. The reply after it is the same prose+plan the plain branch returns,
-  // so the turn ENDS there instead of reading the file forever — an agent whose every answer is
+  // so the turn ENDS there instead of reading the file forever, an agent whose every answer is
   // another tool call never finishes, and the harness waits on a turn that never will.
   const sawTool = (body.messages || []).some((m) => m.role === 'tool' || (Array.isArray(m.toolCalls) && m.toolCalls.length));
   if (!sawTool) {
@@ -147,7 +147,7 @@ const handler = async (url, init) => {
     const stream = new ReadableStream({
       start(c) {
         // STEP ONE: a tool call. Three shapes of event, streamed apart so the FIRST
-        // render a row asks for comes while it has no arguments yet — the phase that
+        // render a row asks for comes while it has no arguments yet, the phase that
         // used to be invisible.
         c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call-1', type: 'function', function: { name: 'Read', arguments: '' } }] } }] })}\n\n`));
         setTimeout(() => {
@@ -205,7 +205,7 @@ const { startTUI } = await import('../src/tui.js');
 startTUI({ cfg, session, opts: {} }).catch(() => { /* the harness reports on the screen */ });
 
 // Wait for the first paint before typing: the key handlers live inside startTUI, and a
-// keystroke that arrives before them is simply lost. The status bar is the signal — with
+// keystroke that arrives before them is simply lost. The status bar is the signal, with
 // plan mode on it reads "Ask Plan", and it carries no box-drawing glyphs.
 const readyBy = Date.now() + 10000;
 while (Date.now() < readyBy) {
@@ -219,7 +219,7 @@ process.stdin.emit('data', 'make a plan\r');
 // ends, so a settled `[turn took …]` row means there is nothing left to wait for.
 let shown = '';
 let settled = false;
-let sawBareName = false;   // a "Using Read" with NO argument yet — the first phase
+let sawBareName = false;   // a "Using Read" with NO argument yet, the first phase
 let sawUsed = false;
 function probeBare() {
   if (sawBareName && sawUsed) return;
@@ -253,7 +253,7 @@ ok('the bare tool name appears before its arguments arrive', sawBareName,
   sawBareName ? '' : '(the first phase was never painted — set HNCODE_CHECK_DUMP=1)');
 ok('the tool call ran (its result is on screen)', sawUsed, '(no "Used Read" or its output on screen)');
 // The head of the reply: it is the first thing a dropped push return value takes out,
-// and losing it takes the `<|plan|>` tag with it (so the whole plan splits into prose).
+// and losing it takes the `<|plan|>` tag with it, so the whole plan splits into prose.
 ok('the prose before the plan block is on screen', shown.includes(PROSE));
 for (const line of PLAN_BODY.split('\n')) {
   if (!line.trim()) continue;

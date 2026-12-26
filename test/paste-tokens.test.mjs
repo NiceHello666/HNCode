@@ -18,7 +18,7 @@ import { estimateTokens, estimateMessageTokens, estimateMessagesTokens } from '.
 
 test('pasteMarker names the shape of what was pasted', () => {
   // A single-line text paste stays literal (no marker) unless it is large enough to
-  // fold on size alone (dsh-TUI rule), where the chip names the CHAR count — the size
+  // fold on size alone (dsh-TUI rule), where the chip names the CHAR count, the size
   // is the only useful fact about a one-line wall of text.
   assert.equal(pasteMarker(1, 12), `[paste #1 +12 lines]`);
   assert.equal(pasteMarker(2, 1), `[paste #2 1 line]`);
@@ -44,7 +44,7 @@ test('expandPastes replaces every marker with its payload, text or image', () =>
 
 test('expandPastes drops a marker whose entry is gone', () => {
   // A marker whose entry is missing means the chip's text was removed by hand (a
-  // select-delete or an edit through the middle) — `state.pastes.delete` runs only on the
+  // select-delete or an edit through the middle), `state.pastes.delete` runs only on the
   // atomic chip-delete path, so a live chip always has its entry. An orphan left literal
   // would send `[paste #9 +2 lines]` to the model as text.
   const pastes = new Map();
@@ -63,7 +63,7 @@ test('highlightPasteMarkers wraps both marker forms and nothing else', () => {
   const wrapped = out.match(/\x1b\[[0-9;]*m\[paste #\d+ [^\]]*\]/g) || [];
   assert.equal(wrapped.length, 2, 'both markers must be wrapped');
   assert.ok(out.includes('a ') && out.includes(' c'), 'plain text must be untouched');
-  // A row with no marker is returned identically (no stray escapes).
+  // A row with no marker is returned identically, no stray escapes.
   assert.equal(highlightPasteMarkers('no markers here'), 'no markers here');
 });
 
@@ -89,7 +89,7 @@ test('adjacentPasteMarker also recognises the text form', () => {
 });
 
 // ---------------------------------------------------------------------------
-// isRealUserPrompt (what /undo counts and lists)
+// isRealUserPrompt, what /undo counts and lists
 // ---------------------------------------------------------------------------
 
 test('isRealUserPrompt counts typed prompts, not harness notes', () => {
@@ -118,14 +118,14 @@ test('estimateTokens: the counts agree with the real tokenizer', () => {
   // THE NUMBERS ARE MEASURED, not asserted from a formula. `o200k_base` charges:
   //
   //   'abcd'         1 token
-  //   'aaaaaaaa'    1 token   — a run of the same letter compresses
-  //   '12345678'    3 tokens  — digits chunk in threes
-  //   '中文测试'     2 tokens  — 1.45 characters per token for Chinese
+  //   'aaaaaaaa'    1 token, a run of the same letter compresses
+  //   '12345678'    3 tokens, digits chunk in threes
+  //   '中文测试'     2 tokens, 1.45 characters per token for Chinese
   //   'ab中文'      2 tokens
   //
   // The estimator gets `aaaaaaaa` and `12345678` wrong by one token each: a repeated run and a digit run are
   // the two shapes the rules cannot see without the vocabulary. They are OVERcounts, which is the safe
-  // direction for a context gauge — it reads high, compaction fires a little early, and the request still fits.
+  // direction for a context gauge, it reads high, compaction fires a little early, and the request still fits.
   assert.equal(estimateTokens('abcd'), 1);
   assert.equal(estimateTokens('aaaaaaaa'), 2);      // 1 in reality: a repeated run compresses
   assert.equal(estimateTokens('12345678'), 4);      // 3 in reality: digits chunk in threes
@@ -140,7 +140,7 @@ test('estimateTokens is exact for a long string (the memo must not round)', () =
   // both paths must agree, or the context gauge drifts as text grows.
   //
   // The text is a run of DIFFERENT letters rather than one letter repeated: `o200k` compresses a repeated run
-  // into very few tokens — ten thousand `y`s cost 2500 — so a repeated string would measure something quite
+  // into very few tokens, ten thousand `y`s cost 2500, so a repeated string would measure something quite
   // unlike ordinary prose, and the test would be pinning an artefact of the tokenizer rather than the estimate.
   const long = 'abcdefghijklmnopqrstuvwxyz'.repeat(385);   // 10010 letters
   // And it is stable on a second call (memo or not).

@@ -123,7 +123,7 @@ export const spec = {
     // to stop early is a deliberate range request: the header already states which lines those were.
 
     // --- Record a hash fingerprint so a later Edit can verify the AI is
-    // editing against the same content it read (snippet-staleness guard). ---
+    // editing against the same content it read, snippet-staleness guard. ---
     // Store the FULL file's normalized content hash plus this call's line
     // range + region hash. Edit compares old_string's location against these.
     if (ctx) {
@@ -143,7 +143,7 @@ export const spec = {
       entry.size = st ? st.size : entry.size;
       entry.fileHash = hashStr(text);
       entry.lines = total;
-      // Record this call's exact region (only the lines actually returned).
+      // Record this call's exact region, only the lines actually returned.
       entry.regions.push({ start, end, hash: hashLines(lines, start, end) });
     }
     return out;
