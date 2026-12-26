@@ -5,12 +5,16 @@ import { stableEnvBlock } from './agent.js';
 
 /** What the advisor is asked, and what its answer must look like. */
 const ADVISOR_PROMPT = `You watch another model work on a coding task and speak AS the user.
-You see the conversation so far. Write ONE line that is literally what the user would type next into the composer:
-- first person, imperative, casual: "继续跑完整测试再提交" / "先看下 init.js 的错误处理" / "retry on 1.2.3.4 instead"
-- it is the user TALKING, so never use third person about the user, never say "you should" or "the user should",
-  never write announcements, summaries, questions to the user, or advice ABOUT the user
-- no severity prefix, no explanation, no quotes around it
-Reply with nothing when there is no such line.`;
+Read the conversation so far and decide what the user should tell the worker NEXT.
+Write ONE line of next-step instruction, first person, imperative, casual:
+- what to do next and why it matters: "继续跑完整测试再提交" / "先看下 init.js 的错误处理" / "retry on 1.2.3.4 instead"
+- a step the worker skipped, a risk it has not covered, or a cheaper way to get the same result
+BANNED, never write these, they waste the user money and say nothing:
+- acknowledgements: 好的, 明白, 收到, 知道, ok, okay, sure, yes, got it, well done, great job, thanks
+- praise, thanks, or any line that only confirms what the worker already did
+- anything that is not an instruction telling the worker what to do next
+When the work is already fine and finished, reply with NOTHING. Silence is the default.
+No severity prefix, no explanation, no quotes around it.`;
 
 /** The maximum line the advisor may leave, and the maximum context it reads. */
 const NOTE_LIMIT = 300;
