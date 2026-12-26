@@ -176,23 +176,11 @@ function descendantActive(todo) {
 }
 
 function todoLineBody(todo, state) {
-  const active = todo.status === 'in_progress';
-  if (todoIsCategory(todo)) {
-    // A category is a heading, not a task: it has no bullet, and it lights up
-    // whenever a child is in progress so the branch carrying work reads at a glance.
-    const lit = active || descendantActive(todo);
-    const label = String(todo.title || '');
-    if (lit) {
-      const pulse = state && state.running && !reducedMotionOn(state)
-        ? breathePair(C.cyan + C.bold, rgbEsc(TODO_PULSE_PEAK) + C.bold, Date.now(), 1800, false)
-        : C.cyan + C.bold;
-      return col(label, pulse);
-    }
-    return col(label, C.white + C.bold);
-  }
+  // A category draws like any task: same bullet. It lights when a child is active.
+  const active = todo.status === 'in_progress' || descendantActive(todo);
   const done = todo.status === 'done' || todo.status === 'completed';
   const dropped = todo.status === 'abandoned' || todo.status === 'cancelled' || todo.status === 'dropped';
-  if (done) return col(`✓ ${todo.title}`, C.green);
+  if (done && !active) return col(`✓ ${todo.title}`, C.green);
   if (dropped) return col('○', C.red) + ' ' + col(todo.title, C.gray);
   if (active) {
     const pulse = state && state.running && !reducedMotionOn(state)
