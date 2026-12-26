@@ -68,3 +68,47 @@ test('deriveStatus reads a subtree', () => {
   assert.equal(deriveStatus({ title: 'g', status: 'x', children: [{ status: 'in_progress' }] }), 'in_progress');
   assert.equal(deriveStatus({ title: 'g', status: 'x', children: [{ status: 'done' }] }), 'done');
 });
+
+test('a batch update does the handoff in one call, with mixed statuses', async () => {
+  const c = ctx();
+  await spec.execute({ todos: [
+    { title: 'a', status: 'in_progress' },
+    { title: 'b', status: 'pending' },
+  ] }, c);
+  const out = await spec.execute({ action: 'update', updates: [
+    { id: 't1', status: 'done' },
+    { id: 't2', status: 'in_progress' },
+  ] }, c);
+  assert.equal(c.todoState[0].status, 'done');
+  assert.equal(c.todoState[1].status, 'in_progress');
+  assert.match(out, /\[in_progress\] t2 b/);
+});
+
+test('a batch with any invalid entry changes nothing', async () => {
+  const c = ctx();
+  await spec.execute({ todos: [{ title: 'a', status: 'pending' }, { title: 'b', status: 'pending' }] }, c);
+  const out = await spec.execute({ action: 'update', updates: [
+    { id: 't1', status: 'in_progress' },
+    { id: 't9', status: 'done' },
+  ] }, c);
+  assert.match(out, /no todo with id "t9"/);
+  assert.equal(c.todoState[0].status, 'pending', 'the valid half was not applied');
+});
+
+test('a batch can move children under one category with different statuses', async () => {
+  const c = ctx();
+  await spec.execute({ todos: [
+    { title: 'grp', status: 'pending', children: [
+      { title: 'k1', status: 'pending' }, { title: 'k2', status: 'pending' },
+    ] },
+    { title: 'solo', status: 'pending' },
+  ] }, c);
+  await spec.execute({ action: 'update', updates: [
+    { id: 't2', status: 'done' },
+    { id: 't3', status: 'in_progress' },
+    { id: 't4', status: 'pending' },
+  ] }, c);
+  assert.equal(c.todoState[0].children[0].status, 'done');
+  assert.equal(c.todoState[0].children[1].status, 'in_progress');
+  assert.equal(c.todoState[0].status, 'in_progress', 'category derived from the batch');
+});
