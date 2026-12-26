@@ -175,8 +175,8 @@ function descendantActive(todo) {
   return false;
 }
 
+/** A category draws like any task and lights when a child is active. */
 function todoLineBody(todo, state) {
-  // A category draws like any task: same bullet. It lights when a child is active.
   const active = todo.status === 'in_progress' || descendantActive(todo);
   const done = todo.status === 'done' || todo.status === 'completed';
   const dropped = todo.status === 'abandoned' || todo.status === 'cancelled' || todo.status === 'dropped';
@@ -207,7 +207,7 @@ export function todoCompactLine(todos, maxW = 40) {
   return fitAnsi(head + tail, maxW);
 }
 
-/** Is this list FINISHED — every item done, and at least one item? */
+/** Is this list FINISHED: every item done, and at least one item? */
 export function todosAllComplete(list) {
   const todos = Array.isArray(list) ? list : [];
   return todos.length > 0 && todos.every((t) => t && t.status === 'done');

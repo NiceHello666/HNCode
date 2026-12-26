@@ -21,7 +21,7 @@ test('replace assigns ids to every todo, children included', async () => {
 test('update moves one todo by id without resending the list', async () => {
   const c = ctx();
   await spec.execute({ todos: [{ title: 'a', status: 'pending' }, { title: 'b', status: 'pending' }] }, c);
-  const out = await spec.execute({ action: 'update', id: 't2', status: 'in_progress' }, c);
+  const out = await spec.execute({ action: 'update', in_progress: ['t2'] }, c);
   assert.match(out, /t2 b/);
   assert.equal(c.todoState[1].status, 'in_progress');
   assert.equal(c.todoState[0].status, 'pending');
@@ -33,24 +33,25 @@ test('a category derives its status from children, and update refuses it', async
     { title: 'k1', status: 'pending' }, { title: 'k2', status: 'pending' },
   ] }] }, c);
   assert.equal(c.todoState[0].status, 'pending');
-  // active child lifts the category
-  await spec.execute({ action: 'update', id: 't2', status: 'in_progress' }, c);
+  await spec.execute({ action: 'update', in_progress: ['t2'] }, c);
   assert.equal(c.todoState[0].status, 'in_progress');
-  // setting the category directly is refused
-  const refused = await spec.execute({ action: 'update', id: 't1', status: 'done' }, c);
+  const refused = await spec.execute({ action: 'update', done: ['t1'] }, c);
   assert.match(refused, /category/);
   assert.equal(c.todoState[0].children[0].status, 'in_progress');
-  // all children done -> category done
-  await spec.execute({ action: 'update', id: 't2', status: 'done' }, c);
-  await spec.execute({ action: 'update', id: 't3', status: 'done' }, c);
+  await spec.execute({ action: 'update', done: ['t2', 't3'] }, c);
   assert.equal(c.todoState[0].status, 'done');
 });
 
-test('unknown id and bad status are clear errors', async () => {
+test('unknown id is a clear error naming the ids in use', async () => {
   const c = ctx();
   await spec.execute({ todos: [{ title: 'a', status: 'pending' }] }, c);
-  assert.match(await spec.execute({ action: 'update', id: 't9', status: 'done' }, c), /no todo with id/);
-  assert.match(await spec.execute({ action: 'update', id: 't1', status: 'nope' }, c), /invalid status/);
+  assert.match(await spec.execute({ action: 'update', done: ['t9'] }, c), /no todo with id/);
+});
+
+test('an update with no ids is refused', async () => {
+  const c = ctx();
+  await spec.execute({ todos: [{ title: 'a', status: 'pending' }] }, c);
+  assert.match(await spec.execute({ action: 'update' }, c), /at least one id/);
 });
 
 test('ids survive a replace that echoes them, new ones never collide', async () => {
@@ -58,8 +59,8 @@ test('ids survive a replace that echoes them, new ones never collide', async () 
   await spec.execute({ todos: [{ title: 'a', status: 'pending' }] }, c);
   assert.equal(c.todoState[0].id, 't1');
   await spec.execute({ todos: [{ title: 'a', status: 'in_progress', id: 't1' }, { title: 'b', status: 'pending' }] }, c);
-  assert.equal(c.todoState[0].id, 't1', 'echoed id kept');
-  assert.equal(c.todoState[1].id, 't2', 'new id continues past the taken one');
+  assert.equal(c.todoState[0].id, 't1');
+  assert.equal(c.todoState[1].id, 't2');
 });
 
 test('deriveStatus reads a subtree', () => {
@@ -69,33 +70,27 @@ test('deriveStatus reads a subtree', () => {
   assert.equal(deriveStatus({ title: 'g', status: 'x', children: [{ status: 'done' }] }), 'done');
 });
 
-test('a batch update does the handoff in one call, with mixed statuses', async () => {
+test('one call moves both halves of a handoff, grouped by status', async () => {
   const c = ctx();
   await spec.execute({ todos: [
     { title: 'a', status: 'in_progress' },
     { title: 'b', status: 'pending' },
   ] }, c);
-  const out = await spec.execute({ action: 'update', updates: [
-    { id: 't1', status: 'done' },
-    { id: 't2', status: 'in_progress' },
-  ] }, c);
+  const out = await spec.execute({ action: 'update', done: ['t1'], in_progress: ['t2'] }, c);
   assert.equal(c.todoState[0].status, 'done');
   assert.equal(c.todoState[1].status, 'in_progress');
   assert.match(out, /\[in_progress\] t2 b/);
 });
 
-test('a batch with any invalid entry changes nothing', async () => {
+test('a call with any unknown id changes nothing', async () => {
   const c = ctx();
   await spec.execute({ todos: [{ title: 'a', status: 'pending' }, { title: 'b', status: 'pending' }] }, c);
-  const out = await spec.execute({ action: 'update', updates: [
-    { id: 't1', status: 'in_progress' },
-    { id: 't9', status: 'done' },
-  ] }, c);
+  const out = await spec.execute({ action: 'update', in_progress: ['t1'], done: ['t9'] }, c);
   assert.match(out, /no todo with id "t9"/);
-  assert.equal(c.todoState[0].status, 'pending', 'the valid half was not applied');
+  assert.equal(c.todoState[0].status, 'pending');
 });
 
-test('a batch can move children under one category with different statuses', async () => {
+test('status groups can move children under one category with different statuses', async () => {
   const c = ctx();
   await spec.execute({ todos: [
     { title: 'grp', status: 'pending', children: [
@@ -103,12 +98,8 @@ test('a batch can move children under one category with different statuses', asy
     ] },
     { title: 'solo', status: 'pending' },
   ] }, c);
-  await spec.execute({ action: 'update', updates: [
-    { id: 't2', status: 'done' },
-    { id: 't3', status: 'in_progress' },
-    { id: 't4', status: 'pending' },
-  ] }, c);
+  await spec.execute({ action: 'update', done: ['t2'], in_progress: ['t3'], pending: ['t4'] }, c);
   assert.equal(c.todoState[0].children[0].status, 'done');
   assert.equal(c.todoState[0].children[1].status, 'in_progress');
-  assert.equal(c.todoState[0].status, 'in_progress', 'category derived from the batch');
+  assert.equal(c.todoState[0].status, 'in_progress');
 });

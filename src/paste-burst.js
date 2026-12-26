@@ -33,7 +33,8 @@ export class PasteBurst {
     this.lastCharAt = now;
   }
 
-  /** A printable char. Returns DECISION.* for the caller to act on. */
+  /** A printable char. HOLD on the first fast char, APPEND while a burst runs, BEGIN when
+   *  the burst count passes the threshold. A second fast char promotes the held one. */
   onChar(now) {
     this._note(now);
     if (this.active) {
@@ -41,7 +42,6 @@ export class PasteBurst {
       return DECISION.APPEND;
     }
     if (this.pendingFirst && now - this.pendingFirst.at <= PASTE_BURST_CHAR_INTERVAL_MS) {
-      // Second fast char: begin without retro-grab (the first was never committed).
       this.active = true;
       this.buffer = this.pendingFirst.ch;
       this.pendingFirst = null;
@@ -49,7 +49,7 @@ export class PasteBurst {
       return DECISION.APPEND;
     }
     if (this.burstCount >= PASTE_BURST_MIN_CHARS) return DECISION.BEGIN;
-    this.pendingFirst = { ch: '', at: now }; // ch filled by caller retroactively
+    this.pendingFirst = { ch: '', at: now };
     return DECISION.HOLD;
   }
 
@@ -66,11 +66,9 @@ export class PasteBurst {
     this.suppressUntil = now + PASTE_ENTER_SUPPRESS_WINDOW_MS;
   }
 
-  /** Retro-grab: caller rewinds `n` chars it already committed into the composer. */
+  /** Retro-grab: prepend the caller's rewound chars to whatever the burst already holds. */
   beginWithRetro(grabbed, now) {
     this.active = true;
-    // Keep whatever the burst already buffered (the pending-first path commits
-    // chars into the buffer before a later char promotes to BEGIN): prepend.
     this.buffer = this.buffer + grabbed;
     this.pendingFirst = null;
     this.suppressUntil = now + PASTE_ENTER_SUPPRESS_WINDOW_MS;
@@ -98,9 +96,9 @@ export class PasteBurst {
     return this.flush();
   }
 
+  /** Flush the buffer as one paste, or release a held char as typed. */
   flush() {
     if (this.active) {
-      // The held first char was never committed by the caller — fold it in now.
       if (this.pendingFirst) { this.buffer = this.pendingFirst.ch + this.buffer; this.pendingFirst = null; }
       this.active = false;
       this.lastCharAt = 0;

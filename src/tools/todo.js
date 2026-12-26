@@ -68,11 +68,11 @@ export const spec = {
   name: 'TodoList',
   description: `Track multi-step work. Two modes:
 - action "replace" (default): pass the COMPLETE tree in todos; it replaces the current list.
-- action "update": move todos by id. Pass one {id, status} via id/status, or several via
-  updates: [{id, status}] — do both halves of a handoff in ONE call (finish t2, start t3),
-  so the list never sits with no item in progress.
+- action "update": move todos by id, grouped by the status they land in:
+  done: ["t1"], in_progress: ["t2"] — one call does both halves of a handoff, so
+  the list never sits with no item in progress.
 
-Every todo is created with an id (t1, t2 ...) that the reply shows; use it with update.
+Every todo is created with an id (t1, t2 ...) that the reply shows; use those in update.
 A parent with children is a CATEGORY, not a task: its status is derived from its children
 and update refuses it. The UI lights a category while a child is in_progress.
 Group related steps under one category instead of listing them flat.
@@ -116,30 +116,31 @@ Group related steps under one category instead of listing them flat.
         },
         description: 'The full todo tree (replace mode).',
       },
-      id: { type: 'string', description: 'The todo id to move (update mode, single).' },
-      status: { type: 'string', enum: VALID, description: 'New status (update mode, single).' },
-      updates: {
+      pending: {
         type: 'array',
-        description: 'Move several todos in one call (update mode): [{id, status}].',
-        items: {
-          type: 'object',
-          properties: {
-            id: { type: 'string' },
-            status: { type: 'string', enum: VALID },
-          },
-          required: ['id', 'status'],
-        },
+        items: { type: 'string' },
+        description: 'Ids that move to pending (update mode).',
+      },
+      in_progress: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Ids that move to in_progress (update mode).',
+      },
+      done: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Ids that move to done (update mode).',
       },
     },
     required: [],
   },
+  /** Replace the whole tree, or move todos by status-keyed id groups. */
   async execute(args, ctx) {
     const action = String((args && args.action) || 'replace').toLowerCase();
     if (action === 'update') return updateTodos(args, ctx);
     if (action !== 'replace') {
       return `Error: unknown action ${JSON.stringify(action)}; use replace or update.`;
     }
-// `todos` is required, but a missing or mistyped value must not throw: an
     if (!Array.isArray(args.todos)) {
       return 'Error: `todos` must be an array of { title, status }.';
     }
@@ -151,8 +152,6 @@ Group related steps under one category instead of listing them flat.
     const empty = nodes.find((t) => typeof t.title !== 'string' || !t.title.trim());
     if (empty) return 'Error: every todo needs a non-empty `title`.';
 
-    // Ids survive a replace when the model echoes them back; otherwise new ones are
-    // numbered past the highest id in use, so an id told to the model stays valid.
     let seq = nextSeq([...(ctx.todoState || []), ...args.todos]);
     const used = new Set();
     const clean = (t) => {
@@ -172,27 +171,22 @@ Group related steps under one category instead of listing them flat.
   },
 };
 
-/** Update one or several todos by id. Categories are derived, so they are refused. */
+/** Update todos by id, grouped by the status they land in. Categories are refused. */
 function updateTodos(args, ctx) {
-  // One change via {id, status}, or a batch via updates: [{id, status}].
   const items = [];
-  if (args && Array.isArray(args.updates)) {
-    for (const u of args.updates) {
-      if (u && typeof u === 'object') items.push({ id: String(u.id || '').trim(), status: String(u.status || '').trim() });
+  for (const status of VALID) {
+    const ids = args && args[status];
+    if (!Array.isArray(ids)) continue;
+    for (const raw of ids) {
+      const id = typeof raw === 'string' ? raw.trim() : String(raw == null ? '' : raw).trim();
+      if (id) items.push({ id, status });
     }
-  } else if (args && args.id !== undefined) {
-    items.push({ id: String(args.id || '').trim(), status: String(args.status || '').trim() });
   }
   if (!items.length) {
-    return 'Error: update needs an `id` and `status`, or an `updates` array of {id, status}.';
+    return 'Error: update needs at least one id under pending, in_progress or done.';
   }
   const list = ctx.todoState || [];
-  // Validate the whole batch first: a half-applied batch leaves the list inconsistent.
   for (const it of items) {
-    if (!it.id) return 'Error: update needs an `id`. Use the id the todo was created with.';
-    if (!VALID.includes(it.status)) {
-      return `Error: invalid status ${JSON.stringify(it.status)}; use one of ${VALID.join(' | ')}.`;
-    }
     const node = findById(list, it.id);
     if (!node) {
       const ids = [...walk(list)].map((t) => t.id).filter(Boolean).join(', ');
