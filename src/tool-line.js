@@ -55,6 +55,10 @@ const KEY_ARG = {
   Agent: ['description', 'prompt'],
   TaskOutput: ['task_id'],
   TaskStop: ['task_id'],
+  // TodoList has no identifying string arg. Empty list: the streamed args of an
+  // array-valued tool arrive as the NESTED pairs (status/title), and falling back
+  // to Object.keys printed the last todo's status as "(done)" next to the name.
+  TodoList: [],
 };
 
 const MAX_ARG = 60;
