@@ -11601,6 +11601,11 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           state._turnFailed = true;
           // MARK THE LAST PROMPT AS FAILED, so `/retry` can replay it without the user retyping.
           if (!asSystem) state._promptFailed = true;
+          // A tool row left pending by the dead stream must not stay "Using …" forever:
+          // settle it the way an abort does, so the transcript shows the call never finished.
+          for (const m of state.chat) {
+            if (m.role === 'tool' && m.pending) { m.pending = false; m.failed = true; }
+          }
           viewCur.addChat({ role: 'tool_result', text: (e.error && e.error.message) || String(e.error) });
         }
         else if (e.type === 'truncation_recovery') {
@@ -11685,6 +11690,12 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     try { viewCur.pubStatusField('tasks', Object.values(state.tasks || {}).map((t) => ({ id: t.id || t.taskId || '', kind: t.kind || 'bash', status: t.status || 'running', summary: t.summary || t.description || t.prompt || '', startedAt: t.startedAt || t.startAt || 0, agentId: t.agentId || '' }))); } catch { /* best-effort */ } 
     const liveThink = findLastIn(state.chat, (m) => m.role === 'thinking' && m.pending);
     if (liveThink) liveThink.pending = false;
+    // A run that ends for any reason can leave a tool row pending: the stream died,
+    // a fallback lost the call, or the loop broke. Settle them all so no row keeps
+    // saying "Using …" after the turn is over.
+    for (const m of state.chat) {
+      if (m.role === 'tool' && m.pending) { m.pending = false; m.failed = true; }
+    }
 // The first turn also names the session. It runs HERE: after the answer is
     if (needsTitle) {
       try {
