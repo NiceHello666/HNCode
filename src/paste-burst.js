@@ -1,164 +1,115 @@
-// Paste-burst detection for terminals without bracketed paste.
-//
-// WHY THIS EXISTS. On Windows especially, a paste often arrives as a rapid stream of ordinary key
-// events: characters, Enter, Tab: rather than one paste event. Without detection, that stream
-// submits on every newline in the pasted text (Enter means "send" in the composer), and a shortcut
-// bound to a character (a `?` draft, a `!` shell toggle) fires mid-paste on text the user never
-// typed. Both read as the editor being broken.
-//
-// THE SHAPE. A pure state machine, in the same sense the terminal's own paste handling is: no DOM,
-// no timer of its own: the caller feeds it character events and a periodic tick, and applies what
-// comes back. Decisions it can return:
-//
-//   hold: the first character of a possible burst: keep it back for a moment, because a burst
-//              that gets classified as typing after being shown is worse than a one-frame delay.
-//   buffer: a burst is in progress: accumulate instead of inserting.
-//   typed: an ordinary keystroke: insert it as normal typing.
-//   paste: the burst is over and it WAS a paste: the accumulated string is one paste.
-//
-// WHAT COUNTS AS A BURST. Speed, not content: more characters than typing reaches inside the window,
-// or a control character arriving mid-stream. The thresholds are generous on purpose: a fast typist
-// must never see their words held back, so the bar is above what ten fingers can do.
+// Paste-burst state machine (ported from codex-rust paste_burst.rs).
+// Windows terminals without bracketed paste deliver a paste as a rapid stream of
+// Char/Enter/Tab key events; this buffers the burst and flushes it as one paste
+// so Enter inside it becomes a newline instead of a submit.
 
-/**
- * The tunables, exported because a test drives the clock and wants to be exact.
- *
- * WINDOW_MS is how long a possible burst stays open after its last character. 350ms is above the
- * fastest sustained typing (about 15 chars/s between identical keys) and far below a human pause.
- * BURST_CHARS is the count that switches from "hold one char" to "this is a paste": thirty
- * characters in the window is beyond every typing speed measured.
- */
-export const WINDOW_MS = 350;
-export const BURST_CHARS = 30;
+export const PASTE_BURST_MIN_CHARS = 3;
+// Enter pressed within this window after burst activity is a paste newline.
+export const PASTE_ENTER_SUPPRESS_WINDOW_MS = 120;
+// Two plain chars faster than this begin a burst.
+export const PASTE_BURST_CHAR_INTERVAL_MS = 8;
+// Idle time that ends an active burst (longer than the interval: terminal pacing jitters).
+export const PASTE_BURST_ACTIVE_IDLE_TIMEOUT_MS = 60;
 
-const Decision = {
-  Typed: 'typed',
-  Hold: 'hold',
-  Buffer: 'buffer',
-  Paste: 'paste',
+const DECISION = {
+  BEGIN: 'begin',           // start buffering; caller must retro-grab recent chars
+  APPEND: 'append',         // burst active; char goes into the buffer
+  HOLD: 'hold',             // first fast char saved; caller must not commit it yet
+  COMMIT: null,             // not a paste; caller inserts normally
 };
 
-export function createPasteBurst() {
-  let buffer = '';          // the burst's characters, in order
-  let firstAt = 0;          // when the burst's first character arrived
-  let lastAt = 0;           // when its most recent one did
-  let held = null;          // the single char being withheld on a possible burst, or null
-  let heldAt = 0;
-  let active = false;       // a burst was declared: everything until quiet is buffer
-
-  const quiet = (now) => now - lastAt > WINDOW_MS;
-
-  /** The pasted string and the state left behind, when a burst is closed out. */
-  const flushPaste = () => {
-    const out = buffer + (held || '');
-    buffer = '';
-    held = null;
-    active = false;
-    return out;
-  };
-
-  /**
-   * One printable character, as typing.
-   *
-   * NON-ASCII PASSES THROUGH. An IME commit or a CJK character arrives as one event that carries a
-   * whole word; holding it would visibly lag every Chinese sentence, and an IME burst is not a paste.
-   * Only ASCII is burst-shaped.
-   */
-  function onPlainChar(ch, now = Date.now()) {
-    if (!ch || ch.length !== 1 || ch.codePointAt(0) > 0x7f) {
-      // A non-ASCII character ends any held first char as ordinary typing: the reader moved on.
-      if (held !== null) { const c = held; held = null; active = false; return { decision: Decision.Typed, char: c + ch }; }
-      return { decision: Decision.Typed, char: ch };
-    }
-    if (active) {
-      buffer += ch;
-      lastAt = now;
-      return { decision: Decision.Buffer };
-    }
-    if (held !== null) {
-      // A SECOND character inside the window. Two fast characters are still ordinary typing: the
-      // bar for calling it a paste is the COUNT, not the pair: so both are released as typing.
-      const c = held;
-      held = null;
-      if (now - heldAt > WINDOW_MS) return { decision: Decision.Typed, char: c + ch };
-      // The count is what decides. Held char + this one + the window still open means the burst
-      // counter starts here.
-      burstStart(now, c + ch);
-      return { decision: Decision.Buffer };
-    }
-    // A FIRST character: held briefly, so a burst never shows its head as typing and then
-    // reclassifies. Released as typing on the next tick if nothing follows.
-    held = ch;
-    heldAt = now;
-    return { decision: Decision.Hold };
+export class PasteBurst {
+  constructor() {
+    this.lastCharAt = 0;
+    this.burstCount = 0;
+    this.suppressUntil = 0;
+    this.buffer = '';
+    this.active = false;
+    this.pendingFirst = null; // { ch, at }
   }
 
-  /** Enter or Tab arriving mid-burst: a newline INSIDE the paste, not a submit. */
-  function appendControl(ch, now = Date.now()) {
-    if (active) {
-      buffer += ch;
-      lastAt = now;
-      return { decision: Decision.Buffer };
-    }
-    if (held !== null) {
-      // A control character right after one held char: promote the held char into a burst. A newline
-      // typed by hand never follows the first character within the window at typing speed.
-      const c = held;
-      held = null;
-      burstStart(now, c + ch);
-      return { decision: Decision.Buffer };
-    }
-    return { decision: Decision.Typed, char: ch };
+  _note(now) {
+    this.burstCount = now - this.lastCharAt <= PASTE_BURST_CHAR_INTERVAL_MS ? this.burstCount + 1 : 1;
+    this.lastCharAt = now;
   }
 
-  /** A burst is declared: everything from here until the window goes quiet is one paste. */
-  function burstStart(now, seed) {
-    active = true;
-    buffer = seed;
-    firstAt = now;
-    lastAt = now;
+  /** A printable char. Returns DECISION.* for the caller to act on. */
+  onChar(now) {
+    this._note(now);
+    if (this.active) {
+      this.suppressUntil = now + PASTE_ENTER_SUPPRESS_WINDOW_MS;
+      return DECISION.APPEND;
+    }
+    if (this.pendingFirst && now - this.pendingFirst.at <= PASTE_BURST_CHAR_INTERVAL_MS) {
+      // Second fast char: begin without retro-grab (the first was never committed).
+      this.active = true;
+      this.buffer = this.pendingFirst.ch;
+      this.pendingFirst = null;
+      this.suppressUntil = now + PASTE_ENTER_SUPPRESS_WINDOW_MS;
+      return DECISION.APPEND;
+    }
+    if (this.burstCount >= PASTE_BURST_MIN_CHARS) return DECISION.BEGIN;
+    this.pendingFirst = { ch: '', at: now }; // ch filled by caller retroactively
+    return DECISION.HOLD;
   }
 
-  /**
-   * The periodic tick: close a burst whose window has gone quiet.
-   *
-   * Returns the pasted string when a burst was flushed, `null` when nothing was pending. A held first
-   * character whose window closed WITHOUT a second character was ordinary typing after all.
-   */
-  function flushIfDue(now = Date.now()) {
-    if (active && quiet(now)) {
-      return { decision: Decision.Paste, text: flushPaste() };
+  /** A fast char arrives while HOLDing: caller already knows the char, pass it in. */
+  beginFromPending(ch, now) {
+    this.active = true;
+    this.buffer = ch;
+    this.pendingFirst = null;
+    this.suppressUntil = now + PASTE_ENTER_SUPPRESS_WINDOW_MS;
+  }
+
+  /** Retro-grab: caller rewinds `n` chars it already committed into the composer. */
+  beginWithRetro(grabbed, now) {
+    this.active = true;
+    this.buffer = grabbed;
+    this.pendingFirst = null;
+    this.suppressUntil = now + PASTE_ENTER_SUPPRESS_WINDOW_MS;
+  }
+
+  /** Enter/tab inside an active burst: append instead of invoking the shortcut. */
+  appendControl(ch, now) {
+    if (!this.active) return false;
+    if (this.pendingFirst) { this.buffer += this.pendingFirst.ch; this.pendingFirst = null; }
+    this.buffer += ch;
+    this.suppressUntil = now + PASTE_ENTER_SUPPRESS_WINDOW_MS;
+    return true;
+  }
+
+  /** Enter within the suppress window is a paste newline, not a submit. */
+  newlineIsPaste(now) {
+    return this.active && now <= this.suppressUntil;
+  }
+
+  /** Idle past the timeouts: emit the buffer as one paste, or release a held char. */
+  flushIfDue(now) {
+    const timeout = this.active ? PASTE_BURST_ACTIVE_IDLE_TIMEOUT_MS : PASTE_BURST_CHAR_INTERVAL_MS;
+    if (this.lastCharAt && now - this.lastCharAt <= timeout) return null;
+    if (!this.active && !this.pendingFirst) return null;
+    return this.flush();
+  }
+
+  flush() {
+    if (this.active) {
+      this.active = false;
+      this.lastCharAt = 0;
+      this.burstCount = 0;
+      const out = this.buffer;
+      this.buffer = '';
+      return { pasted: out };
     }
-    if (!active && held !== null && now - heldAt > WINDOW_MS) {
-      const c = held;
-      held = null;
-      return { decision: Decision.Typed, char: c };
+    if (this.pendingFirst) {
+      const ch = this.pendingFirst.ch;
+      this.pendingFirst = null;
+      return { typed: ch };
     }
     return null;
   }
 
-  /**
-   * Non-text input (arrow keys, chords) must not land inside a pending burst.
-   *
-   * A HELD CHARACTER IS RELEASED AS TYPING: the reader moved to edit, so the withheld char belongs in
-   * the buffer before the arrow acts. AN ACTIVE BURST IS KEPT: arrows inside a pasted block are part of
-   * the paste's newline navigation being emulated, and flushing it early would split one paste in two.
-   * Only a call to `flushIfDue` closes an active burst.
-   */
-  function beforeModifiedInput(now = Date.now()) {
-    if (!active && held !== null) {
-      const c = held;
-      held = null;
-      return c;
-    }
-    return '';
+  clearWindow() {
+    this.pendingFirst = null;
+    this.burstCount = 0;
   }
-
-  /** A burst abandoned mid-flight (submit, modal open): what was buffered, and the state cleared. */
-  function take() {
-    if (!active && held === null) return '';
-    return flushPaste();
-  }
-
-  return { onPlainChar, appendControl, flushIfDue, beforeModifiedInput, take };
 }

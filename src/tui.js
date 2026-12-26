@@ -63,6 +63,7 @@ export {
 } from './text.js';
 
 import * as md from './markdown.js';
+import { PasteBurst } from './paste-burst.js';
 
 const {
   MD_RENDER_VERSION, renderMdIncremental, splitBlocks, renderMdText, renderTable,
@@ -5160,6 +5161,7 @@ export function makeState({ cfg, session, opts }) {
     // Per session: ↑ must offer what was typed in THIS conversation, not in another one.
     history: loadHistory(session && session.id),
     historyIdx: -1,
+    pasteBurst: new PasteBurst(),
     _tipIndex: 0,
 // Provider-reported token totals for the whole session (see the `usage`
     usage: (session && session.usage) || {},
@@ -13995,6 +13997,22 @@ export async function startTUI(opts) {
   }, STREAM_TICK_MS);
   if (streamTimer.unref) streamTimer.unref();
 
+// Pasted-burst flush tick: a burst whose stream went silent flushes into one
+// paste (or releases a held char) on the next idle check.
+  const burstTimer = setInterval(() => {
+    const r = state.pasteBurst && state.pasteBurst.flushIfDue(Date.now());
+    if (!r) return;
+    if (r.pasted !== undefined) {
+      if (r.pasted) insertComposerPaste(r.pasted);
+    } else if (r.typed) {
+      state.input = state.input.slice(0, state.caret) + r.typed + state.input.slice(state.caret);
+      state.caret++;
+      refreshMenu(state);
+    }
+    renderSoon();
+  }, 16);
+  if (burstTimer.unref) burstTimer.unref();
+
 // Animation tick: every animated row redraws at FRAME_MS.
   const animTimer = setInterval(() => {
     if (!state.running) return;
@@ -16577,6 +16595,14 @@ export async function startTUI(opts) {
     }
 
     if (t.key === 'enter') {
+      // A burst-suppressed Enter is a newline INSIDE a pasted text, not a submit.
+      if (state.pasteBurst.newlineIsPaste(Date.now())) {
+        state.pasteBurst.appendControl('\n', Date.now());
+        renderFrame(); return;
+      }
+      // A pending burst flushes before submit so buffered chars are not lost.
+      const flushed = state.pasteBurst.flush();
+      if (flushed && flushed.pasted) { insertComposerPaste(flushed.pasted); renderFrame(); return; }
       // Enter on a visible advisor ghost accepts it into the composer instead of
       // sending an empty message; the next Enter sends. Clears the note so the
       // ghost does not resurface after the draft is sent.
@@ -16711,6 +16737,30 @@ export async function startTUI(opts) {
       if (t.ch === '!' && state.inputMode !== 'bash' && state.input.length === 0) {
         state.inputMode = 'bash';
         state.composerSel = null;
+        renderFrame();
+        return;
+      }
+      // PASTE-BURST DETECTION: a burst of fast chars is a paste arriving without
+      // bracketed-paste markers (Windows). Hold, buffer, and flush as one paste.
+      const nowMs = Date.now();
+      const decision = state.pasteBurst.onChar(nowMs);
+      if (decision === 'append') {
+        state.pasteBurst.buffer += t.ch;
+        renderFrame();
+        return;
+      }
+      if (decision === 'hold') {
+        state.pasteBurst.pendingFirst.ch = t.ch;
+        renderFrame();
+        return;
+      }
+      if (decision === 'begin') {
+        // Retro-grab the chars already committed during the burst.
+        const grab = Math.min(state.pasteBurst.burstCount - 1, state.caret);
+        const grabbed = state.input.slice(state.caret - grab, state.caret);
+        state.input = state.input.slice(0, state.caret - grab) + state.input.slice(state.caret);
+        state.caret -= grab;
+        state.pasteBurst.beginWithRetro(grabbed + t.ch, nowMs);
         renderFrame();
         return;
       }
