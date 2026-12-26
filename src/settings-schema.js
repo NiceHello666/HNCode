@@ -109,8 +109,8 @@ export const SETTINGS_SCHEMA = [
   { key: 'cny_per_usd', ...int(0, 0, 100000),
     ui: { tab: 'appearance', group: 'Display', label: 'CNY per USD', hint: 'Exchange rate used when reporting cost in CNY; 0 means fetch it' } },
   // DESKTOP NOTIFICATIONS (`turn_notify`): a toast when a turn really finishes — nothing
-  // queued, no goal continuing. Off by default.
-  { key: 'turn_notify', ...bool(false),
+  // queued, no goal continuing. On by default.
+  { key: 'turn_notify', ...bool(true),
     ui: { tab: 'appearance', group: 'Display', label: 'Turn notifications', hint: 'Show a desktop notification when a turn finishes. Linux needs notify-send; the terminal bell is never used' } },
 
   // ---- prompt -------------------------------------------------------------

@@ -13,7 +13,8 @@ Never restate what the worker already did. Never praise. Never explain yourself.
 
 /** The maximum line the advisor may leave, and the maximum context it reads. */
 const NOTE_LIMIT = 300;
-const CONTEXT_MESSAGES = 30;
+const CONTEXT_MESSAGES = 12;
+const BODY_LIMIT = 800;
 
 /** Run one advisor pass over the conversation. */
 export async function advisorNote(cfg, messages) {
@@ -34,7 +35,7 @@ export async function advisorNote(cfg, messages) {
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant' || m.role === 'tool'))
     .map((m) => {
       const body = typeof m.content === 'string' ? m.content : JSON.stringify(m.content || m.toolCalls || '');
-      return `[${m.role}] ${String(body).slice(0, 2000)}`;
+      return `[${m.role}] ${String(body).slice(0, BODY_LIMIT)}`;
     })
     .join('\n\n');
   if (!transcript.trim()) return null;
