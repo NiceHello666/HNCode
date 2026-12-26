@@ -660,7 +660,7 @@ export const MESSAGES = {
 // The five that were added after the table was written, so the command list showed English beside
   'cmd.archive': { zh: '归档本会话，或列出、恢复已归档的会话' },
   'cmd.fresh': { zh: '重置服务商的流状态，不动对话内容' },
-  'cmd.advisor': { zh: '开关 advisor（用旁支模型审查每一步）' },
+  'cmd.advisor': { zh: '开关 advisor（用旁支模型建议下一步，可能保持沉默）' },
   'cmd.pause': { zh: '在下一个安全边界暂停 agent，正在进行的调用会先跑完' },
   'cmd.annotate': { zh: '给最后一条回复或某个文件挂笔记，带行锚点放进输入框' },
 "… {n} more lines, ctrl+o to expand": "… {n} 行未显示，ctrl+o 展开",
