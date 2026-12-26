@@ -16,6 +16,7 @@ Reply with nothing when there is no such line.`;
 const NOTE_LIMIT = 300;
 const CONTEXT_MESSAGES = 12;
 const BODY_LIMIT = 800;
+const ADVISOR_TIMEOUT_MS = 8000;
 const BODY_RECENT_LESS = 300;
 
 /** Run one advisor pass over the conversation, on the secondary model or, when none is
@@ -66,13 +67,18 @@ export async function advisorNote(cfg, messages, affinityText = '') {
 
   try {
     const llm = new LLM({ ...advisorCfg, stream: false, maxOutputTokens: 200 });
-    const out = await llm.requestText(
-      [
-        { role: 'system', content: ADVISOR_PROMPT + stableEnvBlock({ place: cfg.injectPlace !== false, affinity: affinityText }) },
-        { role: 'user', content: transcript },
-      ],
-      { noTools: true, noReasoning: true },
-    );
+    // A slow advisor must never delay the turn: race the request against a timer and
+    // give up on this round's note when the timer wins. No retry — one shot only.
+    const out = await Promise.race([
+      llm.requestText(
+        [
+          { role: 'system', content: ADVISOR_PROMPT + stableEnvBlock({ place: cfg.injectPlace !== false, affinity: affinityText }) },
+          { role: 'user', content: transcript },
+        ],
+        { noTools: true, noReasoning: true },
+      ),
+      new Promise((r) => setTimeout(() => r(null), ADVISOR_TIMEOUT_MS)),
+    ]);
     const line = String(out || '').trim()
       .replace(/^\(?(empty|none|nothing)\)?\.?$/i, '')
       .replace(/^["'`]|["'`]$/g, '')
