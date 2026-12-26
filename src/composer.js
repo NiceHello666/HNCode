@@ -10,17 +10,19 @@ export function composerInput(state) {
   return { text: state.input || '', caret: state.caret || 0, prefix };
 }
 
-/** Marker text for a collapsed paste. */
-export function pasteMarker(id, lineCount, kind = 'paste') {
+/** Marker text for a collapsed paste. `chars` shows on single-line pastes, where
+ *  "1 lines" reads as noise and the SIZE is the only useful fact. */
+export function pasteMarker(id, lineCount, kind = 'paste', chars = 0) {
   if (kind === 'image') return `[paste #${id} image]`;
-  return lineCount > 1 ? `[paste #${id} +${lineCount} lines]` : `[paste #${id} ${lineCount} lines]`;
+  if (lineCount > 1) return `[paste #${id} +${lineCount} lines]`;
+  return chars ? `[paste #${id} ${chars} chars]` : `[paste #${id} 1 line]`;
 }
 
-/** The tail of any collapsed-paste marker: `+L lines`, `L lines`, or `image`. */
-export const PASTE_MARKER_RE = /\[paste #(\d+) (?:\+\d+ lines|\d+ lines|image)\]/g;
+/** The tail of any collapsed-paste marker: `+L lines`, `L lines`, `N chars`, `1 line`, or `image`. */
+export const PASTE_MARKER_RE = /\[paste #(\d+) (?:\+\d+ lines|\d+ lines|\d+ chars|1 line|image)\]/g;
 
-const MARKER_LEFT_RE = /\[paste #(\d+) (?:\+\d+ lines|\d+ lines|image)\]$|\[paste #\d+ [^\]]*$/;
-const MARKER_RIGHT_RE = /^\[paste #(\d+) (?:\+\d+ lines|\d+ lines|image)\]|^\[paste #\d+ [^\]]*/;
+const MARKER_LEFT_RE = /\[paste #(\d+) (?:\+\d+ lines|\d+ lines|\d+ chars|1 line|image)\]$|\[paste #\d+ [^\]]*$/;
+const MARKER_RIGHT_RE = /^\[paste #(\d+) (?:\+\d+ lines|\d+ lines|\d+ chars|1 line|image)\]|^\[paste #\d+ [^\]]*/;
 /** tail, a missing `]`. Deleting through the middle of a chip leaves one behind, and */
 const DAMAGED_MARKER_RE = /\[paste #[^\]]*\]?|\[paste #$/g;
 

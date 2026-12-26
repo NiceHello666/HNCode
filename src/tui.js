@@ -14928,13 +14928,14 @@ export async function startTUI(opts) {
       body = body.replace(/^!+/, '');
     }
     const lineCount = body.split('\n').length;
+    // dsh-TUI fold rule: a LARGE paste folds even on one line — a single-line
+    // wall of 600+ chars is exactly as unreadable as a multi-line one, and it
+    // was invisible to the old line-count-only rule.
     let insert = body;
-    // An image always collapses (its payload is a path, not something the user
-    // typed); text collapses only when it spans more than one line.
-    if (kind === 'image' || lineCount > 1) {
+    if (kind === 'image' || lineCount > 1 || body.length >= 600) {
       const id = ++state.pasteCounter;
       state.pastes.set(id, { text: body, lines: lineCount, kind });
-      insert = pasteMarker(id, lineCount, kind);
+      insert = pasteMarker(id, lineCount, kind, lineCount > 1 ? 0 : body.length);
     }
     state.input = (state.input || '').slice(0, state.caret) + insert + (state.input || '').slice(state.caret);
     state.caret += insert.length;
