@@ -4,10 +4,12 @@ import { LLM } from './llm.js';
 import { stableEnvBlock } from './agent.js';
 
 /** What the advisor is asked, and what its answer must look like. */
-const ADVISOR_PROMPT = `You watch another model work on a coding task and speak FOR the user.
-You see the conversation so far. Write ONE line the user could send as their next message:
-an imperative instruction in the user's own voice ('now also handle X', 'retry with the other endpoint'),
-not commentary about the work. No severity prefix, no explanation, no quotes around it.
+const ADVISOR_PROMPT = `You watch another model work on a coding task and speak AS the user.
+You see the conversation so far. Write ONE line that is literally what the user would type next into the composer:
+- first person, imperative, casual: "继续跑完整测试再提交" / "先看下 init.js 的错误处理" / "retry on 1.2.3.4 instead"
+- it is the user TALKING, so never use third person about the user, never say "you should" or "the user should",
+  never write announcements, summaries, questions to the user, or advice ABOUT the user
+- no severity prefix, no explanation, no quotes around it
 Reply with nothing when there is no such line.`;
 
 /** The maximum line the advisor may leave, and the maximum context it reads. */
