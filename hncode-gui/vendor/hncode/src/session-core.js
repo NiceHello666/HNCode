@@ -2,7 +2,7 @@
 //
 // WHY NOT MOVE THE FIELDS
 // -----------------------
-// `state` already IS the session state — `chat`, `queued`, `running`, `rounds`, `steps`, `todos`,
+// `state` already IS the session state: `chat`, `queued`, `running`, `rounds`, `steps`, `todos`,
 // `ctxTokens`, `workMsg`, `titleAttempts`. Moving them into a new object would mean rewriting the
 // 74 references inside runAgent plus every reader in composeFrame and the panels, for no gain:
 // the fields would live one property deeper and every line that touches them would change.
@@ -15,9 +15,9 @@
 // ------------------
 // Three things the state object cannot do for itself, and which a second front end needs:
 //
-//   * `submit(text)` — start a turn, from anywhere
-//   * `dispatch(cmd, arg)` — run a slash command, from anywhere
-//   * a lifecycle — `onEvent` out, `interrupt` in, without a terminal to route through
+//   * `submit(text)`: start a turn, from anywhere
+//   * `dispatch(cmd, arg)`: run a slash command, from anywhere
+//   * a lifecycle: `onEvent` out, `interrupt` in, without a terminal to route through
 //
 // Those are exactly the 207 lines of hub actions plus the 100 of submit, which is why they are
 // what gets extracted rather than the 1020 of runAgent.
@@ -25,7 +25,7 @@ import { HEADLESS_VIEW } from './session-view.js';
 
 // The team the LEAD is on.
 //
-// A lead has no async identity — only teammates do — so without this every tool and command it
+// A lead has no async identity: only teammates do: so without this every tool and command it
 // calls would have to be handed the team name, and the model does not know to pass it. One
 // process, one lead, one team: createTeam refuses a second.
 //
@@ -74,7 +74,7 @@ export class SessionCore {
      * The object `dispatch` destructures its UI callbacks from.
      *
      * NOT `this.view`: the view is the seam a SESSION sees (note/err/render/pick/form), while a
-     * command is written against the host's own names — `notice`, `openPicker`, `openForm`,
+     * command is written against the host's own names: `notice`, `openPicker`, `openForm`,
      * `sendPrompt`, `saveSession`, `quit`. Passing the view left every panel-opening command
      * (`/help`, `/model`, `/exit`) throwing `openPicker is not a function`.
      */

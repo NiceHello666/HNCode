@@ -15,7 +15,7 @@
 //
 // The handles are the real Agent methods (`steer`, `interrupt`), so a message sent here
 // takes the same path as one the user steers into the main turn, and an interrupt stops
-// the subagent the same way Esc stops the parent — there is no second implementation to
+// the subagent the same way Esc stops the parent: there is no second implementation to
 // drift out of step.
 
 /** runId -> live handle. Only RUNNING agents are ever in here. */
@@ -67,7 +67,7 @@ export function listRuns() {
   return [...runs.values()];
 }
 
-/** Find a run by EITHER its run id or the agent id it belongs to — a caller usually has
+/** Find a run by EITHER its run id or the agent id it belongs to, a caller usually has
  *  one or the other and should not have to know which kind it holds. */
 export function findRun(ref) {
   const key = String(ref == null ? '' : ref).trim();
@@ -129,7 +129,7 @@ export function interruptAll() {
  * Close a run: interrupt it AND forget it, so it stops appearing in listings.
  *
  * Distinct from interrupt on purpose. An interrupted run is removed when its `await`
- * unwinds, which is asynchronous — so a user who interrupts and immediately lists would
+ * unwinds, which is asynchronous: so a user who interrupts and immediately lists would
  * still see it, and would reasonably conclude the interrupt did nothing. `close` removes
  * it at once. The record of the conversation stays in `tools/agent.js`, so `resume` still
  * works; only the live handle goes.

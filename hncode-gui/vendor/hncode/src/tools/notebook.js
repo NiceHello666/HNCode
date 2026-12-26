@@ -1,11 +1,11 @@
-// NotebookEdit — read and edit a Jupyter notebook by CELL.
+// NotebookEdit: read and edit a Jupyter notebook by CELL.
 //
 // WHY A TOOL AND NOT A BRANCH IN `Edit`
 // ------------------------------------
 // `Edit`'s contract is "replace this text with that text", and a notebook has no text to
 // match: the source lives inside a JSON array, so a `old_string` would match in one place in
 // the .ipynb and mean something different in the cell. Expressing the operation as CELL
-// indices removes the ambiguity entirely — there is nothing to match, so nothing to match
+// indices removes the ambiguity entirely: there is nothing to match, so nothing to match
 // wrongly.
 //
 // `tools/edit.js` still refuses a .ipynb, and now says to use THIS instead. That refusal is

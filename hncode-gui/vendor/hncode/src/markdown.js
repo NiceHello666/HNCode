@@ -1,23 +1,8 @@
 // Markdown → ANSI rows.
-//
-// One block in, a list of painted rows out. Nothing here knows about a transcript, a session or a screen: a caller
-// hands over text and a width, which is what lets the same renderer serve a chat row, a tool result and a table cell.
-//
-// The incremental path exists because streaming rewrites only the LAST block of a growing reply. Splitting at blank
-// lines outside a fence makes every earlier block final, so only the tail is re-rendered — verified to produce the
-// same rows as a whole-document render, which is the property the cache depends on.
 
 import { C } from './colors.js';
 import { renderLatex } from './latex.js';
-// THE TYPESETTER IS LOADED WHEN A PICTURE IS ACTUALLY NEEDED.
-//
 // `measureTex` / `encodeTexImage` pull in the whole TeX layout, metrics and raster pipeline: 21ms of module evaluation,
-// which every session paid before the first frame — for a feature that (a) most replies do not use and (b) is skipped
-// entirely when the terminal cannot show a bitmap. `placeTex` returns early in that case, so the common path never
-// needs these at all.
-//
-// ESM has no synchronous require, so the first formula draws as its Unicode layout and the bitmap appears from the next
-// frame. Asking for a picture twice to get it once is better than every startup paying for it.
 let texMod = null;
 let texLoading = null;
 function loadTex() {
@@ -30,15 +15,7 @@ function loadTex() {
   return null;
 }
 
-/**
- * Resolve once the TeX module has landed, or immediately when it is already here.
- *
- * THE ASYNC LOADER AND THE SYNCHRONOUS RENDERER. `renderMdText` is called per row inside a paint,
- * which cannot await — so the first frame a formula appears in draws the Unicode fallback and kicks
- * the loader off, exactly the bargain mermaid strikes below. A TEST (or any caller that can await)
- * uses this to hold until the loader settles, so its assertions run against the real placement
- * rather than against the fallback frame.
- */
+/** Resolve once the TeX module has landed, or immediately when it is already here. */
 export async function texReady() {
   if (texMod) return texMod;
   if (!texLoading) loadTex();
@@ -50,28 +27,11 @@ import { terminalCaps } from './term-caps.js';
 import { col, expandTabs, visualCol, wrapWords, wrapStyled } from './text.js';
 import { hyperlinkText } from './osc8.js';
 
-/**
- * Mermaid is loaded on first use, not at import.
- *
- * It costs ~54ms of module evaluation — the largest single item behind `latex` and `tui` — and it is only needed to draw
- * a ```mermaid fence, which most sessions never contain. On a weak machine that is a visible slice of the blank screen
- * before the first frame, paid for a feature the session may not use at all.
- *
- * `require`-style sync loading is not available in ESM, so the first mermaid block renders as its SOURCE and kicks off
- * the load; the next frame draws the diagram. A diagram appearing one frame late is not something a reader notices,
- * and it is strictly better than every session paying for it up front.
- */
+/** Mermaid is loaded on first use, not at import. */
 let mermaidMod = null;
 let mermaidLoading = null;
 
-// The repaint hook. The renderer is PURE — it draws and returns — so it cannot ask for a
-// frame itself, and without asking the diagram never appears: the first frame draws the
-// source, the module finishes loading a moment later, and nothing repaints, so the source
-// stays on screen for the rest of the session.
-//
-// The TUI registers its own repaint here at startup. A caller that does not care (a test,
-// a headless render) simply never sees the diagram and keeps the source, which is the
-// honest fallback.
+// The repaint hook. The renderer is PURE: it draws and returns
 let mermaidReady = null;
 
 /** Ask to be repainted when the mermaid module finishes loading. */
@@ -94,22 +54,10 @@ function loadMermaid() {
   return null;   // not ready yet; the caller falls back to the source this frame
 }
 
-/**
- * Version of the markdown renderer, part of the incremental cache key.
- *
- * That cache is validated on the INPUT — text, width, colours — which cannot see that the renderer itself now produces
- * different rows for the same input. A session that cached a block before a fence type learned to draw kept showing
- * the old output, so the change looked like it had not shipped. Bump this whenever what `renderMdText` produces for
- * the same input changes.
- */
+/** Version of the markdown renderer, part of the incremental cache key. */
 export const MD_RENDER_VERSION = 7;   // 7: an image row carries the TeX that produced it
 
-/**
- * Strip the unfinished link destination of a trailing `[label](partial-url` for the live
- * preview only. While `)` has not arrived the raw URL wraps as literal text, then collapses
- * to `label` on close; returning `label` keeps its width close to the final render. Fenced
- * code, quotes and tables are left alone.
- */
+/** Strip the unfinished link destination of a trailing `[label](partial-url` for the live */
 export function holdUnfinishedLinkTail(src) {
   const s = String(src == null ? '' : src);
   if (!s.includes('[')) return s;
@@ -132,18 +80,7 @@ export function holdUnfinishedLinkTail(src) {
   return lines.join('\n');
 }
 
-/**
- * Render a growing markdown text, re-rendering only the last block.
- * `opts.streaming` (default true) withholds an unfinished link destination from the live
- * tail; pass `false` when finalizing so the canonical text is what renders.
- *
- * @param {object} msg   carries `_mdCache` between calls
- * @param {string} text
- * @param {number} width
- * @param {string} fg     body colour
- * @param {string} codeFg inline-code colour
- * @returns {{headRows: string[], tailRows: string[], headCut: number}}
- */
+/** Render a growing markdown text, re-rendering only the last block. */
 export function renderMdIncremental(msg, text, width, fg, codeFg, opts = {}) {
   const src = text.replace(/\r\n/g, '\n');
   const live = opts.streaming !== false;
@@ -183,12 +120,7 @@ export function renderMdIncremental(msg, text, width, fg, codeFg, opts = {}) {
   return { headRows, tailRows, headCut };
 }
 
-/**
- * Split at blank lines OUTSIDE a fence.
- *
- * The blank line(s) begin the NEXT block, so every block renders the same whether or not later blocks exist — that is
- * the property the incremental cache depends on.
- */
+/** Split at blank lines OUTSIDE a fence. */
 export function splitBlocks(src) {
   if (src === '') return [''];
   const lines = src.split('\n');
@@ -210,22 +142,7 @@ export function splitBlocks(src) {
   return out.map((b) => b.join('\n'));
 }
 
-/**
- * Unwrap ```md / ```markdown fences that hold a TABLE.
- *
- * WHY THIS EXISTS. Models wrap tables in markdown fences constantly — they treat the table as
- * "code" and fence it — and a fence makes this renderer print it as monospace source, which is
- * exactly the thing the table render was written to avoid. codex's markdown.rs does the same
- * unwrap, with the same conservatism:
- *
- *   * only `md` / `markdown` info strings qualify — a ```js fence holding pipe characters is code;
- *   * the fence BODY must contain a header + delimiter pair before anything is unwrapped — a
- *     prose sample inside an md fence stays a code block;
- *   * an UNCLOSED fence is left alone: guessing where it ends would eat real content.
- *
- * The transform is whole-document: fences are found, judged, and either replaced by their body or
- * left intact, so the line numbers of everything else do not move.
- */
+/** Unwrap ```md / ```markdown fences that hold a TABLE. */
 export function unwrapMarkdownFences(text) {
   const src = String(text == null ? '' : text).replace(/\r\n/g, '\n');
   const lines = src.split('\n');
@@ -272,12 +189,7 @@ export function renderMdText(text, width, fg, codeFg) {
   while (i < para.length) {
     const line = para[i];
     const t = line.replace(/\s+$/, '');
-    // DISPLAY MATH: `$$ ... $$` and `\[ ... \]`.
-    //
-    // A fence is what a model writes when it wants a code block, but a formula usually arrives as `$$`. It is laid out
-    // here as the formula it describes — stacked fractions, limits above a sum — and its source is what remains when
-    // the subset cannot express it, exactly as a math fence behaves. The opener has to start the line and the closer
-    // has to end one, so `cost is $$x$$ total` stays prose and is handled as inline math by the line renderer below.
+// DISPLAY MATH: `$$ .. $$` and `\[ .. \]`.
     const mathOpen = /^\s*(\$\$|\\\[)/.exec(t);
     if (mathOpen) {
       const open = mathOpen[1];
@@ -343,13 +255,7 @@ export function renderMdText(text, width, fg, codeFg) {
       const fenceClosed = i < para.length;
       i++; // closing fence (no-op when the fence is still open)
       const rule = (s) => col(s, C.gray);
-      // MATH FENCES ARE TYPESET. A `latex`/`tex`/`math` fence is TeX, not code: it is drawn as the formula it
-      // describes, and when the terminal speaks an image protocol it is drawn as a TYPESET BITMAP rather than as
-      // flattened Unicode.
-      //
-      // Three fallbacks, in order, and each one keeps the formula: the bitmap; the Unicode layout when the picture
-      // cannot be placed (no protocol, no cell size, too wide, too tall); the SOURCE when the subset cannot express
-      // the TeX at all.
+// MATH FENCES ARE TYPESET. A `latex`/`tex`/`math` fence is TeX, not code: it is drawn as the formula it
       if (/^(latex|tex|math)$/i.test(lang)) {
         const tex = buf.join('\n').trim();
         const rendered = mathBlockRows(tex, width, fenceClosed);
@@ -391,14 +297,7 @@ export function renderMdText(text, width, fg, codeFg) {
       } else {
         out.push(rule('─'.repeat(Math.max(1, width))));
       }
-      // Fenced code block CONTENT is plain body text — the default terminal colour, not the theme's cyan. The cyan is
-      // reserved for UI chrome and the language label; a large code block in cyan reads as "everything is the theme
-      // colour".
-      // TABS ARE EXPANDED TO SPACES BEFORE THE ROW IS CUT. A fenced Go block arrives
-      // tab-indented, and a raw `\t` counts as 4 columns in our width maths while the
-      // terminal advances to its next 8-column stop: the painted row is narrower than
-      // the terminal draws it, the terminal wraps, and every row below shifts — the
-      // residue that only showed up on tab-indented languages like Go.
+// Fenced code block CONTENT is plain body text: the default terminal colour, not the theme's cyan. The cyan is
       for (const cl of buf) out.push(col(expandTabs(cl).slice(0, width), C.white));
       // Closing rule, matching the opening one.
       out.push(rule('─'.repeat(Math.max(1, width))));
@@ -427,7 +326,7 @@ export function renderTable(out, header, body, colCount, width, fg) {
   const cols = Math.max(header.length, colCount, ...body.map((r) => r.length));
   const B = C.border;
   const val = (r, c) => (r && r[c] !== undefined ? String(r[c]) : '');
-  // Per-column natural width (visual columns), reserving 2 padding each side.
+  // Per-column natural width, visual columns, reserving 2 padding each side.
   const natural = Array.from({ length: cols }, (_, c) => {
     let m = 0;
     const consider = (v) => { m = Math.max(m, visualCol(v)); };
@@ -435,7 +334,7 @@ export function renderTable(out, header, body, colCount, width, fg) {
     for (const r of body) consider(val(r, c));
     return m;
   });
-  // Cap total table width to the available width (minus borders).
+  // Cap total table width to the available width, minus borders.
   const availInner = Math.max(cols, width - (cols + 1));
   const totalNatural = natural.reduce((a, b) => a + 2 + b, 0);
   let widths;
@@ -452,26 +351,17 @@ export function renderTable(out, header, body, colCount, width, fg) {
       return Math.max(Math.min(MIN_COL, n), n - shrink);
     });
   }
-  // WRAP, DO NOT TRUNCATE. A cell whose text does not fit its column used to be emitted at full length, which pushed
-  // every border after it to the right and broke the table's alignment for the rest of the row. The row now grows
-  // taller: each cell is wrapped to its column, and every line is padded to the same width.
+// WRAP, DO NOT TRUNCATE. A cell whose text does not fit its column used to be emitted at full length, which pushed
   const wrapCell = (text, w) => {
     if (!text) return [''];
     return wrapWords(text, Math.max(1, w));
   };
-  // A cell renders its INLINE MARKDOWN (bold, code, links) — a table of `**name**` and `` `value` `` used to show the
-  // asterisks and backticks verbatim, which is not what the author wrote.
-  //
-  // RENDER FIRST, WRAP SECOND, for the same reason as the prose renderer: a `**bold**` that
-  // straddled a line break matched no pattern and the asterisks were printed as they were
-  // written. The wrap is on the RENDERED text, so it measures what the terminal shows.
+// A cell renders its INLINE MARKDOWN (bold, code, links): a table of `**name**` and `` `value` `` used to show the
   const styled = (text, w, bold) => {
     const paint = bold ? C.white + C.bold : C.gray;
     const md = inlineMarkdown(String(text == null ? '' : text), C.gray, bold ? C.white : C.gray);
     return wrapStyled(md, Math.max(1, w)).map((lineText) => {
-      // The pad has to be measured on what the cell will actually PRINT, not on the source: `` `--verbose` `` is 11
-      // characters of source but 9 on screen once the backticks become a colour, so padding by the source width left
-      // the column short by two and every border after it moved left.
+// The pad has to be measured on what the cell will actually PRINT, not on the source: `` `--verbose` `` is 11
       const printed = visualCol(lineText);
       const pad = Math.max(0, w - printed);
       return col(' ', paint) + col(lineText, paint) + col(' '.repeat(pad) + ' ', paint);
@@ -518,11 +408,7 @@ export function markdownLineToRows(line, width, fg, codeFg, isContinuation) {
     out.push(col('─'.repeat(Math.min(width, Math.max(8, width))), C.gray));
     return out;
   }
-  // Blockquote
-  //
-  // THE RULE AND THE TEXT ARE DIFFERENT COLOURS. The rule takes the theme colour, so a quote reads as a distinct block
-  // in the transcript; the text takes the comment grey, so quoted material is visibly not the reply's own voice.
-  // Colouring both the same made a quote indistinguishable from an indented paragraph.
+// Blockquote
   if (/^\s*>\s?/.test(t)) {
     const content = t.replace(/^\s*>\s?/, '');
     for (const w of wrapWords(content, Math.max(1, width - 2))) {
@@ -530,7 +416,7 @@ export function markdownLineToRows(line, width, fg, codeFg, isContinuation) {
     }
     return out;
   }
-  // Unordered/ordered list — bold the bullet, keep content plain. Also handles task checkboxes.
+  // Unordered/ordered list: bold the bullet, keep content plain. Also handles task checkboxes.
   {
     const task = /^(\s*)([-*+]\s+)?\[( |x|X)\]\s+(.*)$/.exec(t);
     if (task && !isContinuation) {
@@ -555,12 +441,7 @@ export function markdownLineToRows(line, width, fg, codeFg, isContinuation) {
       return out;
     }
   }
-  // Inline styles: **bold**, *italic*, `code`, [text](url), $math$
-  //
-  // RENDER FIRST, WRAP SECOND. Wrapping the source broke every marker that straddled a line
-  // break: a `**bold**` split across two lines matched no pattern, so the asterisks were
-  // printed verbatim — a literal `**` in the middle of a sentence. Rendering first turns the
-  // markers into colour, and the wrap then measures what the terminal will show.
+// Inline styles: **bold**, *italic*, `code`, [text](url), $math$
   if (/[*`\[$]|\\\(/.test(t)) {
     for (const w of wrapStyled(inlineMarkdown(t, codeFg, fg), width)) out.push(hyperlinkText(col(w, fg)));
     return out;
@@ -571,19 +452,11 @@ export function markdownLineToRows(line, width, fg, codeFg, isContinuation) {
   return out;
 }
 
-/**
- * Whether the terminal can receive a formula as a picture.
- *
- * Both halves are required: a protocol the terminal reported (Sixel today) and a cell size it reported (XTWINOPS 16).
- * Without the cell size the picture would be measured in guessed cells, which is what put a formula on the wrong rows
- * before — so a missing cell size falls back to text rather than guess.
- */
+/** Whether the terminal can receive a formula as a picture. */
 export function mathImageCapable() {
   const caps = terminalCaps();
   if (!caps) return null;
-  // KITTY FIRST. A terminal that speaks both (Kitty can be built with Sixel support) handles Kitty far better: the
-  // pixels are uploaded once and every later frame is a placement, while a Sixel has to be retransmitted and moves the
-  // cursor when it is drawn.
+// KITTY FIRST. A terminal that speaks both (Kitty can be built with Sixel support) handles Kitty far better: the
   const protocol = caps.kittyGraphics
     ? 'kitty'
     : (Array.isArray(caps.extensions) && caps.extensions.includes('sixel') ? 'sixel' : null);
@@ -595,29 +468,14 @@ export function mathImageCapable() {
 /** Ink colour for a typeset formula: the body text colour, so a picture sits in the text rather than beside it. */
 export const MATH_INK = { r: 220, g: 220, b: 220 };
 
-/**
- * The terminal's cell height in pixels, for cropping a picture that straddles the top of the window.
- *
- * A crop has to convert CELL ROWS to six-pixel BANDS; without the cell height the two units get confused and the image
- * is drawn from the wrong point in its own payload. 20 is the conventional monospace cell height and matches the
- * fallback `src/tex/` uses when the terminal never answers XTWINOPS 16.
- */
+/** The terminal's cell height in pixels, for cropping a picture that straddles the top of the window. */
 export function mathCellHeight() {
   const caps = terminalCaps();
   const cell = caps && caps.cell;
   return cell && cell.h > 0 ? cell.h : 20;
 }
 
-/**
- * Rows for one display formula: a typeset bitmap when the terminal can show one, the Unicode layout when it cannot,
- * and nothing when the TeX is outside the subset (the caller then shows the source).
- *
- * @param {string} tex TeX without delimiters.
- * @param {number} width Columns available.
- * @param {boolean} closed The closing delimiter arrived. A formula still streaming keeps to the text form: a picture of
- *   half a formula is worse than the TeX of half a formula.
- * @returns {string[]|null}
- */
+/** Rows for one display formula: a typeset bitmap when the terminal can show one, the Unicode layout when it cannot, */
 export function mathBlockRows(tex, width, closed) {
   const src = stripMathDelimiters(tex);
   if (!src) return null;
@@ -634,16 +492,7 @@ export function mathBlockRows(tex, width, closed) {
     .map((l) => col(l.slice(0, width), C.white));
 }
 
-/**
- * Remove the delimiters a formula may still be wrapped in.
- *
- * A `$$…$$` block and a ```latex fence both reach the typesetter, and the fence's content may carry the delimiters too
- * — a model writes the fence around `$$…$$` often enough that it is the common case, not the odd one. Typesetting the
- * delimiters along with the formula draws them as glyphs inside the picture.
- *
- * Only a delimiter that spans the WHOLE body is removed: a `$$` in the middle is TeX the author meant, and stripping it
- * would change the formula. The loop runs because a doubled wrapper leaves one pair behind after the first pass.
- */
+/** Remove the delimiters a formula may still be wrapped in. */
 export function stripMathDelimiters(tex) {
   let s = String(tex || '').trim();
   for (;;) {
@@ -659,17 +508,11 @@ export function stripMathDelimiters(tex) {
   }
 }
 
-/**
- * Typeset a formula into a frame row, or null when it cannot be placed as a picture here.
- *
- * The picture is one row of TEXT plus a payload: the row is the sentinel `image-row.js` understands, the rows below it
- * are blank, and the frame writer turns them into a cursor move and a graphics sequence. Every reason to decline is a
- * reason the caller already has a text fallback for, so this never throws.
- */
+/** Typeset a formula into a frame row, or null when it cannot be placed as a picture here. */
 export function placeTex(tex, room) {
   const capable = mathImageCapable();
   if (!capable) return null;
-  // Loaded on first use — see loadTex. Until it lands the caller draws the Unicode layout, which is the same fallback
+  // Loaded on first use: see loadTex. Until it lands the caller draws the Unicode layout, which is the same fallback
   // used when a formula cannot be placed as a picture.
   const T = loadTex();
   if (!T) return null;
@@ -680,10 +523,7 @@ export function placeTex(tex, room) {
     if (!measured || measured.columns > room || measured.rows > T.TEX_MAX_ROWS) return null;
     const image = T.encodeTexImage(tex, { protocol: capable.protocol, cell: capable.cell, colour: MATH_INK });
     if (!image) return null;
-    // THE SOURCE TRAVELS WITH THE ROW. A picture that straddles the top of the window has to be redrawn from its first
-    // VISIBLE row, and only the TeX can produce that raster: cropping the encoded payload can only land on a six-pixel
-    // band boundary, which leaves up to a quarter of a cell of the formula above the window and makes it slide as the
-    // view scrolls. The frame writer reads this back and re-renders with `skipTop` when a picture needs cropping.
+// THE SOURCE TRAVELS WITH THE ROW. A picture that straddles the top of the window has to be redrawn from its first
     const rows = [encodeImageRow(image.sequence, image.rows, image.columns, tex)];
     for (let r = 1; r < image.rows; r++) rows.push('');
     return rows;
@@ -693,13 +533,7 @@ export function placeTex(tex, room) {
   }
 }
 
-/**
- * Whether a `$...$` body is a formula rather than prose.
- *
- * Prices, shell variables and identifiers all use `$`: `costs $5 and $10`, `$HOME`, `${VAR}`. A body that starts or
- * ends with a space, is a bare number or an all-caps word is prose, and so is one with no TeX command and no operator
- * in it — `vitamin $C$` stays text while `$x^2$` becomes a formula.
- */
+/** Whether a `$...$` body is a formula rather than prose. */
 export function looksLikeInlineMath(body) {
   if (/^\s/.test(body) || /\s$/.test(body)) return false;
   if (body.startsWith('{') || body.includes('`')) return false;
@@ -708,13 +542,7 @@ export function looksLikeInlineMath(body) {
   return /\\[A-Za-z]+|[=+\-*/<>^_]/.test(body) || (/^[A-Za-z]$/.test(body));
 }
 
-/**
- * Apply inline markdown to a single line: `code`, **bold**, *italic*, ~~strike~~, [text](url).
- *
- * Order matters so inner tokens are handled safely. `base` is the surrounding foreground colour; every inline style
- * re-asserts it after its own reset, otherwise the bare `\e[0m` would cancel the base colour for the REST of the line
- * — plain text after a **bold** run used to lose its colour and fall back to the terminal default.
- */
+/** Apply inline markdown to a single line: `code`, **bold**, *italic*, ~~strike~~, [text](url). */
 export function inlineMarkdown(s, codeFg, base) {
   const fb = base || '';
   let r = s;

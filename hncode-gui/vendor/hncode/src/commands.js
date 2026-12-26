@@ -1,13 +1,9 @@
 // The slash-command table.
-//
-// It lives apart from tui.js because TWO front ends need it and only one of them has a
-// terminal: a GUI shows the same list, and `hncode commands --json` prints it. Importing
-// tui.js for the array pulled the whole renderer into both.
 import { THEME_NAMES } from './colors.js';
 
 export const TUI_ONLY_COMMANDS = new Set([
   'vim', 'theme', 'keybindings', 'reduced-motion', 'shimmer-edge', 'statusline',
-  'output-style', 'raw', 'copy', 'reload', 'web', 'exit',
+  'output-style', 'raw', 'copy', 'reload', 'exit',
 ]);
 
 /** Commands a GUI can offer. */
@@ -27,9 +23,7 @@ export const COMMANDS = [
   { name: 'auto', desc: 'Auto mode: never interrupts you; everything runs and is decided automatically.', priority: 99 },
   { name: 'ask', aliases: ['manual'], desc: 'Ask mode: read-only runs automatically; every other action asks first.', priority: 99 },
   { name: 'model', desc: 'Switch LLM model', priority: 100 },
-  // The argument hint is a PLACEHOLDER, not the level list: the real levels come
-  // from the current model (models.dev), so they are completed live by
-  // setArgCompletionProvider rather than hardcoded here.
+// The argument hint is a PLACEHOLDER, not the level list: the real levels come
   { name: 'effort', aliases: ['thinking'], desc: 'Switch thinking effort', priority: 95, argumentHint: '[level]' },
   { name: 'provider', aliases: ['providers'], desc: 'Manage AI providers (add / delete)', priority: 95 },
   { name: 'help', aliases: ['h', '?'], desc: 'Show available commands and shortcuts', priority: 80 },
@@ -57,7 +51,7 @@ export const COMMANDS = [
   { name: 'title', aliases: ['rename'], desc: 'Set or show session title (also sets window title)', priority: 60, argumentHint: '<title>' },
   { name: 'auto-title', desc: 'Let the model name the session from its first message (persisted)', priority: 60, argumentHint: '[on|off]' },
   { name: 'fresh', desc: 'Reset the provider stream state without touching the conversation', priority: 60 },
-  { name: 'advisor', desc: 'Show or set the advisor model (a second model that reviews each step)', priority: 59, argumentHint: '[off | <model>]' },
+  { name: 'advisor', desc: 'Toggle the advisor (the secondary model suggests the next step, or stays silent)', priority: 59, argumentHint: '[on | off]' },
   { name: 'pause', desc: 'Hold the agent at the next safe boundary; in-flight calls finish first', priority: 59, argumentHint: '[resume]' },
   { name: 'ptc', desc: 'PTC mode: every tool call goes through the programmatic sandbox, no direct tools', priority: 55, argumentHint: '[on|off]' },
   { name: 'status', desc: 'Show current session and runtime status', priority: 60 },
@@ -93,12 +87,11 @@ export const COMMANDS = [
   { name: 'export-md', aliases: ['export'], desc: 'Export current session as a Markdown file', priority: 40, argumentHint: '[output-path]' },
   { name: 'import-session', aliases: ['import'], desc: 'Attach a Markdown file to the prompt so the AI reads it without a tool call', priority: 40, argumentHint: '<file.md>' },
   { name: 'annotate', desc: 'Pin notes to the last reply or a file, and put them in the composer with line anchors', priority: 40, argumentHint: '[last | <file>]' },
-  { name: 'copy', desc: 'Copy the last assistant message to the clipboard', priority: 40 },
+  { name: 'copy', desc: 'Copy the last assistant message to the clipboard', priority: 40, argumentHint: '[last | turn]' },
   { name: 'set-system-prompt', aliases: ['system-prompt'], desc: 'Edit the system prompt, or load one of the model-family presets', priority: 60 },
   { name: 'personal', aliases: ['preferences'], desc: 'Edit personal preferences injected into every prompt (global or per-project)', priority: 60, argumentHint: '[global|project]' },
   { name: 'permissions', aliases: ['rules'], desc: 'Show or edit standing allow/ask/deny rules for tools', priority: 60, argumentHint: '[edit]' },
   { name: 'external', aliases: ['allow-external'], desc: 'Toggle access to paths outside the workspace (persisted)', priority: 60, argumentHint: '[on|off]' },
-  { name: 'web', desc: 'Serve this session to a browser (token-protected; loopback by default)', priority: 60, argumentHint: '[bindIp] [port] | off' },
   { name: 'collab', desc: 'Share or join this session live with another hncode window', priority: 60, argumentHint: '[off | join <host:port:token>]' },
   { name: 'affinity', desc: 'How much the agent volunteers beyond the task, most to least: eager, friendly, focused, calm, blunt (persisted)', priority: 60, argumentHint: '[eager|friendly|focused|calm|blunt]' },
   { name: 'add-dir', desc: 'Add or list an additional workspace directory', priority: 60, argumentHint: '[list] | <path>' },

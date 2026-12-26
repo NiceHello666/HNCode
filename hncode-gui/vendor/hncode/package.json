@@ -1,6 +1,6 @@
 {
   "name": "@hncode/hncode",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "hncode — A cyan-blue TUI AI coding agent with zero runtime dependencies.",
   "type": "module",
   "main": "src/index.js",
@@ -19,8 +19,6 @@
   "scripts": {
     "preinstall": "node bin/preinstall.cjs",
     "install": "node bin/install.cjs",
-    "i18n": "node tools/sync-i18n.mjs",
-    "i18n:check": "node tools/sync-i18n.mjs --check",
     "test": "node --test \"test/**/*.test.mjs\""
   },
   "engines": {

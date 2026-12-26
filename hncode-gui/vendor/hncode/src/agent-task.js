@@ -1,4 +1,4 @@
-// Background task registry — the single place tasks are created, listed, stopped
+// Background task registry: the single place tasks are created, listed, stopped
 // and read. Mirrors kimi-code's task model:
 //
 //   TaskInfo = base fields + a `kind`-discriminated payload
@@ -9,10 +9,7 @@
 // Statuses match kimi exactly so the UI can share one vocabulary:
 //   running | completed | failed | timed_out | killed | lost
 //
-// Bash used to keep its own ad-hoc objects ('done'/'failed', `id`, `start`), which
-// is why the task panel could not show the same fields as kimi's. Everything now
-// goes through `createTask`, so a task always has the same shape no matter which
-// tool spawned it.
+// Every task goes through `createTask`, so the panel always sees the same shape.
 
 import { uiText } from './i18n.js';
 
@@ -38,7 +35,7 @@ export function newTaskId(prefix = 'task') {
 // Tolerant of a RESTORED task: after a session round-trip the chunks may be
 // strings, Buffers, `{type:'Buffer',data:[…]}` objects (what JSON.stringify does
 // to a Buffer), or nothing at all. Anything unrecognisable is stringified rather
-// than thrown on — a display helper must never be able to take the TUI down, and
+// than thrown on: a display helper must never be able to take the TUI down, and
 // the output panel is exactly where a half-restored task shows up.
 function decodeTaskOutput(chunks) {
   if (chunks == null) return '';
@@ -78,8 +75,7 @@ function store(ctx) {
  */
 export function createTask(ctx, kind, options = {}) {
   const tasks = store(ctx);
-  // A teammate is its own kind rather than falling through to 'question': the id prefix is
-  // what a reader of a task list uses to tell at a glance what kind of work it is.
+// The id prefix names the kind of work at a glance.
   const PREFIX = { process: 'bash', agent: 'agent', teammate: 'mate' };
   const prefix = PREFIX[kind] || 'question';
   const task = {
@@ -93,7 +89,7 @@ export function createTask(ctx, kind, options = {}) {
     stopReason: undefined,
     timeoutMs: options.timeoutMs,
     // Output is buffered here and exposed through `output` below. Kept as chunks
-    // so the decoder can run lazily (a chatty task costs nothing until read).
+    // so the decoder can run lazily, a chatty task costs nothing until read.
     _chunks: options._chunks || [],
     _bytes: 0,
     // THE NOTIFICATION CALLBACK TRAVELS WITH THE TASK.
@@ -153,9 +149,9 @@ export const MAX_TASK_OUTPUT_BYTES = 2 * 1024 * 1024;
 // Append raw bytes/chunks to a task, trimming the oldest past the cap.
 //
 // `_chunks` is repaired rather than assumed. The task store is reachable from
-// three directions — created in-process, restored with a SESSION
+// three directions: created in-process, restored with a SESSION
 // (`state.tasks`/`ctx.tasks` are copied verbatim into the session JSON and read
-// back), and handed around between tools — so a record can arrive here without an
+// back), and handed around between tools: so a record can arrive here without an
 // array. A session round-trip also turns Buffers into `{type:'Buffer',data:[…]}`
 // plain objects (JSON has no Buffer), and a record that never produced output can
 // come back with no `_chunks` at all.
@@ -164,8 +160,8 @@ export const MAX_TASK_OUTPUT_BYTES = 2 * 1024 * 1024;
 // 'data' listeners on a ChildProcess, and a throw inside an event listener is NOT
 // caught by the surrounding tool. A missing array therefore surfaces as an
 // unhandledRejection that kills the whole TUI mid-tool-call, with nothing printed
-// (the exit handler wipes the alternate screen). Both observed shapes —
-// "undefined.push" and "null.push" — come from exactly this line.
+// (the exit handler wipes the alternate screen). Both observed shapes: 
+// "undefined.push" and "null.push": come from exactly this line.
 export function appendTaskOutput(task, chunk) {
   if (!task || chunk == null) return;
   if (!Array.isArray(task._chunks)) {
@@ -188,7 +184,7 @@ export function appendTaskOutput(task, chunk) {
   }
   // `JSON.stringify` does not preserve the `output` GETTER: it reads the getter and
   // stores the resulting STRING as an ordinary own property. A restored task's
-  // `_chunks` is still an array, so the repair above does NOT run for it — but its
+  // `_chunks` is still an array, so the repair above does NOT run for it: but its
   // `output` is a frozen snapshot that no longer tracks `_chunks`, and would keep
   // reporting the pre-save text (or `undefined`) for the rest of the session.
   // Reinstall the live getter whenever the property is a data value rather than an
@@ -226,11 +222,11 @@ export function settleTask(task, status, extra = {}) {
   task.endedAt = Date.now();
   if (extra.stopReason !== undefined) task.stopReason = extra.stopReason;
   if (extra.exitCode !== undefined && task.kind === 'process') task.exitCode = extra.exitCode;
-  // NOTIFY — A TASK THAT FINISHES IN THE BACKGROUND MUST SAY SO.
+  // NOTIFY: A TASK THAT FINISHES IN THE BACKGROUND MUST SAY SO.
   //
   // Only the subagent path called a callback (`ctx._onBackgroundTaskDone`); a Bash task settled through here and nothing
   // was told. The row sat in /tasks and the transcript never changed, so a command the user backgrounded with Ctrl+B
-  // finished silently — they could not tell success from a crash, and the model was never handed the output.
+  // finished silently: they could not tell success from a crash, and the model was never handed the output.
   //
   // The callback lives on the ctx the tools were given, so it is installed by the TUI and absent in a headless run.
   const cb = typeof task._onDone === 'function' ? task._onDone : null;
@@ -270,7 +266,7 @@ export const STATUS_LABEL = {
   lost: 'lost',
 };
 
-// Colour token for a status (the TUI maps it to a theme colour).
+// Colour token for a status, the TUI maps it to a theme colour.
 export function statusColor(status) {
   if (status === 'running') return 'green';
   if (status === 'completed') return 'gray';
@@ -280,10 +276,10 @@ export function statusColor(status) {
 // ---- background-task transcript card (mirrors kimi-code) --------------------
 // A background task reports its lifecycle as a one-line card in the transcript:
 //
-//     ● agent task completed in background (review the diff)
-//     ✗ bash task failed in background (npm test · exit 1)
+//     ● agent task completed in background, review the diff
+//     ✗ bash task failed in background, npm test · exit 1
 //
-// `phase` drives the bullet colour (started / completed / failed); `headline`
+// `phase` drives the bullet colour, started / completed / failed; `headline`
 // and the dim `detail` carry the rest. Ported from kimi-code's
 // formatBackgroundTaskTranscript (apps/kimi-code/src/tui/utils/background-task-status.ts)
 // so the two tools read the same way.
@@ -324,11 +320,7 @@ function bgHeadline(status, kind) {
 
 function bgDetail(task) {
   const parts = [];
-  // THE TASK'S ID LEADS THE DETAIL. The headline says WHAT happened ("bash task
-  // completed in background") but not WHICH one — a session with several background
-  // tasks, or one the reader has lost track of, had no way to connect the card back
-  // to the `bg` id the transcript showed when it started. The id is the handle the
-  // TaskOutput tool and the task list both use.
+// The id leads the detail: it is the handle the TaskOutput tool and the task list both use.
   const id = String(task.taskId || '');
   if (id) parts.push(id);
   const description = bgTruncate(task.description);

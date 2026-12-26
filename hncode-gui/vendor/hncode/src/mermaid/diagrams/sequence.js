@@ -2,8 +2,8 @@
  * `sequenceDiagram`: participants, messages, notes and block dividers.
  * Lenient: an unreadable statement is dropped and recorded in `warnings`.
  *
- * Sequence diagrams have their own model — participants in declaration order
- * plus a flat list of items — and their own geometry in `layout-seq.ts`.
+ * Sequence diagrams have their own model: participants in declaration order
+ * plus a flat list of items: and their own geometry in `layout-seq.ts`.
  */
 import { MAX_EDGES, MAX_NODES } from '../graph.js';
 import { asciiLower, cleanLabel, decodeHtmlEntities } from '../labels.js';
@@ -177,7 +177,7 @@ export function parseSequence(src) {
                     head: msg.head,
                 });
                 // `+` activates the receiver on this row; `-` deactivates the sender.
-                // Only once the item was accepted — an activation pointing past the
+                // Only once the item was accepted: an activation pointing past the
                 // item cap would dereference a message that does not exist.
                 if (seq.items.length === item + 1) {
                     if (msg.marks.includes('+'))
@@ -245,7 +245,7 @@ function parseSeqMessage(st, seq) {
         for (const [op, dashed, head] of SEQ_OPS) {
             if (tail.startsWith(op)) {
                 // `-x` / `-)` embedded in a hyphenated token (`pre-x->>B`) is not an
-                // operator — the real one follows. Require a non-link char after.
+                // operator: the real one follows. Require a non-link char after.
                 const after = chars[pos + op.length];
                 if ((op.endsWith('x') || op.endsWith(')')) && (after === '-' || after === '>'))
                     continue;

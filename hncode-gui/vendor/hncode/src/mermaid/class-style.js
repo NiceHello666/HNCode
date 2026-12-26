@@ -1,7 +1,7 @@
 /**
  * Best-effort interpretation of `classDef` styles for a cell grid.
  *
- * A terminal cell can express a foreground, a background and boldness —
+ * A terminal cell can express a foreground, a background and boldness: 
  * nothing else. `fill` is the node background, `stroke` its border,
  * `color` its text; every other property is silently ignored.
  */
@@ -21,7 +21,7 @@ function normalizeColor(v) {
     return NAMED_COLORS[s] ?? null;
 }
 /**
- * The merged style of a span's classes (later classes win), or null when
+ * The merged style of a span's classes, later classes win, or null when
  * nothing terminal-expressible was declared.
  */
 export function resolveClassStyle(classes, classDefs) {
@@ -46,7 +46,7 @@ export function resolveClassStyle(classes, classDefs) {
     return Object.keys(out).length > 0 ? out : null;
 }
 /**
- * Black or white, whichever reads on the given `#rrggbb` background — the
+ * Black or white, whichever reads on the given `#rrggbb` background: the
  * guard that keeps `fill:#eee` legible on a dark terminal theme.
  */
 export function contrastOn(fill) {

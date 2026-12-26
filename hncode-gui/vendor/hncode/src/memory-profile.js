@@ -1,32 +1,32 @@
-// Session memory profiler — where the bytes actually go.
+// Session memory profiler: where the bytes actually go.
 //
 // WHY THIS EXISTS
 // ---------------
 // Two questions came up that nothing here could answer: "why is the process using so much
 // memory", and "did the transcript-amplification fix actually save anything". Both are
 // unanswerable without knowing WHICH content is large, because "the session" is not one
-// thing — the same conversation exists in several forms at once:
+// thing: the same conversation exists in several forms at once:
 //
-//   * `session.messages`   what gets sent to the model (text + tool args + tool results)
-//   * `state.chat`         what the renderer draws (a DIFFERENT array of rows)
+//   * `session.messages`   what gets sent to the model, text + tool args + tool results
+//   * `state.chat`         what the renderer draws, a DIFFERENT array of rows
 //   * `session.transcript` the display-only record that is written to disk
 //
 // and within `messages` the bytes are not where a count of rows suggests. Measured on a
 // real 2.6 MB session: text was 0.28 MB, tool RESULTS 0.34 MB, and tool-call ARGUMENTS
-// 0.66 MB — the arguments, which no row count hints at, were more than everything else
+// 0.66 MB: the arguments, which no row count hints at, were more than everything else
 // combined. On that same session the serialised JSON was 2.29 MB while the sum of its
 // parts was 1.27 MB, so roughly as much again is STRUCTURE: keys, role tags, escaped
 // strings.
 //
 // Modelled on jcode's `jcode-base/src/session/memory_profile.rs`, which records the same
-// split plus the extremes (largest single block), because a profile without a maximum
+// split plus the extremes, largest single block, because a profile without a maximum
 // hides the one item that actually caused the problem.
 //
 // Pure and read-only: it measures, it never trims, loads or rewrites anything.
 
 import { uiText } from './i18n.js';
 
-/** Content larger than this is counted separately — a single 16 KB block is the shape of
+/** Content larger than this is counted separately, a single 16 KB block is the shape of
  *  a runaway, while 16 KB spread evenly is nothing. */
 const LARGE_BLOB_BYTES = 16 * 1024;
 
@@ -56,7 +56,7 @@ const mb = (n) => (n / 1048576).toFixed(2);
  *
  * @param {object} input
  * @param {object} [input.session]   a loaded session ({ messages, transcript })
- * @param {Array}  [input.chat]      `state.chat` — the renderer's rows, if present
+ * @param {Array}  [input.chat]      `state.chat`: the renderer's rows, if present
  * @param {object} [input.state]     the live TUI state, to measure chat and caches
  * @returns {object} a plain report; see `renderMemoryProfile` for the human form
  */
@@ -77,7 +77,7 @@ export function profileMemory(input = {}) {
     const isResult = m.role === 'tool';
     add(isResult ? toolResults : text, bytes(m.content));
     // An image rides as a data: URL or a base64 field rather than in `content`, so it is
-    // measured separately — base64 inflates 4/3, and that is worth knowing.
+    // measured separately: base64 inflates 4/3, and that is worth knowing.
     const img = m.image || m.images || m.media;
     if (img) add(images, bytes(img));
     for (const tc of Array.isArray(m.toolCalls) ? m.toolCalls : []) {
@@ -110,7 +110,7 @@ export function profileMemory(input = {}) {
   // ---- the renderer's copy ----------------------------------------------
   // Derived from `messages` when the caller does not supply the live `state.chat`, so a
   // profile of a session loaded off disk still accounts for what the renderer would build.
-  // `convRowFor` maps ONE message to rows, so it has to be applied per message — handing it
+  // `convRowFor` maps ONE message to rows, so it has to be applied per message: handing it
   // the array returns a single empty row and the copy silently measured as zero, which is
   // exactly what the first run of this printed.
   let chat = Array.isArray(input.chat) ? input.chat : null;
@@ -174,11 +174,11 @@ export function renderMemoryProfile(p, opts = {}) {
   const lines = [];
   const total = p.totalBytes || 0;
   // The document size is reported in the same table, so it must NOT join the percentage
-  // base — it is a different measure of the same data (serialised vs in-memory), and
+  // base: it is a different measure of the same data, serialised vs in-memory, and
   // including it produced totals over 100%.
   const contentBase = (p.messages.contentBytes || 0) + (p.transcript.bytes || 0) + (p.chat.bytes || 0);
   // Rounding to 2 places on a few HUNDRED bytes made "5 bytes / 5 bytes" print as
-  // 100.0% but a document row print 1280.0% — a percentage over 100 is never a real
+  // 100.0% but a document row print 1280.0%: a percentage over 100 is never a real
   // share, so it is clamped rather than trusted.
   const pct = (n) => {
     if (!contentBase || !n) return '';

@@ -17,15 +17,18 @@ function expOf(ctx) {
 
 export const spec = {
   name: 'Autoresearch',
-  description: `Drive the autonomous optimization loop when /autoresearch is on: run the fixed benchmark, log the result, and read the loop's state.
+  description: `Drive the autonomous optimization loop when /autoresearch is on: run the
+fixed benchmark, log the result, and read the loop's state.
 
-The benchmark is ALWAYS autoresearch.sh in the workspace — it cannot be swapped between runs, or the numbers would not be comparable. Its output prints \`METRIC <name>=<value>\` lines (the primary metric decides keep/discard) and optional \`ASI <key>=<value>\` metadata.
+The benchmark is ALWAYS autoresearch.sh in the workspace; it cannot be swapped between
+runs or the numbers would not be comparable. Its output prints \`METRIC <name>=<value>\`
+lines (the primary metric decides keep/discard) and optional \`ASI <key>=<value>\`.
 
 Actions:
-- init: open or reconfigure the experiment (goal, metric, direction lower|higher, max_iterations).
+- init: open or reconfigure the experiment (goal, metric, direction, max_iterations).
 - run: execute autoresearch.sh and report the parsed metrics.
 - log: record the run as keep | discard | crash | baseline with a description.
-- notes: append a note to the loop's playbook (append_idea).
+- notes: append a note to the loop's playbook.
 - status: show the experiment's current state.`,
   parameters: {
     type: 'object',

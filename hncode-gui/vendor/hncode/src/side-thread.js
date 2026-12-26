@@ -3,7 +3,7 @@
 // A side conversation is a FORK of the main thread: it carries the SAME conversation
 // history, so a question like "what does this error mean" has the context to be
 // answered rather than bounced back as "which file?". What it must not do is affect
-// the main thread — the main agent keeps running, and nothing said in the side thread
+// the main thread: the main agent keeps running, and nothing said in the side thread
 // is written back to the session or to disk.
 //
 // That is how the two references do it, and the split is deliberate:
@@ -23,8 +23,8 @@
 //
 // Tools are cut to the read-only three (Read / Grep / Glob): a side question may
 // inspect a file to answer, and must not edit one. The model still sees the other
-// tool DEFINITIONS in the request — that is what keeps the prompt cache shared with
-// the main thread — so a call to anything else is refused rather than hidden. See
+// tool DEFINITIONS in the request: that is what keeps the prompt cache shared with
+// the main thread: so a call to anything else is refused rather than hidden. See
 // SIDE_TOOL_REFUSAL: kimi does exactly this, and for the same reason.
 //
 // A RECAP is the opposite kind of read: it is a summary OF the main conversation, so
@@ -83,7 +83,7 @@ export const SIDE_TOOL_REFUSAL =
  *
  * A COPY, and only the roles a model can be given: `system` is rebuilt by the caller
  * from the current prompt, and a `tool` row without its matching call would be an
- * orphan the protocol rejects. Tool CALLS are kept — dropping them would break the
+ * orphan the protocol rejects. Tool CALLS are kept: dropping them would break the
  * pairing with their results and lose the record of what was already done, which is
  * exactly the context a side question needs.
  */
@@ -109,8 +109,8 @@ export function forkMessages(session, opts = {}) {
  * One side thread: a fork of the main conversation.
  *
  * Two message lists, and the split is the whole design:
- *   `history`  — the main conversation, handed to the model as context
- *   `messages` — ONLY what was said in the side thread
+ *   `history`: the main conversation, handed to the model as context
+ *   `messages`: ONLY what was said in the side thread
  *
  * `payload()` sends history + messages, so the side model answers with full context.
  * `transcript()` returns ONLY `messages`, so the panel shows a clean question and
@@ -122,7 +122,7 @@ export class SideThread {
    * @param {object} opts
    *   basePrompt  the system prompt the main session uses
    *   history     the messages forked from the session (see forkMessages)
-   *   tools       the tool names that actually work here (defaults to the read-only set)
+   *   tools       the tool names that actually work here, defaults to the read-only set
    *   model       label of the model the side answers run on (for display)
    */
   constructor(opts = {}) {
@@ -135,7 +135,7 @@ export class SideThread {
     this.error = null;
   }
 
-  /** How many entries were forked in — for the panel, so the context is visible. */
+  /** How many entries were forked in, for the panel, so the context is visible. */
   get forked() {
     return this.history.length;
   }
@@ -162,7 +162,7 @@ export class SideThread {
   }
 
   /**
-   * ONLY the side thread's own exchanges — not the forked history.
+   * ONLY the side thread's own exchanges: not the forked history.
    *
    * The reason is the one codex states: the history is context for the MODEL, and
    * repeating it in the panel would bury the two lines the user actually asked for.
@@ -221,7 +221,7 @@ export function recapMessages(history, opts = {}) {
     { role: 'system', content: RECAP_PROMPT },
     ...tail,
     // The instruction comes LAST, as the final user turn, so it is the most recent
-    // thing the model reads — a recap is an instruction about the history above it.
+    // thing the model reads: a recap is an instruction about the history above it.
     { role: 'user', content: 'Write the recap of the session above, per the rules.' },
   ];
 }

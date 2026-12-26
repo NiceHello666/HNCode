@@ -1,4 +1,4 @@
-  // Terminal capability probing — ASK the terminal instead of guessing.
+  // Terminal capability probing: ASK the terminal instead of guessing.
 //
   // WHY THIS EXISTS
   // ---------------
@@ -13,7 +13,7 @@
   //     that is a gamble: a terminal that does not implement `>1u` "reacts badly
   //     (dropped/mangled input)". That is a wrong-guess-causes-a-broken-keyboard bug.
   //   * the theme was forced to `dark`, whose normal text is WHITE, while the frame
-  //     pads its rows with PLAIN SPACES — no background is ever painted. On a terminal
+  //     pads its rows with PLAIN SPACES: no background is ever painted. On a terminal
   //     with a light background that is white text on white: the transcript is
   //     invisible. Nothing in the process could tell, because nothing asked.
 //
@@ -21,8 +21,8 @@
   // because it is why this needs no timeout-based guessing:
 //
   //   Terminals process input sequentially and answer queries IN ORDER. So the batch
-  //   ends with a Device Attributes request (`ESC[c`) — the one query every terminal
-  //   answers — and its reply doubles as the end-of-batch sentinel: everything asked
+  //   ends with a Device Attributes request (`ESC[c`): the one query every terminal
+  //   answers: and its reply doubles as the end-of-batch sentinel: everything asked
   //   before it has been answered by the time it arrives. No per-query timeout, no
   //   waiting for absent replies.
 //
@@ -38,29 +38,29 @@
  *  on a terminal that answers nothing at all, where it is the price of not guessing. */
 export const PROBE_TIMEOUT_MS = 250;
 
-/** The batch, in the order it is written. DA1 is LAST — it is the sentinel.
- *    OSC 11 `?`          — report the background colour
- *    CSI ? u             — report the Kitty KEYBOARD protocol flags
- *    CSI ? 2026$p        — report whether synchronized output is known
- *    ESC _G ... ESC\    — query the Kitty GRAPHICS protocol: does it exist, and does it
+/** The batch, in the order it is written. DA1 is LAST, it is the sentinel.
+ *    OSC 11 `?`: report the background colour
+ *    CSI ? u: report the Kitty KEYBOARD protocol flags
+ *    CSI ? 2026$p: report whether synchronized output is known
+ *    ESC _G ... ESC\: query the Kitty GRAPHICS protocol: does it exist, and does it
  *                            accept the transmission format we would send
- *    CSI 16 t            — the pixel size of ONE CELL (XTWINOPS 16)
- *    CSI 14 t            — the pixel size of the TEXT AREA (XTWINOPS 14), a cross-check
+ *    CSI 16 t: the pixel size of ONE CELL (XTWINOPS 16)
+ *    CSI 14 t: the pixel size of the TEXT AREA (XTWINOPS 14), a cross-check
  *                            for the cell size on a terminal that answers only that
- *    CSI c               — Device Attributes: the sentinel, and the VT level
+ *    CSI c: Device Attributes: the sentinel, and the VT level
  *
  *  Both query forms were wrong before, and both mattered only for images.
  *
- *  The graphics query is its own APC, not a `CSI ? u` variant — an earlier guess collided
+ *  The graphics query is its own APC, not a `CSI ? u` variant: an earlier guess collided
  *  with the keyboard probe, and since an unanswered query is inferred as "not supported"
  *  once the sentinel arrives, that switched images OFF on the terminals that have them.
  *  It carries a REAL payload: one transparent RGBA pixel, RFC 1950 zlib, direct data
- *  (f=32, o=z) — the same path the renderer uploads on. A probe that asks about formats we
+ *  (f=32, o=z): the same path the renderer uploads on. A probe that asks about formats we
  *  would not send reports on a format we would not send. (dsh-TUI's terminal-querier.ts
  *  sends exactly this, with the same base64.)
  *
  *  The CELL size is XTWINOPS **16**, not 14: 14 is the text area. The reply to both is
- *  `CSI 6 ; w ; h t` — opcode 6 for the cell — so the parser matches on the REPORT
+ *  `CSI 6 ; w ; h t`: opcode 6 for the cell: so the parser matches on the REPORT
  *  opcode, and 14/18 were what an earlier version matched on and therefore never read.
  */
 export const PROBE_QUERY = '\x1b]11;?\x07' + '\x1b[?u' + '\x1b[?2026$p'
@@ -70,7 +70,7 @@ export const PROBE_QUERY = '\x1b]11;?\x07' + '\x1b[?u' + '\x1b[?2026$p'
   //
   //   1000  click and release
   //   1002  button-motion (drag)
-  //   1003  any-motion (hover) — the least widely supported, and the one worth dropping alone
+  //   1003  any-motion (hover): the least widely supported, and the one worth dropping alone
   + '\x1b[?1000$p' + '\x1b[?1002$p' + '\x1b[?1003$p'
   + '\x1b_Gi=31,s=1,v=1,a=q,t=d,f=32,o=z;eAFjYGBgAAAABAAB\x1b\\'
   + '\x1b[16t' + '\x1b[14t' + '\x1b[c';
@@ -93,7 +93,7 @@ const DECRPM_SET = 1;
 const DECRPM_RESET = 2;
 
 /** VT level per the FIRST Device Attributes parameter. A small table on purpose:
- *  the parameter identifies the level, not the program — `xterm`, `kitty`, `vte` and
+ *  the parameter identifies the level, not the program: `xterm`, `kitty`, `vte` and
  *  Windows Terminal all report a VT level in this range, and telling THOSE apart is
  *  what the environment is for (see terminalFamily). */
 const VT_LEVELS = {
@@ -122,7 +122,7 @@ function emptyCaps() {
     sync: null,        // true/false: synchronized output usable
     // Mouse reporting, per mode: true = the terminal recognises it, false = it said it does not
     // (DECRPM status 0), null = it did not answer. The last is treated as YES by the caller, because
-    // silence is not a refusal — a terminal that ignores DECRQM entirely must keep working.
+    // silence is not a refusal: a terminal that ignores DECRQM entirely must keep working.
     mouseClick: null,  // ?1000, click and release
     mouseDrag: null,   // ?1002, button-motion
     mouseHover: null,  // ?1003, any-motion
@@ -141,7 +141,7 @@ let caps = emptyCaps();
 
 // supportsHyperlinks() memo, keyed on the env object it was asked about (usually
 // `process.env`). A WeakMap so a test that passes a throwaway object leaks nothing;
-// if the caller mutates the env object, delete the cache entry (tests do this).
+// if the caller mutates the env object, delete the cache entry, tests do this.
 const hyperlinkCache = new WeakMap();
 
 /** Everything learned so far. Read by the renderer and the theme picker. */
@@ -156,7 +156,7 @@ export function setTerminalCaps(next) {
   }
 
 /** Whether a `ESC[?2026h … ESC[?2026l` wrapper should be emitted. Unknown (no probe,
- *  no reply) keeps the OLD unconditional behaviour — this must not silently change
+ *  no reply) keeps the OLD unconditional behaviour: this must not silently change
  *  what an already-good terminal receives. */
 export function syncOutputUsable() {
   return caps.sync !== false;
@@ -165,7 +165,7 @@ export function syncOutputUsable() {
 /**
  * Whether OSC 8 hyperlinks may be sent.
  *
- * THERE IS NO DECRPM FOR THIS — a terminal either honours the escape or silently ignores it, so the
+ * THERE IS NO DECRPM FOR THIS: a terminal either honours the escape or silently ignores it, so the
  * decision comes from the ENVIRONMENT, the way every other OSC-8 client does it. The three signals
  * that say "yes": Windows Terminal (WT_SESSION), a TERM that names a capable emulator, and iTerm2's
  * own opt-in. Everything else answers no, because sending an escape a terminal will draw as garbage
@@ -176,7 +176,7 @@ export function syncOutputUsable() {
  */
 export function supportsHyperlinks(env = process.env) {
   // THE ENVIRONMENT IS READ ONCE. `process.env` is a Proxy, so every property read costs
-  // far more than reading a plain object — and this was called once per rendered row (via
+  // far more than reading a plain object: and this was called once per rendered row (via
   // `hyperlinkText`), which made it 18% of a cold frame. The answer depends only on the
   // env object, so it is memoised per env.
   if (env && typeof env === 'object') {
@@ -227,7 +227,7 @@ const DA1_RE = /\x1b\[\?([0-9;]*)c/g;
   // text area is 4; 14 and 18 are those same operations’ query forms, so a parser
   // written for the query numbers matched nothing at all: the cell size stayed unknown, so
   // every image refused to draw ("image could not be displayed") on a terminal that had
-  // just reported one — and the unmatched bytes fell through to the key parser.
+  // just reported one: and the unmatched bytes fell through to the key parser.
   const XT_CELL_RE = /\x1b\[6;(\d+);(\d+)t/g;
   const XT_AREA_RE = /\x1b\[4;(\d+);(\d+)t/g;
 
@@ -289,7 +289,7 @@ function danglingReplyLen(buf) {
  * For ONE narrow case, after the probe has given up: a slow terminal answers anyway,
  * and those bytes arrive on the keystroke stream. Without this they reach the key
  * parser and are typed into the composer as garbage. A terminal that answered the DA1
- * sentinel has nothing left outstanding, so its caller does not need this at all — see
+ * sentinel has nothing left outstanding, so its caller does not need this at all: see
  * the `complete` flag `probeTerminal` returns.
  */
 export function stripProbeReplies(s) {
@@ -340,7 +340,7 @@ function removeSpans(buf, spans) {
  *
  * @returns {{ found: object, rest: string, complete: boolean }}
  *   `found` carries only the fields a reply actually provided; `rest` is the buffer
- *   with every reply removed (the caller keeps the tail it could still use); and
+ *   with every reply removed, the caller keeps the tail it could still use; and
  *   `complete` is true once the DA1 sentinel has been seen.
  */
 export function parseProbeReplies(buf) {
@@ -366,7 +366,7 @@ export function parseProbeReplies(buf) {
       found.sync = status === DECRPM_SET || status === DECRPM_RESET;
     }
     // A mouse mode: `true` only when the terminal RECOGNISES it. Status 0 means it has never heard of
-    // the mode, and asking anyway is what leaves the application waiting for reports that never come —
+    // the mode, and asking anyway is what leaves the application waiting for reports that never come: 
     // a UI where the keyboard works and the mouse does nothing.
     //
     // A mode the terminal did not answer for stays `undefined`, which the caller reads as UNKNOWN
@@ -385,7 +385,7 @@ export function parseProbeReplies(buf) {
     found.kittyGraphics = true;
   });
   // XTWINOPS: the CELL size (reported as opcode 6) and the TEXT AREA (opcode 4). Both
-  // are needed to place an image in cells rather than guessing — and a guess here is wrong
+  // are needed to place an image in cells rather than guessing: and a guess here is wrong
   // on every display whose font is not square, which is most of them.
   takeMatches(XT_CELL_RE, buf, spans, (m) => {
     // THE REPLY PUTS HEIGHT FIRST: `CSI 6 ; height ; width t`.
@@ -395,12 +395,12 @@ export function parseProbeReplies(buf) {
     // claimed twice the rows it needed and pushed the interface down by exactly that much.
     const h = Number(m[1]);
     const w = Number(m[2]);
-    // A terminal that answers 0x0 has nothing to say — treat it as unknown rather than
+    // A terminal that answers 0x0 has nothing to say: treat it as unknown rather than
     // as a cell of zero width, which would divide by zero downstream.
     if (w > 0 && h > 0) found.cell = { w, h };
   });
   takeMatches(XT_AREA_RE, buf, spans, (m) => {
-    // The text area reply is `CSI 4 ; height ; width t` — same order.
+    // The text area reply is `CSI 4 ; height ; width t`: same order.
     const h = Number(m[1]);
     const w = Number(m[2]);
     if (w > 0 && h > 0) found.textArea = { w, h };
@@ -431,7 +431,7 @@ export function parseProbeReplies(buf) {
  * @param {{write: Function}} opts.stdout             Where the queries go.
  * @param {number} [opts.timeoutMs]
  * @returns {Promise<{ caps: object, rest: string }>} `rest` is everything that was
- *   NOT a reply — a keystroke typed while the probe was waiting must not be eaten.
+ *   NOT a reply: a keystroke typed while the probe was waiting must not be eaten.
  */
 export function probeTerminal({ stdin, stdout, timeoutMs = PROBE_TIMEOUT_MS } = {}) {
   return new Promise((resolve) => {
@@ -461,7 +461,7 @@ export function probeTerminal({ stdin, stdout, timeoutMs = PROBE_TIMEOUT_MS } = 
       // only reports which VT it emulates, which several of them do identically.
       if (!found.family) found.family = terminalFamily();
       // A terminal that answered the DA1 SENTINEL answered everything asked before it,
-      // in order — so a query it left unanswered is one it does not implement. For
+      // in order: so a query it left unanswered is one it does not implement. For
       // Kitty that inference is load-bearing: the reply is mandatory when the protocol
       // is supported, so silence means NO, and sending `>1u` anyway is exactly what
       // mangles input. Only inferred when the sentinel arrived; without it, unknown.
@@ -470,7 +470,7 @@ export function probeTerminal({ stdin, stdout, timeoutMs = PROBE_TIMEOUT_MS } = 
       // that answers the sentinel and then says nothing about `?1003` does NOT implement it: DECRQM is
       // mandatory for a mode the terminal knows, so silence in that position is a refusal.
       //
-      // Without this, an unsupported mode was read as "unknown" and enabled anyway — the sequences went
+      // Without this, an unsupported mode was read as "unknown" and enabled anyway: the sequences went
       // out, the terminal ignored them, and the mouse was dead with nothing to explain it. Leaving it
       // unknown is right only when the sentinel never arrived, where the silence means the terminal does
       // not speak DECRQM at all rather than that it declined.

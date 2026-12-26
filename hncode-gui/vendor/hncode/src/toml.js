@@ -1,7 +1,7 @@
-// Minimal but correct TOML parser (subset sufficient for hncode + ~/.kimi-code/config.toml).
-// Supports: comments, basic & literal strings (incl. multiline), arrays (incl. multiline
+// Minimal but correct TOML parser, subset sufficient for hncode + ~/.kimi-code/config.toml.
+// Supports: comments, basic & literal strings, incl. multiline, arrays (incl. multiline
 // and trailing commas), inline tables, dotted keys, tables [a.b."c"], booleans, ints,
-// floats, and dates (returned as strings). Arrays of tables [[...]] are NOT supported.
+// floats, and dates, returned as strings. Arrays of tables [[...]] are NOT supported.
 
 const T = (s) => new _T(s);
 
@@ -30,7 +30,7 @@ export function parse(toml) {
     skipTrivia(t);
     if (t.eof()) break;
     if (t.peek() === '[') {
-      // table header (or array-of-tables [[...]] which we reject)
+      // table header, or array-of-tables [[...]] which we reject
       t.next(); // consume '['
       if (t.peek() === '[') {
         t.next();
@@ -118,7 +118,7 @@ function parseScalar(raw) {
   if (l === 'false') return false;
   // int
   if (/^[+-]?\d+$/.test(raw)) return Number(raw);
-  // float (incl. exponents)
+  // float, incl. exponents
   if (/^[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$/.test(raw) && !/^0[0-9]/.test(raw.replace(/^[+-]/,''))) {
     const num = Number(raw);
     if (!Number.isNaN(num)) return num;
@@ -135,8 +135,8 @@ function parseBasicString(t, isKey) {
   // NON-DESTRUCTIVE LOOKAHEAD.
   //
   // This used to be a `peek/next/next` chain that CONSUMED the quotes while testing them. For
-  // an EMPTY string `""` it swallowed the closing quote and the character after it — normally
-  // the newline — so the single-line loop below ran on into the next line and threw
+  // an EMPTY string `""` it swallowed the closing quote and the character after it: normally
+  // the newline: so the single-line loop below ran on into the next line and threw
   // "unterminated basic string". A config holding `model = ""` and any [table] after it became
   // wholly unparseable: every provider and model entry read as "no config at all".
   if (t.s.startsWith('""', t.pos)) {
@@ -261,7 +261,7 @@ function expect(t, ch) {
 
 function requireLineEnd(t) {
   // After a key=value or table header: only skip trailing spaces/tabs on this
-  // line (and an optional trailing comment), then require a line boundary.
+  // line, and an optional trailing comment, then require a line boundary.
   // We do NOT consume the newline here; the main loop's skipTrivia() will.
   while (!t.eof() && (t.cur() === ' ' || t.cur() === '\t')) t.next();
   if (t.cur() === '#') {

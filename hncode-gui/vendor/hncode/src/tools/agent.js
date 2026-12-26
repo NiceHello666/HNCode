@@ -1,4 +1,4 @@
-// Agent tool — launch a subagent to handle a task, mirroring kimi-code's Agent.
+// Agent tool: launch a subagent to handle a task, mirroring kimi-code's Agent.
 //
 // A subagent is a full Agent instance (same toolbelt, same protocol) with its OWN
 // message list. The point is context isolation: the parent gets a conclusion back
@@ -6,26 +6,27 @@
 //
 // Supports, like kimi:
 //   prompt / description        the task
-//   subagent_type               profile name (we keep a small catalog)
+//   subagent_type               profile name, we keep a small catalog
 //   resume                      continue an earlier subagent by agent id
 //   run_in_background           start a background task and return its id
 //   fork                        start from a snapshot of THIS conversation
 //   model                       run on another configured model
 //
 // The result is returned as a plain string. A subagent's output is only visible
-// to the CALLER, never rendered to the user directly — the parent is expected to
+// to the CALLER, never rendered to the user directly: the parent is expected to
 // summarise it.
 
 import { createTask, appendTaskOutput, settleTask } from '../agent-task.js';
 import { registerRun, endRun } from '../subagent-control.js';
 import { SUBAGENT_TYPES, DEFAULT_SUBAGENT_TYPE, availableTypes, toolsForSubagent } from '../subagent-types.js';
 import { runShellHooks } from '../hooks.js';
+import { readMemory, readPersonalPrompt } from '../config.js';
 
 // Live subagent registry, keyed by agent id. A resumed agent keeps its own
 // message list here, which is what makes `resume` work.
 //
 // Bounded: a 128-item swarm made 128 entries holding FULL transcripts, kept for
-// the process lifetime. The oldest entry is evicted past the cap — resuming a
+// the process lifetime. The oldest entry is evicted past the cap: resuming a
 // very old subagent then reports it as unknown instead of silently holding every
 // transcript forever.
 const SUBAGENTS_MAX = 64;
@@ -53,17 +54,18 @@ export function listSubagents() {
   return [...subagents.values()];
 }
 
-// Build the system prompt for a subagent: its profile prompt plus the shared
-// rules, so a subagent behaves like the main agent within its remit.
+/** Build a subagent's system prompt: profile, shared rules, personal notes and memory. */
 function systemPromptFor(type, cfg, systemPrompt) {
   const profile = SUBAGENT_TYPES[type] || SUBAGENT_TYPES[DEFAULT_SUBAGENT_TYPE];
   const base = (cfg.systemPrompt && String(cfg.systemPrompt).trim()) || systemPrompt;
-  // The inline-reasoning instruction, for a model with no reasoning channel of its own —
-  // the same rule the main agent applies (see needsThinkingTags).
   const tags = needsThinkingTags(cfg)
     ? `\n\n${THINKING_TAGS_INSTRUCTION}`
     : '';
-  return `${profile.prompt}\n\n${base}${tags}`;
+  const personal = readPersonalPrompt(cfg.workspace);
+  const memory = readMemory(cfg.workspace);
+  return `${profile.prompt}\n\n${base}${tags}`
+    + (personal ? `\n\n${personal}` : '')
+    + (memory ? `\n\n${memory}` : '');
 }
 
 // Run a subagent to completion. `history` seeds its messages (fork). Returns
@@ -79,8 +81,8 @@ async function runSubagent({ cfg, type, prompt, history, signal, onEvent, onProg
   const subCfg = {
     ...cfg,
     systemPrompt: systemPromptFor(type, cfg, SYSTEM_PROMPT),
-    // The profile narrows the toolbelt (explore / plan / researcher are read-only)
-    // and the delegation tools are removed unconditionally — a subagent must not
+    // The profile narrows the toolbelt, explore / plan / researcher are read-only
+    // and the delegation tools are removed unconditionally: a subagent must not
     // start another agent. `noDelegation` is the hard backstop in agent.js for the
     // case where the model emits a call for a tool it no longer has.
     toolFilter: toolsForSubagent(type, cfg.toolFilter),
@@ -103,7 +105,7 @@ async function runSubagent({ cfg, type, prompt, history, signal, onEvent, onProg
       // Mirror what the subagent is actually doing into the parent's transcript:
       // its reasoning and answer stream as `data`/`think`, and every tool it runs
       // arrives as tool_start/tool_result. Without this the `Using Agent …` row sat
-      // silent for the whole run — the subagent looked hung.
+      // silent for the whole run: the subagent looked hung.
       if (onProgress) {
         const tag = agentId ? `[${agentId}] ` : '';
         if (e.type === 'data' || e.type === 'think') {
@@ -128,7 +130,7 @@ async function runSubagent({ cfg, type, prompt, history, signal, onEvent, onProg
       if (onEvent) onEvent(e);
     },
     // A subagent never prompts: it inherits the parent's permission mode by
-    // running under the same ctx (kimi does the same — approvals belong to the
+    // running under the same ctx (kimi does the same: approvals belong to the
     // parent turn, not the child).
     onApproval: async () => true,
   });
@@ -142,24 +144,24 @@ async function runSubagent({ cfg, type, prompt, history, signal, onEvent, onProg
   // this the only way to reach a running subagent would be to interrupt the whole turn.
   if (typeof onAgent === 'function') onAgent(agent);
   // The abort listener is removed when the run settles. `{once:true}` only makes it
-  // fire once — it stays REGISTERED until then, so every completed subagent left
+  // fire once: it stays REGISTERED until then, so every completed subagent left
   // one closure (holding the whole subagent) pinned on the parent's signal.
   try {
     await agent.run();
   } finally {
     if (onSubagentAbort) signal.removeEventListener('abort', onSubagentAbort);
   }
-  // SHELL HOOK: SubagentStop. The subagent finished (or was interrupted); the
+  // SHELL HOOK: SubagentStop. The subagent finished, or was interrupted; the
   // parent-side hook can log/archive it. Never blocks.
   // `hookConfig` may be the raw `{event:[…]}` map or a `{hooks:{…}}` wrapper
-  // (agent.js normalises it to the wrapper) — accept either.
+  // (agent.js normalises it to the wrapper): accept either.
   const hc = subCfg.hookConfig;
   const hookCfg = hc ? (hc.hooks ? hc : { hooks: hc }) : null;
   if (hookCfg) {
     await runShellHooks(hookCfg, 'SubagentStop',
       { agentId: agentId || '', subagentType: type, prompt }, cfg.workspace);
   }
-  // The parent must receive ONLY what the subagent concluded — never its tool
+  // The parent must receive ONLY what the subagent concluded: never its tool
   // chatter, and never its reasoning. Two things could leak in:
   //   * the aggregate `data` stream, which also contains intermediate narration;
   //   * an inline `<think>…</think>` block, when a model puts reasoning in the
@@ -167,7 +169,7 @@ async function runSubagent({ cfg, type, prompt, history, signal, onEvent, onProg
   // So: take the LAST assistant message (the handoff), and strip any think block
   // from it. Fall back to the filtered stream text when there is no message.
   // Strip whichever spelling the model used. `\b` alone is wrong here: `k` and `i`
-  // are both word characters, so `<think\b` does NOT match `<thinking>` — a model
+  // are both word characters, so `<think\b` does NOT match `<thinking>`: a model
   // using the long form had its whole reasoning block leak into the handoff. Enumerate
   // the variants instead, matching llm.js's tag table.
   const stripThink = (s) => String(s)
@@ -185,13 +187,15 @@ async function runSubagent({ cfg, type, prompt, history, signal, onEvent, onProg
 
 export const spec = {
   name: 'Agent',
-  description: `Launch a subagent. It runs with its own context, so you get a conclusion back instead of the file contents it read on the way.
+  description: `Launch a subagent. It runs with its own context, so you get a conclusion back
+instead of the file contents it read on the way.
 
-Spawn one only when the user (or AGENTS.md) explicitly asked for delegation, sub-agents, or parallel agent work. A request for depth, thoroughness, research or a detailed analysis is NOT permission — do the work yourself by default.
-
-Write the prompt for a colleague who has not seen this conversation: state the goal, hand over the exact path or command for a lookup, and give the QUESTION rather than prescribed steps for an investigation. Find the path or line number yourself first; do not delegate understanding.
-
-Continuing earlier subagent work: pass its \`resume\` id instead of starting fresh. Its result is visible only to you — summarize the relevant parts in your own reply.
+Spawn one only when the user or AGENTS.md asked for delegation or parallel agent work.
+A request for depth or thoroughness is NOT permission; do the work yourself by default.
+Write the prompt for a colleague: the goal, the exact path or command, and the QUESTION
+rather than prescribed steps. Find the path yourself first.
+To continue an earlier subagent, pass its \`resume\` id. Its result is visible only to
+you — summarize the relevant parts in your own reply.
 
 Types:
 ${availableTypes()}`,
@@ -246,7 +250,7 @@ ${availableTypes()}`,
     const configured = ctx.subagentModel && ctx.raw && ctx.raw.models && ctx.raw.models[ctx.subagentModel]
       ? ctx.subagentModel : '';
     // A NAME THAT DOES NOT EXIST IS AN ERROR, not a fallback. Resolving it to "" ran the
-    // subagent on the session's model while the caller believed it had chosen — a typo, or a
+    // subagent on the session's model while the caller believed it had chosen: a typo, or a
     // model configured in another session, produced a silently different agent.
     if (args.model && !wantPrimary && !explicit) {
       const known = Object.keys((ctx.raw && ctx.raw.models) || {});
@@ -353,9 +357,9 @@ ${availableTypes()}`,
     let detachedId = null;
     const resetForeground = () => { if (ctx && ctx._foreground && ctx._foreground.detach) ctx._foreground = null; };
     // Start the run BEFORE the detach hook is installed, so the hook's closure can
-    // reference the in-flight promise (it waits on it to record the result).
+    // reference the in-flight promise, it waits on it to record the result.
     // `onProgress` feeds the parent's live-output sink (ctx.onOutput), which the
-    // agent tags with THIS tool call's id — the same path Bash uses, so the TUI
+    // agent tags with THIS tool call's id: the same path Bash uses, so the TUI
     // renders the subagent's stream under the `Using Agent` row and Ctrl+O folds it.
     // The live Agent is captured as soon as `runSubagent` builds it, which is what makes
     // this run controllable from another tool call (or the TUI) without waiting for it to
@@ -386,7 +390,7 @@ ${availableTypes()}`,
       onStep: () => { if (typeof ctx._onSubProgress === 'function') ctx._onSubProgress(); },
     });
     // Registered here so a foreground subagent is reachable by AgentMessage / AgentInterrupt
-    // too — that is precisely the case where a user wants to redirect one: it is the run
+    // too: that is precisely the case where a user wants to redirect one: it is the run
     // they are watching. Cleared when the run settles, however it settles.
     let runId = registerRun({
       agentId, type, description,
@@ -451,7 +455,7 @@ ${availableTypes()}`,
     rememberSubagent(agentId, entry);
 
     // A FAILED subagent returns an error, not an empty string. `run.text` is '' when the Agent
-    // died, which the swarm printed as "(no output)" — so four agents that had all failed on one
+    // died, which the swarm printed as "(no output)": so four agents that had all failed on one
     // error looked like four agents that had found nothing to say.
     if (run.failed) return `Error: subagent "${agentId}" failed: ${run.failed}`;
 

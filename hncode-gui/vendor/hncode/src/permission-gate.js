@@ -3,7 +3,7 @@
 // WHY THIS IS A MODULE AND NOT A CLOSURE
 // --------------------------------------
 // The terminal answered this question inline, inside its approval callback, and the headless run
-// answered it with a single `if (cfg.auto) return true` — a key nothing ever set. So every window
+// answered it with a single `if (cfg.auto) return true`: a key nothing ever set. So every window
 // that passed `--auto` still received an approval request for each tool call, and the mode the user
 // had chosen in the UI had no effect on the run at all.
 //
@@ -60,7 +60,7 @@ export function decideApproval({ mode, toolName, args, rules, sessionApprovals }
 
   // AUTO ANSWERS HERE, and it answers everything. The mode means "nothing asks": the user has
   // already said they do not want to be interrupted for this session, so nothing below may send
-  // them a prompt — not a destructive-looking command, not a heuristic that misfired. A mode that
+  // them a prompt: not a destructive-looking command, not a heuristic that misfired. A mode that
   // claims to ask nothing and then asks anyway teaches the user to hold down Enter, which destroys
   // the value of every prompt that follows.
   //
@@ -87,14 +87,14 @@ export function decideApproval({ mode, toolName, args, rules, sessionApprovals }
   if (rule !== 'ask' && SAFE_TOOLS.includes(toolName)) return 'allow';
 
   // A read-only SHELL COMMAND is as safe as a read-only tool, so it runs without a prompt in Ask
-  // mode too — there is no decision to make about `git log`.
+  // mode too: there is no decision to make about `git log`.
   if (cur === 'ask' && rule !== 'ask' && toolName === 'Bash') {
     if (isReadOnlyCommand(cmd) && !destructive) return 'allow';
   }
 
   // YOLO: routine work runs, and files are not a reason to ask. A user in yolo has said they do not
-  // want to confirm edits, and a path is still just a path. What still asks is DESTRUCTION — a
-  // command that deletes, rewrites history or kills a process — because that is the one class of
+  // want to confirm edits, and a path is still just a path. What still asks is DESTRUCTION: a
+  // command that deletes, rewrites history or kills a process: because that is the one class of
   // action nobody means to authorise wholesale.
   if (cur === 'yolo' && rule !== 'ask') {
     if (toolName === 'Bash') { if (!destructive) return 'allow'; }

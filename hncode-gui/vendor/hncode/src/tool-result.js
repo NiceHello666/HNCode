@@ -4,7 +4,7 @@
 //
 //   1. A SINGLE huge result. Per-tool caps exist (`MAX_OUTPUT_BYTES` in
 //      tools/utils.js) but `Read` deliberately has none, and nothing bounded the
-//      AGGREGATE of a step's results — a turn with four Reads could add half a
+//      AGGREGATE of a step's results: a turn with four Reads could add half a
 //      megabyte to a history that is then resent on every later request. Real
 //      sessions in ~/.hncode/sessions reached 5 MB this way.
 //   2. OLD results that no longer matter. A file read forty turns ago is dead
@@ -18,8 +18,8 @@
 // `<persisted-output>` handling (src/utils/toolResultStorage.ts).
 //
 // The ages pass (stale-pass) is the cheap half of compaction: it clears the
-// BODY of old tool results while leaving the message — and therefore the
-// assistant/tool pairing and the exact prefix length — untouched, so it does not
+// BODY of old tool results while leaving the message: and therefore the
+// assistant/tool pairing and the exact prefix length: untouched, so it does not
 // disturb the message list shape the provider has already cached. Claude Code
 // does the same thing in microCompact.ts ("[Old tool result content cleared]").
 
@@ -36,7 +36,7 @@ export const PREVIEW_BYTES = 2 * 1024;
 
 // Trigger ratio: trim once the request reaches this fraction of the model window.
 // 50% by default (`trim_threshold` / HNCODE_TRIM_THRESHOLD). Well below the
-// compaction trigger on purpose — this is the cheap pass that keeps the history
+// compaction trigger on purpose: this is the cheap pass that keeps the history
 // from ever getting near compaction in the first place.
 export const DEFAULT_TRIM_THRESHOLD = 0.5;
 
@@ -45,9 +45,9 @@ export const DEFAULT_TRIM_THRESHOLD = 0.5;
 // elided.
 //
 // A DIFFERENT denominator from `trim_threshold` above, on purpose. The threshold asks
-// whether the request is too big for the window (a share of the WINDOW); this asks how much
-// of the removable output stays (a share of the TOOL TEXT). Measuring this against the
-// request was tried and reverted — at a 1M window the budget then exceeded all the elidable
+// whether the request is too big for the window, a share of the WINDOW; this asks how much
+// of the removable output stays, a share of the TOOL TEXT. Measuring this against the
+// request was tried and reverted: at a 1M window the budget then exceeded all the elidable
 // text, so `/trim 0.6` could not trim anything at all.
 //
 // The conversation is protected by the candidate filter in `planTrim`, not by a ratio:
@@ -69,7 +69,7 @@ export function spillDir(sessionId) {
 }
 
 // Write `text` to disk and return the preview + path, or null when the write
-// fails (a read-only disk must not fail the tool call).
+// fails, a read-only disk must not fail the tool call.
 export function spillResult(sessionId, toolCallId, text) {
   try {
     const dir = spillDir(sessionId);
@@ -98,7 +98,7 @@ export function previewOf(text, maxBytes) {
 }
 
 // The message the model sees in place of an oversized result. It says what
-// happened, how big it was, where the rest is, and how to get it — an agent that
+// happened, how big it was, where the rest is, and how to get it: an agent that
 // cannot tell why its output is missing retries the same call forever.
 export function spillNotice(spilled) {
   return [
@@ -145,13 +145,13 @@ export function shapeToolResult(content, { sessionId, toolCallId, maxBytes = MAX
 // THE DENOMINATOR IS THE TOOL TEXT, NOT THE REQUEST, and the two knobs deliberately use
 // different scales because they answer different questions:
 //
-//   * `trimThreshold` asks "is the request too big for the window yet?" — a share of the
+//   * `trimThreshold` asks "is the request too big for the window yet?": a share of the
 //     WINDOW.
-//   * `keep` asks "of the output we are allowed to remove, how much stays?" — a share of
+//   * `keep` asks "of the output we are allowed to remove, how much stays?": a share of
 //     the TOOL TEXT.
 //
 // Measuring `keep` against the request was tried and reverted: at a 1M window with 270k of
-// tool text, `threshold` fires at 500k while `keep=0.6` asks to retain 300k — MORE than the
+// tool text, `threshold` fires at 500k while `keep=0.6` asks to retain 300k: MORE than the
 // 270k that could ever be elided. So `/trim 0.6` reported "nothing to trim", and it did so
 // for every request above 450k. A knob whose behaviour depends on a total the user cannot
 // see is a knob nobody can predict; a share of the tool text behaves the same in a short
@@ -160,14 +160,14 @@ export function shapeToolResult(content, { sessionId, toolCallId, maxBytes = MAX
 // ONLY TOOL RESULTS ARE TOUCHED, whatever the ratio. The `role !== 'tool'` filter below is
 // the real protection for the conversation: user messages, assistant prose and the system
 // prompt are never candidates, so no ratio can reach them. (An earlier comment here claimed
-// the denominator was what protected the conversation. It never was — the filter is.)
+// the denominator was what protected the conversation. It never was: the filter is.)
 //
 // Walking newest-first is what makes this behave the way a person expects: the
 // results you were just working from are the ones that survive, and the material
 // from twenty turns ago goes first.
 //
 // Returns { keep: [indices], elide: [indices], totalBytes, keepBytes, elideBytes }.
-// `mustKeep` (an index) is never elided — the tool result belonging to the step
+// `mustKeep` (an index) is never elided: the tool result belonging to the step
 // currently in flight, if the caller knows it.
 export function planTrim(messages, keepRatio, mustKeep) {
   const empty = { keep: [], elide: [], totalBytes: 0, keepBytes: 0, elideBytes: 0 };
@@ -194,7 +194,7 @@ export function planTrim(messages, keepRatio, mustKeep) {
   // is a no-op rather than a growing patch.
   // The share of the ELIGIBLE text to keep, not of `totalBytes`. `totalBytes` counts the
   // pointers left by earlier passes, so after a few passes it mostly describes text that can no
-  // longer be elided — and a budget drawn from it stops constraining the loop.
+  // longer be elided: and a budget drawn from it stops constraining the loop.
   const eligibleBytes = candidates.reduce((n, i) => n + messages[i].content.length, 0);
   const budget = eligibleBytes * ratio;
   const keep = new Set();
@@ -203,7 +203,7 @@ export function planTrim(messages, keepRatio, mustKeep) {
     const i = candidates[k];
     if (i === mustKeep) { keep.add(i); keepBytes += messages[i].content.length; continue; }
     const size = messages[i].content.length;
-    // Under budget: keep. Otherwise elide — except for the result the model is reading right
+    // Under budget: keep. Otherwise elide: except for the result the model is reading right
     // now, which the `mustKeep` branch above has already kept.
     //
     // There used to be a `|| keep.size === 0` here, meaning "always keep at least the newest".
@@ -218,7 +218,7 @@ export function planTrim(messages, keepRatio, mustKeep) {
 
   // THE FLOOR: never elide everything.
   //
-  // The budget can be smaller than every candidate — one 200k result against a 60k budget is the
+  // The budget can be smaller than every candidate: one 200k result against a 60k budget is the
   // ordinary case, because a long turn leaves the history with only the newest result still
   // un-elided. Without this the trim would replace that result with a pointer, which is worse
   // than not trimming: the model loses the output it just asked for.
@@ -240,11 +240,11 @@ export function planTrim(messages, keepRatio, mustKeep) {
 //
 //   * The message COUNT and every message's role stay identical. The provider's
 //     prompt cache is keyed on the prefix, and a message list that changes SHAPE
-//     invalidates it — replacing bodies keeps the shape.
+//     invalidates it: replacing bodies keeps the shape.
 //
 //   * The full text is written to disk first (spillDir), so an elided result is
 //     RECOVERABLE: the model reads the pointer and pages through the file. That is
-//     what makes "elided" different from "deleted" — the point the user raised
+//     what makes "elided" different from "deleted": the point the user raised
 //     about trimming eating their work.
 //
 // `sessionId`/`messages` identify where the copies go. Returns
@@ -291,7 +291,7 @@ export function trimToolResults(messages, opts = {}) {
 }
 
 // ---- media results ----------------------------------------------------------
-// A media tool result keeps its base64 payload IN the history object — and unlike
+// A media tool result keeps its base64 payload IN the history object: and unlike
 // a string body, planTrim cannot elide it, so every screenshot was re-serialized
 // into every request body, every session save and every cache-prefix walk until a
 // full compaction dropped it. Keep only the newest `mediaKeep` media results;
@@ -333,12 +333,12 @@ function applyMediaTrim(messages, mediaPlan, sessionId) {
 //
 // A TOOL CALL'S ARGUMENTS ARE ALSO HISTORY, AND THEY WERE NEVER TRIMMED.
 //
-// `planTrim` only ever looked at `role: 'tool'` messages, so the ARGUMENTS of a call — the full body a `Write` sent,
-// the old and new text of an `Edit` — stayed in the history at full size forever and were re-sent on every request. On
+// `planTrim` only ever looked at `role: 'tool'` messages, so the ARGUMENTS of a call: the full body a `Write` sent,
+// the old and new text of an `Edit`: stayed in the history at full size forever and were re-sent on every request. On
 // a real session that measured 1.27 MB of a 2.5 MB total, with one `Write` at 53 KB.
 //
 // The model has already acted on those arguments; the file on disk is the result. What it can still need is the SHAPE
-// of the call and a way back to the full text — exactly the contract `applyTrim` gives for result bodies: spill to
+// of the call and a way back to the full text: exactly the contract `applyTrim` gives for result bodies: spill to
 // disk, leave a pointer.
 //
 // COMPATIBILITY, which is why this only rewrites VALUES:
@@ -347,7 +347,7 @@ function applyMediaTrim(messages, mediaPlan, sessionId) {
 //     sees exactly that;
 //   * `args` stays an OBJECT and every replaced value stays a STRING, so `JSON.stringify(tc.args)` is still valid
 //     arguments for the provider;
-//   * `argsJson` is left alone — dropping a field an older build wrote is how a resume breaks.
+//   * `argsJson` is left alone: dropping a field an older build wrote is how a resume breaks.
 const ELIDE_ARG_BYTES = 4096;   // an argument string longer than this is worth a pointer
 
 function planArgTrim(messages, keepTail) {

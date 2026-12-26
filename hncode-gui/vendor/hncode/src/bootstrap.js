@@ -9,7 +9,7 @@
 // imported first, it is served from cache and the patch is silently skipped.
 //
 // hncode's real work lives in modules (agent.js, llm.js, tools/*) that index.js
-// imports at the top, so index.js cannot load plugins itself — by the time it ran
+// imports at the top, so index.js cannot load plugins itself: by the time it ran
 // loadPlugins(), those modules would already be cached. This module runs first
 // (see bin/hncode) and does the ordering that makes patching possible.
 //
@@ -20,7 +20,7 @@
 // Node API, a malformed config, or a broken plugin directory degrades to "no
 // patches / no plugins", never to "hncode won't launch".
 
-// Set once plugins have been loaded (by bootstrap or by index.js), so index.js
+// Set once plugins have been loaded, by bootstrap or by index.js, so index.js
 // does not load them a second time and trip "tool already registered".
 let pluginsLoaded = false;
 export function pluginsAlreadyLoaded() { return pluginsLoaded; }

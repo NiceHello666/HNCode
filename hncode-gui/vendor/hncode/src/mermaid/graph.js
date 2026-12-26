@@ -33,7 +33,7 @@ export class Graph {
     curGroup = null;
     /**
      * Set when a size cap was hit, naming the cap. The parser stops consuming
-     * statements and renders the prefix, warning about the truncation — a
+     * statements and renders the prefix, warning about the truncation: a
      * streamed diagram that outgrows a cap can never shrink back under it, so
      * a stable truncated render beats flipping to the source box for good.
      */
@@ -119,7 +119,7 @@ export class Graph {
     }
     /**
      * Record an unreadable statement; the diagram renders without it. Skipped
-     * once truncated — a cap-caused parse failure is not the statement's fault.
+     * once truncated: a cap-caused parse failure is not the statement's fault.
      */
     drop(st) {
         if (this.truncated === null)

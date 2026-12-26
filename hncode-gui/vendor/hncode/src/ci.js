@@ -1,17 +1,16 @@
-// CI / scripting integration — turning a headless run into something a pipeline
+// CI / scripting integration: turning a headless run into something a pipeline
 // can act on.
 //
 // `hncode -p "…"` already prints the reply. What a CI job additionally needs is:
-//   * a machine-readable final result (did it succeed? what changed?),
+//   * a machine-readable final result, did it succeed? what changed?,
 //   * an exit code that reflects the OUTCOME, not just "the process started",
 //   * a stable JSON envelope it can parse without scraping prose.
 //
 // The formats (chosen to match what CI systems and Claude-Code-style tools
 // already understand):
-//   text        — the assistant's reply, as before (default)
-//   json        — ONE object at the end: { ok, reply, toolCalls, files, error }
-//   stream-json — one JSON event per line as the run progresses (existing), now
-//                 terminated by a final `result` event so a reader can stop.
+//   text: the assistant's reply, as before (default)
+//   json: ONE object at the end: { ok, reply, toolCalls, files, error }
+//   stream-json: one JSON event per line, terminated by a final `result` event.
 //
 // Exit codes (see EXIT):
 //   0  the run completed and produced an answer
@@ -43,12 +42,12 @@ export function isValidFormat(f) {
 }
 
 // Build the structured result for a finished run.
-//   ok        — completed with a usable answer
-//   reply     — the assistant's final text
-//   toolCalls — names of tools invoked, in order
-//   files     — files the run wrote/edited (from tool ARGS, best-effort)
-//   error     — a fatal error message, when the run failed outright
-//   stopped   — the turn was interrupted
+//   ok: completed with a usable answer
+//   reply: the assistant's final text
+//   toolCalls: names of tools invoked, in order
+//   files: files the run wrote/edited (from tool ARGS, best-effort)
+//   error: a fatal error message, when the run failed outright
+//   stopped: the turn was interrupted
 export function buildResult({ reply, toolCalls, files, error, stopped, durationMs, model, sessionId, timedOut }) {
   const hasReply = typeof reply === 'string' && reply.trim().length > 0;
   const ok = !error && !stopped && hasReply;
@@ -151,7 +150,7 @@ export function startControlServer(handlers, opts = {}) {
   const isPipe = process.platform === 'win32' && sockPath.startsWith('\\\\');
   if (!isPipe) {
     try { fs.mkdirSync(path.dirname(sockPath), { recursive: true }); } catch { /* exists */ }
-    // Remove a stale socket (a crash leaves one behind). Windows named pipes
+    // Remove a stale socket, a crash leaves one behind. Windows named pipes
     // disappear with the process and cannot be stat()ed, hence the guard above.
     try {
       const st = fs.statSync(sockPath);

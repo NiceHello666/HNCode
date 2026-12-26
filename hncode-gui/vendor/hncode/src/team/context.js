@@ -1,14 +1,14 @@
 // Who is running right now.
 //
 // A teammate runs in the SAME process as its lead, so "am I a teammate" cannot live on a module
-// variable — every member would overwrite it and the last one to start would answer for all of
+// variable: every member would overwrite it and the last one to start would answer for all of
 // them. `AsyncLocalStorage` gives each async execution chain its own view, which is the shape
 // needed: a teammate's whole run happens inside one `runAs` call, so every function it reaches
 // sees ITS identity while the lead's sees none.
 //
 // WHY NOT A STACK
 // ---------------
-// A stack would be popped by any interleaving, and teammate runs interleave freely — they await
+// A stack would be popped by any interleaving, and teammate runs interleave freely: they await
 // tool calls, network, timers. AsyncLocalStorage follows the async context rather than the call
 // stack, so it survives those awaits.
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -45,7 +45,7 @@ export function currentTeamName() {
 /**
  * Run `fn` as `identity`.
  *
- * Every await inside `fn` sees the same identity — that is the whole point, and why this must
+ * Every await inside `fn` sees the same identity: that is the whole point, and why this must
  * WRAP the teammate's run rather than be set before it.
  */
 export function runAs(identity, fn) {
@@ -72,7 +72,7 @@ export const MEMBER_COLORS = ['cyan', 'green', 'yellow', 'magenta', 'blue', 'red
 /**
  * A colour for a member: stable per name, avoiding what the team already uses.
  *
- * Stable because a colour that changed between messages would make the transcript unreadable —
+ * Stable because a colour that changed between messages would make the transcript unreadable: 
  * the eye tracks a member BY its colour.
  */
 export function pickColor(name, taken = []) {

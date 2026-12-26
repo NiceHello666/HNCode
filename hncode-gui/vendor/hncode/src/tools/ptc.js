@@ -1,5 +1,5 @@
 /**
- * PTC (ProgrammaticToolCall) — let the model orchestrate tools with code instead of one round trip each.
+ * PTC (ProgrammaticToolCall): let the model orchestrate tools with code instead of one round trip each.
  *
  * THE PROBLEM IT SOLVES: a task like "which of these forty files reference the removed symbol" is forty calls,
  * each with its own inference pass, and every one of those results then sits in the context whether or not it
@@ -85,7 +85,7 @@ export const spec = {
       parts.push(`Error: ${r.error}`);
     }
 
-    // How many tools ran is worth stating — it is the saving this feature exists for, and a model that sees 0 is
+    // How many tools ran is worth stating: it is the saving this feature exists for, and a model that sees 0 is
     // being told its code never reached a tool.
     if (r.calls.length) parts.push(`(${r.calls.length} tool call${r.calls.length === 1 ? '' : 's'})`);
 

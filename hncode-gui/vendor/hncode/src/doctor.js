@@ -1,4 +1,4 @@
-// /doctor — report the environment this session is running in, and flag the things that
+// /doctor: report the environment this session is running in, and flag the things that
 // break it. Modelled on Claude Code's and cline's `doctor` commands.
 //
 // WHY THIS EXISTS
@@ -7,7 +7,7 @@
 // it bit, and none of it was visible from the TUI:
 //
 //   * a session file grew past the V8 string limit, so saving silently stopped working
-//     for an hour and a half (only a line in ~/.hncode/session-errors.log);
+//     for an hour and a half, only a line in ~/.hncode/session-errors.log;
 //   * three intact conversations became unlistable because their transcript pushed the
 //     metadata key out of the head reader's reach;
 //   * an MCP server that never connected, so its tools simply were not there;
@@ -33,7 +33,7 @@ export const SEVERITY_ORDER = ['error', 'warn', 'ok', 'info'];
 
 const MARK = { error: '✖', warn: '!', ok: '✔', info: '·' };
 
-/** One check's outcome. `fix` is the actionable half — a finding with no remedy is noise. */
+/** One check's outcome. `fix` is the actionable half, a finding with no remedy is noise. */
 function check(name, severity, detail, fix) {
   return { name, severity, detail: String(detail == null ? '' : detail), fix: fix || '' };
 }
@@ -80,7 +80,7 @@ function checkConfig(cfg, files) {
 
 /** The session directory. A store that cannot be listed is a store whose work is invisible.
  *
- *  Async because it profiles the largest session — see the memory breakdown below. */
+ *  Async because it profiles the largest session: see the memory breakdown below. */
 async function checkSessions(files, sessionsDir, limit = 4) {
   const out = [];
   if (!fs.existsSync(sessionsDir)) {
@@ -137,12 +137,12 @@ async function checkSessions(files, sessionsDir, limit = 4) {
   //
   // A file size says nothing actionable: the same 2.5 MB can be a conversation or a
   // runaway transcript, and only one of those is worth fixing. The breakdown also explains
-  // the file being LARGER than the content it holds — measured on a real session, the
+  // the file being LARGER than the content it holds: measured on a real session, the
   // serialised JSON was 2.29 MB while text + tool results + tool arguments summed to
   // 1.27 MB, so structure and escaping are as expensive as the text.
   //
   // Skipped below 1 MB: loading and measuring a session to learn it is small is itself
-  // work, and the finding would be "nothing to see". Deliberately NOT gated on `big` —
+  // work, and the finding would be "nothing to see". Deliberately NOT gated on `big`: 
   // that list only holds sessions big enough to warn about, and the breakdown is most
   // useful on an ordinary one: it is where "half your memory is tool arguments" shows up.
   if (sizes.length && sizes[0].size > 1024 * 1024) {
@@ -260,7 +260,7 @@ function checkExtensions(files) {
  * a disk to full without anyone noticing.
  *
  * `statfs` is used where the platform has it (Node 18.15+). Where it does not, the check is
- * SKIPPED rather than guessed — a wrong number here is worse than no number.
+ * SKIPPED rather than guessed: a wrong number here is worse than no number.
  */
 function checkDisk(dir) {
   if (typeof fs.statfsSync !== 'function') {
@@ -308,7 +308,7 @@ function checkGit(workspace, cp) {
   out.push(check('git', 'ok', `${branch || '(detached)'} in ${top}`));
 
   // Because `run` pins cwd to the workspace, `config --get` reports the identity that a
-  // commit HERE would actually use — not one inherited from an unrelated directory.
+  // commit HERE would actually use: not one inherited from an unrelated directory.
   // A value that IS set is reported too: only a row in the report distinguishes
   // "configured" from "the check never ran", and silence reads as success.
   for (const key of ['user.name', 'user.email']) {
@@ -338,8 +338,8 @@ function checkGit(workspace, cp) {
  *
  * This is the check a static report cannot make. Everything above reads files; a key that
  * exists and an endpoint that parses still say nothing about whether a request SUCCEEDS, and
- * the failures that matter — a revoked key, a wrong base URL, a model the account cannot
- * reach, a provider that rejects `reasoning_effort` — are all invisible until a real request
+ * the failures that matter: a revoked key, a wrong base URL, a model the account cannot
+ * reach, a provider that rejects `reasoning_effort`: are all invisible until a real request
  * is made.
  *
  * It costs one request and a handful of tokens, so it is OPT-IN (`/doctor --probe`) and never
@@ -358,7 +358,7 @@ async function probeProvider(cfg, input = {}) {
   if (!cfg.endpoint) {
     return [check('probe', 'info', 'skipped: no endpoint', '')];
   }
-  // A test supplies its own transport. Without one, the real LLM class is used — lazily, so
+  // A test supplies its own transport. Without one, the real LLM class is used: lazily, so
   // a plain /doctor never pays to import the provider stack.
   const doRequest = send || (async () => {
     const { LLM } = await import('./llm.js');
@@ -400,7 +400,7 @@ async function probeProvider(cfg, input = {}) {
     return [check('probe', 'error', `empty reply in ${ms} ms`,
       'The request completed but returned no text. If this model always reasons, it may be spending the whole output budget on reasoning.')];
   }
-  // `usage` comes off the RESULT, not out of the closure that built it — reading the local
+  // `usage` comes off the RESULT, not out of the closure that built it: reading the local
   // inside `doRequest` from here was a ReferenceError on every successful probe.
   const usage = res && res.usage;
   out.push(check('probe', 'ok', `replied "${text.slice(0, 20)}" in ${ms} ms`,
@@ -421,8 +421,7 @@ function checkTerminal(env, dims) {
   } else {
     out.push(check('TERM', 'ok', `${term}${env.COLORTERM ? ` / ${env.COLORTERM}` : ''}`));
   }
-  // Named distinctly from the TERM check: both used to be called "TERM", so a report with a
-  // small terminal showed the same name twice and read as a duplicated finding.
+// Named "terminal size" to stay distinct from the TERM check above.
   if (dims && (dims.cols < 60 || dims.rows < 15)) {
     out.push(check('terminal size', 'warn', `${dims.cols}x${dims.rows}`,
       'Below 60x15 the layout cannot fit; widen the window.'));

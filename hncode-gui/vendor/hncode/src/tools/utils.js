@@ -15,7 +15,7 @@ export function truncateBuf(buf) {
   const s = String(buf);
   if (s.length <= MAX_OUTPUT_BYTES) return s;
   // The cap is a BYTE budget, but `s.length` is UTF-16 code units. Slicing by
-  // code units both under-counts non-ASCII (a 3-byte CJK char costs 1 unit)
+  // code units both under-counts non-ASCII, a 3-byte CJK char costs 1 unit
   // and can split a surrogate pair, emitting a lone half. Truncate by BYTES
   // and back off to the nearest code-point boundary.
   const bytes = Buffer.byteLength(s, 'utf8');
@@ -46,7 +46,7 @@ export function normalizeInput(p) {
  *
  * `ctx.allowExternalAnywhere` opts THIS CALL out of the workspace check, and only one tool sets it:
  * ReadMediaFile. Looking at a file is the one thing a reader expects to work on any path they can
- * name — a screenshot in a temp folder, a photo on another drive — and the check exists to stop a
+ * name: a screenshot in a temp folder, a photo on another drive: and the check exists to stop a
  * model WRITING somewhere it was not invited. The capability that made the escape dangerous is the
  * write, and this flag is only ever passed to a call that cannot write.
  */
@@ -60,7 +60,7 @@ export function resolvePath(input, ctx) {
     if (rel === '') return p;
     // ESCAPE check, not a prefix check: the first path segment must not be `..`.
     // A plain startsWith('..') also rejected files INSIDE the workspace whose
-    // names merely begin with dots — `..notes.md` — while `...` / `..a` are
+    // names merely begin with dots: `..notes.md`: while `...` / `..a` are
     // legitimate relative names that stay below the root.
     if (rel.split(path.sep)[0] === '..' || path.isAbsolute(rel)) {
       throw new Error(`Path outside workspace: ${input}. Run hncode from that directory or set HNCODE_ALLOW_EXTERNAL=1.`);
@@ -75,7 +75,7 @@ export function ensureDir(p) {
 
 // Checkpoint `p` before a write tool modifies it, so /undo can put it back (see
 // file-history.js). The record is taken ONCE per turn, so what is captured is the
-// file as it stood before ANY of this turn's changes — the state the user would
+// file as it stood before ANY of this turn's changes: the state the user would
 // expect "Undid 1 prompt" to restore.
 //
 // ctx.sessionId identifies the checkpoint store. A caller without one (a
@@ -89,7 +89,7 @@ export function checkpointBeforeWrite(p, ctx) {
 /**
  * Snapshot the files a shell command changed, when nobody said which they were.
  *
- * A COMMAND REPORTS NOTHING ABOUT WHAT IT WROTE. `sed -i`, a build script, `git checkout` — the tool sees exit
+ * A COMMAND REPORTS NOTHING ABOUT WHAT IT WROTE. `sed -i`, a build script, `git checkout`: the tool sees exit
  * code and output, not a list of paths. So the workspace is walked before and after and the difference is kept.
  *
  * Bounded on purpose: a large tree would cost more than the checkpoint is worth, and a command that rewrote half
@@ -142,7 +142,7 @@ export function snapshotWorkspace(root) {
  * Keep a copy of every file a command changed, taken after it ran.
  *
  * RUN ASYNCHRONOUSLY, AND THAT IS THE POINT. Walking a workspace costs disk reads, and the command's output is
- * ready the moment it exits — making the reader wait for a backup before seeing it would put a second of delay on
+ * ready the moment it exits: making the reader wait for a backup before seeing it would put a second of delay on
  * every `ls`. The copy is for the NEXT change to rewind to, not for this one to display.
  */
 export function checkpointAfterShell(root, before, ctx) {
@@ -194,7 +194,7 @@ export function similarFileHint(missingPath) {
   let entries;
   try { entries = fs.readdirSync(dir); } catch { return ''; }
   const lower = base.toLowerCase();
-  // Levenshtein distance, capped — enough to catch a typo (confg -> config).
+  // Levenshtein distance, capped: enough to catch a typo, confg -> config.
   const lev = (a, b) => {
     const m = a.length, n = b.length;
     if (Math.abs(m - n) > 2) return 3;

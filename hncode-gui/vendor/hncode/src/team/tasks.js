@@ -7,12 +7,12 @@
 // The list is what members read to decide what to do next: "is anything unclaimed", "am I
 // blocking someone". That question spans the whole list, so keeping it in one file makes the
 // common read a single parse instead of a directory walk with a parse per entry. A team's list
-// is small (tens of entries); it is not a work queue with thousands of items.
+// is small, tens of entries; it is not a work queue with thousands of items.
 //
 // CLAIMING IS A COMPARE-AND-SWAP
 // ------------------------------
 // Two members polling at the same moment must not both take the same task. The claim re-reads
-// the file, checks the owner is still unset, and only then writes — and because the write is a
+// the file, checks the owner is still unset, and only then writes: and because the write is a
 // temp-file rename (see mailbox.js), the loser's write is the one that sees the winner's.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,7 +37,7 @@ function writeAtomic(file, text) {
 }
 
 /** Every task, oldest first. Never throws. */
-// Cached by (mtimeMs, size) — the team panel reads the task list every frame,
+// Cached by (mtimeMs, size): the team panel reads the task list every frame,
 // and a stat per read replaces the full readFileSync + JSON.parse. writeTasks
 // goes through writeAtomic (rename), which always changes the mtime.
 let _tasksCache = { key: '', tasks: null };
@@ -78,7 +78,7 @@ function nextId(tasks) {
  * Add a task and return it.
  *
  * `blockedBy` names other task ids. Kept as plain ids rather than resolved objects so a task can
- * reference one that is not created yet — which is how a plan is written down in order.
+ * reference one that is not created yet: which is how a plan is written down in order.
  */
 export function createTask(teamName, { subject, description = '', owner = null, blockedBy = [], createdBy = '' }) {
   const tasks = readTasks(teamName);
@@ -113,7 +113,7 @@ export function updateTask(teamName, id, patch) {
 /**
  * Take a task, but only if nobody else has.
  *
- * Returns `{ ok: true, task }` on success, or `{ ok: false, reason }` naming what stopped it —
+ * Returns `{ ok: true, task }` on success, or `{ ok: false, reason }` naming what stopped it: 
  * a caller that cannot say WHY a claim failed leaves the model guessing between "someone beat
  * me to it" and "that task does not exist", and the two need different next actions.
  */
@@ -156,7 +156,7 @@ export function unclaimedTasks(teamName) {
  * The list as a model should read it.
  *
  * Compact and aligned rather than JSON: this goes into a prompt on every step, and the model
- * needs the id, the state and the subject — not the timestamps or the creator.
+ * needs the id, the state and the subject: not the timestamps or the creator.
  */
 export function formatTasks(tasks) {
   if (!tasks.length) return 'No tasks.';

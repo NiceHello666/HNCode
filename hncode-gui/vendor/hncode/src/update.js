@@ -1,14 +1,4 @@
 // Auto-update support for hncode.
-//
-// hncode is installed as a global npm package (@hncode/hncode). This module
-// checks npm for a newer version and, when one exists, installs it in the
-// background without ever blocking the TUI. The running process is unaffected —
-// the new files land on disk and take effect on next launch, which is the
-// "seamless / no-sense" behaviour we want.
-//
-// Everything here is fire-and-forget: check() and update() return Promises that
-// resolve to a status string, never throw to the caller. The TUI calls them from
-// timers / startup without awaiting.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,13 +9,8 @@ import { stripAnsi } from './text.js';
 
 const PKG_NAME = '@hncode/hncode';
 // Spawn npm portably. On Windows npm is a `.cmd` shim, and Node refuses to spawn
-// a `.cmd` directly (EINVAL) — it must go through a shell. Using
-// `cmd.exe /c npm ...` keeps that behaviour while avoiding `shell: true`, which
-// Node warns about (with a shell, args are concatenated rather than escaped).
 function spawnNpm(args, opts) {
-  // `windowsHide` ON BOTH: on Windows `cmd.exe /c npm` otherwise flashes a console over the
-  // TUI every time the auto-check or an install runs, and the background install is the one
-  // place nobody is watching a terminal.
+// `windowsHide` ON BOTH: on Windows `cmd.exe /c npm` otherwise flashes a console over the
   const o = { windowsHide: true, ...opts };
   if (process.platform === 'win32') return spawn('cmd.exe', ['/c', 'npm', ...args], o);
   return spawn('npm', args, o);
@@ -35,12 +20,6 @@ export const AUTO_UPDATE_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
 export { localVersion };
 
 // Latest version published to npm, or '' if the registry is unreachable /
-// not installed / not a package.
-//
-// ASYNC on purpose: `execSync` blocks the whole event loop, so a cold `npm view`
-// (measured at ~15s on a slow registry, vs ~2s warm) froze the TUI — no key
-// handling, no repaint — for the entire duration. `spawn` runs the same command
-// off the main thread, and the timeout kills it rather than waiting it out.
 export function remoteVersion(timeoutMs = 10000) {
   return new Promise((resolve) => {
     let child;
@@ -58,19 +37,12 @@ export function remoteVersion(timeoutMs = 10000) {
     const timer = setTimeout(() => { try { child.kill(); } catch {} finish(''); }, timeoutMs);
     if (child.stdout) child.stdout.on('data', (d) => { out += d.toString(); });
     child.on('error', () => finish(''));
-    // NPM CAN PAINT ITS OUTPUT. A registry warning or a deprecation notice arrives with ANSI
-    // colour codes, and this string is compared against a version and may be shown to the
-    // reader; stripping keeps an escape sequence out of the TUI.
+// NPM CAN PAINT ITS OUTPUT. A registry warning or a deprecation notice arrives with ANSI
     child.on('close', () => finish(stripAnsi((out || '').trim())));
   });
 }
 
 // Parse a semver-ish `x.y.z` into comparable numbers, or null when it is not one.
-//
-// The leading `v` is stripped because npm accepts `v1.2.3` as a version and some mirrors
-// echo it back; without this the string failed to parse and every update was invisible.
-// The prerelease suffix is KEPT as a flag rather than discarded: `1.2.3-beta` has to rank
-// BELOW `1.2.3`, and dropping the suffix made the two identical.
 function parseSemver(v) {
   const raw = String(v == null ? '' : v).trim();
   const m = /^[vV]?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec(raw);
@@ -85,9 +57,7 @@ export function isNewer(remote, local) {
   if (r.major !== l.major) return r.major > l.major;
   if (r.minor !== l.minor) return r.minor > l.minor;
   if (r.patch !== l.patch) return r.patch > l.patch;
-  // Same release. A plain version outranks its own prerelease, so 1.2.3 is newer than
-  // 1.2.3-beta — but 1.2.3-beta is NOT newer than 1.2.3, which is what dropping the
-  // suffix got wrong.
+// Same release. A plain version outranks its own prerelease, so 1.2.3 is newer than
   if (r.pre === l.pre) return false;
   if (!l.pre) return false;   // local is the release, remote is a prerelease of it
   if (!r.pre) return true;    // remote is the release, local is the prerelease
@@ -96,27 +66,15 @@ export function isNewer(remote, local) {
 
 
 // ---- install lock ------------------------------------------------------------
-//
-// Created with O_EXCL, which is atomic across processes: whoever wins the create owns the
-// install, and everyone else reads the owner and stands down. A plain `existsSync` check
-// followed by a write is a race — two sessions can pass the check before either writes.
 export function updateLockFile() {
   const dir = process.env.HNCODE_HOME || path.join(os.homedir(), '.hncode');
   return path.join(dir, 'update.lock');
 }
 
 // Older than this and the lock is treated as abandoned. An install that outlives it is
-// still running, but a lock that can never expire would disable updates for good — which is
-// the worse failure, so the age wins.
 const LOCK_STALE_MS = 15 * 60 * 1000;
 
-/**
- * Try to claim the install lock.
- *
- * Returns `{ ok: true }` when this process now owns it, or `{ ok: false, heldBy }` with the
- * owner record (pid, version, when) so the caller can say who is installing instead of
- * silently doing nothing. Never throws.
- */
+/** Try to claim the install lock. */
 export function claimInstallLock(version = '') {
   const file = updateLockFile();
   const payload = JSON.stringify({ pid: process.pid, version, at: new Date().toISOString() });
@@ -160,10 +118,6 @@ export function installLockHolder() {
 }
 
 // ---- recording what a background install did ---------------------------------
-//
-// An install cannot change the RUNNING process, so the only moment the user can learn
-// about it is the next launch. That makes a file the natural channel: the detached npm
-// writes its outcome here, and the next `startTUI` reads it.
 export function updateStampFile() {
   const dir = process.env.HNCODE_HOME || path.join(os.homedir(), '.hncode');
   return path.join(dir, 'update.json');
@@ -175,8 +129,6 @@ export function readUpdateStamp() {
 }
 
 // npm's own stderr from the background install, beside the stamp. A FILE because
-// the install outlives this process: a pipe belonged to hncode, and quitting
-// mid-install closed it under npm — the install died on EPIPE partway through.
 function updateLogFile() {
   const dir = process.env.HNCODE_HOME || path.join(os.homedir(), '.hncode');
   return path.join(dir, 'update-log.txt');
@@ -208,21 +160,10 @@ function writeUpdateStamp(obj) {
   } catch { /* the install is what matters; a lost note must not mask it */ }
 }
 
-// Run the install DETACHED and record how it went. Returns as soon as npm is started —
-// `{ ok: true, pending: true }` — because waiting here would stall the caller for the length
-// of an install. The outcome travels through the stamp file instead.
-//
-// stderr is CAPTURED rather than ignored. `stdio: 'ignore'` is what made every failure
-// silent: an npm that could not write the global prefix said so to nobody.
-//
-// `onSettled` fires IN THIS PROCESS when npm exits, so a TUI that is still running can say
-// the update landed right away instead of waiting for the next launch to read the stamp.
+// Run the install DETACHED and record how it went. Returns as soon as npm is started: 
 export function updateBackground(version = '', onSettled = null) {
   return new Promise((resolve) => {
-    // ONE install at a time, across processes. The lock is the only thing that stops the
-    // startup check, the interval and /update from each spawning their own npm — the
-    // in-process guard spans only the version query, and another session shares nothing
-    // but this file.
+// ONE install at a time, across processes. The lock is the only thing that stops the
     const lock = claimInstallLock(version);
     if (!lock.ok) {
       const who = lock.heldBy;
@@ -235,7 +176,7 @@ export function updateBackground(version = '', onSettled = null) {
       return;
     }
 
-    // stderr lands in a file (survives this process); when the file cannot be
+    // stderr lands in a file, survives this process; when the file cannot be
     // opened, fall back to a pipe and the in-memory capture below.
     const logFile = updateLogFile();
     let logFd = null;
@@ -268,9 +209,7 @@ export function updateBackground(version = '', onSettled = null) {
       });
     }
 
-    // The lock is released on BOTH paths below. Leaving it behind on a failure would
-    // block every later update until it aged out, which is worse than the double install
-    // it prevents.
+// The lock is released on BOTH paths below. Leaving it behind on a failure would
     child.on('error', (e) => {
       releaseInstallLock();
       if (logFd != null) { try { fs.closeSync(logFd); } catch { /* already gone */ } }
@@ -280,9 +219,7 @@ export function updateBackground(version = '', onSettled = null) {
     child.on('close', (code) => {
       releaseInstallLock();
       if (logFd != null) { try { fs.closeSync(logFd); } catch { /* already gone */ } }
-      // Exit code 0 is the only thing that means the files were replaced. Anything else —
-      // no permission, an unreachable registry, a killed process — is recorded with npm's
-      // own last words, which is what makes the next launch's message actionable.
+// Exit code 0 is the only thing that means the files were replaced. Anything else: 
       if (code === 0) {
         writeUpdateStamp({ status: 'installed', version });
       } else {
@@ -303,15 +240,6 @@ export function updateBackground(version = '', onSettled = null) {
 }
 
 // Full auto-check: read remote, if newer start a background update.
-// Returns a status object. The TUI's auto-check IGNORES it (fully silent); the
-// /update command reports it.
-// Full auto-check: read the remote version and, when it is newer, START a background
-// install. Returns a status object.
-//
-// The status says `installing`, not `updated`: this returns as soon as npm is spawned, and
-// whether the files were actually replaced is only knowable from the stamp file afterwards.
-// The old `updated` claimed a result nothing here could observe, which is how a failed
-// install was reported to the user as a success.
 export async function checkAndUpdate(opts = {}) {
   const local = localVersion();
   if (!local) return { status: 'none', message: "can't read local version" };
@@ -321,9 +249,7 @@ export async function checkAndUpdate(opts = {}) {
   if (isNewer(remote, local)) {
     const r = await updateBackground(remote, opts.onSettled || null);
     return {
-      // `busy` is not `error`: another install is already running and will write the
-      // stamp itself. Reporting a failure would send the user looking for a problem
-      // that does not exist.
+// `busy` is not `error`: another install is already running and will write the
       status: r.ok ? 'installing' : (r.busy ? 'busy' : 'error'),
       message: r.ok
         ? `New version ${remote} — installing in background; restart when it finishes`

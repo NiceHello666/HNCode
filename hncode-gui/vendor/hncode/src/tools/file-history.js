@@ -1,11 +1,11 @@
-// FileHistory tool — bring back a file from the checkpoints /undo already keeps.
+// FileHistory tool: bring back a file from the checkpoints /undo already keeps.
 //
 // WHY A TOOL AND NOT A PROMPT LINE
 // --------------------------------
 // A one-line reminder in the system prompt tells the model that backups exist; it does not
 // tell it which ones, for which file, or how to put one back. The index is a JSON file under
 // `~/.hncode/file-history/<session-id>/`, one entry per file per turn, with the content as
-// the copy was taken — the same data `/checkpoints` shows a person. This exposes it to the
+// the copy was taken: the same data `/checkpoints` shows a person. This exposes it to the
 // agent so "I overwrote your file" has an action behind it instead of an apology.
 //
 // IT ONLY READS AND COPIES BACK. A restore is the one write this tool performs, and it is the
@@ -34,16 +34,19 @@ function relTo(workspace, p) {
 
 export const spec = {
   name: 'FileHistory',
-  description: `Recover a file from the checkpoints this program already keeps. Every file the agent edits or writes is copied first, so the version before a change is still on disk under ~/.hncode/file-history/<session-id>/.
+  description: `Recover a file from the checkpoints this program already keeps: every file
+the agent edits or writes is copied first, on disk under ~/.hncode/file-history/.
 
-Use it when a file was damaged — overwritten, truncated, emptied, deleted by a bad edit or command — and the user wants the content back. Reach for this BEFORE telling anyone the content is lost.
+Use it when a file was damaged by a bad edit or command and the user wants it back.
+Reach for this BEFORE telling anyone the content is lost.
 
 Actions:
-  list     the checkpoints for a file (or for the whole session when no path is given), newest turn first
-  sessions every session id that has checkpoints, newest activity first — for a file damaged in an earlier session
-  restore  put one checkpoint back on disk, by the \`index\` that \`list\` printed
+  list     checkpoints for a file, or the whole session without a path, newest first
+  sessions session ids that have checkpoints, for a file damaged earlier
+  restore  put one checkpoint back, by the \`index\` that \`list\` printed
 
-A checkpoint marked "created here" means the file did not exist at that point, so restoring it DELETES the file. Files over the per-file size limit are listed with no copy and cannot be restored.`,
+A checkpoint marked "created here" means the file did not exist then, so restoring it
+DELETES the file. Files over the size limit are listed with no copy and cannot be restored.`,
   parameters: {
     type: 'object',
     properties: {
@@ -111,7 +114,7 @@ A checkpoint marked "created here" means the file did not exist at that point, s
     // `list`
     // THE FILTER PATH IS RESOLVED AGAINST THE WORKSPACE, not the process cwd. `listCheckpoints`
     // calls `path.resolve` on what it is given, which would resolve `a.js` against wherever the
-    // process happens to be running — the checkpoints are keyed by absolute path, so that
+    // process happens to be running: the checkpoints are keyed by absolute path, so that
     // looked up the wrong file and reported "no checkpoints".
     const only = typeof args.path === 'string' && args.path.trim()
       ? path.resolve(workspace, args.path)

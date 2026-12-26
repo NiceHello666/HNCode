@@ -39,7 +39,7 @@ export function diagramFor(src) {
  * The kind of diagram `src` declares, or `null` if its header names no type
  * this renderer draws.
  *
- * Reads the header only — it says nothing about whether the body parses. Pair
+ * Reads the header only: it says nothing about whether the body parses. Pair
  * it with `render` to tell a source this renderer will never draw from one that
  * is merely malformed:
  *

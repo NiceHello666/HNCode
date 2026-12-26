@@ -1,7 +1,7 @@
 // Running one teammate.
 //
 // A teammate's life is a loop, not a single call: it is given a job, works, reports, and then
-// WAITS for more mail instead of ending. That is what makes it a team rather than a batch — the
+// WAITS for more mail instead of ending. That is what makes it a team rather than a batch: the
 // lead can send a correction after seeing the first result, and the teammate is still there to
 // receive it.
 //
@@ -25,7 +25,7 @@ import { TEAM_LEAD_NAME, TEAMMATE_MAX_STEPS, TEAMMATE_IDLE_TIMEOUT_MS } from './
  * Who this member reports to, or '' when it IS the one in charge.
  *
  * The lead is the first member added and carries `role: 'lead'`. `team.leadName` records the same
- * name, so when the two agree AND they are the member being asked about, this member is the lead —
+ * name, so when the two agree AND they are the member being asked about, this member is the lead: 
  * and a lead has nobody above it to ask for work.
  */
 export function reportsTo(team, member) {
@@ -43,7 +43,7 @@ export function reportsTo(team, member) {
  * and was wrong three ways:
  *
  *   * it cost tokens on every round, since this message is part of the transcript;
- *   * it went STALE — a member that joined or left afterwards changed the roster, while the copy in
+ *   * it went STALE: a member that joined or left afterwards changed the roster, while the copy in
  *     the conversation kept describing the old one;
  *   * it leaked into the model's reasoning about itself. A lead read its own name in that list and
  *     concluded it should ask "the lead" for work, i.e. ask itself, then reported the contradiction
@@ -60,12 +60,12 @@ export function firstPrompt({ team, member, task, taskList, assignment }) {
     if (task.description) parts.push(task.description);
   } else if (assignment) {
     // The prompt the member was spawned with IS its assignment. Without this the teammate opened
-    // by asking the lead what to do — a round spent answering a question the spawner already knew.
+    // by asking the lead what to do: a round spent answering a question the spawner already knew.
     parts.push(`Your assignment: ${assignment}`);
   } else if (leadName) {
     // An instruction, not a statement of fact. The old wording ("You have no task yet. Ask the
     // lead what to work on.") read as a description of the situation, while the system prompt says
-    // to message the lead when FINISHING or BLOCKED — neither of which is true yet. A model
+    // to message the lead when FINISHING or BLOCKED: neither of which is true yet. A model
     // following that rule stayed silent, so the lead received nothing and the team looked dead.
     parts.push(`You have no task yet. Your FIRST action is to send ${leadName} a short message`);
     parts.push(`asking for work: SendMessage with to="${leadName}". Do that before anything else.`);
@@ -129,13 +129,13 @@ If you are given a task, do it. If you cannot, say so plainly.`;
  * Identity and the roster belong HERE rather than in the first user message, and the difference is
  * not cosmetic:
  *
- *   * a system prompt is rebuilt for every request, so it is always the CURRENT roster — a member
+ *   * a system prompt is rebuilt for every request, so it is always the CURRENT roster: a member
  *     that joined or left cannot leave a stale list behind in the transcript;
  *   * the conversation stays a record of the WORK. A pasted roster there is re-sent every round
  *     and reads as something that was said, so the model reasons about it as content rather than
  *     as configuration;
  *   * being told its own role here is what stops a LEAD reading the roster and concluding it
- *     should ask "the lead" — itself — for work, then reporting the contradiction to the user.
+ *     should ask "the lead": itself: for work, then reporting the contradiction to the user.
  *
  * `reportsTo` returning '' is what makes a lead a lead: it has nobody above it, so it is never
  * told to ask for an assignment, and is told instead that assigning work is its own job.
@@ -188,7 +188,7 @@ export async function waitForMail(teamName, agentName, { timeoutMs = 0, pollMs =
   const deadline = forever ? Infinity : Date.now() + timeoutMs;
   // Back off while the box stays empty: 250ms -> 2s. Every poll is a readFileSync
   // plus a JSON.parse of the whole inbox, so an idle eight-member team burned
-  // 32 sync file reads a second, forever. Delivery is still prompt — a message
+  // 32 sync file reads a second, forever. Delivery is still prompt: a message
   // lands at most one backoff step (~2s) late, which is imperceptible for a
   // person typing the next instruction.
   let wait = pollMs;
@@ -224,7 +224,7 @@ export async function runTeammate({
   onFinish,
   // Live output from this member's turn: `{ kind, text }` / `{ kind: 'tool', name, detail }`.
   //
-  // Without it a teammate was a black box — the roster said idle→working→idle and nothing about what
+  // Without it a teammate was a black box: the roster said idle→working→idle and nothing about what
   // it did in between. A person watching a team needs to see the work, not only its conclusion: a
   // member that spends forty seconds running tests looks identical to one that hung.
   onStream = () => {},
@@ -260,12 +260,12 @@ export async function runTeammate({
 
   const taskList = readTasks(teamName);
   // The system entry goes FIRST and the task text after it. The Agent has no `systemPrompt`
-  // option — the prompt is an ordinary system message the caller supplies, which is how the
+  // option: the prompt is an ordinary system message the caller supplies, which is how the
   // TUI builds one per turn.
   //
   // THE FIRST PROMPT MUST NOT BE EMPTY. An empty user turn gives the model nothing to answer, so the
   // round produces no reply and the member looks dead. That happened whenever `firstPrompt` had nothing
-  // to say — no task, no assignment, and no lead to report to — which is the NORMAL start for the first
+  // to say: no task, no assignment, and no lead to report to: which is the NORMAL start for the first
   // member of a team, because `addMember` makes the first member the lead and "report to the lead" then
   // resolves to itself and returns ''.
   const opening = firstPrompt({
@@ -296,7 +296,7 @@ export async function runTeammate({
     // without a model; production passes nothing and gets a real Agent.
     const build = makeAgent || ((opts) => new Agent(opts));
     // Whether THIS round invoked SendMessage. Reset per round because the fallback below only applies
-    // to a round that stayed silent — a member that answered with the tool has already been delivered.
+    // to a round that stayed silent: a member that answered with the tool has already been delivered.
     let sentThisRound = false;
     const agent = build({
       cfg,
@@ -306,7 +306,7 @@ export async function runTeammate({
       //
       // A teammate can write files and run commands, and until this existed it had exactly two options:
       // do anything, or be unable to ask. This forwards the question to the lead's mailbox and BLOCKS
-      // here until the answer comes back — the runner is synchronous per round, so a refusal has to
+      // here until the answer comes back: the runner is synchronous per round, so a refusal has to
       // arrive as a value, not as a later event.
       //
       // `askPermission` is undefined for a team whose lead has no panel; the call then resolves to a
@@ -316,15 +316,15 @@ export async function runTeammate({
         if (e.type === 'tool_start' && /^SendMessage$/.test(String(e.name || ''))) sentThisRound = true;
         if (e.type === 'tool_start') toolNote(memberName, e.name, e.args);
         // The one moment a member is unambiguously working, as opposed to blocked on the
-        // model — which is what most of a round is.
+        // model: which is what most of a round is.
         updateMember(teamName, memberName, { isActive: true, phase: 'working' });
 
-        // LIVE OUTPUT — as TRANSCRIPT ENTRIES, not status blips.
+        // LIVE OUTPUT: as TRANSCRIPT ENTRIES, not status blips.
         //
         // Claude Code renders a teammate by feeding `viewedAgentTask.messages` to the SAME <Messages>
         // component the main transcript uses (REPL.tsx: `displayedMessages = viewedAgentTask.messages`),
         // so its answer, its tool calls and their results read as one conversation. Relaying bare
-        // strings meant the panel had nothing to show but a single activity line — which is exactly the
+        // strings meant the panel had nothing to show but a single activity line: which is exactly the
         // complaint: "I switch to a member and see no messages, though it is working."
         try {
           if (e.type === 'data' && e.text) {
@@ -352,7 +352,7 @@ export async function runTeammate({
     //
     // `agent.run()` reaches the model, so it fails for every reason the network and the provider can
     // produce: no model configured, a bad key, a 429, a dropped connection. Without this the error left
-    // `runTeammate` entirely — no reply, no log the user could see, and the member simply looked
+    // `runTeammate` entirely: no reply, no log the user could see, and the member simply looked
     // unresponsive. That is indistinguishable from "the team is ignoring me", which is exactly how it was
     // reported.
     //
@@ -381,11 +381,11 @@ export async function runTeammate({
     }
 
     // The Agent kept the SAME array and appended to it, so the transcript already carries
-    // this round. Nothing to copy — `messages` IS `agent.messages`.
+    // this round. Nothing to copy: `messages` IS `agent.messages`.
     // A round that answered in TEXT instead of calling SendMessage must still reach the lead.
     //
     // The tool is how a member is TOLD to reply, and most rounds use it. A model that answers
-    // conversationally instead — "I'm here, got your message" — produces the same words and sends them
+    // conversationally instead: "I'm here, got your message": produces the same words and sends them
     // nowhere, so the person who asked gets silence while the member considers itself done. From outside
     // that is indistinguishable from being ignored, which is how it was reported.
     //
@@ -431,7 +431,7 @@ export async function runTeammate({
 
     // Only the batch that was just read is marked. Marking the whole box would also
     // mark anything delivered since `waitForMail` returned, and that message would
-    // then never be seen — it is unread, so it is not in `mail`, and it is now read,
+    // then never be seen: it is unread, so it is not in `mail`, and it is now read,
     // so the next `readUnread` skips it.
     markAllRead(teamName, memberName, mail);
 

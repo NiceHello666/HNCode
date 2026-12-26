@@ -3,12 +3,12 @@
 // WHY THIS IS NOT serve.js
 // ------------------------
 // serve.js is a resident server that owns its sessions: LiveSession builds its own state and host and
-// runs turns itself. The terminal is the opposite — the turn loop, the state and the host are closures
+// runs turns itself. The terminal is the opposite: the turn loop, the state and the host are closures
 // inside startTUI, and the person at the keyboard is the one running them. A `/collab` in the terminal
 // has to expose THAT session, not a second one that happens to live in the same process.
 //
 // So this module owns only the wire: the TLS-PSK listener, the nonce handshake, the sealed frames and
-// the request validation, all identical to what serve.js speaks (both use collab-crypto and protocol.js).
+// the request validation, all identical to what serve.js speaks, both use collab-crypto and protocol.js.
 // What each op DOES is delegated to `onRequest(msg, ctx)` supplied by the TUI, which is the only code
 // that knows the live session.
 //
@@ -27,8 +27,8 @@ function pskFromToken(token) {
 export class CollabHost {
   /**
    * @param {object} opts
-   * @param {function} opts.onRequest  (msg, ctx) => void — dispatch one validated request
-   * @param {function} [opts.initialInfo] () => object — what `shareInfo` reports
+   * @param {function} opts.onRequest  (msg, ctx) => void: dispatch one validated request
+   * @param {function} [opts.initialInfo] () => object: what `shareInfo` reports
    */
   constructor({ onRequest, initialInfo } = {}) {
     this.onRequest = typeof onRequest === 'function' ? onRequest : () => {};

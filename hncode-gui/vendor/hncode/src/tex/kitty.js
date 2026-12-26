@@ -11,7 +11,7 @@
  * and, on some terminals, redraw the picture mid-frame.
  *
  * The image is sent as RAW RGBA (`f=32`), not PNG: there is no image encoder in this project and none is
- * needed — `a=t,f=32` is a documented format, and `o=z` lets zlib shrink it. `q=2` keeps the terminal from
+ * needed: `a=t,f=32` is a documented format, and `o=z` lets zlib shrink it. `q=2` keeps the terminal from
  * answering every chunk; `q=0` would make it answer each one.
  *
  * CHUNKING IS MANDATORY. A single APC cannot exceed a few kilobytes on most terminals, so the base64 is split
@@ -110,7 +110,7 @@ export function kittyDeleteImage(id) {
  * Whether a chunk of terminal input is a Kitty graphics reply rather than something to paint.
  *
  * The terminal answers with its own APC: `ESC _ G i=<id>,p=<placement>,... ESC \`. A reply nothing consumes
- * would be printed as text — the `Gi=31;OK` that shows up in the middle of the interface when a transmission
+ * would be printed as text: the `Gi=31;OK` that shows up in the middle of the interface when a transmission
  * is acknowledged and no one is listening.
  *
  * @param {string} text
@@ -128,7 +128,7 @@ export function isKittyReply(text) {
  *   Gi=31;OK
  *   Gi=7,p=2;ENOENT: image data not found
  *
- * The STATUS lives after the semicolon, at the end of the LAST field — taking it from the first field would
+ * The STATUS lives after the semicolon, at the end of the LAST field: taking it from the first field would
  * read `i=31` and call a failure a success.
  *
  * @param {string} text A string that satisfies `isKittyReply`.

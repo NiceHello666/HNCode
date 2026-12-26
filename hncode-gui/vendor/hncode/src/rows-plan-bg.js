@@ -11,10 +11,10 @@ import { renderMdText } from './markdown.js';
 /**
  * A Plan, drawn as a bordered card.
  *
- * `width` is the transcript's inner width (the caller already removed the one-column margin); the card lands at
+ * `width` is the transcript's inner width, the caller already removed the one-column margin; the card lands at
  * `width - 2`.
  *
- * Rows must be `{text, ind, raw}` OBJECTS — that is the contract the caller's `rowToLine` reads. Pushing plain strings
+ * Rows must be `{text, ind, raw}` OBJECTS: that is the contract the caller's `rowToLine` reads. Pushing plain strings
  * here made it read `undefined` and the whole block rendered as blank lines.
  */
 export function planRows(msg, width) {
@@ -49,8 +49,8 @@ export function planRows(msg, width) {
 /**
  * A background task's lifecycle card:
  *
- *     ● agent task completed in background (review the diff)
- *     ✗ bash task failed in background (npm test · exit 1)
+ *     ● agent task completed in background, review the diff
+ *     ✗ bash task failed in background, npm test · exit 1
  *
  * The bullet is `●` normally and `✗` for a failure; the colour follows the phase. The task's conclusion sits underneath,
  * indented, and is capped like a tool result so one chatty subagent cannot flood the transcript.

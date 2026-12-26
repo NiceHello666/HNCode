@@ -1,4 +1,4 @@
-// AgentSwarm tool — launch many subagents from ONE prompt template, mirroring
+// AgentSwarm tool: launch many subagents from ONE prompt template, mirroring
 // kimi-code's AgentSwarm.
 //
 //   prompt_template: 'Review {{item}} for regressions.'
@@ -19,7 +19,7 @@ import { createTask, appendTaskOutput, settleTask } from '../agent-task.js';
 export const PROMPT_TEMPLATE_PLACEHOLDER = '{{item}}';
 export const MAX_AGENT_SWARM_SUBAGENTS = 128;
 // How many subagents run at once. Each worker awaits ONE subagent at a time, so this is the
-// number of models generating concurrently — the reason a swarm exists at all, given that
+// number of models generating concurrently: the reason a swarm exists at all, given that
 // `Agent` calls in one message are run in sequence.
 const SWARM_CONCURRENCY = 7;
 
@@ -43,7 +43,7 @@ export function planSwarm(args) {
   const items = Array.isArray(args.items) ? args.items.map((s) => String(s).trim()).filter(Boolean) : [];
   const template = args.prompt_template == null ? '' : String(args.prompt_template);
   // `typeof [] === 'object'`, so an array was previously accepted and turned
-  // into [['0', ...], ['1', ...]] — the swarm then tried to resume agents
+  // into [['0', ...], ['1', ...]]: the swarm then tried to resume agents
   // named "0"/"1". Require a plain object.
   const resumeMap = (args.resume_agent_ids
     && typeof args.resume_agent_ids === 'object'
@@ -53,7 +53,7 @@ export function planSwarm(args) {
 
   // The SHAPE is checked before the counts, so the message names the field that is wrong. An
   // array of ids used to be silently dropped, and the caller was then told to provide "a
-  // resume_agent_ids map" — which it had given, in the only shape it knew.
+  // resume_agent_ids map": which it had given, in the only shape it knew.
   if (args.resume_agent_ids !== undefined
       && (typeof args.resume_agent_ids !== 'object' || Array.isArray(args.resume_agent_ids))) {
     return { error: 'Error: `resume_agent_ids` must be an object mapping agent_id to prompt, such as {"<agent_id>": "continue"}. An array of ids is not accepted.' };
@@ -125,7 +125,7 @@ For two or three differently-shaped tasks use separate \`Agent\` calls — thoug
 
     const type = SUBAGENT_TYPES[args.subagent_type] ? args.subagent_type : DEFAULT_SUBAGENT_TYPE;
 
-    // Build the work list: resumes first (kimi launches them before new items).
+    // Build the work list: resumes first, kimi launches them before new items.
     const jobs = [
       ...plan.resumeMap.map(([agentId, prompt]) => ({ kind: 'resume', agentId, prompt })),
       ...plan.prompts.map((prompt) => ({ kind: 'new', prompt })),
@@ -144,7 +144,7 @@ For two or three differently-shaped tasks use separate \`Agent\` calls — thoug
 
     // ONE TASK PER SUBAGENT, parented to this one. A foreground subagent creates no task of
     // its own, so a 7-item swarm put a single row in /tasks and there was no way to see what
-    // each subagent was doing — the panel is organised by task, so no task meant no window.
+    // each subagent was doing: the panel is organised by task, so no task meant no window.
     const subTasks = jobs.map((job, i) => {
       const t = createTask(ctx, 'agent', {
         description: `${description} #${i + 1}`,
@@ -161,7 +161,7 @@ For two or three differently-shaped tasks use separate \`Agent\` calls — thoug
     const results = new Array(jobs.length).fill(null);
     // Tool-call counts of the agents that have FINISHED, so a running agent's bar can be
     // scaled against what the swarm is actually costing. A running agent does not contribute
-    // here — its own count is still growing and would understate the reference.
+    // here: its own count is still growing and would understate the reference.
     const finishedSteps = [];
     let next = 0;
     const worker = async () => {
@@ -172,7 +172,7 @@ For two or three differently-shaped tasks use separate \`Agent\` calls — thoug
         const subTask = subTasks[i];
         // Announce the START, not only the finish. Without this the only signal on the wire
         // was "[n/m] finished", which says how many are DONE and nothing about which are
-        // running — so the progress block marked everything unfinished as "queued" and a
+        // running: so the progress block marked everything unfinished as "queued" and a
         // 7-wide swarm looked like one working cell and six stuck ones.
         if (typeof ctx.onOutput === 'function') ctx.onOutput(`[#${i + 1}] started\n`);
         appendTaskOutput(task, `[#${i + 1}] started\n`);
@@ -189,14 +189,14 @@ For two or three differently-shaped tasks use separate \`Agent\` calls — thoug
             ...(args.model ? { model: args.model } : {}),
             ...(args.fork === true && job.kind === 'new' ? { fork: true } : {}),
           };
-          // `steps` counts this agent's tool calls so far. There is no "x of y" to show — a
-          // subagent runs with an unbounded step budget — so the bar is paced against the
+          // `steps` counts this agent's tool calls so far. There is no "x of y" to show: a
+          // subagent runs with an unbounded step budget: so the bar is paced against the
           // swarm's OWN observed speed: the median number of steps the agents that have
           // already FINISHED needed. That is the only estimate available, and it sharpens as
           // more of them land.
           //
           // The reference is never allowed to be 0. An agent that answers straight from the
-          // prompt runs no tools at all, so it finishes with 0 steps — and a median of 0 would
+          // prompt runs no tools at all, so it finishes with 0 steps: and a median of 0 would
           // send EVERY other agent down the elapsed-time branch below, where the bar needs a
           // full minute to reach 40% and a fast agent reports 0% the whole way. One tool-less
           // agent must not disable the scale for the rest of the swarm.
@@ -245,7 +245,7 @@ For two or three differently-shaped tasks use separate \`Agent\` calls — thoug
         //   * `ctx.onOutput` is the LIVE sink the transcript's progress block reads.
         //
         // WHICH agent finished, not just how many. A bare `[n/m]` count left the reader no
-        // choice but to assume the first `n` agents were the finished ones — and with
+        // choice but to assume the first `n` agents were the finished ones: and with
         // SWARM_CONCURRENCY workers pulling from a shared queue, they finish in whatever order
         // they happen to run. The grid then lit up the wrong cells and only agreed with
         // reality once every one of them was done. `[#i] finished` names the agent; the count
