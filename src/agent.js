@@ -1303,6 +1303,15 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
         reason: 'the step budget was exhausted while tools were still being called',
       });
     }
+    // THE TERMINAL ADVISOR PASS. The per-step notes are pre-generation against a moving
+    // conversation; this one reviews the FINAL transcript, so the ghost the user reads
+    // at the end is about the work that actually shipped, not about a stale step.
+    if (this.cfg.advisorOn && !this.stopRequested) {
+      const note = await advisorNote(this.cfg, this.messages, this.cfg._affinityText || '');
+      if (note) {
+        this.onEvent({ type: 'advisor_note', severity: note.severity, text: note.text });
+      }
+    }
     if (!emittedEnd && this.onEvent) this.onEvent({ type: 'done' });
 // The turn is over, so the inline-reasoning block it may have left open is
     if (typeof this.llm.resetThink === 'function') this.llm.resetThink();
