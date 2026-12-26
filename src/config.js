@@ -493,6 +493,9 @@ const b = baseUrl.replace(/\/+$/, '');
     subagentModel: process.env.HNCODE_SUBAGENT_MODEL || root.subagent_model || '',
 // SECONDARY MODEL (/secondary-model): the cheap model for side work: /btw,
     secondaryModel: process.env.HNCODE_SECONDARY_MODEL || root.secondary_model || '',
+    // The advisor falls back to the CURRENT model when no secondary is set: the review
+    // then runs on the model doing the work, which is free but reviews its own output.
+    secondaryFallback: '',
     // JUDGE MODEL (/settings → Judge model): resolve its own provider and protocol so `effort = "auto"`
     // can classify a request without changing the session model. Empty means use the active model.
     judgeModel: process.env.HNCODE_JUDGE_MODEL || root.judge_model || '',

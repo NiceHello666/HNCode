@@ -16,15 +16,20 @@ const NOTE_LIMIT = 300;
 const CONTEXT_MESSAGES = 12;
 const BODY_LIMIT = 800;
 
-/** Run one advisor pass over the conversation, on the SECONDARY model. */
+/** Run one advisor pass over the conversation, on the secondary model or, when none is
+ *  set, on the model doing the work. */
 export async function advisorNote(cfg, messages) {
-  if (!cfg || !cfg.advisorOn || !cfg.secondaryModel) return null;
+  if (!cfg || !cfg.advisorOn) return null;
+  const name = cfg.secondaryModel || cfg.model;
+  if (!name) return null;
   let advisorCfg;
   try {
     const { resolveModelArg } = await import('./config.js');
-    const name = cfg.secondaryModel;
-    if (!(cfg.raw && cfg.raw.models && cfg.raw.models[name])) return null;
-    advisorCfg = resolveModelArg(cfg, name);
+    if (cfg.raw && cfg.raw.models && cfg.raw.models[name]) {
+      advisorCfg = resolveModelArg(cfg, name);
+    } else {
+      advisorCfg = cfg;
+    }
   } catch { return null; }
   if (!advisorCfg || !advisorCfg.endpoint) return null;
 

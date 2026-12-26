@@ -6578,8 +6578,8 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       const arg = raw.trim().toLowerCase();
       if (!arg) {
         app(cfg.advisorOn
-          ? `Advisor: on — ${cfg.secondaryModel || uiText('no secondary model set (/secondary-model)')} reviews each step.`
-          : uiText('Advisor: off. /advisor on to have the secondary model review each step.'));
+          ? `Advisor: on — ${cfg.secondaryModel || cfg.model || uiText('no model')} reviews each step.`
+          : uiText('Advisor: off. /advisor on to have a model review each step.'));
         return;
       }
       if (arg === 'off' || arg === 'none') {
@@ -6589,10 +6589,11 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
         return;
       }
       if (arg === 'on') {
-        if (!cfg.secondaryModel) { appErr(uiText('No secondary model set. /secondary-model picks one first.')); return; }
+        if (!cfg.secondaryModel && !cfg.model) { appErr(uiText('No model set yet. /model picks one first.')); return; }
         cfg.advisorOn = true;
         try { setConfigString('advisor_on', 'true'); } catch (e) { appErr(`Could not save this setting: ${e.message}`); }
-        app(`Advisor: on — ${cfg.secondaryModel} reviews each step and may leave one note.`);
+        const which = cfg.secondaryModel ? `${cfg.secondaryModel}` : `${cfg.model} (no secondary set — reviewing on the current model)`;
+        app(`Advisor: on — ${which} reviews each step and may leave one note.`);
         return;
       }
       appErr(uiText('Usage: /advisor [on|off]'));
