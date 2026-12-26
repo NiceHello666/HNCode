@@ -53,6 +53,11 @@ export class PasteBurst {
     return DECISION.HOLD;
   }
 
+  /** codex-rust pending_char(): the held char is painted while held, never consumed. */
+  heldChar() {
+    return this.pendingFirst ? this.pendingFirst.ch : '';
+  }
+
   /** A fast char arrives while HOLDing: caller already knows the char, pass it in. */
   beginFromPending(ch, now) {
     this.active = true;
@@ -64,7 +69,9 @@ export class PasteBurst {
   /** Retro-grab: caller rewinds `n` chars it already committed into the composer. */
   beginWithRetro(grabbed, now) {
     this.active = true;
-    this.buffer = grabbed;
+    // Keep whatever the burst already buffered (the pending-first path commits
+    // chars into the buffer before a later char promotes to BEGIN): prepend.
+    this.buffer = this.buffer + grabbed;
     this.pendingFirst = null;
     this.suppressUntil = now + PASTE_ENTER_SUPPRESS_WINDOW_MS;
   }
@@ -93,6 +100,8 @@ export class PasteBurst {
 
   flush() {
     if (this.active) {
+      // The held first char was never committed by the caller — fold it in now.
+      if (this.pendingFirst) { this.buffer = this.pendingFirst.ch + this.buffer; this.pendingFirst = null; }
       this.active = false;
       this.lastCharAt = 0;
       this.burstCount = 0;

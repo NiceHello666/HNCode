@@ -3149,6 +3149,9 @@ const takeover = state.editor || state.panel || null;
 
   // ---- geometry ----
   const composer = composerLayout(state, insideW);
+  // codex-rust typing preview: a held first char (paste-burst flicker suppression)
+  // still paints, so normal typing never flashes blank for one frame.
+  const heldPreview = (state.pasteBurst && state.pasteBurst.heldChar()) || '';
   // Cap the input box height so a long paste cannot push the transcript off screen; scroll
   // the window to keep the caret's row inside it.
   const COMPOSER_MAX_ROWS = 8;
@@ -4212,7 +4215,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
       addHit(lines.length, 0, cInner, { kind: 'composerRow', rowIdx: ri });
       // Colour the prompt glyph like the transcript's user marker and keep the typed TEXT white. The prefix is the
       // first `> ` of the row (the continuation rows are padded with spaces instead).
-      const rawRow = composer.rows[ri];
+      const rawRow = composer.rows[ri] + (ri === composer.caretRow ? heldPreview : '');
 // Which chip the pointer is over, if any. `state.pasteHover` is the paste NUMBER, set by the mousehover
       const pasteAmt = state.pasteHover == null ? 0 : hAmt(`paste:${state.pasteHover}`, true);
       const styledRow = highlightCommandName(highlightPasteMarkers(rawRow, state.pasteHover, C.bg, pasteAmt));
@@ -14028,8 +14031,11 @@ export async function startTUI(opts) {
   if (streamTimer.unref) streamTimer.unref();
 
 // Pasted-burst flush tick: a burst whose stream went silent flushes into one
-// paste (or releases a held char) on the next idle check.
+// paste (or releases a held char) on the next idle check. Runs only while the
+// composer can be edited — during a turn the composer is idle and a flush
+// tick's renderSoon competed with the stream drain tick.
   const burstTimer = setInterval(() => {
+    if (state.running) return;
     const r = state.pasteBurst && state.pasteBurst.flushIfDue(Date.now());
     if (!r) return;
     if (r.pasted !== undefined) {
@@ -14943,9 +14949,11 @@ export async function startTUI(opts) {
     const lineCount = body.split('\n').length;
     // dsh-TUI fold rule: a LARGE paste folds even on one line — a single-line
     // wall of 600+ chars is exactly as unreadable as a multi-line one, and it
-    // was invisible to the old line-count-only rule.
+    // was invisible to the old line-count-only rule. Below that size a small
+    // multi-line paste stays literal: folding a short typed burst into a chip
+    // hid the actual prompt the user was entering (a paste-burst flush).
     let insert = body;
-    if (kind === 'image' || lineCount > 1 || body.length >= 600) {
+    if (kind === 'image' || body.length >= 600 || (lineCount > 1 && body.length >= 200)) {
       const id = ++state.pasteCounter;
       state.pastes.set(id, { text: body, lines: lineCount, kind });
       insert = pasteMarker(id, lineCount, kind, lineCount > 1 ? 0 : body.length);
@@ -16694,14 +16702,28 @@ export async function startTUI(opts) {
     }
 
     if (t.key === 'enter') {
-      // A burst-suppressed Enter is a newline INSIDE a pasted text, not a submit.
-      if (state.pasteBurst.newlineIsPaste(Date.now())) {
+      // A burst-suppressed Enter is a newline INSIDE a pasted text, not a submit —
+      // but only for a genuinely multi-line buffer. A single-line buffer (or one
+      // trailing newline only) is a typed prompt whose Enter must submit.
+      if (state.pasteBurst.newlineIsPaste(Date.now()) && (state.pasteBurst.buffer.includes('\n') || state.input.includes('\n'))) {
         state.pasteBurst.appendControl('\n', Date.now());
         renderFrame(); return;
       }
       // A pending burst flushes before submit so buffered chars are not lost.
+      // A single-line flush (or leading `/`) is typed text, not paste: insert it
+      // literally and FALL THROUGH to the normal Enter path — submit, menu pick
+      // and all. Only a real multi-line paste folds into a chip here.
       const flushed = state.pasteBurst.flush();
-      if (flushed && flushed.pasted) { insertComposerPaste(flushed.pasted); renderFrame(); return; }
+      if (flushed && flushed.pasted) {
+        const single = !flushed.pasted.slice(0, -1).includes('\n');
+        if (flushed.pasted.startsWith('/') || single) {
+          state.input = (state.input || '').slice(0, state.caret) + flushed.pasted.replace(/\n$/, '') + (state.input || '').slice(state.caret);
+          state.caret = state.input.length;
+        } else {
+          insertComposerPaste(flushed.pasted);
+          renderFrame(); return;
+        }
+      }
       // Enter on a visible advisor ghost accepts it into the composer instead of
       // sending an empty message; the next Enter sends. Clears the note so the
       // ghost does not resurface after the draft is sent.
@@ -16844,28 +16866,30 @@ export async function startTUI(opts) {
         return;
       }
       // PASTE-BURST DETECTION: a burst of fast chars is a paste arriving without
-      // bracketed-paste markers (Windows). Hold, buffer, and flush as one paste.
-      const nowMs = Date.now();
-      const decision = state.pasteBurst.onChar(nowMs);
-      if (decision === 'append') {
-        state.pasteBurst.buffer += t.ch;
-        renderFrame();
-        return;
-      }
-      if (decision === 'hold') {
-        state.pasteBurst.pendingFirst.ch = t.ch;
-        renderFrame();
-        return;
-      }
-      if (decision === 'begin') {
-        // Retro-grab the chars already committed during the burst.
-        const grab = Math.min(state.pasteBurst.burstCount - 1, state.caret);
-        const grabbed = state.input.slice(state.caret - grab, state.caret);
-        state.input = state.input.slice(0, state.caret - grab) + state.input.slice(state.caret);
-        state.caret -= grab;
-        state.pasteBurst.beginWithRetro(grabbed + t.ch, nowMs);
-        renderFrame();
-        return;
+      // bracketed-paste markers (Windows). Chars always COMMIT immediately (a held
+      // char that waits for a synchronous repaint stretches its own interval past
+      // the burst threshold and the whole stream dribbles in as loose typing);
+      // a burst BEGIN then retro-grabs the committed chars into one paste buffer.
+      // Slash commands bypass the burst entirely: a fast-typed command name must
+      // reach the dispatch, not vanish into a paste buffer.
+      if (!((state.input || '') === '' && t.ch === '/') && !(state.input || '').startsWith('/')) {
+        const nowMs = Date.now();
+        const decision = state.pasteBurst.onChar(nowMs);
+        if (decision === 'append') {
+          state.pasteBurst.buffer += t.ch;
+          renderFrame();
+          return;
+        }
+        if (decision === 'begin') {
+          // Retro-grab the chars already committed during the burst.
+          const grab = Math.min(state.pasteBurst.burstCount - 1, state.caret);
+          const grabbed = state.input.slice(state.caret - grab, state.caret);
+          state.input = state.input.slice(0, state.caret - grab) + state.input.slice(state.caret);
+          state.caret -= grab;
+          state.pasteBurst.beginWithRetro(grabbed + t.ch, nowMs);
+          renderFrame();
+          return;
+        }
       }
       state.input = state.input.slice(0, state.caret) + t.ch + state.input.slice(state.caret);
       state.caret++;

@@ -17,10 +17,12 @@ import { estimateTokens, estimateMessageTokens, estimateMessagesTokens } from '.
 // ---------------------------------------------------------------------------
 
 test('pasteMarker names the shape of what was pasted', () => {
-  // A single-line text paste stays literal (no marker), which is why lineCount 1 is
-  // still passed here for the image case only.
+  // A single-line text paste stays literal (no marker) unless it is large enough to
+  // fold on size alone (dsh-TUI rule), where the chip names the CHAR count — the size
+  // is the only useful fact about a one-line wall of text.
   assert.equal(pasteMarker(1, 12), `[paste #1 +12 lines]`);
-  assert.equal(pasteMarker(2, 1), `[paste #2 1 lines]`);
+  assert.equal(pasteMarker(2, 1), `[paste #2 1 line]`);
+  assert.equal(pasteMarker(4, 1, 'paste', 742), `[paste #4 742 chars]`);
   // An image shares the `paste #N` prefix so it inherits the chip styling and the
   // atomic caret behaviour; only the suffix says it is a picture.
   assert.equal(pasteMarker(3, 1, 'image'), `[paste #3 image]`);
