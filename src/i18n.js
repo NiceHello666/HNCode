@@ -231,7 +231,7 @@ export const MESSAGES = {
   'unit.steps': { zh: '{n}步', en: '{n} steps' },
   'unit.rate': { zh: '{n} tok/s', en: '{n} tok/s' },
 // The placeholder a card's field shows when it has no value at all. Distinct
-  'unit.none': { zh: '—', en: '—' },
+  'unit.none': { zh: ':', en: ':' },
   'side.todos': { zh: '待办', en: 'Todos' },
   'side.queue': { zh: '队列', en: 'Queue' },
   'side.quick': { zh: '快捷', en: 'Quick' },
@@ -305,7 +305,7 @@ export const MESSAGES = {
   'popover.effortLabel': { zh: '思考等级', en: 'Thinking Effort' },
   'popover.effort': { zh: '思考 {v}', en: 'think {v}' },
   'popover.off': { zh: 'off', en: 'off' },
-  'popover.unknown': { zh: '—', en: '—' },
+  'popover.unknown': { zh: ':', en: ':' },
 
 
 
@@ -485,8 +485,8 @@ export const MESSAGES = {
   "setting.hint.web_port": { zh: "全局唯一守护进程的固定端口" },
 
 // ---- terminal UI ---------------------------------------------------------
-  'tui.help.commands': { zh: 'hncode — 命令', en: 'hncode — commands' },
-  'tui.help.matching': { zh: 'hncode — 匹配 “{filter}” 的命令', en: 'hncode — commands matching "{filter}"' },
+  'tui.help.commands': { zh: 'hncode: 命令', en: 'hncode: commands' },
+  'tui.help.matching': { zh: 'hncode: 匹配 “{filter}” 的命令', en: 'hncode: commands matching "{filter}"' },
   'tui.help.noMatch': { zh: '没有匹配 “{filter}” 的命令。', en: 'No command matches "{filter}".' },
   'tui.help.other': { zh: '其他', en: 'Other' },
   'tui.help.skillRun': { zh: '运行已安装的技能（Tab 补全名字）', en: 'run an installed skill (Tab completes the name)' },
@@ -539,7 +539,7 @@ export const MESSAGES = {
   'tui.state.failed': { zh: '失败', en: 'failed' },
 // The desktop toast a finished turn raises. `{title}` is the session name and `{time}`
   'tui.notify.title': { zh: 'hncode：任务已完成', en: 'hncode: turn finished' },
-  'tui.notify.body': { zh: '{title} — 用时 {time}', en: '{title} — {time}' },
+  'tui.notify.body': { zh: '{title}: 用时 {time}', en: '{title}: {time}' },
   'tui.notify.bodyPlain': { zh: '用时 {time}', en: 'Finished in {time}' },
   // The toast raised when a turn blocks on an AskUserQuestion: the reader may be in
   // another window, and the dialog alone never reaches them.
@@ -670,7 +670,7 @@ export const MESSAGES = {
 "… +{n} more (done: {n}) · ctrl+t to expand · drag the top rule to resize": "… 还有 {n} 条（已完成 {n}）· ctrl+t 展开 · 拖动顶部横线调整大小",
   'plan.summary': { zh: "步骤：{steps}   行数：{lines}   涉及文件：{files}", en: "Steps: {steps}   Lines: {lines}   Files mentioned: {files}" },
   'plan.andMore': { zh: "… 另有 {n} 个", en: "… and {n} more" },
-  'keybindings.header': { zh: "快捷键（{n}）— {file}", en: "Keybindings ({n}) — {file}" },
+  'keybindings.header': { zh: "快捷键（{n}）: {file}", en: "Keybindings ({n}): {file}" },
   // ---- the status row tallies ----
   'status.turns': { zh: "{n} 轮", en: "{n} turns" },
   'status.turnsOne': { zh: "{n} 轮", en: "{n} turn" },
@@ -1424,6 +1424,54 @@ export const NOTICE_ZH = {
   "No speech engine was found.": "没有找到语音识别引擎",
 
   "↑ ↑ walks through your input history": "↑ ↑ 翻阅你的输入历史",
+  "Find: ": "查找： ",
+  "no matches": "无匹配",
+  "Enter next · ↑ prev · Esc close": "Enter 下一个 · ↑ 上一个 · Esc 关闭",
+  "No archived sessions.": "没有已归档的会话。",
+  "Archived sessions": "已归档会话",
+  "untitled": "未命名",
+  "There is no session to archive yet.": "还没有可归档的会话。",
+  "Archived this session. /sessions archived lists them; /archive off brings it back.": "已归档本会话。/sessions archived 可列出；/archive off 可恢复。",
+  "This session is no longer archived.": "本会话已取消归档。",
+  "There is no session yet.": "还没有会话。",
+  "A turn is running — stop it first.": "有回合正在运行，请先停止。",
+  "Provider stream state reset. The conversation is unchanged; the next request opens a fresh cache key.": "服务商流状态已重置。对话内容不变，下次请求会使用新的缓存键。",
+  "no model": "未设置模型",
+  "Advisor: off. /advisor on to have a model review each step.": "Advisor 已关闭。/advisor on 可让模型逐步审查。",
+  "Advisor: off.": "Advisor 已关闭。",
+  "No model set yet. /model picks one first.": "还没设置模型，先用 /model 选一个。",
+  "Usage: /advisor [on|off]": "用法：/advisor [on|off]",
+  "The agent is not paused.": "agent 没有处于暂停状态。",
+  "Resumed.": "已继续。",
+  "No turn is running.": "没有正在运行的回合。",
+  "Already paused — /pause resume to let it continue.": "已经在暂停中，用 /pause resume 继续。",
+  "Pausing at the next safe boundary — in-flight calls finish first. /pause resume to continue.": "将在下一个安全边界暂停，正在进行的调用会先跑完。用 /pause resume 继续。",
+  "Usage: /autolearn [on|off|capture on|capture off]": "用法：/autolearn [on|off|capture on|capture off]",
+  "A turn is already running — stop it first.": "已有回合正在运行，请先停止。",
+  "Nothing to retry — no prompt has been sent yet.": "没有可重试的内容，还没有发送过消息。",
+  "Vibe mode: ON — you direct persistent workers; edits go through the Agent tool.": "Vibe 模式已开启：你指挥常驻 worker，改动通过 Agent 工具进行。",
+  "Vibe mode: OFF — direct tools are available again.": "Vibe 模式已关闭：直接工具重新可用。",
+  "Autoresearch is not on. Start it with /autoresearch <goal>.": "Autoresearch 未开启，用 /autoresearch <目标> 启动。",
+  "No secondary model configured. Set one with /secondary-model or prewalk_into in config.toml.": "未配置旁支模型，用 /secondary-model 或在 config.toml 里设 prewalk_into。",
+  "No secondary model configured. Set one with /secondary-model.": "未配置旁支模型，用 /secondary-model 设置。",
+  "Usage: /prewalk [on|off|restart]": "用法：/prewalk [on|off|restart]",
+  "Usage: /affinity [eager|friendly|focused|calm|blunt] — how much the agent volunteers beyond the task": "用法：/affinity [eager|friendly|focused|calm|blunt]，控制 agent 在任务之外主动多说的程度",
+  "Collaboration stopped.": "协作已停止。",
+  "Not sharing.": "当前没有在共享。",
+  "Joining is not available in the terminal — use the desktop window to join a shared session.": "终端不支持加入共享会话，请用桌面端窗口加入。",
+  "Collaboration is not available on this host.": "当前主机不支持协作功能。",
+  "Could not start sharing: ": "无法开始共享： ",
+  "Sharing this session": "正在共享本会话",
+  "Join from another hncode window with this port and token. /collab off stops sharing.": "用这个端口和令牌从另一个 hncode 窗口加入。/collab off 停止共享。",
+  "Nothing to copy.": "没有可复制的内容。",
+  "Copied": "已复制",
+  "No assistant reply to annotate.": "没有可挂笔记的助手回复。",
+  "Annotate the last reply": "给最后一条回复挂笔记",
+  "No notes — nothing added to the composer.": "没有笔记，输入框未添加内容。",
+  "Notes are in the composer — add your own words and send.": "笔记已放进输入框，补充你的想法后发送。",
+  "Time in prompt": "把时间注入提示词",
+  "No prompt history yet — send a message first.": "还没有输入历史，先发送一条消息。",
+  "Todo": "待办",
 };
 
 // The UI's active language, shared with the render modules (rows, panels, file tree)
