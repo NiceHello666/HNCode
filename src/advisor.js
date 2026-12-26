@@ -54,7 +54,10 @@ export async function advisorNote(cfg, messages, affinityText = '') {
       ],
       { noTools: true, noReasoning: true },
     );
-    const line = String(out || '').trim();
+    const line = String(out || '').trim()
+      .replace(/^\(?(empty|none|nothing)\)?\.?$/i, '')
+      .replace(/^["'`]|["'`]$/g, '')
+      .trim();
     if (!line) return null;
     const cut = line.length > NOTE_LIMIT ? line.slice(0, NOTE_LIMIT - 1) + '…' : line;
     return { severity: 'note', text: cut };

@@ -11589,13 +11589,11 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           });
         }
         else if (e.type === 'advisor_note') {
-          const noteText = String(e.text || '').replace(/^(note|concern|blocker):\s*/i, '');
-          viewCur.addChat({
-            role: 'advisor',
-            text: noteText,
-            severity: e.severity,
-          });
-          state._lastAdvisorNote = { severity: e.severity, text: noteText };
+          // The note is a suggestion for the composer's ghost text, not a transcript
+          // row: it only becomes visible when the turn ends and the composer is empty.
+          // Per-step events overwrite the pending note here; nothing is printed.
+          const noteText = String(e.text || '').replace(/^(note|concern|blocker):\s*/i, '').trim();
+          if (noteText) state._lastAdvisorNote = { severity: e.severity, text: noteText };
         } else if (e.type === 'results_trimmed') {
 // Old tool result bodies were replaced by a pointer to disk to shrink the
           viewCur.addChat({ role: 'system', text: `Trimmed ${e.elided} old tool result(s) to free context (${fmtTokens(e.before)} → ${fmtTokens(e.after)}); the removed text is saved on disk. You can modify or disable this feature by using "/auto-trim"` });
