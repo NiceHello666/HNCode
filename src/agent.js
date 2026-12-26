@@ -176,6 +176,27 @@ export function envBlock({ time = true, place = true, affinity = '', now = new D
   return `\n\n<env>${parts.join('\n')}</env>`;
 }
 
+/** The place+affinity block: stable across a session, safe to sit inside the cached prefix. */
+export function stableEnvBlock({ place = true, affinity = '' } = {}) {
+  const parts = [];
+  if (place) {
+    const zone = (() => {
+      try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
+    })();
+    const here = placeOf(zone);
+    if (here) parts.push(`Location: ${here.country} — answer in ${here.language} unless the user writes in another language`);
+  }
+  if (affinity) parts.push(`Affinity — ${affinity}`);
+  if (!parts.length) return '';
+  return `\n\n<env>${parts.join('\n')}</env>`;
+}
+
+/** The time-only block: changes every request, so it must sit AFTER the cache boundary. */
+export function timeEnvBlock({ time = true, now = new Date() } = {}) {
+  if (!time) return '';
+  return `\n\n<env>Current time: ${timeStamp(now)}</env>`;
+}
+
 
 // A summariser can answer with tool-call syntax even when no tools were offered — the format is in its
 function stripToolCallText(text) {
@@ -1297,8 +1318,10 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
   }
 }
 
-/** The env block, for stripping it out of text that is about to be saved. */
-export const ENV_BLOCK_RE = /\n\n<env>Current time: [\s\S]*?<\/env>/g;
+/** The env blocks, for stripping them out of text that is about to be saved. Both the
+ *  time-only block (on the last user message) and the stable place+affinity block (on
+ *  the first) match. */
+export const ENV_BLOCK_RE = /\n\n<env>(?:Current time:|Location:|Affinity)[\s\S]*?<\/env>/g;
 
 /** `text` with any env block removed. */
 export function stripEnvBlock(text) {

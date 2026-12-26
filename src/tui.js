@@ -10949,21 +10949,35 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     else if (isSkill && !argsText) { /* body-only activation: nothing for the user turn */ }
     else messages.push({ role: 'user', content: opts.modelText != null ? opts.modelText : (argsText || text) });
 
-    if (cfg.injectTime !== false || cfg.injectPlace !== false) {
-      const { envBlock } = await import('./agent.js');
-// APPENDED TO THE USER'S OWN MESSAGE, in the tagged form harnesses use for environment
-      for (let i = messages.length - 1; i >= 0; i--) {
-        if (messages[i] && messages[i].role === 'user') {
-          messages[i] = {
-            ...messages[i],
-// BOTH FACTS IN ONE BLOCK. The time and the place are the same kind of thing — what is true right
-            content: `${messages[i].content}${envBlock({
-              time: cfg.injectTime !== false,
+    if (cfg.injectTime !== false || cfg.injectPlace !== false || cfg.affinity !== 'off') {
+      const { stableEnvBlock, timeEnvBlock } = await import('./agent.js');
+      // The place+affinity part is stable for the whole session, so it goes ON the first
+      // user message and stays byte-identical across turns — inside the prompt cache.
+      // The time part changes every request, so it goes on the LAST user message, after
+      // the cache boundary. Splitting them is what keeps the cached prefix intact.
+      const hasStable = cfg.injectPlace !== false || (cfg.affinity && cfg.affinity !== 'off');
+      if (hasStable && !messages.some((m) => m && m._stableEnv)) {
+        const firstUser = messages.findIndex((m) => m && m.role === 'user');
+        if (firstUser >= 0) {
+          messages[firstUser] = {
+            ...messages[firstUser],
+            _stableEnv: true,
+            content: `${messages[firstUser].content}${stableEnvBlock({
               place: cfg.injectPlace !== false,
               affinity: AFFINITY_INSTRUCTIONS[cfg.affinity] || AFFINITY_INSTRUCTIONS.friendly,
             })}`,
           };
-          break;
+        }
+      }
+      if (cfg.injectTime !== false) {
+        for (let i = messages.length - 1; i >= 0; i--) {
+          if (messages[i] && messages[i].role === 'user' && !messages[i]._stableEnv) {
+            messages[i] = {
+              ...messages[i],
+              content: `${messages[i].content}${timeEnvBlock({ time: true })}`,
+            };
+            break;
+          }
         }
       }
     }
