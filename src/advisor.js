@@ -34,7 +34,9 @@ export async function advisorNote(cfg, messages) {
   const transcript = tail
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant' || m.role === 'tool'))
     .map((m) => {
-      const body = typeof m.content === 'string' ? m.content : JSON.stringify(m.content || m.toolCalls || '');
+      const body = typeof m.content === 'string'
+        ? m.content.replace(/\n\n<env>[\s\S]*?<\/env>/g, '')
+        : JSON.stringify(m.content || m.toolCalls || '');
       return `[${m.role}] ${String(body).slice(0, BODY_LIMIT)}`;
     })
     .join('\n\n');
