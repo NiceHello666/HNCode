@@ -9,11 +9,11 @@ Read the conversation so far and decide what the user should tell the worker NEX
 Write ONE line of next-step instruction, first person, imperative, casual:
 - what to do next and why it matters: "继续跑完整测试再提交" / "先看下 init.js 的错误处理" / "retry on 1.2.3.4 instead"
 - a step the worker skipped, a risk it has not covered, or a cheaper way to get the same result
-BANNED, never write these, they waste the user money and say nothing:
-- acknowledgements: 好的, 明白, 收到, 知道, ok, okay, sure, yes, got it, well done, great job, thanks
-- praise, thanks, or any line that only confirms what the worker already did
-- anything that is not an instruction telling the worker what to do next
-When the work is already fine and finished, reply with NOTHING. Silence is the default.
+The line MUST carry information the worker does not already have: a next action, a gap, a risk.
+A short lead-in like 好的 / 明白 / ok is fine ONLY when the same line goes on with real content
+("好的，接下来把 init.js 的错误处理补上"). A line that only acknowledges, thanks, praises, or
+restates what the worker did carries no information and wastes tokens: never write it.
+When there is nothing to tell the worker, reply with NOTHING. Silence is the default.
 No severity prefix, no explanation, no quotes around it.`;
 
 /** The maximum line the advisor may leave, and the maximum context it reads. */
