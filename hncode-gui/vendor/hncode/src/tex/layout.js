@@ -136,7 +136,7 @@ function layoutNode(node, font, size, opts, ctx) {
 
   if (node.kind === 'delim') {
     // Delimiters are drawn at the base size; growing them to the content needs MATH table data, which is
-    // out of scope — a slightly small bracket reads better than a mis-sized one.
+    // out of scope: a slightly small bracket reads better than a mis-sized one.
     const g = glyphFor(font, node.value, size);
     if (!g) return null;
     const ink = inkExtent(font, g.gid, size);
@@ -185,8 +185,8 @@ function layoutNode(node, font, size, opts, ctx) {
 
     // THE BAR COVERS THE RADICAND'S BASE, NOT ITS SCRIPTS.
     //
-    // `body.width` includes any superscript the radicand carries — `\sqrt{x^2}` measures `x` plus the `2`
-    // raised beside it — so a bar drawn across the full width runs straight over the exponent. That is the
+    // `body.width` includes any superscript the radicand carries: `\sqrt{x^2}` measures `x` plus the `2`
+    // raised beside it: so a bar drawn across the full width runs straight over the exponent. That is the
     // overlap: the tail of the radical meeting the `2`, not two bars meeting each other.
     //
     // TeX ends the bar where the base glyph ends. The base width is recovered here as the right edge of the
@@ -214,7 +214,7 @@ function layoutNode(node, font, size, opts, ctx) {
     // THE BAR MUST MEET THE RADICAL'S TAIL AT ITS HEIGHT.
     //
     // Measured on STIX Two Math, the radical's ink top is at y=922 while the em is 1000, and its tail ends
-    // at x=829 — past the 794 advance. A bar placed at the radicand's height sits BELOW that tail, which is
+    // at x=829: past the 794 advance. A bar placed at the radicand's height sits BELOW that tail, which is
     // the gap this fixes.
     //
     // The height is looked up from the FONT rather than taken from the glyph item: `layoutRow` may re-wrap
@@ -231,7 +231,7 @@ function layoutNode(node, font, size, opts, ctx) {
     // THE RADICAND SITS BELOW THE BAR, INCLUDING ITS SCRIPTS.
     //
     // The bar is drawn at the radical's tail height (922 on STIX). The radicand's own height already exceeds
-    // that once it carries a superscript — `x^2` measures 1099 — so placing it at y=0 put the exponent above
+    // that once it carries a superscript: `x^2` measures 1099: so placing it at y=0 put the exponent above
     // the bar and the bar cut through the formula instead of capping it.
     //
     // The whole radicand is therefore lowered so its top clears the bar by a small gap.
@@ -370,7 +370,7 @@ function layoutEnvironment(node, font, size, opts, ctx) {
 
   // Row pitch is a row's own height plus the gap BETWEEN rows. Using `height + depth` for both the box and
   // the step counted the descent twice, so each row landed further down than the box was tall and the last
-  // one fell outside the bitmap — the matrix was clipped at its bottom edge.
+  // one fell outside the bitmap: the matrix was clipped at its bottom edge.
   const rowTops = grid.map((row) => Math.max(...row.map((c) => c.height), Math.round(size * 0.6)));
   const rowBottoms = grid.map((row) => Math.max(...row.map((c) => c.depth), Math.round(size * 0.2)));
   const innerH = rowTops.reduce((a, b) => a + b, 0)
@@ -410,7 +410,7 @@ function layoutEnvironment(node, font, size, opts, ctx) {
   // THE BRACKETS ARE DELIBERATELY TALLER THAN THE CELLS.
   //
   // Their arms are drawn as horizontal strokes two pixels thick, and a stroke whose top edge coincides with
-  // the content's bounding row puts half of itself — plus its antialiased edge — outside the bitmap. A small
+  // the content's bounding row puts half of itself: plus its antialiased edge: outside the bitmap. A small
   // overshoot keeps the arms fully inside, which is what TeX does too: a matrix bracket always overhangs its
   // contents slightly.
   const bracketPad = Math.round(size * 0.12);

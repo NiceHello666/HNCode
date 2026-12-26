@@ -5,13 +5,13 @@
 // "The team lead still does not reply to me." Two separate faults, both silent:
 //
 //   1. The member's FIRST user turn was an EMPTY STRING. `firstPrompt` returns '' when there is no
-//      task, no assignment, and no one to report to — and the last of those is the NORMAL case for a
+//      task, no assignment, and no one to report to, and the last of those is the NORMAL case for a
 //      team's first member, because `addMember` makes the first member the lead and "report to the
 //      lead" then resolves to itself and is discarded. A model handed an empty user turn has nothing
 //      to answer, so the round produced no reply at all.
 //
 //   2. A round that answered in TEXT instead of calling `SendMessage` sent nothing. The tool is how a
-//      member is told to reply, but a model that answers conversationally — "I'm here, got it" —
+//      member is told to reply, but a model that answers conversationally, "I'm here, got it"
 //      produces the very words the user is waiting for and delivers them nowhere. From outside, that is
 //      identical to being ignored.
 //
@@ -69,7 +69,7 @@ async function round(teamName, agentBody) {
 
 test('the member is never handed an EMPTY first request', async () => {
   // The failure: `firstPrompt` returned '' and the agent got `{role:'user', content:''}`. Anything is
-  // better than that — an empty turn is a question with no words in it.
+  // better than that, an empty turn is a question with no words in it.
   const T = freshTeam('empty-prompt');
   const { asked } = await round(T, () => {});
   const firstUser = asked.messages.find((m) => m.role === 'user');
@@ -83,7 +83,7 @@ test('the member is never handed an EMPTY first request', async () => {
 // ---------------------------------------------------------------------------
 
 test('a round that answers in text still reaches the lead', async () => {
-  // The member never calls SendMessage — it just replies. Its words must still arrive.
+  // The member never calls SendMessage, it just replies. Its words must still arrive.
   const T = freshTeam('text-reply');
   const { inbox } = await round(T, (opts) => {
     opts.messages.push({ role: 'assistant', content: 'Yes, I am here.' });
@@ -134,7 +134,7 @@ test.after(() => fs.rmSync(HOME, { recursive: true, force: true }));
 
 test('two replies from the same member are told apart', async () => {
   // The defect this fixes, as reported: two answers arrived in one `<team-inbox>` block as
-  // "1: …" and "1: …" — the sender name repeated with nothing between them, so they read as broken
+  // "1: …" and "1: …", the sender name repeated with nothing between them, so they read as broken
   // numbering rather than as two messages.
   const T = 'two-replies';
   team.createTeam({ teamName: T, leadSessionId: 's1', cwd: process.cwd() });
@@ -159,12 +159,12 @@ test('the lead is told to answer EACH message, not the batch', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 5. the messages are VISIBLE — in the PANEL
+// 5. the messages are VISIBLE, in the PANEL
 // ---------------------------------------------------------------------------
 
 test('the panel shows both directions of a conversation', () => {
   // THE DEFECT: `memberTraffic` read only the MEMBER's inbox, which holds what was sent TO it and
-  // nothing it ever SAID — an agent's words live in the recipient's box. So the panel echoed the user's
+  // nothing it ever SAID, an agent's words live in the recipient's box. So the panel echoed the user's
   // own messages back at them and never showed a single reply, and a team that was working looked
   // silent.
   const T = 'both-ways';
@@ -209,8 +209,8 @@ test('team traffic does NOT go into the main transcript', () => {
 
 test('a multi-line reply is kept whole, not cut to its first line', () => {
   // The defect: `split('\n')[0].slice(0, 100)` kept the first line and a hundred characters, then the
-  // layout drew one row per message. A member answering with a bulleted list — a capability summary, a
-  // plan, a stack trace — appeared to say one short sentence.
+  // layout drew one row per message. A member answering with a bulleted list, a capability summary, a
+  // plan, a stack trace, appeared to say one short sentence.
   //
   // BOTH BOXES are checked. The truncation sat in two separate `map` callbacks, one per mailbox, so a
   // test that only covered the member's side passed while the user's own long messages were still cut.
@@ -229,7 +229,7 @@ test('a multi-line reply is kept whole, not cut to its first line', () => {
 });
 
 test('the panel WRAPS it, so every line reaches the screen', () => {
-  // Storing it whole is not enough — the row layout has to draw more than one row for one message.
+  // Storing it whole is not enough, the row layout has to draw more than one row for one message.
   const T = 'wrapped';
   team.createTeam({ teamName: T, leadSessionId: 's1', cwd: process.cwd() });
   team.addMember(T, { name: 'w1', agentType: 'general' });
@@ -241,8 +241,8 @@ test('the panel WRAPS it, so every line reaches the screen', () => {
 
   const strip = (s) => String(s).replace(/\x1b\[[0-9;]*m/g, '');
   const p = panel.makeTeamPanel(T);
-  // The member's answer now arrives as a LIVE `text` entry (its own stream), and the mailbox copy is
-  // deliberately not drawn — the same words twice is worse than once. So the test feeds the entry the
+  // The member's answer now arrives as a LIVE `text` entry, its own stream, and the mailbox copy is
+  // deliberately not drawn, the same words twice is worse than once. So the test feeds the entry the
   // relay would.
   panel.noteActivity(p, {
     kind: 'text',

@@ -1,7 +1,7 @@
 // The PTC sandbox's guarantees, pinned.
 //
 // WHY THIS FILE EXISTS: the sandbox is the only thing standing between model-written code and the machine. Its
-// promises are easy to state and easy to lose in a refactor — an import added at the top of ptc-worker.js, a
+// promises are easy to state and easy to lose in a refactor, an import added at the top of ptc-worker.js, a
 // `require` reaching the host, a `while(true)` that hangs the caller. Each one is cheap to check and expensive to
 // discover in production.
 import test from 'node:test';
@@ -92,7 +92,7 @@ test('an empty body is refused before a sandbox is started', async () => {
 
 test('only Bash is denied; every other built-in is callable', () => {
   // Bash inside the sandbox would reach the whole machine, which is the one denial that matters.
-  // Everything else — Write and Edit included — is registered tool layer, reached through callTool.
+  // Everything else, Write and Edit included, is registered tool layer, reached through callTool.
   assert.ok(!CALLABLE_TOOLS.includes('Bash'));
   assert.ok(CALLABLE_TOOLS.includes('Write'));
   assert.ok(CALLABLE_TOOLS.includes('Edit'));

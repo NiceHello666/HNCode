@@ -2,7 +2,7 @@
 // render produces, and must not re-validate messages that did not change.
 //
 // WHY THIS EXISTS: streaming rewrites only the last message, but that changes the whole-transcript signature,
-// so pass 1 used to re-validate every row — measured at 16-18ms on a 2000-row transcript, the entire 60fps
+// so pass 1 used to re-validate every row, measured at 16-18ms on a 2000-row transcript, the entire 60fps
 // budget for one streamed chunk. The reuse now copies the unchanged prefix. The risk of a shortcut like this is
 // a WRONG total, which shifts every row below it silently; so each edit shape is compared against a cold render
 // rather than against a number this code computed itself.
@@ -74,7 +74,7 @@ test('an incremental frame renders exactly what a cold frame renders', () => {
 
 test('a streaming tick does not re-render the messages above it', () => {
   // The observable effect of the reuse: only ONE message's rows are laid out per tick, no matter how many sit
-  // above it. Asserted by counting `messageLines` calls rather than by timing — a wall-clock assertion on a
+  // above it. Asserted by counting `messageLines` calls rather than by timing, a wall-clock assertion on a
   // shared machine is noise, and a threshold loose enough to be stable would also pass a full re-walk.
   const st = makeState({ cfg, session: { id: 's', workspace: '/w', model: 'p/m', messages: [] }, opts: {} });
   st.chat = [];

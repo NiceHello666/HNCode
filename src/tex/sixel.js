@@ -8,9 +8,9 @@
  *
  * THE THREE SEQUENCES, and getting them wrong is how a sixel arrives stretched, shifted or blank:
  *
- *   DCS      `ESC P P1;P2;P3; q`   — P2 is the BACKGROUND SELECT, the only one most terminals implement
- *   raster   `" Pan;Pad;Ph;Pv`     — exactly four parameters: aspect, aspect, width, height
- *   finalize `ESC \`               — returns the terminal to normal operation
+ *   DCS      `ESC P P1;P2;P3; q`: P2 is the BACKGROUND SELECT, the only one most terminals implement
+ *   raster   `" Pan;Pad;Ph;Pv`: exactly four parameters: aspect, aspect, width, height
+ *   finalize `ESC \`: returns the terminal to normal operation
  *
  * The raster attribute carries NO background parameter. Putting one there (as this encoder used to) makes a
  * decoder read the height as the wrong field, and the image comes out wider than it is: measured, an 8-pixel
@@ -192,7 +192,7 @@ function encodeBands(indices, w, h) {
  *
  * This is the form a typeset formula takes. The raster is antialiased COVERAGE, and Sixel has no partial
  * alpha, so a pixel either reaches `threshold` and is painted in full `ink` or is not painted at all. A hard
- * mask is what keeps a hairline stroke — a fraction bar, a radical overline — continuous, where encoding the
+ * mask is what keeps a hairline stroke: a fraction bar, a radical overline: continuous, where encoding the
  * antialiased ramp as greys dissolves it into speckle. dsh-tui settles on the same rule (src/ink/
  * sixel-codec.ts, `sixelCoveragePaintsThreshold`: a 25% bar).
  *
@@ -252,7 +252,7 @@ export function encodeSixel(rgba, width, height, opts = {}) {
   // antialiased ramp as dozens of grey registers costs a large payload, and the terminal's own fitting then
   // turns those middle greys into speckle. dsh-tui reaches the same conclusion (src/ink/sixel-codec.ts,
   // `sixelCoveragePaintsThreshold`): with `lineArt` the coverage is promoted at one threshold, so a hairline
-  // stroke — a fraction bar, a radical overline, a superscript — stays continuous instead of fading out.
+  // stroke: a fraction bar, a radical overline, a superscript: stays continuous instead of fading out.
   const lineArt = opts.lineArt === true;
   const ink = opts.ink || null;
   if (lineArt || ink) {

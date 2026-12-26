@@ -1,12 +1,12 @@
-// Semantic stream buffer — paces the reveal of streaming text so every provider
+// Semantic stream buffer: paces the reveal of streaming text so every provider
 // looks the same.
 //
 // WHY THIS EXISTS
 // ---------------
 // Providers feed text deltas with wildly different cadences. OpenAI emits many tiny
-// token-level deltas (a few characters every ~10-15ms), which already looks smooth.
+// token-level deltas, a few characters every ~10-15ms, which already looks smooth.
 // Anthropic coalesces its `content_block_delta` events into larger chunks that arrive
-// in bursts with gaps (say 40 characters every ~100ms). Revealing each burst the
+// in bursts with gaps, say 40 characters every ~100ms. Revealing each burst the
 // instant it arrives makes the UI stair-step: a clump of text pops in, nothing for
 // several frames, then another clump. The same interface therefore looks smooth on one
 // provider and choppy on another, for no reason the user can see.
@@ -56,7 +56,7 @@ export const StreamKind = { Text: 'text', Reasoning: 'reasoning' };
 
 /** Revealed operations, in arrival order. Callers apply these to the UI: `text`
  *  appends answer text, `reasoning` appends reasoning text, and `closeReasoning` ends
- *  the live reasoning region — exactly after the final buffered reasoning character it
+ *  the live reasoning region: exactly after the final buffered reasoning character it
  *  followed. */
 export const StreamOp = {
   Text: 'text',
@@ -64,7 +64,7 @@ export const StreamOp = {
   CloseReasoning: 'closeReasoning',
 };
 
-/** Maximum jitter-recorder events retained per series (arrivals / reveals). */
+/** Maximum jitter-recorder events retained per series, arrivals / reveals. */
 const JITTER_EVENT_CAP = 4096;
 
 /**
@@ -209,7 +209,7 @@ export class StreamBuffer {
     return this._revealNow();
   }
 
-  /** Force flush the entire backlog. Call this on message end, commit, or interrupt —
+  /** Force flush the entire backlog. Call this on message end, commit, or interrupt
    *  anything that ends the turn must not leave text trickling out afterwards. */
   flush() {
     this.carry = 0;
@@ -228,7 +228,7 @@ export class StreamBuffer {
     return this._revealNow();
   }
 
-  /** True when nothing is buffered — no chunks and no markers. A caller driving a
+  /** True when nothing is buffered, no chunks and no markers. A caller driving a
    *  fast tick can stop the tick on this. */
   get isEmpty() {
     return this.queue.length === 0;

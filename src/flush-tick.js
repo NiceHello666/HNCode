@@ -10,7 +10,7 @@
 // had already happened: the mouse handlers map a click's row to a transcript line
 // through `state._bodyScreenTop`, the transcript renderer anchors the scroll position to
 // `state._anchorPin`, and a resize defers its repair to the next frame. Every one of
-// those is computed by `composeFrame` — the same call the pending paint will make, with
+// those is computed by `composeFrame`: the same call the pending paint will make, with
 // the same state, so the values agree. The fragile part is not the arithmetic, it is the
 // ORDERING: any of them can run in the window between the state change and the paint,
 // and if the paint is then superseded (a resize, a re-entrant render) the value that was

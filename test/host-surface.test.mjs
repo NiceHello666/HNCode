@@ -4,13 +4,13 @@
 // --------------------------------------------
 // That file proves no module-level function calls a startTUI-only name. Inside `dispatch`,
 // `addChat` is bound by `const { addChat, … } = h`, so the scan treats it as a local and skips
-// it — correctly, because the name IS bound. What it cannot see is whether the OBJECT passed as
+// it, correctly, because the name IS bound. What it cannot see is whether the OBJECT passed as
 // `h` actually has it. It did not: `/goal status` threw `addChat is not a function`, and the same
 // hole silently covered saveSession, sendPrompt, quit, reloadConfig, reloadPlugins and
 // replaceSession.
 //
 // So this test reads both halves and compares them: what dispatch asks of `h`, against what
-// startTUI's `cmdHost` literal provides (plus what it inherits from SessionHost).
+// startTUI's `cmdHost` literal provides, plus what it inherits from SessionHost.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -33,7 +33,7 @@ function dispatchBody() {
 function hostRequirements() {
   const body = dispatchBody();
   const names = new Set();
-  // `const { a, b: c } = h;` — the binding is `a` and `c`.
+  // `const { a, b: c } = h;`, the binding is `a` and `c`.
   for (const m of body.matchAll(/\bconst\s*\{([^}]*)\}\s*=\s*h\s*;/g)) {
     for (const part of m[1].split(',')) {
       const raw = part.trim();
@@ -42,7 +42,7 @@ function hostRequirements() {
       if (/^[A-Za-z_$][\w$]*$/.test(bound)) names.add(bound);
     }
   }
-  // `h.something` — read or called directly.
+  // `h.something`, read or called directly.
   for (const m of body.matchAll(/\bh\.([A-Za-z_$][\w$]*)/g)) names.add(m[1]);
   return names;
 }

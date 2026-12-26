@@ -7,7 +7,7 @@
 //
 // Kept in its own module so agent.js and agent-swarm.js can both import it
 // without a cycle (agent-swarm used to import it from agent.js, which then
-// imported agent-swarm back — the constant was read before it was initialised).
+// imported agent-swarm back: the constant was read before it was initialised).
 
 export const DEFAULT_SUBAGENT_TYPE = 'coder';
 
@@ -57,7 +57,7 @@ export const SUBAGENT_TYPES = {
     whenToUse: 'Use for read-only search that needs more than about three queries: find files, grep for a symbol, '
       + 'answer how a module works. Say "quick", "medium" or "thorough". Launch several in parallel when the '
       + 'questions are independent.',
-    // Bash is allowed for READ-ONLY commands (git log, ls, find) — the prompt
+    // Bash is allowed for READ-ONLY commands (git log, ls, find): the prompt
     // forbids using it to create or modify anything, exactly as kimi does.
     tools: ['Read', 'ReadMediaFile', 'Glob', 'Grep', 'Bash', 'WebSearch', 'FetchURL'],
     prompt:
@@ -86,7 +86,7 @@ export const SUBAGENT_TYPES = {
     label: 'Plan',
     description: 'Read-only implementation planning.',
     whenToUse: 'Use when you need a step-by-step plan, the files involved, and the trade-offs, before editing.',
-    // No Bash at all — a planning agent has no shell.
+    // No Bash at all: a planning agent has no shell.
     tools: ['Read', 'ReadMediaFile', 'Glob', 'Grep', 'WebSearch', 'FetchURL'],
     prompt:
       `${TASK_AGENT_ROLE_PREFIX}\n\n`

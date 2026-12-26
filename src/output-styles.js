@@ -1,4 +1,4 @@
-// Output styles, loaded from FILES — the way Claude Code's `.claude/output-styles/`
+// Output styles, loaded from FILES: the way Claude Code's `.claude/output-styles/`
 // works (a file's NAME is the style, its BODY is the instructions).
 //
 // Why files rather than another picker entry: an output style is a paragraph of
@@ -32,7 +32,7 @@ import path from 'node:path';
  *
  * `home` is the `.hncode` DIRECTORY, matching how config.js resolves every other
  * per-user path (`path.join(homeDir(), '.hncode', …)`). Deriving it independently
- * here — `process.env.HNCODE_HOME || ~/.hncode` — got it wrong under HNCODE_HOME,
+ * here: `process.env.HNCODE_HOME || ~/.hncode`: got it wrong under HNCODE_HOME,
  * which points at the PARENT of `.hncode`: styles then lived in
  * `<HNCODE_HOME>/output-styles` while the rest of the app looked in
  * `<HNCODE_HOME>/.hncode/…`, so a user with HNCODE_HOME set could never see a style.
@@ -49,8 +49,8 @@ export function styleDirs(cwd, home) {
 
 // The per-user .hncode directory, resolved exactly as config.js does it:
 //   path.join(HNCODE_HOME || os.homedir(), '.hncode')
-// HNCODE_HOME stands in for the HOME directory — it is how a test or a user keeping
-// config on another drive relocates the whole thing — so `.hncode` is appended to
+// HNCODE_HOME stands in for the HOME directory: it is how a test or a user keeping
+// config on another drive relocates the whole thing: so `.hncode` is appended to
 // it. Appending it to a value that ALREADY contained `.hncode` put the styles one
 // directory too deep and made them invisible.
 function defaultHncodeDir() {
@@ -68,7 +68,7 @@ export function nameFromFile(file) {
 /**
  * Split a style file into { meta, body }.
  *
- * Only a leading `---` fence is treated as frontmatter — the same rule as Jekyll's,
+ * Only a leading `---` fence is treated as frontmatter: the same rule as Jekyll's,
  * chosen because a style BODY will often contain `---` (a horizontal rule in
  * Markdown), and treating a later one as a fence would swallow the instructions.
  */
@@ -126,7 +126,7 @@ export function findStyle(name, cwd, home) {
   const all = listStyles(cwd, home);
   // Every spelling a user might type, most exact first:
   //   1. the display name (`Terse Reviewer`)
-  //   2. the FILE name without .md (`terse-reviewer`) — this is what `ls` shows and
+  //   2. the FILE name without .md (`terse-reviewer`): this is what `ls` shows and
   //      what a user types after seeing the directory, and without it the lookup
   //      failed for the very style they just created.
   //   3. a prefix of either, so `/output-style terse` is enough to disambiguate.

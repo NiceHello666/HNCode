@@ -4,10 +4,10 @@
 // source (models.dev catalog or /v1/models) does not report every field for
 // every model. These tests pin the rule that makes that safe:
 //
-//   what the source REPORTED    -> wins (that is what a refresh is for)
+//   what the source REPORTED    -> wins, that is what a refresh is for
 //   what it did NOT report      -> keeps the value the entry already had
 //
-// Without the second half a refresh overwrote user settings with nothing — most
+// Without the second half a refresh overwrote user settings with nothing, most
 // visibly `context_length`, which then resolved back to the default window.
 
 import test from 'node:test';
@@ -37,7 +37,7 @@ const userEntry = () => ({
 
 test('fields the source did not report keep the previous values (context_length survives)', () => {
   // The case the bug came from: the source lists the model but says nothing
-  // about limits — the user's window must NOT be wiped to empty.
+  // about limits, the user's window must NOT be wiped to empty.
   const entry = mergeRefreshedModelEntry('prov', { id: 'm', display: 'Fresh' }, userEntry());
   assert.equal(entry.context_length, 200000, 'the user-set window must not be wiped');
   assert.equal(entry.max_tokens, 32000);

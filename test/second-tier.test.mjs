@@ -5,13 +5,13 @@
 // quiet in the running app.
 //
 //   * A side thread that leaks into session.messages costs money on every later turn
-//     and silently changes the model's context — nothing visibly goes wrong.
+//     and silently changes the model's context, nothing visibly goes wrong.
 //   * A cron parser that accepts a malformed expression produces a schedule that
 //     never fires, or worse, fires far more often than asked.
 //   * A teleport that does not rewrite paths looks fine until the file it names
 //     cannot be opened on the other machine.
 //   * A replay that reports the FINAL transcript for every step answers the wrong
-//     question — "what did it see at step 3" — with no sign that it did.
+//     question, "what did it see at step 3", with no sign that it did.
 //
 // Testing principle: the parsers and transforms are pure, so they are driven with
 // real inputs (including real Windows paths) rather than with mocks.
@@ -50,7 +50,7 @@ test('the fork is a COPY of the conversation, with only model-usable roles', () 
   };
   const forked = forkMessages(session);
   // The system prompt is dropped (the caller rebuilds it) and a UI-only role cannot be
-  // sent to a model, but everything a model can read comes across — INCLUDING the tool
+  // sent to a model, but everything a model can read comes across, INCLUDING the tool
   // call, whose pairing with its result is what makes the history valid.
   assert.deepEqual(forked.map((m) => m.role), ['user', 'assistant', 'tool']);
   assert.ok(Array.isArray(forked[1].toolCalls), 'the tool call survives');
@@ -298,7 +298,7 @@ test('a Windows workspace path is rewritten even though JSON escapes it', () => 
 });
 
 test('the whole path token is normalised, not just the matched prefix', () => {
-  // Rewriting the prefix alone produced `read /new\src\a.js` — a path that resolves
+  // Rewriting the prefix alone produced `read /new\src\a.js`, a path that resolves
   // on neither system.
   const s = { messages: [{ role: 'user', content: 'cat D:\\old\\p\\deep\\f.ts' }] };
   const out = rewriteWorkspace(s, 'D:\\old\\p', '/srv/p');

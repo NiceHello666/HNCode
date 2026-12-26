@@ -4,11 +4,11 @@
 // -------------------------
 // Install two of these on one Windows machine and a fixed subject is the same certificate, so the second
 // install replaces the first and the older one's pinned trust now points at a key it never saw. The subject
-// carries a random suffix generated with the key, so two machines — and two installs on one machine — are
+// carries a random suffix generated with the key, so two machines: and two installs on one machine: are
 // different certificates with different thumbprints, and pinning one cannot silently authorise another.
 //
 // No dependency: Node's own crypto can make a key, and `X509Certificate` cannot sign, so the DER is assembled
-// here. It is a small, fixed shape — version, name, key, validity — which is all a LAN peer needs to pin.
+// here. It is a small, fixed shape: version, name, key, validity: which is all a LAN peer needs to pin.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,7 +17,7 @@ import path from 'node:path';
 /** Where this machine keeps its peer certificate. Beside the config, not inside the package. */
 export function certDir() {
   // THE SAME HOME THE CONFIG USES. `os.homedir()` ignored `HNCODE_HOME`, so every test and every alternate
-  // profile wrote its certificate into the real user's folder — and a test that made one left it there.
+  // profile wrote its certificate into the real user's folder: and a test that made one left it there.
   const home = process.env.HNCODE_HOME || os.homedir();
   const dir = path.join(home, '.hncode', 'peer');
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -91,7 +91,7 @@ export function makeSelfSigned(label = 'hncode-peer') {
 
   // EVERY ADDRESS THIS MACHINE ANSWERS ON, not just loopback. TLS matches the address the client dialled against
   // these entries, so a peer reaching this machine over the LAN was refused with "IP does not match
-  // certificate's altnames" — the certificate named a host it had never heard of.
+  // certificate's altnames": the certificate named a host it had never heard of.
   //
   // Keyed by the dotted form: the interface list includes loopback, and two byte arrays with the same value are
   // two different keys.
@@ -141,7 +141,7 @@ export function makeSelfSigned(label = 'hncode-peer') {
     name,
     certPem: pem(cert, 'CERTIFICATE'),
     keyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-    // The fingerprint a reader is shown TO COMPARE OUT OF BAND. It is what makes pinning meaningful.
+// The fingerprint shown for out-of-band comparison; it is what makes pinning meaningful.
     fingerprint: crypto.createHash('sha256').update(cert).digest('hex').match(/.{2}/g).join(':').toUpperCase(),
   };
 }

@@ -1,10 +1,10 @@
-// The settings schema — one declaration per setting, projected onto every surface.
+// The settings schema: one declaration per setting, projected onto every surface.
 //
 // WHY A TABLE
 // -----------
 // Settings were spread across two dozen `/xxx` commands, each with its own argument
 // parsing, validation and persistence. Adding one meant writing a command; finding one
-// meant knowing what it was called; and the surfaces disagreed — the TUI had a
+// meant knowing what it was called; and the surfaces disagreed: the TUI had a
 // `/calm` toggle, the web's `setConfig` action accepted eight keys, and `config.toml`
 // accepted everything. CodeWhale's `settings_schema.rs` solves this with a single
 // declarative table that the UI renders from, the setter validates against, and the
@@ -12,7 +12,7 @@
 //
 //     SETTINGS_SCHEMA = [ { key, kind, default, ui: { tab, group, label, hint } | null } ]
 //
-// `ui: null` means DECLARED BUT NOT SHOWN — settable through `/set <key> <value>` and
+// `ui: null` means DECLARED BUT NOT SHOWN: settable through `/set <key> <value>` and
 // persisted, but with no row. That is how a value stays reachable without cluttering the
 // screen (CodeWhale hides 28 of its 87 this way).
 //
@@ -22,7 +22,7 @@
 // and `text` an editor. The surface never guesses, and a new setting needs no new UI code.
 //
 // THE DEFAULTS LIVE HERE TOO. A default written in the schema and nowhere else means
-// `/settings` can always show what a value WOULD be, even before it is set — which is the
+// `/settings` can always show what a value WOULD be, even before it is set: which is the
 // difference between a settings screen and a list of the points you have already changed.
 
 import { THEME_NAMES } from './colors.js';
@@ -47,7 +47,7 @@ export const KIND_LABEL = {
 };
 
 // Defaults are STRINGS, matching what config.toml holds and what `setConfigString`
-// writes. `bool(false)` used to expand to `default: false` — a JS boolean — and every
+// writes. `bool(false)` used to expand to `default: false`: a JS boolean: and every
 // comparison against `'true'` then failed, so every toggle rendered as "off" regardless of
 // its default. The kind says how a value is EDITED; the default says how it is STORED, and
 // storing is a string.
@@ -60,13 +60,13 @@ const text = (d) => ({ kind: 'text', default: d });
 /**
  * Every setting the program reads or can persist.
  *
- * `key` is the config.toml key verbatim — there is no rename layer, so what is written to
+ * `key` is the config.toml key verbatim: there is no rename layer, so what is written to
  * the file is what the code reads and what `/set` accepts.
  */
 export const SETTINGS_SCHEMA = [
   // ---- appearance ---------------------------------------------------------
   // The default is `dark`, NOT `auto`. Setting it to `auto` silently switched every existing
-  // setup to whatever the terminal background implies — on a light terminal, a completely
+  // setup to whatever the terminal background implies: on a light terminal, a completely
   // different palette. A default that rearranges the user's screen is not a default.
   // `auto` stays in the list for anyone who wants to follow the terminal.
   //
@@ -88,8 +88,8 @@ export const SETTINGS_SCHEMA = [
   { key: 'shimmer_edge', ...bool(true),
     ui: { tab: 'appearance', group: 'Motion', label: 'Shimmer edge', hint: 'The travelling highlight on a running tool name' } },
   // COLLAPSED BY DEFAULT. An expanded row is a wall of text next to every call, and a reader who wants the output
-  // can open the one they are looking at. Only the window expands rows from this — the terminal draws a one-line
-  // summary and expands the whole transcript with Ctrl+O — so the default here is what the window starts with.
+  // can open the one they are looking at. Only the window expands rows from this: the terminal draws a one-line
+  // summary and expands the whole transcript with Ctrl+O: so the default here is what the window starts with.
   { key: 'show_tool_details', ...bool(false),
     ui: { tab: 'appearance', group: 'Transcript', label: 'Tool details', hint: 'Open tool rows with their arguments and output visible' } },
   { key: 'save_history', ...bool(true),
@@ -108,6 +108,10 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'appearance', group: 'Display', label: 'Cost currency', hint: 'Which unit /cost reports in' } },
   { key: 'cny_per_usd', ...int(0, 0, 100000),
     ui: { tab: 'appearance', group: 'Display', label: 'CNY per USD', hint: 'Exchange rate used when reporting cost in CNY; 0 means fetch it' } },
+  // DESKTOP NOTIFICATIONS (`turn_notify`): a toast when a turn really finishes: nothing
+  // queued, no goal continuing. On by default.
+  { key: 'turn_notify', ...bool(true),
+    ui: { tab: 'appearance', group: 'Display', label: 'Turn notifications', hint: 'Show a desktop notification when a turn finishes. Linux needs notify-send; the terminal bell is never used' } },
 
   // ---- prompt -------------------------------------------------------------
   // A text setting rather than a command: the system prompt is the largest thing a user
@@ -132,8 +136,20 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'model', group: 'Provider', label: 'Default model', hint: 'Used when a session does not name one' } },
   { key: 'secondary_model', ...str(''),
     ui: { tab: 'model', group: 'Delegation', label: 'Secondary model', hint: 'For side tasks: titles, compaction summaries' } },
+  { key: 'judge_model', ...str(''),
+    ui: { tab: 'model', group: 'Thinking', label: 'judgeModel', hint: 'judgeModelHint' } },
   { key: 'subagent_model', ...str(''),
     ui: { tab: 'model', group: 'Delegation', label: 'Subagent model', hint: 'What the Agent tool uses; empty means the main model' } },
+  { key: 'prewalk_into', ...str(''),
+    ui: { tab: 'model', group: 'Delegation', label: 'Prewalk model', hint: 'Implementation model for /prewalk; empty uses the secondary model' } },
+  { key: 'prewalk', ...bool(false),
+    ui: { tab: 'model', group: 'Delegation', label: 'Prewalk', hint: 'Plan on this model, then hand implementation to prewalk_into' } },
+  { key: 'autolearn', ...bool(false),
+    ui: { tab: 'model', group: 'Delegation', label: 'Auto-Learn', hint: 'After a substantive turn, nudge the model to save skills and memory notes' } },
+  { key: 'autolearn_auto_continue', ...bool(false),
+    ui: { tab: 'model', group: 'Delegation', label: 'Auto-Learn capture turn', hint: 'Run one hidden capture turn at a substantive stop (uses extra tokens)' } },
+  { key: 'autolearn_min_tool_calls', ...int(5, 0, 200),
+    ui: { tab: 'model', group: 'Delegation', label: 'Auto-Learn threshold', hint: 'Tool calls a turn must make to count as substantive' } },
   // FALLBACK CHAIN. A comma-separated list of model names, tried in order when the primary hits a quota
   // wall (429 / 402 / 529). Empty means no fallback. The chain lives as a TOML array in config.toml; a
   // string setting is what the schema can coerce, so it is split here.
@@ -143,10 +159,8 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'model', group: 'Thinking', label: 'Thinking effort', hint: 'Only the levels the current model declares are offered' } },
   { key: 'max_context_tokens', ...int(0, 0, 10000000),
     ui: { tab: 'model', group: 'Thinking', label: 'Context window', hint: 'Override the model window when the catalog is wrong; 0 means use it' } },
-  { key: 'prompt_cache', ...bool(true),
-    ui: { tab: 'model', group: 'Provider', label: 'Prompt caching', hint: 'Ask the provider to cache the request prefix' } },
-  // THE CLOCK IN THE PROMPT. On by default — a model has no clock, so "yesterday" and "at nine" are
-  // unanswerable without one — but it also tells the provider which zone the machine is in, so it is a
+  // THE CLOCK IN THE PROMPT. On by default: a model has no clock, so "yesterday" and "at nine" are
+  // unanswerable without one: but it also tells the provider which zone the machine is in, so it is a
   // switch rather than a fixed behaviour. `config.js` has read `inject_time` all along; without this entry
   // the setting existed only for someone editing config.toml by hand.
   { key: 'inject_time', ...bool(true),
@@ -195,7 +209,7 @@ export const SETTINGS_SCHEMA = [
     ui: { tab: 'tools', group: 'Output', label: 'Output style', hint: 'Named style overriding how replies are written' } },
   // THE WEB SEARCH KEYS. Keyless search is rate-limited per IP, so on a shared or busy address WebSearch
   // answers with refusals that read as "search is broken". Tavily keys are per account, and the tool tries
-  // them in order — several keys make the monthly quota additive.
+  // them in order: several keys make the monthly quota additive.
   //
   // `kind: 'text'` is what makes /settings open the multi-line editor instead of asking for one line: the
   // value IS a list, one key per line.
@@ -223,7 +237,7 @@ export const SETTINGS_SCHEMA = [
   // WHICH SHELL THE BASH TOOL RUNS. Windows only: a POSIX box has one kind of shell, so the row is hidden
   // there (`platforms`) rather than offering a control that does nothing.
   //
-  // The choice exists because Windows PowerShell 2 — what a fresh Windows 7 ships with — never reports a child
+  // The choice exists because Windows PowerShell 2: what a fresh Windows 7 ships with: never reports a child
   // process as finished, so every call waits out its full timeout even though the output arrived in a second.
   // cmd.exe has no such problem, and 5.1 fixes it.
   { key: 'shell', ...en('auto', ['auto', 'pwsh', 'powershell', 'cmd']), platforms: ['win32'],
@@ -281,11 +295,11 @@ export function populatedTabs() {
   return SETTINGS_TABS.filter((t) => settingsForTab(t.id).length > 0);
 }
 
-/** Every key `/set` accepts — including the ones with no row. */
+/** Every key `/set` accepts, including the ones with no row. */
 export function settableKeys() {
   return SETTINGS_SCHEMA
-    // A SETTING CAN BE FOR ONE PLATFORM. `shell` only means something on Windows — a POSIX box has one kind of
-    // shell — so offering it elsewhere is a control that changes nothing.
+    // A SETTING CAN BE FOR ONE PLATFORM. `shell` only means something on Windows: a POSIX box has one kind of
+    // shell: so offering it elsewhere is a control that changes nothing.
     .filter((d) => !d.platforms || d.platforms.includes(process.platform))
     .map((d) => d.key);
 }
@@ -310,7 +324,7 @@ export function coerceSetting(key, input) {
     return { ok: false, error: `${key} is on/off; got ${JSON.stringify(input)}` };
   }
   if (def.kind === 'int') {
-    // Accept `85` and `85%` — the percentage settings read naturally with a sign, and
+    // Accept `85` and `85%`: the percentage settings read naturally with a sign, and
     // the schema stores a plain number.
     const n = Number(String(raw).replace(/%$/, ''));
     if (!Number.isFinite(n) || !Number.isInteger(n)) return { ok: false, error: `${key} needs a whole number; got ${JSON.stringify(input)}` };
@@ -358,13 +372,13 @@ export function displayValue(cfg, key) {
   if (def.kind === 'bool') return v === 'true' ? 'on' : 'off';
   // `text` is returned WHOLE. It used to be cut to forty characters here, which made the
   // value useless to a caller that needed to measure or edit it. Abbreviating is the
-  // renderer's job — see `proseSummary`.
+  // renderer's job: see `proseSummary`.
   //
   // An empty value reads as `(unset)` for EVERY kind, not only `string`: `protocol` is an
   // enum whose default is the empty string, so its row rendered with a blank value column.
   //
   // Whitespace alone is unset too. `!v` only catches the empty string, so '   ' rendered as a
-  // blank cell — the same as a value that failed to render. Tested on the trimmed copy and the
+  // blank cell: the same as a value that failed to render. Tested on the trimmed copy and the
   // value returned RAW: a trailing newline is part of a prompt, and trimming the value itself
   // would corrupt it.
   if (!v || !String(v).trim()) return '(unset)';

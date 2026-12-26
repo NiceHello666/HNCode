@@ -5,7 +5,7 @@
 // The presets were weaker than the built-in SYSTEM_PROMPT they replace: loading one to "customise" the
 // agent silently dropped the git-safety rule, the search-when-unsure rule, the todo-list rule and the
 // verification-order rule. A preset is presented as a starting point, so losing a hard constraint while
-// choosing one is the worst possible moment for it — the reader thinks they are picking a style.
+// choosing one is the worst possible moment for it, the reader thinks they are picking a style.
 //
 // Two kinds of assertion here. The first is coverage: a rule that loses work must appear in EVERY family,
 // because families differ in packaging, never in what they require. The second is what must NOT appear:

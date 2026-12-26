@@ -5,7 +5,7 @@
 // UPnP is what most consumer routers offer and the only thing this project spoke. Apple base stations, many
 // ISP-supplied boxes and some enterprise gateways speak NAT-PMP (RFC 6886) instead, so sharing silently did not
 // work on those networks. The protocol is one 12-byte UDP packet to the gateway's own address on port 5351, which
-// means every field's offset is a thing that can be wrong — and a wrong offset produces a reply the code reads as
+// means every field's offset is a thing that can be wrong, and a wrong offset produces a reply the code reads as
 // garbage rather than as an error.
 //
 // What can be pinned without a router: the request bytes, the reply decoding, and the fact that a gateway that
@@ -19,7 +19,7 @@ import { mapPort, unmapPort, externalAddress, defaultGateway } from '../src/natp
 /**
  * A fake gateway: answers NAT-PMP on the port the module uses.
  *
- * `mapPort` always sends to UDP 5351, so the fake has to bind there — which needs the real port free. When it is
+ * `mapPort` always sends to UDP 5351, so the fake has to bind there, which needs the real port free. When it is
  * not (another client on the machine, or a privileged-port restriction) the test is SKIPPED rather than failed:
  * a test that cannot run is not a test that found a bug.
  */

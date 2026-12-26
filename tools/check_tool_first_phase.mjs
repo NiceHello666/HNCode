@@ -4,12 +4,12 @@
 // WHY THIS EXISTS
 // ---------------
 // A tool call has three moments: the name arrives, the arguments stream, and the result comes back. The reader
-// reported that the first two are invisible — nothing appears until the arguments are complete, and then the
+// reported that the first two are invisible, nothing appears until the arguments are complete, and then the
 // tok/s meter jumps at once, which is what a payload delivered in one lump looks like.
 //
 // Two different faults produce that, and they need different fixes:
-//   1. The row is never painted while `pending` — a rendering fault.
-//   2. The provider sends the whole call in one frame — not ours to fix, and the meter jump is honest.
+//   1. The row is never painted while `pending`, a rendering fault.
+//   2. The provider sends the whole call in one frame, not ours to fix, and the meter jump is honest.
 // This harness separates them: it sends `tool_start` and then TWO argument frames with a gap, and reads the
 // screen in the gap. If a row is there, the rendering is fine and the cause is upstream.
 //

@@ -73,11 +73,11 @@ export function matchPattern(pat, relPath, isDir) {
 //
 // mtime and "is a file" are captured DURING the walk. The previous version stat'ed
 // every result TWICE more afterwards (once per comparison in the sort, once in the
-// file filter), which on a 354-file repo cost ~24ms of a 228ms walk — pure
+// file filter), which on a 354-file repo cost ~24ms of a 228ms walk: pure
 // duplication, since the information was already available as each entry was
 // visited. One stat per file now, reused for both.
 export function walkFiles(base, opts = {}) {
-  // `limit` caps the RESULT. Glob keeps the default (newest 100); Grep passes 0 —
+  // `limit` caps the RESULT. Glob keeps the default (newest 100); Grep passes 0: 
   // truncating the WALK by mtime made the search silently skip older files and
   // report "No matches found" for text that was right there.
   const { includeIgnored = false, includeDirs = false, limit = 1000 } = opts;
@@ -91,7 +91,7 @@ export function walkFiles(base, opts = {}) {
   return found.filter((e) => includeDirs || e.isFile).map((e) => e.path);
 }
 
-// Directories that are never worth walking. `.git` holds the object database —
+// Directories that are never worth walking. `.git` holds the object database: 
 // hundreds of thousands of files on an old repo, none of them source, and no
 // .gitignore ever lists it. `node_modules` is pruned for the JS walker unless the
 // caller explicitly asked for ignored files: walking it was a multi-second stall
@@ -141,7 +141,7 @@ function _walk(dir, relPrefix, parentPatterns, found, opts) {
  *
  * `walkFiles` is synchronous end to end (`readdirSync`, `statSync`). That is fine for a script with nothing else
  * to do, and fatal for an editor: the event loop cannot paint, read a keystroke or answer a timer while the walk
- * holds it. Measured on a drive root, one Glob took 43 seconds — during which the interface was simply dead,
+ * holds it. Measured on a drive root, one Glob took 43 seconds: during which the interface was simply dead,
  * because nothing else could run.
  *
  * This version uses `fs.promises` and yields every so often, so the loop stays alive. The RESULT is identical;

@@ -1,4 +1,4 @@
-// Session approval memory — "always allow this, for now".
+// Session approval memory: "always allow this, for now".
 //
 // The permission RULES in config.toml are the durable answer ("allow npm test
 // forever"). This module is the transient one: the user is mid-task, a prompt
@@ -8,7 +8,7 @@
 // rule always wins.
 //
 // Scope rules, all of which exist to keep the memory from being a surprise:
-//   * The entry lives on the SESSION object, not on config — it dies with the
+//   * The entry lives on the SESSION object, not on config: it dies with the
 //     session. A persisted grant would silently apply to next week's work.
 //   * It is keyed by the SHAPE of the call, not the call: for a command, the
 //     PROGRAM plus its first argument (`npm test`), so `npm test --watch` is
@@ -22,7 +22,7 @@
  * The key an approval is remembered under.
  *
  * For a shell command: the program and its first non-flag argument. That is the
- * narrowest unit that is still useful — `npm test` covers `npm test --watch` and
+ * narrowest unit that is still useful: `npm test` covers `npm test --watch` and
  * `npm test src/a.test.ts`, while `npm run` stays separate from `npm test`.
  *
  * For anything else: the tool name alone. A file tool's approval is about the TOOL
@@ -35,7 +35,7 @@ export function approvalKey(toolName, args) {
   const cmd = String((args && (args.command || args.cmd)) || '').trim();
   if (!cmd) return tool;
   const words = cmd.split(/\s+/).filter(Boolean);
-  // Skip a leading assignment (`FOO=1 npm test`) — it is not the program.
+  // Skip a leading assignment (`FOO=1 npm test`): it is not the program.
   const prog = words.find((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) || '';
   if (!prog) return tool;
   const sub = words.slice(words.indexOf(prog) + 1).find((w) => !w.startsWith('-')) || '';

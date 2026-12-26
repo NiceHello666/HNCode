@@ -3,7 +3,7 @@
  * The whole release, in the order the pieces depend on each other.
  *
  *   1. the CLI's version is the source of truth; the GUI copies it
- *   2. the GUI is BUILT first — a broken build must not leave a published npm package behind
+ *   2. the GUI is BUILT first, a broken build must not leave a published npm package behind
  *   3. the installer and its update manifest are uploaded to the release the updater points at
  *   4. only then is the CLI published to npm
  *
@@ -78,9 +78,8 @@ const exists = (() => {
 
 const files = artifacts.map((a) => `"${path.join('hncode-gui', 'dist', a)}"`).join(' ');
 
-// THE RELEASE BODY COMES FROM A FILE, not from the commit message. A release note says what changed for
-// the person downloading it; a commit message says what changed for the person reading the log. They are
-// different documents, and passing the message through produced a title that was also the body.
+// The release body comes from `.release-notes-<version>.md` in the repo root, written by
+// hand before running this. Without the file the commit message is used as the body.
 const notesFile = path.join(root, `.release-notes-${version}.md`);
 const haveNotes = fs.existsSync(notesFile);
 

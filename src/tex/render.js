@@ -25,7 +25,7 @@ export function renderBox(box, font, opts) {
   const px = Math.max(4, Math.round(opts.px || 24));
   const colour = opts.colour || { r: 0, g: 0, b: 0 };
   // A MARGIN IS PART OF THE IMAGE, not decoration. A bracket's arms are two pixels thick and sit exactly on
-  // the content's bounding edge, so a small margin left the last arm flush with the bottom of the bitmap —
+  // the content's bounding edge, so a small margin left the last arm flush with the bottom of the bitmap: 
   // it read as clipped even though every row was drawn. Antialiased glyph edges reach a pixel past their
   // outline, so the margin has to be wider than the stroke.
   const pad = Math.max(4, Math.round(opts.padding ?? 8));
@@ -147,7 +147,7 @@ export function renderBox(box, font, opts) {
   //
   // A picture that straddles the top of the window must be drawn from its first VISIBLE row, and a sixel
   // payload can only be cropped on a six-pixel band boundary. Cropping the ENCODED payload therefore leaves
-  // between 0 and 5 pixels of the picture above the window — up to a quarter of a cell — so the formula
+  // between 0 and 5 pixels of the picture above the window: up to a quarter of a cell: so the formula
   // visibly slides as the view scrolls and snaps back when the leftover happens to be zero. Cropping the
   // PIXELS instead makes the first drawn row the first visible row, with no leftover to hide.
   //

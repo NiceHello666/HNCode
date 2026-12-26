@@ -3,7 +3,7 @@
 // The buffer has its own unit tests, but those pass whether or not the TUI uses it: a
 // regression that reverted a call site to `appendAssistant(e.text)` would leave the
 // buffer perfect and unused, and the smoothing would silently stop. `startTUI` builds
-// its handlers inside a closure, so the wiring is asserted at the source level — the
+// its handlers inside a closure, so the wiring is asserted at the source level, the
 // same technique `picker-hints.test.mjs` uses to keep hints honest.
 //
 // The file is CRLF, so every pattern below matches whitespace with `\s` rather than a
@@ -71,7 +71,7 @@ test('a paced tick exists and is a no-op when the buffer is empty', () => {
 test('the delta handlers apply the ops the push hands back', () => {
   // The push methods do not only queue: they return the characters the pacing controller
   // says are due RIGHT NOW, and those characters are already off the queue when they come
-  // back. A handler that calls the push for its side effect alone drops them — measured as
+  // back. A handler that calls the push for its side effect alone drops them, measured as
   // the first 32 characters of a coalesced reply, which also swallowed the leading prose
   // and the `<|plan|>` tag, so Plan mode saw no plan at all. The behavioural half of this
   // check is tools/check_stream_paint.mjs (driven by stream-e2e.test.mjs); this one fails
@@ -90,7 +90,7 @@ test('the delta handlers apply the ops the push hands back', () => {
 test('the plan finalize drains the paced buffer before it reads the transcript', () => {
   // The review prompt and the plan the user APPROVES are taken out of the bubbles, while
   // the buffer can still be holding the tail of the reply (a provider that coalesces its
-  // deltas drains over seconds). Reading first summarised — and approved — a truncated
+  // deltas drains over seconds). Reading first summarised, and approved, a truncated
   // plan. The block's own comment promised this drain; the code never did it.
   const start = src.indexOf('// ---- PLAN MODE: finalize the plan and ask to proceed');
   assert.ok(start > 0, 'the plan finalize block was not found');

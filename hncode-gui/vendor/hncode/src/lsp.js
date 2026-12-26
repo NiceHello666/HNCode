@@ -3,9 +3,9 @@
 // WHY THIS IS NOT AN MCP SERVER
 // ----------------------------
 // `src/mcp.js` already speaks JSON-RPC, and the temptation is to reuse it. But MCP frames
-// messages as NEWLINE-DELIMITED JSON while LSP frames them with a `Content-Length` header —
+// messages as NEWLINE-DELIMITED JSON while LSP frames them with a `Content-Length` header: 
 // mcp.js says so itself ("MCP's stdio transport is line-delimited (NOT Content-Length
-// framed — that is the LSP convention, and mixing them up is the usual way this breaks)").
+// framed: that is the LSP convention, and mixing them up is the usual way this breaks)").
 // Sharing the transport would mean one of the two protocols being wrong. So the framing is
 // implemented here, and only the framing: everything above it is plain JSON-RPC.
 //
@@ -13,7 +13,7 @@
 // --------------
 // A model editing code benefits from the same thing a human does: being told that the line
 // it just wrote does not compile. This gives the agent that, without a build step and
-// without guessing — the compiler's own answer, over the protocol its own tooling speaks.
+// without guessing: the compiler's own answer, over the protocol its own tooling speaks.
 //
 // NO SERVER IS NOT AN ERROR
 // -------------------------
@@ -25,6 +25,16 @@ import cp from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+
+// Quote one argument for cmd.exe, the same way the MCP transport does: with `shell: true` the
+// words are re-parsed by cmd, so an argument holding `&`/`|`/`<`/`>`/`^` would run a SECOND
+// command of its own.
+function cmdQuoteArg(a) {
+  const s = String(a);
+  if (s === '') return '""';
+  if (!/[\s&|<>()^"%!]/.test(s)) return s;
+  return `"${s.replace(/"/g, '""')}"`;
+}
 
 /** A server definition: how to start it and which files it handles. */
 export const SERVERS = [
@@ -106,8 +116,8 @@ export function availableServers() {
 /**
  * Encode one JSON-RPC message with an LSP `Content-Length` header.
  *
- * The length is BYTES, not characters. A message containing a non-ASCII identifier —
- * a Rust symbol with a Greek letter, a comment in Chinese — would be cut short by a
+ * The length is BYTES, not characters. A message containing a non-ASCII identifier: 
+ * a Rust symbol with a Greek letter, a comment in Chinese: would be cut short by a
  * character count, and the server would then desynchronise on the next frame, which shows
  * up as every subsequent request hanging.
  */
@@ -176,12 +186,16 @@ export async function startClient(server, root, opts = {}) {
   const log = opts.log || (() => {});
   let child;
   try {
-    child = cp.spawn(server.bin, server.args || [], {
+    // npm-installed servers are `.cmd` shims on Windows, and Node refuses to spawn a `.cmd`
+    // with `shell: false` (EINVAL). Same rule as the MCP transport: shell only for those.
+    const needsShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(server.bin || '');
+    child = cp.spawn(server.bin, needsShell ? (server.args || []).map(cmdQuoteArg) : (server.args || []), {
       cwd: root,
       stdio: ['pipe', 'pipe', 'pipe'],
-      // A shell is NOT used: the argv is already resolved, and a shell would let a path
-      // with a space in it split into two arguments.
-      shell: false,
+      // NO CONSOLE WINDOW. An LSP server is a background detail of the turn; on Windows an
+      // unhidden spawn flashes a console over the TUI.
+      windowsHide: true,
+      shell: needsShell,
     });
   } catch (e) {
     return { ok: false, error: `could not start ${server.command}: ${e.message}` };
@@ -312,7 +326,7 @@ export function uriToPath(uri) {
 }
 
 /**
- * Open a document. LSP has no "read this file" request — a server only knows about
+ * Open a document. LSP has no "read this file" request: a server only knows about
  * documents the client has TOLD it about, so `didOpen` is mandatory before any query
  * about a file will answer.
  */

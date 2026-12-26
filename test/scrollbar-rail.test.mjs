@@ -5,7 +5,7 @@
 // The transcript is composed as text and measured with `term.js`'s width rules, then painted
 // into the cell grid by `screen-paint.js`. The two used DIFFERENT width rules: `term.js`
 // measures East Asian Ambiguous glyphs as two columns on a CJK terminal (`↳`, `…`, `↑`, `·`)
-// and `screen.js` — which carried its own small table — measured them as one.
+// and `screen.js`, which carried its own small table, measured them as one.
 //
 // Every such glyph on a row therefore left the painter a column short of what the composer
 // had laid out, so the LAST column of the row was never written and the rail drawn in it

@@ -4,7 +4,7 @@
 // ---------------
 // `tools/edit.js` REFUSED to touch a .ipynb, and the refusal was right: a notebook is JSON,
 // and a snippet replacement inside it either corrupts the structure or lands in the middle
-// of a base64 image. But refusing is only half an answer — it left the model with no way to
+// of a base64 image. But refusing is only half an answer: it left the model with no way to
 // change a notebook at all, so it would either give up or reach for Bash and do it by hand.
 //
 // What it needs instead is a view of the notebook as cells, and edits expressed against
@@ -20,8 +20,8 @@
 // ------------------------------
 // Everything OUTSIDE `cells[i].source` is preserved byte-for-byte in intent: cell ids,
 // metadata, outputs, execution_count, nbformat, the top-level metadata. A notebook carries
-// state that is not the code — outputs a user may want to keep, a kernel's metadata, cell
-// ids that Jupyter's collaboration features key on — and a tool that rebuilt the document
+// state that is not the code: outputs a user may want to keep, a kernel's metadata, cell
+// ids that Jupyter's collaboration features key on: and a tool that rebuilt the document
 // from the parsed object would silently drop the fields it did not know about.
 //
 // So the JSON is PARSED to find what to change, the change is applied to the parsed value,
@@ -175,7 +175,7 @@ export function checkIndex(doc, index) {
 }
 
 /**
- * Replace one cell's source, leaving everything else about it — outputs, metadata, id —
+ * Replace one cell's source, leaving everything else about it: outputs, metadata, id: 
  * exactly as it was.
  *
  * Clearing `outputs` would be the tempting "correct" thing, since the old output no longer

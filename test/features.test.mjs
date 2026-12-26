@@ -8,7 +8,7 @@
 // "approve every npm command". None of those raise an error anywhere.
 //
 // Testing principle: parse/decide functions are pure, so they are driven directly
-// with real file contents (written to a temp dir) rather than with stubs — the file
+// with real file contents (written to a temp dir) rather than with stubs, the file
 // reading IS the feature for styles.
 
 import test from 'node:test';

@@ -4,7 +4,7 @@
 // ----------
 // The bar chose which readout form to use by comparing `.length` against the width. On a
 // Chinese UI `上下文 55% (240k/512k)` is 20 characters and 24 display columns, so the row
-// decided the long form fitted and the terminal then cut its right half off — `(240k/51`.
+// decided the long form fitted and the terminal then cut its right half off, `(240k/51`.
 // The English form happened to fit, which is why it only showed up in Chinese.
 
 import test from 'node:test';

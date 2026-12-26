@@ -1,4 +1,4 @@
-// Read tool — mirrors the hncode Read tool schema & behavior.
+// Read tool: mirrors the hncode Read tool schema & behavior.
 
 import fs from 'node:fs';
 import { resolvePath, isProbablyTextFile, similarFileHint } from './utils.js';
@@ -54,7 +54,7 @@ export const spec = {
   },
   async execute(args, ctx) {
     // A missing `path` used to reach resolvePath(undefined), which resolves to the
-    // workspace ROOT — so the failure surfaced as an EISDIR from fs.readFileSync
+    // workspace ROOT: so the failure surfaced as an EISDIR from fs.readFileSync
     // instead of "you forgot the path". Cheap to check, and it tells the model
     // exactly what to fix.
     if (typeof args.path !== 'string' || !args.path.trim()) {
@@ -65,7 +65,7 @@ export const spec = {
     let buf;
     // A MISS TYPED PATH IS THE CHEAPEST MISTAKE TO FIX AND THE MOST EXPENSIVE TO PAY FOR.
     // `ENOENT` alone sends the model into a directory listing to discover that `pakage.json` was meant to be
-    // `package.json` — a whole extra round trip for one character. The hint names what is actually there.
+    // `package.json`: a whole extra round trip for one character. The hint names what is actually there.
     try {
       buf = fs.readFileSync(p);
     } catch (e) {
@@ -85,7 +85,7 @@ export const spec = {
     const text = buf.toString('utf8');
     // A FILE ENDING IN A NEWLINE HAS ONE FEWER LINE THAN `split` REPORTS.
     //
-    // `"a\nb\n".split("\n")` is `["a", "b", ""]` — the trailing newline leaves an empty element, and
+    // `"a\nb\n".split("\n")` is `["a", "b", ""]`: the trailing newline leaves an empty element, and
     // counting it made a ten-line file report `lines 1-11 of 11`. The numbers on each line were right;
     // the TOTAL was one too high, so a caller planning an edit at the end of the file aimed at a row that
     // does not exist.
@@ -107,22 +107,23 @@ export const spec = {
     // THE NUMBER IS LEFT-ALIGNED AND PADDED ON THE RIGHT, not the other way round. `padStart` put the padding in
     // FRONT, so `1` arrived as `" 1"` and the gutter read as right-aligned. The tab after it is what aligns the
     // code, so all a number needs is to start in column 0.
-    for (let i = start; i <= end; i++) out += `${i}\t${lines[i - 1]}\n`;
+    //
     // LINE ANCHORS, for an edit that wants them. Each line's short hash lets Edit pin a change to the
     // content the reader actually saw, rather than to a line NUMBER that any earlier edit has already
-    // shifted. Only printed when the caller asked — `anchors: true` — because the suffix costs tokens
-    // on every line and most edits do not need it. The format is `12:ab3d` after the line, parseable
-    // with one regex, and `hashStr` is the same function Edit verifies with.
-    if (args.anchors === true) {
-      for (let i = start; i <= end; i++) out += `${i}\t${lines[i - 1]}\t#${hashStr(lines[i - 1])}\n`;
-    } else {
-      for (let i = start; i <= end; i++) out += `${i}\t${lines[i - 1]}\n`;
+    // shifted. They are appended to EACH LINE as a suffix: a `12:ab3d` after the line, parseable with one
+    // regex, and `hashStr` is the same function Edit verifies with: NOT as a second pass that re-printed
+    // the whole range: the two passes each emitted every line, so the transcript (and the model's context)
+    // showed the region twice.
+    for (let i = start; i <= end; i++) {
+      out += `${i}\t${lines[i - 1]}`;
+      if (args.anchors === true) out += `\t#${hashStr(lines[i - 1])}`;
+      out += '\n';
     }
     // No trailing "truncated" banner: without an explicit end_line every line is returned, so the only way
-    // to stop early is a deliberate range request — the header already states which lines those were.
+    // to stop early is a deliberate range request: the header already states which lines those were.
 
     // --- Record a hash fingerprint so a later Edit can verify the AI is
-    // editing against the same content it read (snippet-staleness guard). ---
+    // editing against the same content it read, snippet-staleness guard. ---
     // Store the FULL file's normalized content hash plus this call's line
     // range + region hash. Edit compares old_string's location against these.
     if (ctx) {
@@ -142,7 +143,7 @@ export const spec = {
       entry.size = st ? st.size : entry.size;
       entry.fileHash = hashStr(text);
       entry.lines = total;
-      // Record this call's exact region (only the lines actually returned).
+      // Record this call's exact region, only the lines actually returned.
       entry.regions.push({ start, end, hash: hashLines(lines, start, end) });
     }
     return out;

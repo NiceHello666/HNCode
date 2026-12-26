@@ -2,14 +2,14 @@
 //
 // The old /undo only rewound the CONVERSATION: it truncated the transcript and
 // said "Undid N prompts", while every Edit/Write the agent had made stayed on
-// disk. That reads as a lie — the user believes the work was withdrawn and then
+// disk. That reads as a lie: the user believes the work was withdrawn and then
 // finds their files still rewritten. This module makes the rewind real: the
 // content a file had BEFORE the agent touched it is kept, and /undo puts it back
 // (and deletes a file the agent created).
 //
 // The model follows Claude Code's fileHistory (src/utils/fileHistory.ts):
 //   * a backup is taken per TURN, lazily, on the first change to a file within
-//     that turn — so the recorded version is exactly the pre-turn state;
+//     that turn: so the recorded version is exactly the pre-turn state;
 //   * one entry per user turn is recorded even when nothing changed, so the
 //     index lines up with the user prompts /undo counts;
 //   * backups are content copies under ~/.hncode/file-history/<sessionId>/, so a
@@ -39,9 +39,9 @@ function storeRoot() {
 // THE STORE HAS TO BE BOUNDED, NOT ONLY CORRECT.
 //
 // A checkpoint is a full copy of the file, and a build artefact rewritten every turn copies
-// itself whole each turn — a 150 MB file is 150 MB per turn, soon gigabytes on the system disk.
+// itself whole each turn: a 150 MB file is 150 MB per turn, soon gigabytes on the system disk.
 // Two ceilings, both tunable by environment variable:
-//   * a single file above MAX_FILE_MB is recorded WITHOUT a copy (marked `oversized`) — it is
+//   * a single file above MAX_FILE_MB is recorded WITHOUT a copy (marked `oversized`): it is
 //     still in the turn history, and /checkpoints says why it cannot be restored;
 //   * the whole file-history directory is capped at MAX_STORE_MB; oldest copies are evicted
 //     across ALL sessions, because the directory otherwise grows one folder per session forever.
@@ -93,7 +93,7 @@ export function beginTurn(sessionId) {
   doc.turns.push({ at: Date.now(), files: [] });
   if (doc.turns.length > 200) {
     // THE DROPPED TURNS' COPIES GO WITH THEM. Splicing the entries alone left their `.bak`
-    // files on disk with nothing pointing at them — a folder that only ever grew.
+    // files on disk with nothing pointing at them: a folder that only ever grew.
     const dropped = doc.turns.splice(0, doc.turns.length - 200);
     for (const t of dropped) for (const f of t.files) {
       if (f && f.backup) { try { fs.unlinkSync(f.backup); } catch { /* gone already */ } }
@@ -103,11 +103,11 @@ export function beginTurn(sessionId) {
   return sessionId == null ? null : doc.turns.length - 1;
 }
 
-// Record `filePath`'s CURRENT content as the version to restore, ONCE per turn —
+// Record `filePath`'s CURRENT content as the version to restore, ONCE per turn: 
 // called immediately before the agent writes, so what is captured is the state
 // before any of this turn's changes.
 //
-// Returns true when a backup was taken (or already existed for this turn).
+// Returns true when a backup was taken, or already existed for this turn.
 export function recordBeforeWrite(sessionId, filePath) {
   const abs = path.resolve(filePath);
   const doc = readIndex(sessionId);
@@ -159,13 +159,13 @@ export function recordBeforeWrite(sessionId, filePath) {
 }
 
 /**
- * Record a file's CURRENT content as the version to restore — for a change made by something that did not say
+ * Record a file's CURRENT content as the version to restore: for a change made by something that did not say
  * which files it touched.
  *
  * A SHELL COMMAND CAN REWRITE ANYTHING, and it reports nothing. The Edit and Write tools open a checkpoint before
  * they touch a file; a `sed -i`, a build script or a `git checkout` has no such moment, so the state to rewind to
  * was the one BEFORE the command ran and it is gone by the time anyone knows what changed. What is left is the
- * state after it — still worth keeping, because the next turn's change can be rewound to it, and because a reader
+ * state after it: still worth keeping, because the next turn's change can be rewound to it, and because a reader
  * can see what the command produced.
  *
  * The FIRST record for a path in a turn wins, exactly as `recordBeforeWrite` does: later calls in the same turn
@@ -204,8 +204,8 @@ export function recordAfterChange(sessionId, filePaths) {
       fs.writeFileSync(backup, content);
     } catch { continue; }
 
-    // `after: true` marks a copy taken AFTER the change, so a reader — or a future rewind that wants to be strict
-    // about what "before the turn" means — can tell the two apart.
+    // `after: true` marks a copy taken AFTER the change, so a reader: or a future rewind that wants to be strict
+    // about what "before the turn" means: can tell the two apart.
     turn.files.push({ path: abs, existed: true, backup, after: true });
     saved += 1;
     writeIndex(sessionId, doc);
@@ -218,7 +218,7 @@ export function recordAfterChange(sessionId, filePaths) {
  * Drop the oldest backup copies until the whole file-history store is under its ceiling.
  *
  * ACROSS EVERY SESSION, not just the current one: the directory grows one folder per session and
- * nothing else removes an old one. Oldest is by the `.bak` file's mtime — the name is the file's
+ * nothing else removes an old one. Oldest is by the `.bak` file's mtime: the name is the file's
  * own, so the only order available is when the copy was taken. The INDEX is not rewritten here:
  * an entry whose copy was evicted reports "that checkpoint has no content copy" on restore, which
  * is the same answer a missing file gives and is already handled.
@@ -265,7 +265,7 @@ export function turnCount(sessionId) {
  * before those turns, and delete any file the agent created in them.
  *
  * Walks the turns from newest to oldest and, for each file, keeps the version
- * recorded EARLIEST among the rewound turns — that is the pre-turn state. Returns
+ * recorded EARLIEST among the rewound turns: that is the pre-turn state. Returns
  * { restored: [path], deleted: [path], turns: n, failed: [{path, error}] }.
  */
 export function rewind(sessionId, count = 1) {
@@ -324,8 +324,8 @@ export function describeRewind(res) {
  * `rewind(n)` is all-or-nothing across whole turns: to get one file back you must also roll
  * back every other file those turns touched. That is the right default (a turn is a unit of
  * intent) and the wrong tool for "I want the version of THIS file from before that one
- * edit". The index already records exactly that — one entry per file per turn, with the
- * content it had — so the list is a rearrangement of existing data, not new bookkeeping.
+ * edit". The index already records exactly that: one entry per file per turn, with the
+ * content it had: so the list is a rearrangement of existing data, not new bookkeeping.
  *
  * @returns {Array<{turn:number, at:number, path:string, existed:boolean, backup:string,
  *   size:number|null, ageMs:number}>} turn is 1-based, counting from the oldest.
@@ -345,7 +345,7 @@ export function listCheckpoints(sessionId, opts = {}) {
       }
       if (f.oversized) size = f.oversized;
       out.push({
-        // `index` is 1-based over the whole list, newest first — the number the panel
+        // `index` is 1-based over the whole list, newest first: the number the panel
         // prints and `restore <n>` accepts. Assigned here rather than derived from `turn`
         // so a row keeps its identity even after another turn is recorded.
         index: 0,
@@ -431,4 +431,38 @@ export function describeCheckpoints(sessionId, workspace) {
   lines.push('', 'Restore one with /checkpoints restore <n>');
   lines.push('Files over the per-file limit are listed as "too big" and have no copy to restore.');
   return lines;
+}
+
+/**
+ * Every session directory that holds checkpoints, newest activity first.
+ *
+ * WHY THIS IS SEPARATE FROM `listCheckpoints`
+ * -------------------------------------------
+ * That one is scoped to a session because /undo and /checkpoints are about THIS conversation.
+ * A damaged file is a different question: the version worth having may have been captured by
+ * an earlier session, and a reader who does not know the id needs to find it. Each entry
+ * reports the id so a caller can pass it straight back to `listCheckpoints`.
+ *
+ * @returns {Array<{sessionId: string, dir: string, turns: number, files: number, at: number}>}
+ */
+export function listSessionStores() {
+  const root = storeRoot();
+  let entries = [];
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return []; }
+  const out = [];
+  for (const ent of entries) {
+    if (!ent.isDirectory()) continue;
+    const sessionId = ent.name;
+    const doc = readIndex(sessionId);
+    if (!doc.turns.length) continue;
+    let files = 0;
+    let at = 0;
+    for (const t of doc.turns) {
+      files += t.files.length;
+      if (t.at > at) at = t.at;
+    }
+    out.push({ sessionId, dir: path.join(root, sessionId), turns: doc.turns.length, files, at });
+  }
+  out.sort((a, b) => b.at - a.at);
+  return out;
 }

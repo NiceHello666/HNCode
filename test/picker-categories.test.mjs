@@ -3,7 +3,7 @@
 // WHY
 // ---
 // The strip was one unbounded row. The card is only as wide as the terminal allows, so its
-// later categories were clipped off the right edge — and because `All` is always first and
+// later categories were clipped off the right edge, and because `All` is always first and
 // stayed visible, the screen suggested nothing was missing. On /model with long provider names
 // the third category simply was not there.
 //
@@ -52,7 +52,7 @@ test('every category is visible, at every terminal width', () => {
 
 test('each category tab gets an accurate hitbox on its own row', () => {
   // The strip used to be one row, so every tab shared `catBodyRow`. Once it wraps, a shared
-  // row would put half the click targets on the wrong line — a click would select a category
+  // row would put half the click targets on the wrong line, a click would select a category
   // the user did not aim at.
   for (const cols of [120, 80, 60]) {
     const { state, frame } = frameWithCategories(cols);
@@ -75,7 +75,7 @@ test('each category tab gets an accurate hitbox on its own row', () => {
       assert.ok(h.col1 >= h.col0, `${cols}: inverted range for ${h.label}`);
     }
 
-    // At a narrow width the strip must occupy MORE THAN ONE row — otherwise it did not wrap
+    // At a narrow width the strip must occupy MORE THAN ONE row, otherwise it did not wrap
     // and the tabs must have been clipped instead.
     const rows = new Set(hits.map((h) => h.row));
     if (cols <= 80) {
@@ -91,7 +91,7 @@ test('the category strip is a width candidate, but never widens the card past th
   //      Declaring it as a sentinel and stepping over it (the first fix) made it wrap on a
   //      200-column terminal, because the card was only as wide as its short item labels.
   //   2. the card is then clamped to `cols - 6`, so a strip wider than the terminal still
-  //      wraps instead of opening a full-width panel — the layout the picker exists to avoid.
+  //      wraps instead of opening a full-width panel, the layout the picker exists to avoid.
   //
   // Measured through the HITBOXES: every rendered row is padded to the full terminal width,
   // so the line lengths cannot tell a narrow card from a wide one.
@@ -126,7 +126,7 @@ test('the category strip is a width candidate, but never widens the card past th
 
   assert.ok(short != null && long != null && huge != null, 'all three renders produced item hitboxes');
 
-  // (1) a wider strip widens the card — up to the terminal.
+  // (1) a wider strip widens the card, up to the terminal.
   assert.ok(short <= long, `a longer strip narrowed the card: ${short} -> ${long}`);
 
   // (2) but never past the screen. The overlay clamps to `cols - 6`.

@@ -3,7 +3,7 @@
 // WHAT BROKE
 // ----------
 // The live-output block emitted a bare `'↳ '` on a `raw: true` row, which means it was
-// written exactly as given — no colour wrapped around it. It therefore took the terminal's
+// written exactly as given, no colour wrapped around it. It therefore took the terminal's
 // DEFAULT foreground, which on a dark page is dark, while the finished result's arrow came
 // from rows-tool-result.js and DID use the structural colour. The same glyph was bright
 // before the command finished and dark while it ran.

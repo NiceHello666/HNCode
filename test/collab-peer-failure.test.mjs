@@ -3,10 +3,10 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // Two failures lived in the same place. `fail()` set `closed = true` and then destroyed the socket, and the
-// `close` handler returned early on `closed` — so the sweep of `pending` requests never ran, and anything queued
+// `close` handler returned early on `closed`, so the sweep of `pending` requests never ran, and anything queued
 // behind a failed handshake waited out its own timeout instead of being told what happened. Worse, `_waitFor`
 // leaves a timer holding the messages that arrive DURING the connect; a failed handshake left that timer alive, so
-// ten seconds later it fired, rejected, and REPLAYED its buffer — the same events delivered twice to a window that
+// ten seconds later it fired, rejected, and REPLAYED its buffer, the same events delivered twice to a window that
 // had already moved on.
 
 import test from 'node:test';

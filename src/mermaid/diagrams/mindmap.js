@@ -1,6 +1,6 @@
 /**
  * `mindmap`: an indentation tree, drawn the way every TUI draws trees
- * (`├──`/`└──` guides). Parses raw lines rather than statements — the
+ * (`├──`/`└──` guides). Parses raw lines rather than statements: the
  * indentation IS the grammar, and `statementsOf` trims it away.
  */
 import { Canvas, drawText } from '../canvas.js';
@@ -89,7 +89,7 @@ const SHAPES = [
     ['(', ')'],
 ];
 function nodeText(body) {
-    // `id((text))` — an optional id may precede the bracket.
+    // `id((text))`: an optional id may precede the bracket.
     for (const [open, close] of SHAPES) {
         const at = body.indexOf(open);
         if (at !== -1 && body.endsWith(close) && body.length > at + open.length + close.length - 1) {

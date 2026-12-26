@@ -158,7 +158,7 @@ function compositeName(body) {
     const id = takeTags(body.split('<<')[0].trim()).id;
     return id === '' || /\s/.test(id) ? null : { id, label: id };
 }
-/** `state "Label" as id` or `state id <<choice>>` — the non-composite forms. */
+/** `state "Label" as id` or `state id <<choice>>`, the non-composite forms. */
 function parseStateDecl(rest, graph) {
     if (rest === '')
         return true;
@@ -227,7 +227,7 @@ function parseTransition(st, graph) {
                 graph.addClass(f, cls);
             from = f;
         }
-        // After the label colon it is all label — mermaid never chains past a
+        // After the label colon it is all label: mermaid never chains past a
         // label, so an arrow inside one (`: go "x --> y"`) is text, not a link.
         const nextArrow = rhs.indexOf('-->');
         const colon = splitColon(rhs);
@@ -253,7 +253,7 @@ function parseTransition(st, graph) {
 }
 /**
  * `[*]` is start or end depending on which side of the arrow it sits, and is
- * scoped to the enclosing composite — each frame has its own start and end.
+ * scoped to the enclosing composite: each frame has its own start and end.
  */
 function stateEndpoint(graph, id, isSource) {
     if (id === '[*]') {
@@ -272,7 +272,7 @@ function parseStateDesc(st, graph) {
         if (id === '' || /\s/.test(id) || desc === '')
             return null;
         // Repeated descriptions accumulate (mermaid stacks them as lines; here
-        // they join and wrap). A bare node's label is its id — that one replaces.
+        // they join and wrap). A bare node's label is its id: that one replaces.
         const prev = graph.index.get(id);
         const before = prev === undefined ? null : graph.nodes[prev].label;
         const text = decodeHtmlEntities(desc);

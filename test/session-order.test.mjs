@@ -1,4 +1,4 @@
-// The rail pages by index, so two listings of the same directory must return the same order —
+// The rail pages by index, so two listings of the same directory must return the same order
 // including among sessions that share a timestamp, which is common enough to matter.
 import test from 'node:test';
 import assert from 'node:assert/strict';

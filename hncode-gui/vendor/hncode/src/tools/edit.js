@@ -1,5 +1,5 @@
-// Edit tool — mirrors the hncode Edit tool schema & behavior.
-// Snippet-based exact replacement (old_string -> new_string), NOT a whole-file rewrite,
+// Edit tool: mirrors the hncode Edit tool schema & behavior.
+// Snippet-based exact replacement, old_string -> new_string, NOT a whole-file rewrite,
 // so edits stay token-cheap (unlike kimi-code-cli's whole-file Edit).
 
 import fs from 'node:fs';
@@ -34,16 +34,12 @@ export const spec = {
 - SUBSTRING: path + old_string + new_string (unique unless replace_all)
 - RANGED SUBSTRING: the same plus start_line + end_line, which narrows the search
 
-Read the file first. An edit against a version you remember rather than read this turn fails, or lands in
-the wrong place.
-
-BOTH BOUNDS ARE INCLUSIVE, so new_string must have exactly end_line - start_line + 1 lines: a line outside
-the range is not deleted, and restating one here leaves a duplicate. In SUBSTRING mode new_string holds
-ONLY the replacement — including a neighbouring line writes it twice. To delete a line, make old_string
-that line and new_string "".
-
-ONE EDIT AT A TIME. Every edit shifts the lines below it, so read again before the next one rather than
-trusting numbers from a moment ago. CRLF endings need those in a multi-line match.`,
+Read the file first: an edit against a remembered version fails or lands wrong.
+BOTH BOUNDS ARE INCLUSIVE, so new_string has exactly end_line - start_line + 1 lines; in
+SUBSTRING mode it holds ONLY the replacement, since a neighbouring line writes twice.
+To delete a line, make old_string that line and new_string "".
+ONE EDIT AT A TIME: each edit shifts the lines below it, so read again before the next.
+CRLF endings need those in a multi-line match.`,
   parameters: {
     type: 'object',
     properties: {
@@ -84,7 +80,7 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
     let p;
     try { p = resolvePath(args.path, ctx); } catch (e) { return e.message; }
     // A Jupyter notebook is JSON, not text: a snippet edit corrupts it. Point the
-    // model at the notebook-aware tool instead (mirrors Claude Code errorCode 5).
+    // model at the notebook-aware tool instead, mirrors Claude Code errorCode 5.
     if (String(p).toLowerCase().endsWith('.ipynb')) {
       return `Error: ${args.path} is a Jupyter notebook, and its .ipynb is JSON — a text replacement would corrupt it. Use NotebookEdit instead: \`{ path: ${JSON.stringify(args.path)}, action: "list" }\` to see the cells, then action "replace" with the cell index.`;
     }
@@ -105,7 +101,7 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
     // would leave the caller unable to tell which half landed.
     //
     // WHY CONTENT, NOT NUMBERS. Every edit shifts the lines below it, so a second edit that trusts the
-    // numbers from the first Read lands on the wrong lines — the duplicate-neighbour bug, again and
+    // numbers from the first Read lands on the wrong lines: the duplicate-neighbour bug, again and
     // again. An anchor pins each change to the TEXT the model saw at that line: if the line still
     // carries that content, the edit goes where it was meant to; if it does not, the file moved under
     // the caller and refusing is the only honest answer.
@@ -139,7 +135,7 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
     // inside it. Rejecting the combination sent callers to `replace_all` as their only option,
     // which is how the wrong copy gets edited.
     //
-    // `old_string` alongside a range is therefore not a mistake — but a range with NEITHER
+    // `old_string` alongside a range is therefore not a mistake: but a range with NEITHER
     // old_string nor new_string still is, and is reported below.
     const hasRangeKeys = args.start_line != null || args.end_line != null;
     const hasSubKeys = args.old_string != null;
@@ -151,7 +147,7 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
     // ---- RANGED SUBSTRING ---------------------------------------------------
     // A range AND an old_string: search for the snippet only INSIDE the range. Handled here,
     // before the pure line-range path, because that path replaces whole lines and would ignore
-    // the snippet entirely — the very ambiguity the old mutual-exclusion check was avoiding.
+    // the snippet entirely: the very ambiguity the old mutual-exclusion check was avoiding.
     //
     // The range is validated, then the substring path below does the matching with the search
     // window clamped to it. Splitting the work this way keeps ONE implementation of matching
@@ -162,7 +158,7 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
     // refusing rejected a request that was already complete.
     //
     // `rangedToWindow` is set even though no window is applied. It means "the range question has been
-    // settled", which is what the line-range guard below tests — leaving it false made that guard
+    // settled", which is what the line-range guard below tests: leaving it false made that guard
     // see the same unpaired bound and reject the call one block later.
     let searchFrom = 0;
     let searchTo = 0;      // 0,0 = the whole file
@@ -170,7 +166,7 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
     // `rangeHandled`: this one means "clamp", and setting it for a snippet with no window made
     // every search run inside 0..0 and find nothing.
     let rangedToWindow = false;
-    // The range question is answered — either a window was applied, or the caller gave an
+    // The range question is answered: either a window was applied, or the caller gave an
     // `old_string` that locates the edit on its own and a half-given bound was ignored.
     let rangeHandled = hasSubKeys;
     if (hasRangeKeys && hasSubKeys && hasNewString) {
@@ -210,7 +206,7 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
     if (!rangeHandled && start_line != null && end_line != null) {
       // Accept both spellings so old new_content callers keep working.
       const new_string = args.new_string != null ? args.new_string : args.new_content;
-      // new_string is required — a missing one would put the literal string
+      // new_string is required: a missing one would put the literal string
       // "undefined" in the file.
       if (new_string == null) return `Error: new_string is required for line-range mode (pass an empty string to delete the lines).`;
       if (typeof new_string !== 'string') {
@@ -227,23 +223,23 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
       }
       // STALENESS: the range must sit inside a region this turn actually Read and
       // that still matches. Same guarantee as the substring path, checked here
-      // directly (no old_string to search for).
+      // directly, no old_string to search for.
       const stale = checkStaleRange(p, lines, start, end, ctx);
       if (stale) return stale;
 
       // AN EMPTY new_string DELETES THE RANGE. No line survives, so the replacement is nothing at all.
       //
-      // `''.split('\n')` is `['']` — ONE EMPTY STRING — not an empty array. The splice therefore replaced the
+      // `''.split('\n')` is `['']`: ONE EMPTY STRING: not an empty array. The splice therefore replaced the
       // range with a single blank line, so "delete these lines" left a hole and shifted everything below it.
       // Deleting has to mean deleting: when there is no replacement text, the range is removed outright.
       //
       // This is also the answer to the mistake that keeps appearing in edits: to remove one line, send an EMPTY
       // new_string over that one line. Restating the neighbour instead copies it, and the file ends up with the
-      // line twice — the duplicate is a symptom of having no delete, not of carelessness.
+      // line twice: the duplicate is a symptom of having no delete, not of carelessness.
       const inserted = new_string === '' ? [] : normalizeText(new_string).split('\n');
 
       // The lines being REPLACED, captured before the splice. The TUI renders an Edit's diff from the tool
-      // ARGUMENTS, and line-range mode has no `old_string` to diff against — so without reporting them here the
+      // ARGUMENTS, and line-range mode has no `old_string` to diff against: so without reporting them here the
       // edit drew NO diff at all.
       const replacedText = lines.slice(start - 1, end).join('\n');
       const out = [...lines.slice(0, start - 1), ...inserted, ...lines.slice(end)];
@@ -267,14 +263,14 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
     }
 
     // ---- SUBSTRING mode (old_string -> new_string) --------------------------
-    // `new_content` is accepted as an alias of `new_string` — the validation above
+    // `new_content` is accepted as an alias of `new_string`: the validation above
     // already counts it, so refusing it here sent a confusing "new_string is
     // required" for an argument the mode's own checks accepted.
     let { old_string, new_string, replace_all = false } = args;
     if (new_string == null && args.new_content != null) new_string = args.new_content;
     // Reaching here means neither mode was usable: line-range needs
     // start_line+end_line (handled above) and substring needs old_string. When
-    // BOTH are absent, say so — "old_string must not be empty" sends the model
+    // BOTH are absent, say so: "old_string must not be empty" sends the model
     // hunting for a stray empty string it never sent.
     if (old_string == null && new_string == null) {
       return 'Error: no edit mode given. Pass EITHER (start_line, end_line, new_string) OR (old_string, new_string).';
@@ -295,7 +291,7 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
     // A RANGED edit searches only inside the given lines. `windowStart` is the character offset of
     // the range's first line in `normContent`, and `windowEnd` the end of its last line; the whole
     // file is the window when no range was given. Every match, count and replacement below uses
-    // this window, so a snippet that appears elsewhere in the file is neither found nor touched —
+    // this window, so a snippet that appears elsewhere in the file is neither found nor touched: 
     // which is the entire point, and what `replace_all` cannot express.
     let windowStart = 0;
     let windowEnd = normContent.length;
@@ -344,7 +340,7 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
     if (count === 0) {
       if (rangedToWindow) {
         // Say WHERE it was looked for, so a snippet that exists elsewhere is not reported as
-        // missing outright — that sends the caller hunting for a typo that is not there.
+        // missing outright: that sends the caller hunting for a typo that is not there.
         const elsewhere = normContent.split(normOld).length - 1;
         const hint = elsewhere
           ? ` It appears ${elsewhere} time(s) elsewhere in the file, outside lines ${searchFrom}-${searchTo}. Broaden the range, or correct the range.`
@@ -368,7 +364,7 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
     if (stale) return stale;
 
     // Replace INSIDE the window only. A rangedToWindow edit must not touch an identical snippet sitting
-    // before or after the range — replacing across the whole file is the failure the range exists
+    // before or after the range: replacing across the whole file is the failure the range exists
     // to prevent. With no range the window IS the whole file, so non-rangedToWindow callers are unchanged.
     //
     // The replacement is passed as a FUNCTION: a string second argument makes JS interpret
@@ -382,12 +378,12 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
       return head + (replace_all ? body.replaceAll(matchOld, literal) : body.replace(matchOld, literal)) + tail;
     })();
     // The replaced text's actual character offset in normContent (first occurrence
-    // inside the window — guaranteed >= 0, the count above found it). Everything
+    // inside the window: guaranteed >= 0, the count above found it). Everything
     // before the match is unchanged, so this one offset anchors BOTH the diff and
     // the Read-pool re-arm below to the real edit site. Locating the site by
     // matching its first LINE (the old approach) collapsed to line 1 when
     // old_string starts mid-line, and pointed at an earlier copy when the file
-    // repeats that line — the diff then drew context from the top of the file.
+    // repeats that line: the diff then drew context from the top of the file.
     const matchAt = normContent.indexOf(matchOld, windowStart);
     const updated = eol === '\r\n' ? normUpdated.split('\n').join('\r\n') : normUpdated;
     // Checkpoint the pre-edit content so /undo can put it back (file-history.js).
@@ -399,7 +395,7 @@ trusting numbers from a moment ago. CRLF endings need those in a multi-line matc
     // Only the post-edit excerpt returned below refreshes the Read snapshot. An unrelated part of the file is not
     // made trusted merely because this replacement succeeded.
     const occurrences = replace_all ? count : 1;
-    // Publish the diff for the UI (same contract as the line-range path above).
+    // Publish the diff for the UI, same contract as the line-range path above.
     // `startLine` comes from the actual match offset, so a snippet that starts
     // mid-line or a file with repeated lines still anchors the context rows at
     // the place that was really edited.
@@ -442,7 +438,7 @@ function leadingWs(s) {
  *
  * The replaced lines alone do not tell a reader WHERE the edit landed: a four-line block quoted with no
  * surroundings could be anywhere in a 500-line file, so neither the model nor the user could tell a
- * correct edit from one applied at the right text in the wrong place — and with repeated code (several
+ * correct edit from one applied at the right text in the wrong place: and with repeated code (several
  * similar blocks, two `}` in a row) the same text appears in many places.
  *
  * `context` carries the file's own lines so the renderer can draw them unmarked, above and below.
@@ -456,7 +452,7 @@ const READ_AFTER_CONTEXT = 5;
 /**
  * The file around the region an edit just wrote, in the same `N<TAB>text` form the Read tool uses.
  *
- * WHY THE EDIT RETURNS IT: the result used to be one sentence — "replaced lines 5-7" — which tells the model what
+ * WHY THE EDIT RETURNS IT: the result used to be one sentence: "replaced lines 5-7": which tells the model what
  * it asked for but not what the file now says. Every follow-up edit therefore began with a Read of the same lines,
  * a whole round trip whose only purpose was to learn something the edit already knew.
  *
@@ -497,16 +493,16 @@ function buildEditDiff({ fileLines, oldText, newText, startLine, filePath }) {
     if (n >= 1 && n <= lines.length) before.push({ n, text: lines[n - 1] });
   }
   // The AFTER context is drawn from the file BEFORE the edit, but its line numbers must describe the file
-  // AFTER it — that is the file a reader has open when they read the diff.
+  // AFTER it: that is the file a reader has open when they read the diff.
   //
   // Using the pre-edit numbers looked right for a same-size replacement and drifted by one per added line
   // otherwise: an edit that grew the file by three shifted every context row, so the diff showed line
   // numbers that did not exist where it claimed, or repeated ones that did.
   //
-  // `net` is the number of lines the edit added (negative when it shrank the file), so every line below
+  // `net` is the number of lines the edit added, negative when it shrank the file, so every line below
   // the replaced block moves by exactly that much.
   // AN EMPTY REPLACEMENT IS ZERO LINES, NOT ONE. `''.split('\n')` is `['']`, so a deletion counted itself as
-  // a one-line replacement and `net` came out 0 instead of -1 — the AFTER context was then numbered as if
+  // a one-line replacement and `net` came out 0 instead of -1: the AFTER context was then numbered as if
   // nothing had been removed, and the diff carried a phantom `+` row holding an empty string, which reads as an
   // insertion where the file in fact lost a line.
   const newLines = normalizeText(newText) === '' ? [] : normalizeText(newText).split('\n');
@@ -559,6 +555,16 @@ function nearestLineHint(content, oldStr) {
 }
 
 // Returns an error message when the edit is stale, else null (safe to edit).
+//
+// THREE-TIER FALLBACK, the user's design:
+//   1. LOCAL: the snippet being replaced still carries the exact content the caller
+//      quoted. Match already happened by value before this guard runs, so passing
+//      means the edited lines themselves are exactly what the model saw: safe.
+//   2. REGION: the snippet is ambiguous locally, or the caller wants a re-vouch, so
+//      look for a Read region that CONTAINS the target and whose hash still matches
+//      what was Read. A whole-file Read is one such region covering every line.
+//   3. REJECT: neither tier vouches: the file moved under the caller somewhere the
+//      Read snapshot cannot see, so refusing is the honest answer.
 function checkStale(p, normContent, normOld, ctx) {
   if (!ctx || !ctx.readPool) return null; // no Read happened; nothing to verify
   const entry = ctx.readPool.get(p);
@@ -570,7 +576,7 @@ function checkStale(p, normContent, normOld, ctx) {
   // Locate the edit target's first line in the CURRENT file (1-based).
   //
   // An EXACT line match first, then a line that merely CONTAINS it. The exact match alone
-  // missed every edit whose `old_string` begins mid-line — `old_string: "return 1;"` against
+  // missed every edit whose `old_string` begins mid-line: `old_string: "return 1;"` against
   // a line `  return 1;` found nothing, so `editLine` was -1 and step (1) below was skipped
   // entirely: the edit was then reported as stale (branch 2) or, with the whole-file hash
   // also differing, rejected as though the file had changed. Two-line `old_string`s are the
@@ -581,10 +587,19 @@ function checkStale(p, normContent, normOld, ctx) {
   if (idx < 0 && firstLine) idx = curLines.findIndex((l) => l.includes(firstLine));
   const editLine = idx >= 0 ? idx + 1 : -1;
 
-  // (1) The edit target must sit inside a region the AI actually Read, and that
-  //     region's content must still match what was Read. Reading the WHOLE file
-  //     records a region covering every line, so this also covers "read full,
-  //     edit a part". This is what rejects "read lines 1-3, edit line 7".
+  // (1) LOCAL TIER. The match search earlier in this function ALREADY located
+  //     `old_string` by exact value in the current content: the very same bytes the
+  //     caller quoted. If the snippet exists exactly once (or replace_all covers all
+  //     copies), the edited lines themselves are unchanged since the model saw them,
+  //     and an edit by value needs no broader vouch. The caller's readPool entry tells
+  //     us the file WAS Read this turn, so this is not a blind first-touch edit.
+  //     Passing here is the whole point of editing by content rather than by line.
+  if (editLine > 0 && normContent.includes(normOld)) return null;
+
+  // (2) REGION TIER. The local vouch failed (empty match, multi-copy ambiguity), so a
+  //     Read region that contains the target and is still byte-identical to what the
+  //     model saw vouches instead. Reading the WHOLE file records one region covering
+  //     every line, which is exactly "read the file, edit any part of it".
   if (editLine > 0) {
     const coveredByIntactRegion = entry.regions.some(
       (r) => editLine >= r.start && editLine <= r.end && hashLines(curLines, r.start, r.end) === r.hash,
@@ -592,17 +607,13 @@ function checkStale(p, normContent, normOld, ctx) {
     if (coveredByIntactRegion) return null;
   }
 
-  // (2) Whole file unchanged since Read, but the edit target was never Read
-  //     (no region covers it). Name the exact lines so the model reads the right
-  //     window instead of guessing.
+  // (3) REJECT. Whole file unchanged but the target was never Read…
   if (curFileHash === entry.fileHash) {
     const span = String(normOld).split('\n').length;
     const at = editLine > 0 ? editLine : 1;
     return `Edit rejected: you have not read the lines you are editing in ${p}. The target is around line ${at} (${span} line${span === 1 ? '' : 's'}). Read it first — ${args_readHint(p, at, span)} — then Edit.`;
   }
-
-  // (3) The file changed on disk since it was Read and the edit target is not in
-  //     an intact Read region. Reject so a stale snippet cannot corrupt the file.
+  // …or the file changed on disk since it was Read and no tier vouched for the region.
   const at3 = editLine > 0 ? ` (target line ${editLine})` : '';
   return `Edit rejected: ${p} changed since it was Read${at3}, and the edited region is not in an intact Read snapshot. Re-run ${args_readHint(p, editLine > 0 ? editLine : 1, String(normOld).split('\n').length)} to get the current content, then Edit.`;
 }
@@ -626,7 +637,7 @@ function checkStaleRange(p, curLines, start, end, ctx) {
   const normContent = curLines.join('\n');
   const curFileHash = hashStr(normContent);
 
-  // A range is "read" when the regions the model has SEEN cover it — not only when
+  // A range is "read" when the regions the model has SEEN cover it: not only when
   // a single region spans it. A file read in two passes (5-10 then 11-16) must
   // allow editing 5-16: the two slices are contiguous, both still intact, so the
   // written range is fully known. Requiring one enclosing region rejected that
@@ -634,7 +645,7 @@ function checkStaleRange(p, curLines, start, end, ctx) {
   //
   // Only regions whose hash STILL matches count: a region whose text changed is no
   // longer what the model saw, so it cannot vouch for anything. The cover must also
-  // be SEAMLESS — a gap (5-10 and 12-16 with 11 unread) leaves 11 unknown, so it
+  // be SEAMLESS: a gap (5-10 and 12-16 with 11 unread) leaves 11 unknown, so it
   // does NOT count, and the edit is correctly refused.
   const intact = entry.regions
     .filter((r) => hashLines(curLines, r.start, r.end) === r.hash)

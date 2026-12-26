@@ -8,8 +8,8 @@
 //
 // That is exactly what happened while building this: `api.subagents()` forwarded correctly
 // to a host method that called `listRuns()`, and `listRuns` was not imported into tui.js.
-// Every unit test of the forwarder passed. So this file checks the OTHER end — the host
-// object's own references — by reading the block and resolving each free identifier against
+// Every unit test of the forwarder passed. So this file checks the OTHER end, the host
+// object's own references, by reading the block and resolving each free identifier against
 // the module's imports, and by driving the real host object where that is possible.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -60,7 +60,7 @@ test('every bare call in the host block resolves to an import or a local', () =>
   const globals = new Set(['String', 'Number', 'Boolean', 'JSON', 'Object', 'Array', 'Math',
     'Set', 'Map', 'Date', 'Promise', 'Error', 'process', 'require', 'structuredClone']);
 
-  // A bare call is one not preceded by `.` — `foo(` but not `x.foo(`. Comments are
+  // A bare call is one not preceded by `.`, `foo(` but not `x.foo(`. Comments are
   // stripped first: a name mentioned in prose (`registerKeybind` in a comment about
   // keybindings) would otherwise be read as a call and reported as unresolved.
   const code = block.replace(/^\s*\/\/.*$/gm, '');

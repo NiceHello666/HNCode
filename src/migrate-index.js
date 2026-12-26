@@ -3,12 +3,12 @@
 // WHY A SEPARATE FILE INSIDE THE ARCHIVE
 // --------------------------------------
 // The archive's manifest answers "which bytes, at which offset". It cannot answer the question a person actually has
-// when they move machines: "this session was `/home/me/proj` over there — where is it here?" `hncode restore
+// when they move machines: "this session was `/home/me/proj` over there: where is it here?" `hncode restore
 // --workspace <dir>` can only give every session the SAME answer, which is wrong the moment a person worked in more
 // than one directory.
 //
 // so `index.yml` travels as an ordinary entry in the archive. That matters: it can be extracted with the archive, read
-// with a text editor, corrected, and put back — without a tool that understands the format.
+// with a text editor, corrected, and put back: without a tool that understands the format.
 //
 // NO YAML DEPENDENCY. The project has none, and adding one for fifteen lines of output is not a trade worth making. The
 // writer emits a deliberately narrow subset; the reader accepts anything that subset could produce plus the hand edits a
@@ -157,8 +157,8 @@ export function parseIndex(text) {
 /**
  * Apply a mapping to a path, longest `from` first so a nested rule wins over its parent.
  *
- * Separators are normalised for the COMPARISON only — an archive made on Windows and restored on Linux has to match
- * `D:\work` against `D:/work` — and the caller gets its own path back when nothing matches.
+ * Separators are normalised for the COMPARISON only: an archive made on Windows and restored on Linux has to match
+ * `D:\work` against `D:/work`: and the caller gets its own path back when nothing matches.
  */
 export function mapPath(p, mapping) {
   if (!p || !Array.isArray(mapping) || !mapping.length) return p;

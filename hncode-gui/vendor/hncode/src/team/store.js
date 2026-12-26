@@ -6,7 +6,7 @@
 //
 // WHY FILES RATHER THAN MEMORY
 // ----------------------------
-// Every member runs in the same process, so a Map would be simpler — and would be wrong. The
+// Every member runs in the same process, so a Map would be simpler: and would be wrong. The
 // roster has to survive the session that created it (a teammate outlives the turn that spawned
 // it, and `--continue` must find the team again), and the mailbox is the ONE channel members
 // share. Keeping both on disk means a member written to by another is never holding a stale
@@ -104,7 +104,7 @@ export function readTeamFile(teamName) {
  *
  *  Atomic (tmp + rename), like every other team write: a plain writeFileSync
  *  dying mid-write left a truncated config.json, and readTeamFile then returned
- *  null — the whole team silently disappeared. */
+ *  null: the whole team silently disappeared. */
 export function writeTeamFile(teamName, teamFile) {
   fs.mkdirSync(teamDir(teamName), { recursive: true });
   const target = teamFilePath(teamName);
@@ -157,7 +157,7 @@ export function deleteTeam(teamName, { tasks = true } = {}) {
 /**
  * The id every teammate is addressed by: `<name>@<team>`.
  *
- * Deterministic on purpose — `team-lead@my-team` is derivable without asking, so a member that
+ * Deterministic on purpose: `team-lead@my-team` is derivable without asking, so a member that
  * only knows the team name can still address the lead, and a teammate spawned twice under the
  * same name does not accumulate two identities.
  */

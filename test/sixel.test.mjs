@@ -5,7 +5,7 @@
 // compared pixel for pixel with the input.
 //
 // The decoder is deliberately NOT the one from the `sixel` package. Measured, that one reports an 8x6 image
-// as 10x6 — it is the reference implementation's own encoder output it misreads — so a test built on it
+// as 10x6, it is the reference implementation's own encoder output it misreads, so a test built on it
 // would either pass on a broken encoder or fail on a correct one. This decoder handles exactly the subset
 // this encoder emits and throws on anything else, which turns an encoder bug into an error instead of a
 // plausible picture.
@@ -215,7 +215,7 @@ test('an empty image is still a well-formed sequence', () => {
 
 test('line art is a one-bit mask in the ink colour', () => {
   // A formula is one colour drawn with antialiasing. Encoding its coverage as a grey ramp spends dozens of
-  // registers and, once the terminal fits it, turns hairline strokes into speckle — so a `lineArt` raster
+  // registers and, once the terminal fits it, turns hairline strokes into speckle, so a `lineArt` raster
   // must come out as ONE register, and every pixel either fully painted in it or not painted at all.
   const width = 24;
   const height = 6;
@@ -235,7 +235,7 @@ test('line art is a one-bit mask in the ink colour', () => {
   assert.equal(back.palette.size, 1, `one register, not a ramp: ${back.palette.size}`);
   const only = [...back.palette.values()][0];
   // Sixel states colour components as percentages, so a byte value survives the round trip only to within
-  // that quantisation — one step of 1/100 of the range.
+  // that quantisation, one step of 1/100 of the range.
   for (const channel of ['r', 'g', 'b']) {
     assert.ok(Math.abs(only[channel] - ink[channel]) <= 3,
       `the register is the ink colour: ${channel} ${only[channel]} vs ${ink[channel]}`);

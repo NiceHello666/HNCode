@@ -6,13 +6,13 @@
 //
 //   1. The columns must sum to EXACTLY `width`. Rounding each share independently lands
 //      one or two columns off, which shows up as a bar that does not reach the right edge
-//      — or that wraps onto the next row and corrupts the layout below it.
+//, or that wraps onto the next row and corrupts the layout below it.
 //   2. The readout is drawn INSIDE the free segment, so its width comes out of the same
 //      budget as the fills. When the two disagreed on the threshold, the bar came up a
 //      column short at every width.
 //
 // The strip function below drops every CSI sequence, so a bar's VISIBLE length is what
-// gets measured — the same thing the terminal lays out.
+// gets measured, the same thing the terminal lays out.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -95,7 +95,7 @@ test('the bar carries all five segment fills plus the free one', () => {
 
 test('a FULL window still shows the readout, because the bar gives up its columns', () => {
   // This is the case that motivated the layout: the readout used to be painted INSIDE the
-  // free segment, so a full window — no free segment at all — silently lost the one number
+  // free segment, so a full window, no free segment at all, silently lost the one number
   // that mattered most. Now the readout's columns are reserved first and the bar is fitted
   // into what is left, so the figure is there at 100% and the bar is merely narrower.
   const full = { system: 50000, prompt: 30000, assistant: 15000, thinking: 4000, tools: 1000 };
@@ -180,7 +180,7 @@ test('token counts compact the same way the working row does', () => {
 // ---------------------------------------------------------------------------
 
 test('a wide segment carries its name AND its value', () => {
-  // Step 1 of the three: enough room, say everything. The names are FULL — there is no
+  // Step 1 of the three: enough room, say everything. The names are FULL, there is no
   // abbreviation to fall back on, so a segment that cannot hold `assistant 4.4k` in full
   // drops the value, then the name, rather than shortening either.
   const wide = { system: 40000, prompt: 30000, assistant: 20000, thinking: 0, tools: 0 };
@@ -193,7 +193,7 @@ test('a wide segment carries its name AND its value', () => {
 
 test('a narrow segment drops the value and keeps the name', () => {
   // Step 2: the value will not fit in the space, but the name alone will. Dropping the whole
-  // label is what made the bar unreadable before — the name is the part that cannot be
+  // label is what made the bar unreadable before, the name is the part that cannot be
   // inferred from the colour.
   // The name here is the FULL `thinking` (8 characters), so the segment needs 9 columns to
   // hold it plus the separator. The row is wide enough for that AND for a readout beside the
@@ -260,7 +260,7 @@ test('a hovered segment names itself in full', () => {
 // filtered to non-system roles, at turn start AND at every step boundary. Only at turn end
 // is the complete request assigned back. The bar prices `session.messages`, so mid-turn the
 // system segment had no message to count, was allocated no columns, and the `system prompt`
-// band DISAPPEARED from the bar — then came back the moment the turn ended. The gap also
+// band DISAPPEARED from the bar, then came back the moment the turn ended. The gap also
 // silently inflated the assistant segment, which absorbed the share the scaling gave it.
 //
 // `turnSystemPrompt` carries the assembled text for the length of the turn.

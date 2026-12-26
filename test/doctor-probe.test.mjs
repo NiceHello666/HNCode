@@ -4,14 +4,14 @@
 // --------------------
 // Each answers a question the original report could not:
 //
-//   * disk — a store that fills up loses work, and the error text says ENOENT, not "disk full";
-//   * git  — a missing user.email makes every commit fail, and an unfinished merge means the
+//   * disk, a store that fills up loses work, and the error text says ENOENT, not "disk full";
+//   * git, a missing user.email makes every commit fail, and an unfinished merge means the
 //             tree is not what the agent thinks it is;
-//   * probe — a key that EXISTS and an endpoint that PARSES still say nothing about whether a
+//   * probe, a key that EXISTS and an endpoint that PARSES still say nothing about whether a
 //             request succeeds. Only a real request answers that.
 //
 // The probe is the one that costs money, so the tests inject a transport and assert that it
-// is never called without the opt-in flag — "the check exists" is not the same as "the check
+// is never called without the opt-in flag, "the check exists" is not the same as "the check
 // runs", and only the second spends a token.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -68,7 +68,7 @@ test('a real repository reports its branch, and no missing identity when one is 
   assert.equal(g.severity, 'ok');
   assert.match(g.detail, / in /, `branch and top level: ${g.detail}`);
   // `find(...)` returns [] when the row is ABSENT, so `miss[0]` is undefined and
-  // `undefined !== 'warn'` passes — an assertion that cannot fail when the check is
+  // `undefined !== 'warn'` passes, an assertion that cannot fail when the check is
   // missing entirely. Require the row to exist first, then require it to be ok.
   for (const key of ['git user.name', 'git user.email']) {
     const miss = find(r, key)[0];
@@ -182,7 +182,7 @@ test('with no provider the probe is SKIPPED, not failed', async () => {
 
 test('no check name is reported twice', async () => {
   // Duplicates appeared twice while these checks were being added (git, TERM, disk), and a
-  // repeated row reads as a repeated finding — which is how a real one gets ignored.
+  // repeated row reads as a repeated finding, which is how a real one gets ignored.
   const here = process.cwd();
   const r = await runDoctor({ ...base, workspace: here, sessionsDir: here });
   const names = r.map((x) => x.name);

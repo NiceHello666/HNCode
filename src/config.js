@@ -1,6 +1,4 @@
-// hncode configuration — fully independent of kimi-code-cli.
-// Loads ONLY ~/.hncode/config.toml (plus HNCODE_* env overrides). It does NOT
-// read ~/.kimi-code/config.toml; hncode and kimi-code are separate products.
+// hncode configuration: fully independent of kimi-code-cli.
 
 import os from 'node:os';
 import path from 'node:path';
@@ -11,11 +9,6 @@ import { parse } from './toml.js';
 import { pluginConfigDefaults } from './plugin.js';
 
 // Where the per-user .hncode directory lives. HNCODE_HOME overrides it, mirroring
-// Claude Code's CLAUDE_CONFIG_DIR: it lets a test (or a user keeping config on
-// another drive) relocate the whole directory instead of writing into the real
-// home. Resolved per call, NOT captured once at module load — a test that sets the
-// variable has already imported this module by then, and a captured value silently
-// wrote into the developer's actual home directory.
 function homeDir() {
   return process.env.HNCODE_HOME || os.homedir();
 }
@@ -23,41 +16,13 @@ function homeDir() {
 // ---- screen-reader detection (the codex screen_reader bargain) --------------
 
 // MEMOISED ONCE PER PROCESS. The answer cannot change meaningfully during a
-// session (a reader started mid-session changes nothing the animations already
-// chose), so the probe runs at most once and its cost is a few milliseconds.
 let narratorMemo = undefined;
 
-/**
- * Is Windows Narrator running in this session?
- *
- * THE ONLY WINDOWS SIGNAL. Other accessibility aids set a system flag a process can query;
- * Narrator does not — the honest check is whether its process exists in OUR login session. A
- * `tasklist` filter is the portable way to ask without native calls, and `false` is cached as
- * firmly as `true` so a machine without Narrator never pays for the probe twice.
- *
- * Best-effort everywhere: a failure to spawn, a garbled table, anything at all — the answer is
- * false and the animations run, which is the pre-probe behaviour and a safe default.
- */
+/** Is Windows Narrator running in this session? */
 export function narratorRunning() {
   if (narratorMemo !== undefined) return narratorMemo;
   narratorMemo = false;
   if (process.platform !== 'win32') return false;
-  // THE PROBE IS ASYNC BY DEFAULT.
-  //
-  // The tasklist scan measured 273–294 ms, paid on EVERY first resolveConfig — TUI start, `hncode
-  // -p`, the serve daemon — for a signal only a screen-reader user needs. resolveConfig is a
-  // synchronous constructor of the config object; making it await a child process stalls the whole
-  // launch.
-  //
-  // So the synchronous answer is `false`, and the scan re-arms it in the background: when the
-  // process turns out to exist, `onNarratorDetected` fires and the caller (the TUI, on its first
-  // frame) flips `state.reducedMotion` without another probe. A reader user therefore sees sweeps
-  // for the first few hundred milliseconds — one turn of the spinner — and then the static form.
-  // A machine WITHOUT Narrator, the overwhelming case, pays nothing.
-  // THE SPAWN ITSELF COSTS 29ms ON THE CALLING THREAD, even though the child is async —
-  // measured in a CPU profile of resolveConfig, which is where this is called. So the whole
-  // probe is deferred to the next tick: resolveConfig answers false now, the child starts after
-  // the caller has the config object, and the hook flips the state when (and if) it answers.
   setTimeout(() => {
     try {
       const child = cp.spawn('tasklist', ['/FI', 'IMAGENAME eq Narrator.exe', '/FO', 'CSV', '/NH'],
@@ -74,13 +39,7 @@ export function narratorRunning() {
   return narratorMemo;
 }
 
-/**
- * Fired once, when the async probe finds Narrator.
- *
- * Set by the front end that owns the running state — `startTUI` in tui.js — because a config module
- * cannot reach the state object. The TUI registers the hook before its first paint, so the flip
- * lands on the state that is actually on screen.
- */
+/** Fired once, when the async probe finds Narrator. */
 let onNarratorDetected = () => {};
 export function setNarratorDetectedHook(fn) { onNarratorDetected = typeof fn === 'function' ? fn : () => {}; }
 
@@ -92,59 +51,26 @@ export const DEFAULTS = {
   protocol: 'openai',
   // Fallback context window when neither config nor /v1/models provides one.
   maxContextTokens: 512000,
-  // Fallback output-token limit when neither config nor the model itself provides
-  // one. This is the per-response cap, not the context window — most models allow
-  // well above the old 4096, but it must stay within what the API accepts.
+// Fallback output-token limit when neither config nor the model itself provides
   maxOutputTokens: 10000,
   reasoning: false,
   workspace: process.cwd(),
   allowExternal: false,
 };
 
-// Provider/model catalog upstream — the same source kimi-code uses. Fetched by
-// `/provider` → Add so the user can pick a known provider (with its base_url)
-// or type a custom one. Shape: { [providerId]: { id, name, api, doc, env,
-// models: { [modelId]: { id, name, limit: { context, output }, reasoning, … } } } }.
+// Provider/model catalog upstream: the same source kimi-code uses. Fetched by
 export const MODELS_DEV_URL = 'https://models.dev/api.json';
 let catalogCache = null;
 let catalogInFlight = null;
 
 // ---- user affinity -------------------------------------------------------------------------
-//
-// HOW MUCH THE AGENT VOLUNTEERS BEYOND THE TASK. Defined here rather than in tui.js because config.toml reads it
-// (a value typed there has to be validated at load time, and tui.js imports THIS module — the reverse import
-// would be circular). The instructions themselves live in tui.js next to the other mode instructions, since they
-// are prompt text rather than configuration.
-//
-// The names are PERSONAS, not intensities: eager leans in, blunt says only the work.
-//
-// The first naming (off/low/normal/high) stays as aliases, so a config.toml written against it still loads.
-//
-// ORDERED FROM MOST TO LEAST TALKATIVE, which is how every surface presents them: a segment control reads left
-// to right, so the leftmost has to be the one that says the most. Listing them the other way round would run
-// "quiet → talkative" against the direction of the bar the reader is clicking.
-//
-// THE ORDER IS ALSO THE SIZE ORDER. Each level says how much the agent volunteers, so "larger" means more
-// volunteered words — and a list meant to be read as a scale must run from the biggest to the smallest, or the
-// reader has to work out which way the axis points before they can pick. That is the same reason the labels sit
-// under a segment in this order rather than alphabetically.
 export const AFFINITY_LEVELS = ['eager', 'friendly', 'focused', 'calm', 'blunt'];
 export const AFFINITY_ALIASES = { off: 'calm', low: 'focused', normal: 'friendly', high: 'eager' };
 
-/**
- * Sizes of the five levels, biggest first — the same order as AFFINITY_LEVELS.
- *
- * Every surface that ranks levels (the picker, `/affinity` with no argument, the settings segment) reads this,
- * so "next level down" means the same thing everywhere and cannot drift from the displayed order.
- */
+/** Sizes of the five levels, biggest first, the same order as AFFINITY_LEVELS. */
 export const AFFINITY_RANK = { eager: 5, friendly: 4, focused: 3, calm: 2, blunt: 1 };
 
-/**
- * Validate a stored affinity value: a level, an old alias, or the default.
- *
- * An unknown value falls back to the middle level rather than disabling the feature, because a typo in
- * config.toml must not silently change what the agent volunteers.
- */
+/** Validate a stored affinity value: a level, an old alias, or the default. */
 export function resolveAffinity(raw) {
   const v = String(raw || '').toLowerCase().trim();
   if (AFFINITY_LEVELS.includes(v)) return v;
@@ -184,25 +110,12 @@ export function hncodeConfigFile() {
 }
 
 // ---- personal preferences (/personal) ----
-// Free-form markdown the user wants applied on EVERY turn ("reply in Chinese",
-// "I use pnpm", "never add a trailing newline", …). Two scopes are merged, the
-// project one LAST so it can refine the global one:
-//   * global  — ~/.hncode/PERSONAL.md      (every workspace)
-//   * project — <workspace>/.hncode/PERSONAL.md  (this workspace only)
-// Both are OPTIONAL; a missing/empty file injects nothing. The files are read
-// fresh on each turn, so an edit through /personal takes effect immediately.
 export function personalPromptFile(scope, workspace) {
   if (scope === 'global') return path.join(homeDir(), '.hncode', 'PERSONAL.md');
   return path.join(workspace || process.cwd(), '.hncode', 'PERSONAL.md');
 }
 
 // ---- agent memory (/memory) --------------------------------------------------
-// Notes the AGENT writes for itself, as opposed to /personal's user-authored
-// preferences. Same shape and same injection points, but a separate file so the
-// two never overwrite each other: the user owns PERSONAL.md, the model owns
-// MEMORY.md. Two scopes, project LAST so it can refine the global one.
-//   * global  — ~/.hncode/MEMORY.md
-//   * project — <workspace>/.hncode/MEMORY.md
 export function memoryFile(scope, workspace) {
   if (scope === 'global') return path.join(homeDir(), '.hncode', 'MEMORY.md');
   return path.join(workspace || process.cwd(), '.hncode', 'MEMORY.md');
@@ -230,16 +143,7 @@ export function writeMemoryRaw(scope, workspace, text) {
   return file;
 }
 
-/**
- * Drop every note whose text contains `needle`, case-insensitively.
- *
- * A NOTE IS ONE LINE starting with `- `, so removal is line-based: the whole line goes, not a substring of it. A
- * rule that is no longer true is worse than no rule — it keeps steering later sessions — so this has to be able to
- * delete, not only append.
- *
- * Returns `{ removed, kept }` so the caller can report what happened, and 0 when nothing matched: a note that was
- * never there must not read as one that was deleted.
- */
+/** Drop every note whose text contains `needle`, case-insensitively. */
 export function removeMemory(scope, workspace, needle) {
   const text = String(needle == null ? '' : needle).trim().toLowerCase();
   if (!text) return { removed: 0, kept: 0 };
@@ -257,8 +161,6 @@ export function removeMemory(scope, workspace, needle) {
 }
 
 // Append one note to a scope's memory, creating the file if needed. Appending
-// (rather than replacing) is what a memory tool needs: the agent records a single
-// learning and must not have to re-emit everything it knew before.
 export function appendMemory(scope, workspace, note) {
   const text = String(note == null ? '' : note).trim();
   if (!text) return memoryFile(scope, workspace);
@@ -286,12 +188,12 @@ export const PERSONAL_PROMPT_HEADER =
   'USER PERSONAL PREFERENCES (persistent notes from the user; follow them unless\n'
   + 'the current request says otherwise):';
 
-// Raw file content for one scope (no header) — used by /personal's editor.
+// Raw file content for one scope (no header): used by /personal's editor.
 export function readPersonalPromptRaw(scope, workspace) {
   try { return fs.readFileSync(personalPromptFile(scope, workspace), 'utf8'); } catch { return ''; }
 }
 
-// Save one scope. Empty text REMOVES the file (so nothing is injected).
+// Save one scope. Empty text REMOVES the file, so nothing is injected.
 export function writePersonalPrompt(scope, workspace, text) {
   const file = personalPromptFile(scope, workspace);
   const value = String(text == null ? '' : text);
@@ -317,18 +219,6 @@ export function readPersonalPrompt(workspace) {
 }
 
 // ---- AGENTS.md --------------------------------------------------------------
-// Project instruction files, mirroring codex's AGENTS.md spec
-// (codex-rs/core/gpt_5_2_prompt.md, "AGENTS.md spec"):
-//   * a file's scope is the whole directory tree rooted where it sits;
-//   * for every file you touch you must obey the AGENTS.md whose scope covers it;
-//   * more-deeply-nested files take precedence on conflict;
-//   * direct system/user instructions outrank all of them.
-// Files are therefore collected from the workspace root DOWN to the working
-// directory and injected outermost-first, so the deepest one is read last and
-// naturally wins — the same precedence, without a merge step.
-//
-// This closes a real gap: /init WRITES an AGENTS.md and the prompt advertises it
-// as "smarter agent context", but nothing ever read it back.
 const AGENTS_MAX_BYTES = 32 * 1024;
 const AGENTS_FILENAMES = ['AGENTS.md', 'agents.md', 'AGENTS.override.md'];
 
@@ -399,9 +289,6 @@ function loadBaseToml() {
 
 
 // A TCP port from config.toml, or `fallback` when it is absent or nonsense. TOML
-// parses `web_port = 8765` as a number but `web_port = "8765"` as a string, and a
-// hand-edited file can hold anything, so both are accepted and everything else
-// falls back rather than making the daemon fail to bind on a garbage port.
 export function tomlPort(value, fallback) {
   if (value === undefined || value === null || value === '') return fallback;
   const n = Number(value);
@@ -423,16 +310,7 @@ export function clampRatio(value, fallback) {
 
 // ---- the runtime's own language -------------------------------------------
 
-/**
- * The language the SYSTEM is set to, as `zh` or `en`.
- *
- * Region, not timezone: a machine can sit in any timezone and still be an English
- * install. `Intl` reports what the user picked in their OS settings, which is the same
- * value their other applications follow. Anything outside Chinese falls back to English,
- * which is what the UI is authored in.
- *
- * The locale is a parameter so a test can drive both branches without touching the host.
- */
+/** The language the SYSTEM is set to, as `zh` or `en`. */
 export function systemLanguage(locale) {
   let tag = locale;
   if (tag === undefined) {
@@ -447,9 +325,7 @@ export function resolveConfig() {
   // process; the pool travels on the cfg for a session to draw from (see pickApiKey in this module).
   let apiKeyPool = null;
   const root = loadBaseToml() || {};
-  // Merge plugin-provided defaults UNDER the user's config: an explicitly set
-  // Merge plugin-provided defaults UNDER the user's config: an explicitly set
-  // user value always wins.
+// Merge plugin-provided defaults UNDER the user's config: an explicitly set
   for (const [k, v] of Object.entries(pluginConfigDefaults || {})) {
     if (!(k in root)) root[k] = v;
   }
@@ -457,12 +333,7 @@ export function resolveConfig() {
   const providers = root.providers || {};
   const models = root.models || {};
   let model = process.env.HNCODE_MODEL || root.model || root.default_model || DEFAULTS.model;
-  // PATH-SCOPED MODEL OVERRIDE. A `[model_paths."D:\\repos\\x"]` table pins `model` (and optionally
-  // `provider`) for sessions whose cwd sits under that path — one repo on a different, cheaper model
-  // without touching the global default. The LONGEST matching prefix wins, so `D:\repos\x\sub` can carry
-  // its own choice distinct from `D:\repos\x`. An env var beats everything, as everywhere else in config.
-  //
-  // THE CWD, not the config file's location: the override answers "which repo am I working in".
+// PATH-SCOPED MODEL OVERRIDE. A `[model_paths."D:\\repos\\x"]` table pins `model` (and optionally
   let modelPathOverride = null;
   if (!process.env.HNCODE_MODEL) {
     const overrides = root.model_paths && typeof root.model_paths === 'object' ? root.model_paths : {};
@@ -481,12 +352,12 @@ export function resolveConfig() {
   }
   // No hard-coded provider: fall back to the first one the user configured.
   let providerName = process.env.HNCODE_PROVIDER || root.provider || Object.keys(providers)[0] || DEFAULTS.provider;
-  // THE PATH OVERRIDE CAN PIN A PROVIDER TOO — a repo on another vendor's model entirely.
+  // THE PATH OVERRIDE CAN PIN A PROVIDER TOO: a repo on another vendor's model entirely.
   if (!process.env.HNCODE_PROVIDER && modelPathOverride && modelPathOverride.provider) {
     providerName = String(modelPathOverride.provider);
   }
   // If no model was named but models exist, adopt the first one under the
-  // active provider (so the status line always has a model to show).
+  // active provider, so the status line always has a model to show.
   if (!model) {
     const first = Object.keys(models).find((k) => (models[k].provider || '') === providerName)
       || Object.keys(models)[0];
@@ -510,14 +381,7 @@ export function resolveConfig() {
     // Provider sub-table supplements env/root; an explicit HNCODE_* env var
     // always wins, otherwise the provider table fills in the gaps it declares.
     baseUrl = process.env.HNCODE_BASE_URL || (prov.base_url || prov.baseUrl) || baseUrl;
-    // CREDENTIAL ROTATION. The provider table accepts `api_keys = ["a", "b"]` (a TOML array) as well as the
-    // single `api_key` it always took. The pool is carried on the cfg, NOT resolved to one key here — this
-    // function runs once per process, and picking here would give every session the same key, which is the
-    // one thing rotation exists to prevent. The session (`serve.js`) draws one by its id and writes it back
-    // to `cfg.apiKey`, so two conversations on the same provider split the quota instead of racing for it.
-    //
-    // A SINGLE KEY STAYS A SINGLE KEY. The pool is only set when there is something to rotate; otherwise the
-    // existing `api_key` path is unchanged, and an explicit env var still wins over both.
+// CREDENTIAL ROTATION. The provider table accepts `api_keys = ["a", "b"]` (a TOML array) as well as the
     const pool = Array.isArray(prov.api_keys) ? prov.api_keys.map(String).filter(Boolean) : [];
     apiKey = process.env.HNCODE_API_KEY || (prov.api_key || prov.apiKey) || apiKey;
     if (!process.env.HNCODE_API_KEY && pool.length > 1) apiKeyPool = pool;
@@ -526,33 +390,19 @@ export function resolveConfig() {
   }
   protocol = protocol || DEFAULTS.protocol;
 
-  // The base URL is used EXACTLY as configured — we only append the API path.
-  // (No `/v1` is injected: if the user's base ends in /v1, the result is
-  // `<base>/chat/completions`; if it doesn't, it's `<base>/chat/completions` too.)
+// The base URL is used EXACTLY as configured: we only append the API path.
 const b = baseUrl.replace(/\/+$/, '');
-  // An empty base URL produces a relative endpoint like "/chat/completions",
-  // which fetch() rejects with a URL-scheme error the model can't decode. Leave
-  // the endpoint empty instead so the caller can show "not set".
-  // ANTHROPIC ALWAYS SPEAKS /v1/messages. A base of `https://api.anthropic.com` (which is what the
-  // provider table stores, and what people type) produced `…/messages` and 404'd; adding /v1 only when
-  // the base does not already carry a version segment makes both spellings work.
-  //
-  // The trailing slashes are stripped above, which is what kept `https://api.anthropic.com/v1/` from
-  // becoming `…/v1//messages`.
+// An empty base URL produces a relative endpoint like "/chat/completions",
   const versioned = protocol === 'anthropic' && !/\/v\d+$/.test(b) ? `${b}/v1` : b;
   const endpoint = !b ? '' : (protocol === 'anthropic' ? `${versioned}/messages`
     : protocol === 'responses' ? `${b}/responses`
     : `${b}/chat/completions`);
 
-  // Context window: an explicit env/root override wins, then the model's own
-  // `contextLength` (discovered from the provider's /v1/models), then the
-  // default. This is what stops every model from being pinned to 128k.
+// Context window: an explicit env/root override wins, then the model's own
   const overrideContext = process.env.HNCODE_MAX_CONTEXT || root.max_context_size || root.max_context_tokens;
   const modelContext = Number(modelEntry.contextLength || modelEntry.context_length || modelEntry.context_window || modelEntry.max_context_size || 0);
   const maxContext = Number(overrideContext || modelContext || DEFAULTS.maxContextTokens);
-  // Output limit, resolved like the context window: an explicit override wins, then
-  // the model's OWN declared limit (from /v1/models), then the default. Ignoring the
-  // model's value pinned every model to the default even when it supported far more.
+// Output limit, resolved like the context window: an explicit override wins, then
   const modelMaxOutput = Number(
     modelEntry.maxOutputTokens
     || modelEntry.max_output_tokens   // models.dev `limit.output`, persisted on the entry
@@ -571,8 +421,8 @@ const b = baseUrl.replace(/\/+$/, '');
     if (!Number.isFinite(n)) return null;
     return Math.max(min, Math.min(max, n));
   };
-  // `sampling` gates the whole group. A provider that rejects `temperature` outright — several refuse it for
-  // reasoning models — needs a switch, not a magic value nobody can find.
+  // `sampling` gates the whole group. A provider that rejects `temperature` outright: several refuse it for
+  // reasoning models: needs a switch, not a magic value nobody can find.
   const samplingOn = process.env.HNCODE_SAMPLING
     ? !/^(0|false|no|off)$/i.test(process.env.HNCODE_SAMPLING)
     : root.sampling !== false;
@@ -585,18 +435,10 @@ const b = baseUrl.replace(/\/+$/, '');
   const presencePenalty = samplingOn
     ? numOrNull(process.env.HNCODE_PRESENCE_PENALTY ?? root.presence_penalty, -2, 2)
     : null;
-  // THE THINKING GRADE, read back from config.toml.
-  //
-  // `/effort` wrote this key and nothing read it: `resolveConfig` had no `effort` field at all, so a grade chosen
-  // in one session was gone by the next launch — the setting persisted in the file and was simply never loaded.
-  // `effort = "off"` means "reasoning on, no grade", which is what the empty string means to the callers.
-  // `effort = "auto"` is a grade too: it resolves per request from the prompt's own shape
-  // (see `autoEffort`), so it is kept as a word and NOT folded into the empty string.
+// THE THINKING GRADE, read back from config.toml.
   const effortRaw = process.env.HNCODE_EFFORT != null ? String(process.env.HNCODE_EFFORT) : root.effort;
   const effort = effortRaw == null || String(effortRaw).toLowerCase() === 'off' ? '' : String(effortRaw);
-  // A GRADE IS A REASONING SETTING. `effort = "high"` in the file says the model should think, whether or not
-  // `reasoning` was also written — that is what `/effort high` means, and reading the two keys independently left a
-  // session with a grade but `reasoning` false, so nothing was ever requested.
+// A GRADE IS A REASONING SETTING. `effort = "high"` in the file says the model should think, whether or not
   const reasoning = process.env.HNCODE_REASONING
     ? /^(1|true|yes)$/i.test(process.env.HNCODE_REASONING)
     : (!!root.reasoning || !!effort);
@@ -606,53 +448,34 @@ const b = baseUrl.replace(/\/+$/, '');
     model, provider: providerName, innerModel,
     baseUrl: b, endpoint, apiKey, protocol,
     // THE KEY POOL, for a session that rotates credentials. Absent when the provider declared one key
-    // or an env var won — the field is only set when there is something to draw from.
+    // or an env var won: the field is only set when there is something to draw from.
     ...(apiKeyPool ? { apiKeyPool } : {}),
     maxContextTokens: maxContext, maxOutputTokens: maxOutput, reasoning, effort,
     // Sampling. `undefined`/null means "do not send it", which is what lets a provider apply its own
-    // default — and what keeps a rejection from becoming a hard failure.
+    // default: and what keeps a rejection from becoming a hard failure.
     temperature: temperature == null ? undefined : temperature,
     topP: topP == null ? undefined : topP,
     presencePenalty: presencePenalty == null ? undefined : presencePenalty,
     workspace: process.env.HNCODE_WORKSPACE || root.workspace || DEFAULTS.workspace,
     allowExternal,
-    // Standing permission rules (see permissions.js). `[permissions]` in config.toml:
-    //   [permissions]
-    //   allow = ["Bash(npm run test *)", "Read(./src/**)"]
-    //   ask   = ["Bash(git push *)"]
-    //   deny  = ["Read(./.env)"]
-    // Checked before the mode rules, so a deny cannot be escaped by switching to
-    // Auto and an explicit ask still prompts inside it.
+// Standing permission rules (see permissions.js). `[permissions]` in config.toml:
     permissions: {
       allow: Array.isArray(root.permissions && root.permissions.allow) ? root.permissions.allow.map(String) : [],
       ask: Array.isArray(root.permissions && root.permissions.ask) ? root.permissions.ask.map(String) : [],
       deny: Array.isArray(root.permissions && root.permissions.deny) ? root.permissions.deny.map(String) : [],
     },
-    // A user-supplied system prompt (set via /set-system-prompt). Empty means
-    // "use the built-in SYSTEM_PROMPT". Read from config.toml so it persists
-    // across restarts.
+// A user-supplied system prompt, set via /set-system-prompt. Empty means
     systemPrompt: process.env.HNCODE_SYSTEM_PROMPT || root.system_prompt || '',
-    // The prompt knobs added alongside it, all editable from /settings › Prompt. Separate
-    // keys rather than one blob, because they mean different things: `append` keeps the
-    // built-in prompt and adds to it, `personal` is the user's own standing note, and the
-    // per-mode ones only apply while that mode is on.
+// The prompt knobs added alongside it, all editable from /settings › Prompt. Separate
     appendSystemPrompt: process.env.HNCODE_APPEND_SYSTEM_PROMPT || root.append_system_prompt || '',
     planInstructions: root.plan_instructions || '',
     focusInstructions: root.focus_instructions || '',
     swarmInstructions: root.swarm_instructions || '',
-    // ---- Web UI daemon -------------------------------------------------------
-    // One daemon serves EVERY hncode session on this machine: it holds the fixed
-    // port, proxies each session's requests to that session's own loopback
-    // server, and reads the sessions on disk for the ones whose TUI has exited.
-    // These live in config.toml so the address and the token stay the SAME across
-    // restarts — a browser bookmark and a saved token keep working, which is the
-    // whole point of a single global UI.
+// ---- Web UI daemon -------------------------------------------------------
     webHost: process.env.HNCODE_WEB_HOST || root.web_host || '127.0.0.1',
     webPort: tomlPort(process.env.HNCODE_WEB_PORT || root.web_port, 8765),
     webToken: process.env.HNCODE_WEB_TOKEN || root.web_token || '',
-    // AFFINITY (/affinity): how much the agent volunteers beyond the task. A PERSONA, not an intensity —
-    // see the comment at AFFINITY_LEVELS. An unknown value falls back to the middle level, because a typo in
-    // config.toml must not silently change what the agent does.
+// AFFINITY (/affinity): how much the agent volunteers beyond the task. A PERSONA, not an intensity: 
     affinity: resolveAffinity(root.affinity),
     lang: (() => {
       const explicit = String(process.env.HNCODE_LANG || root.lang || '').trim().toLowerCase().replace('_', '-');
@@ -660,10 +483,7 @@ const b = baseUrl.replace(/\/+$/, '');
       if (explicit === 'en' || explicit.startsWith('en-')) return 'en';
       return systemLanguage();
     })(),
-    // THINKING TAGS: whether the model is told to wrap its reasoning in
-    // `<|thinking|>…<|/thinking|>`. THREE states: `auto` follows the model (a model with
-    // a native reasoning channel does not need the tag, one without it does), and `on`
-    // / `off` decide by hand.
+// THINKING TAGS: whether the model is told to wrap its reasoning in
     thinkingTags: (() => {
       const raw = String(process.env.HNCODE_THINKING_TAGS || root.thinking_tags || 'auto').trim().toLowerCase();
       if (raw === 'on' || raw === 'true' || raw === 'yes' || raw === '1') return 'on';
@@ -671,37 +491,42 @@ const b = baseUrl.replace(/\/+$/, '');
       return 'auto';
     })(),
     subagentModel: process.env.HNCODE_SUBAGENT_MODEL || root.subagent_model || '',
-    // SECONDARY MODEL (/secondary-model): the cheap model for side work — /btw,
-    // /recap and the compaction summary run on it, so a long main-context model is
-    // not billed for a question that needed none of that context. Empty means
-    // "use the session's model", which is the safe default: a model choice the user
-    // never made should not be invented from a model list.
+// SECONDARY MODEL (/secondary-model): the cheap model for side work: /btw,
     secondaryModel: process.env.HNCODE_SECONDARY_MODEL || root.secondary_model || '',
-    // PREWALK (/prewalk): plan on the current model, then hand the implementation phase to a cheaper
-    // model. `prewalkInto` names that model (a model key in `models`); empty uses `secondaryModel`, and
-    // with neither set the feature is simply off. `prewalk` arms it per session.
+    // The advisor falls back to the CURRENT model when no secondary is set: the review
+    // then runs on the model doing the work, which is free but reviews its own output.
+    secondaryFallback: '',
+    // JUDGE MODEL (/settings → Judge model): resolve its own provider and protocol so `effort = "auto"`
+    // can classify a request without changing the session model. Empty means use the active model.
+    judgeModel: process.env.HNCODE_JUDGE_MODEL || root.judge_model || '',
+    judgeCfg: (() => {
+      const selector = String(process.env.HNCODE_JUDGE_MODEL || root.judge_model || '').trim();
+      if (!selector) return null;
+      try {
+        const current = {
+          raw: { providers, models }, provider: providerName, model, innerModel, baseUrl: b, endpoint, apiKey, protocol,
+          maxContextTokens: maxContext, maxOutputTokens: maxOutput, workspace: process.cwd(), allowExternal: false,
+        };
+        const resolved = resolveModelArg(current, selector);
+        return { ...resolved, reasoning: false, effort: '', temperature: undefined, topP: undefined, presencePenalty: undefined, maxOutputTokens: 64, maxRetries: 1, promptCache: false };
+      } catch (e) {
+        console.error(`hncode: judge_model "${selector}" could not be resolved: ${e.message}`);
+        return null;
+      }
+    })(),
+// PREWALK (/prewalk): plan on the current model, then hand the implementation phase to a cheaper
     prewalk: root.prewalk === true || root.prewalk === 'true',
     prewalkInto: process.env.HNCODE_PREWALK_INTO || root.prewalk_into || '',
-    // AUTOLEARN: after a substantive turn, run one hidden capture turn so the model can save a
-    // skill or a Memory note. `autolearn` arms it, `autolearnAutoContinue` runs the capture turn
-    // (off = only the standing guidance), `autolearnMinToolCalls` is the substantive threshold.
+// AUTOLEARN: after a substantive turn, run one hidden capture turn so the model can save a
     autolearn: root.autolearn === true || root.autolearn === 'true',
     autolearnAutoContinue: root.autolearn_auto_continue === true || root.autolearn_auto_continue === 'true',
     autolearnMinToolCalls: Number(root.autolearn_min_tool_calls) > 0 ? Number(root.autolearn_min_tool_calls) : 5,
-    // ADVISOR (`advisor_model`): a second model that reviews each step and may leave one note. DEFAULT OFF —
-    // an empty string means no advisor — because every note costs one side request per step on the reader's
-    // account. Set it to a model-pool name to turn it on.
-    advisorModel: process.env.HNCODE_ADVISOR_MODEL || root.advisor_model || '',
-    // FALLBACK CHAIN (`fallback_models`): the models to try when the primary hits a quota wall
-    // (HTTP 429 / 402 / 529). A list of names the model picker shows — `[models."…"]` keys or bare ids
-    // on the current provider. Empty means no fallback, which is the default: switching models changes
-    // what answers and the reader should opt into that.
+    advisorOn: root.advisor_on === true || root.advisor_on === 'true',
+// FALLBACK CHAIN (`fallback_models`): the models to try when the primary hits a quota wall
     fallbackModels: Array.isArray(root.fallback_models)
       ? root.fallback_models.map((m) => String(m)).filter(Boolean)
       : [],
-    // OUTPUT STYLE (/output-style): the NAME of a style file under
-    // ~/.hncode/output-styles/. Stored as a name, not as the text, so editing the
-    // file changes the style without touching config.toml.
+// OUTPUT STYLE (/output-style): the NAME of a style file under
     outputStyle: process.env.HNCODE_OUTPUT_STYLE || root.output_style || '',
     // FEATURE FLAGS (/experiments): a table of name -> boolean. Read by
     // experiments.js, which owns the registry and the defaults.
@@ -709,49 +534,28 @@ const b = baseUrl.replace(/\/+$/, '');
     // SCHEDULED PROMPTS (/schedule): cron-like entries that queue a prompt on a
     // running session. Stored as TOML inline tables under [schedule.<id>].
     schedule: (root.schedule && typeof root.schedule === 'object') ? root.schedule : {},
-    // Plugin directory (default: ~/.hncode/plugins). Loaded on every launch so
-    // plugins installed via /plugins actually take effect. Set to "" or "false"
-    // (config or env) to disable plugin loading entirely; unset means the default.
+// Plugin directory, default: ~/.hncode/plugins. Loaded on every launch so
     pluginDir: (() => {
       const v = process.env.HNCODE_PLUGINS || root.plugins_dir;
       if (v === 'false' || v === false || v === '' || v === null || v === undefined) return v === 'false' || v === false || v === '' ? '' : path.join(homeDir(), '.hncode', 'plugins');
       return v;
     })(),
-    // AUTO-UPDATE (/auto-update): when true, hncode checks npm for a newer
-    // version at startup and then every 30 minutes, installing in the background
-    // without interrupting the session.
+// AUTO-UPDATE (/auto-update): when true, hncode checks npm for a newer
     autoUpdate: process.env.HNCODE_AUTO_UPDATE
       ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_AUTO_UPDATE)
       : (root.auto_update === true || root.auto_update === 'true'),
-    // AUTO-COMPACTION (/auto-compact): when true, the agent summarizes older
-    // history once a request reaches the trigger ratio of the model context.
-    // Default ON. Set `auto_compact = false` (or HNCODE_AUTO_COMPACT=0) to turn it off.
+// AUTO-COMPACTION (/auto-compact): when true, the agent summarizes older
     autoCompact: process.env.HNCODE_AUTO_COMPACT
       ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_AUTO_COMPACT)
       : !(root.auto_compact === false || root.auto_compact === 'false'),
-    // COMPACTION TUNING (config.toml):
-    //   compact_threshold  — fraction of the model window at which auto-compaction
-    //                        fires (default 0.85 = 85%).
-    //   compact_keep_ratio — fraction of the CURRENT usage to KEEP after a
-    //                        compaction (default 0.2 = keep ~20% of what was used).
-    // Both accept a number (0-1) or a percent string ("85%"). Env overrides:
-    // HNCODE_COMPACT_THRESHOLD / HNCODE_COMPACT_KEEP_RATIO.
+// COMPACTION TUNING (config.toml):
     compactThreshold: clampRatio(
       process.env.HNCODE_COMPACT_THRESHOLD || root.compact_threshold, 0.85,
     ),
     compactKeepRatio: clampRatio(
       process.env.HNCODE_COMPACT_KEEP_RATIO || root.compact_keep_ratio, 0.2,
     ),
-    // TOOL-RESULT TRIMMING (config.toml), the cheaper cousin of compaction: old
-    // tool outputs are elided from the REQUEST (never from the saved history) once
-    // it grows past the trigger, down to the keep fraction of the tool-result text.
-    //   auto_trim          — ON by default; `false` never trims automatically.
-    //   trim_threshold     — fire when the request reaches this fraction of the
-    //                        model window (default 0.5 = 50%).
-    //   trim_keep_ratio    — fraction of the tool-result text to KEEP (default
-    //                        0.3 = keep 30%, so ~70% of it is elided).
-    // Both accept a number (0-1) or a percent string ("50%"). Env overrides:
-    // HNCODE_AUTO_TRIM / HNCODE_TRIM_THRESHOLD / HNCODE_TRIM_KEEP_RATIO.
+// TOOL-RESULT TRIMMING (config.toml), the cheaper cousin of compaction: old
     autoTrim: process.env.HNCODE_AUTO_TRIM
       ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_AUTO_TRIM)
       : !(root.auto_trim === false || root.auto_trim === 'false'),
@@ -761,75 +565,37 @@ const b = baseUrl.replace(/\/+$/, '');
     trimKeepRatio: clampRatio(
       process.env.HNCODE_TRIM_KEEP_RATIO || root.trim_keep_ratio, 0.3,
     ),
-    // PROMPT CACHING IS ALWAYS ON. It only ever adds provider-recognised markers, and an
-    // unsupported field on a non-caching gateway is filtered out in cache.js. The cache
-    // is what keeps a long session from re-prefilling the tool block and the system
-    // prompt on every turn, so a switch to turn it off was one more way to make the
-    // agent slow for no reason. There is no configuration for it.
+// PROMPT CACHING IS ALWAYS ON. It only ever adds provider-recognised markers, and an
     promptCache: true,
-    // THE CLOCK IN THE PROMPT, ON BY DEFAULT.
-    //
-    // A model has no clock of its own: "yesterday", "this morning" and "run it at nine" are all
-    // unanswerable without one, so the current time rides along with the turn. That is also a
-    // fingerprint — a request carrying the machine's local zone tells the provider where the
-    // person is — so it can be turned off, per machine, and stays off until it is turned back on.
-    // `inject_time = false` in config.toml, `/time off` in the terminal, or the switch in the
-    // window's settings.
     injectTime: process.env.HNCODE_INJECT_TIME
       ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_INJECT_TIME)
       : (root.inject_time === false || root.inject_time === 'false' ? false : true),
-    // WHERE THIS MACHINE IS, and the language to answer in. Its own switch: the country is a stronger
-    // fingerprint than the zone alone, and a reader may want the date without sending their whereabouts on every
-    // request. Off means the model is told nothing rather than guessed at.
+// WHERE THIS MACHINE IS, and the language to answer in. Its own switch: the country is a stronger
     injectPlace: process.env.HNCODE_INJECT_PLACE
       ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_INJECT_PLACE)
       : (root.inject_place === false || root.inject_place === 'false' ? false : true),
-    // WHICH SHELL THE BASH TOOL RUNS, on Windows only.
-    //
-    // A fresh Windows 7 carries Windows PowerShell 2, and on that combination Node never reports a child
-    // process as finished: the command's output arrives in a second and the call sits until its five-minute
-    // timer. The defect is fixed in PowerShell 5.1, which some machines cannot install; cmd.exe has no such
-    // problem, so the choice matters there. Elsewhere it is ignored — there is only one kind of shell.
+// WHICH SHELL THE BASH TOOL RUNS, on Windows only.
     shell: /^(pwsh|powershell|cmd|auto)$/.test(String(root.shell || '')) ? String(root.shell) : 'auto',
-    // REDUCED MOTION (/reduced-motion, config.toml or the environment). When on,
-    // every animation is replaced by a static or slow-breathing form: the spinner
-    // does not rotate, the sweeps do not run, and the pulse does not cycle. For a
-    // user who finds the motion distracting or nauseating, and for a terminal that
-    // repaints badly, this is the difference between usable and not. Default OFF —
-    // motion is the intended experience, so this is an opt-out.
-    //
-    // THE SCREEN-READER PROBE, the codex screen_reader bargain: a reader user never asked for the
-    // sweeps, and a one-time process check is the only signal Windows gives (Narrator does not set
-    // the accessibility flag other aids do). When no explicit setting exists, a running Narrator
-    // answers true. The probe is a bounded `tasklist` — a few milliseconds, once per startup.
+// REDUCED MOTION (/reduced-motion, config.toml or the environment). When on,
     reducedMotion: process.env.HNCODE_REDUCED_MOTION
       ? /^(1|true|yes|on)$/i.test(process.env.HNCODE_REDUCED_MOTION)
       : (root.reduced_motion === true || root.reduced_motion === 'true')
         ? true
         : narratorRunning(),
-    // SHIMMER EDGE (`shimmer_edge`): `cosine` gives the sweep a soft LEADING edge
-    // like codex's, `linear` keeps the original hard-on/soft-off ramp. Exposed
-    // because the two are a matter of taste and the cost is one branch.
+// SHIMMER EDGE (`shimmer_edge`): `cosine` gives the sweep a soft LEADING edge
     shimmerEdge: String(root.shimmer_edge || process.env.HNCODE_SHIMMER_EDGE || 'cosine').toLowerCase() === 'linear'
       ? 'linear' : 'cosine',
-    // TITLE DISPLAY (`title_display`): the band at the top of the screen. On by default — a session's name is
-    // how it is recognised in a list and on the window — so this is an opt-out for a terminal with very few rows.
+    // TITLE DISPLAY (`title_display`): the band at the top of the screen. On by default: a session's name is
+    // how it is recognised in a list and on the window: so this is an opt-out for a terminal with very few rows.
     titleDisplay: !(root.title_display === false || root.title_display === 'false'),
     // AUTO TITLE (`auto_title`): whether the model names the session from its first message. Off means the name
     // is only ever what `/title` (or the title band) sets.
     autoTitle: !(root.auto_title === false || root.auto_title === 'false'),
-    // MAGIC KEYWORDS (`magic_keywords`): a standalone word in a message changes how that turn runs. ON by default
-    // because the words cost nothing when unused — they are ordinary prose until one of them matches — and off is
-    // for a reader who writes "ultrathink" in ordinary sentences.
+// MAGIC KEYWORDS (`magic_keywords`): a standalone word in a message changes how that turn runs. ON by default
     magicKeywords: !(root.magic_keywords === false || root.magic_keywords === 'false'),
-    // WEB SEARCH KEYS (`web_search_api_key`).
-    //
-    // Keyless mode is rate-limited BY IP, so a shared or busy address gets refusals that look like "search is
-    // broken". Tavily keys are per account and the tool tries them IN ORDER, so the monthly quota is additive.
-    //
-    // The value is a LIST, one key per line. It is kept as a STRING here — newline-separated — because that is
-    // what the multi-line editor edits and what `setConfigString` writes; splitting happens at the call site so
-    // a stray blank line can never count as a key. A single key is a list of one, so an old config still works.
+// DESKTOP NOTIFICATIONS (`turn_notify`): a toast when a turn finishes. ON by default: 
+    turnNotify: !(root.turn_notify === false || root.turn_notify === 'false'),
+// WEB SEARCH KEYS (`web_search_api_key`).
     webSearchApiKey: String(root.web_search_api_key || process.env.HNCODE_WEB_SEARCH_API_KEY || '').trim(),
     raw: root,
   };
@@ -850,10 +616,7 @@ export function saveConfig(overlay) {
     if (fs.statSync(dir).isFile()) {
       const existing = fs.readFileSync(dir, 'utf8');
       if (existing.trim().length > 0) {
-        // Append to existing config instead of overwriting — but only for keys
-        // that are NOT already present as top-level lines, so two saveConfig
-        // calls for the same key never produce duplicate keys. Reuse the same
-        // "top-level before any [table] header" rule as setConfigString.
+// Append to existing config instead of overwriting: but only for keys
         const keys = new Set(entries.map(([k]) => k));
         const lines = existing.split(/\r?\n/);
         const seen = new Set();       // top-level keys already in the file
@@ -885,19 +648,7 @@ export function saveConfig(overlay) {
 }
 
 // Persist a top-level string key in config.toml, replacing any previous value.
-// Used by /set-system-prompt. Multi-line values are written as a TOML MULTI-LINE
-// BASIC STRING ("""…"""), which keeps newlines readable and means the editor can
-// round-trip a prompt that contains them. An empty value REMOVES the key, so the
-// built-in prompt takes over again.
-/**
- * Write config.toml atomically.
- *
- * Every writer in this file used to call `fs.writeFileSync` directly, and this file holds the
- * user's providers, model table and permission rules. A process that dies between open and
- * close leaves a truncated file — and a truncated file reads as "no config at all", so the next
- * start silently has none of it. A temp file plus a rename is atomic on both platforms this
- * ships on: a reader sees either the old file or the new one.
- */
+/** Write config.toml atomically. */
 function writeConfigFile(file, text) {
   const tmp = file + '.tmp' + process.pid;
   try {
@@ -919,7 +670,7 @@ export function setConfigString(key, value) {
   let skipping = false;          // inside a multi-line value we are dropping
   let replaced = false;
   const keyRe = new RegExp('^\\s*' + escapeRe(key) + '\\s*=');
-  // Track the index of the first table header — new root-level keys must be
+  // Track the index of the first table header: new root-level keys must be
   // inserted BEFORE any [table] section, or TOML assigns them to the last table.
   let firstTableIdx = -1;
   for (let i = 0; i < lines.length; i++) {
@@ -963,11 +714,6 @@ export function setConfigString(key, value) {
 }
 
 // The Web UI's access token, generated ONCE and persisted to config.toml.
-//
-// It is deliberately not regenerated per launch: the daemon outlives individual
-// sessions, and a token that changed on every restart would invalidate every
-// browser's saved cookie and force a re-login each time — which defeats having a
-// single stable UI. `HNCODE_WEB_TOKEN` overrides for scripted setups.
 export function ensureWebToken() {
   const fromEnv = (process.env.HNCODE_WEB_TOKEN || '').trim();
   if (fromEnv) return fromEnv;
@@ -983,11 +729,6 @@ export function ensureWebToken() {
 // Write a boolean root-level key as a TOML LITERAL (`key = true`), not a string.
 
 // Write a boolean root-level key as a TOML LITERAL (`key = true`), not a string.
-// setConfigString() renders every value as a quoted string, so `true` would land
-// as `"true"` — which reads back as a truthy string rather than a boolean, and
-// would make `key = false` truthy. Reuses setConfigString for the surgery (it
-// already knows how to replace a key in place and where a new root key goes), then
-// rewrites the one line it produced.
 export function setConfigBool(key, value) {
   const file = setConfigString(key, String(!!value));
   let text = fs.readFileSync(file, 'utf8');
@@ -1001,23 +742,11 @@ export function setConfigBool(key, value) {
 
 
 // Render `key = <value>` as TOML. Uses a multi-line basic string when the value
-// contains newlines (readable, and TOML-valid), a plain one otherwise.
-//
-// Layout matters: TOML DISCARDS the newline immediately after `"""`, so the
-// value begins on the following line and the closing `"""` must butt up against
-// the last character. The previous form (""" + \n + body + \n + """) parsed back
-// as `value + '\n'`, and because setConfigString writes back whatever it read,
-// every read→write cycle appended another newline (a system prompt gained a
-// blank line per edit).
-//
-//   key = """
-//   <value, verbatim>
-//   """
 function renderTomlString(key, value) {
   if (value.includes('\n')) {
     // Inside """…""" a backslash must be escaped; quotes are fine unless tripled.
     const body = value.replace(/\\/g, '\\\\').replace(/"""/g, '\\"\\"\\"');
-    // `"""` then a newline (discarded by the parser), then the value, then the
+    // `"""` then a newline, discarded by the parser, then the value, then the
     // closing delimiter on the same line as the value's last line.
     return [`${key} = """`, ...body.split('\n')].join('\n') + '"""';
   }
@@ -1031,14 +760,6 @@ export function addProvider(name, { base_url, api_key, protocol, known, catalog 
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { /* new file */ }
   const lines = text.split(/\r?\n/);
-  // THE EXISTING KEY SURVIVES AN EDIT THAT DID NOT BRING ONE.
-  //
-  // This rewrites the whole `[providers.<name>]` block from the arguments, so a caller that passes
-  // `api_key: undefined` — the window, which only ever reads a MASKED hint and cannot echo the real key —
-  // erased a working credential on any save. That is what "refresh the models and the API key is empty" was:
-  // the refresh saves the provider first, then discovers.
-  //
-  // The block is deleted below, so the old value has to be captured before that happens.
   if (!api_key) {
     const provRe = /^\s*\[providers\.\s*(?:"((?:[^"\\]|\\.)*)"|([^\]]+))\s*\]\s*$/;
     let inside = false;
@@ -1060,9 +781,7 @@ export function addProvider(name, { base_url, api_key, protocol, known, catalog 
       break;
     }
   }
-  // Drop any existing [providers.<name>] block (and its key lines) so it is
-  // replaced rather than duplicated. Accepts the BARE and QUOTED header forms
-  // (this function writes the quoted one) and unescapes before comparing.
+// Drop any existing [providers.<name>] block (and its key lines) so it is
   const unq = (s) => String(s).replace(/\\(.)/g, '$1');
   const provRe = /^\s*\[providers\.\s*(?:"((?:[^"\\]|\\.)*)"|([^\]]+))\s*\]\s*$/;
   const out = [];
@@ -1075,22 +794,15 @@ export function addProvider(name, { base_url, api_key, protocol, known, catalog 
   }
   while (out.length && out[out.length - 1].trim() === '') out.pop();
   out.push('');
-  // Escape backslashes BEFORE quotes (the other order double-escapes), and quote
-  // the table key too. Raw interpolation meant a provider name or URL holding a
-  // backslash or a quote wrote invalid TOML and broke the ENTIRE config file —
-  // every later launch failed until it was repaired by hand.
+// Escape backslashes BEFORE quotes, the other order double-escapes, and quote
   const q = (v) => `"${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
   out.push(`[providers.${q(name)}]`);
   if (base_url) out.push(`base_url = ${q(base_url)}`);
   if (api_key) out.push(`api_key = ${q(api_key)}`);
   if (protocol) out.push(`protocol = ${q(protocol)}`);
-  // `known` records the SOURCE: true = added from the models.dev catalog, false =
-  // a plain endpoint the user typed in. It is written even when false, so the two
-  // cases are distinguishable instead of relying on a missing key.
+// `known` records the SOURCE: true = added from the models.dev catalog, false =
   if (known !== undefined) out.push(`known = ${known ? 'true' : 'false'}`);
-  // `catalog` records WHICH models.dev entry this provider maps to, so a renamed
-  // provider (e.g. "anthropic-work") still resolves the real catalog id. Only
-  // meaningful when `known` is true.
+// `catalog` records WHICH models.dev entry this provider maps to, so a renamed
   if (catalog) out.push(`catalog = ${q(catalog)}`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   writeConfigFile(file, out.join('\n') + '\n', 'utf8');
@@ -1098,8 +810,6 @@ export function addProvider(name, { base_url, api_key, protocol, known, catalog 
 }
 
 // Remove a [providers.<name>] table (and its key lines) from config.toml, plus
-// every [models."<name>/..."] entry that belongs to it — otherwise /model keeps
-// listing the deleted provider's models.
 export function removeProvider(name) {
   const file = hncodeConfigFile();
   let text = '';
@@ -1107,11 +817,7 @@ export function removeProvider(name) {
   const lines = text.split(/\r?\n/);
   const out = [];
   let skipping = false;
-  // Table headers may be BARE (`[providers.p]`) or QUOTED (`[providers."p"]`) —
-  // addProvider now quotes them so a name containing a quote or backslash stays
-  // valid TOML. Match both and unescape before comparing: with the quoted form
-  // the old bare-only regex captured `"p"` (quotes included), `=== name` never
-  // held, and removeProvider silently deleted nothing.
+// Table headers may be BARE (`[providers.p]`) or QUOTED (`[providers."p"]`): 
   const unq = (s) => String(s).replace(/\\(.)/g, '$1');
   const provRe = /^\s*\[providers\.\s*(?:"((?:[^"\\]|\\.)*)"|([^\]]+))\s*\]\s*$/;
   // A models key is `[models."provider/modelId"]`; match the provider prefix.
@@ -1138,16 +844,7 @@ export function removeProvider(name) {
   return file;
 }
 
-/**
- * Remove one provider's stored API key, and nothing else.
- *
- * WHY NOT `removeProvider` + `addProvider`. That pair deletes the provider's block AND every `[models."name/…"]`
- * entry with it — so "clear the key" silently threw away the model list the reader had, which is a different and
- * much larger loss than the one they asked for. This edits the block in place: the `api_key` line goes, everything
- * else in that table stays exactly as it was.
- *
- * A table left with no keys is still valid TOML, and the provider still exists.
- */
+/** Remove one provider's stored API key, and nothing else. */
 export function clearProviderKey(name) {
   const file = hncodeConfigFile();
   let text = '';
@@ -1188,9 +885,6 @@ export function clearProviderKey(name) {
 }
 
 // ---- models: fetch + per-provider pools ----
-// Models are stored per provider as `[models."provider/model"]`, and also
-// mirrored into the provider's own pool at `[providers.NAME].models`. The
-// display name defaults to the model id (edit config.toml to override).
 export function modelKey(provider, modelId) { return `${provider}/${modelId}`; }
 
 // Append a model under a provider (used by the "add model" flow and by the
@@ -1201,21 +895,15 @@ export function addModel(provider, modelId, opts = {}) {
   try { text = fs.readFileSync(file, 'utf8'); } catch {}
   const key = modelKey(provider, modelId);
   if (new RegExp(`^\\s*\\[models\\."${escapeRe(key)}"\\]`, 'm').test(text)) return file; // already there
-  // EVERY interpolated string is escaped. These were written raw, so a model id
-  // (or provider) containing a quote or backslash produced malformed TOML and
-  // the ENTIRE config file stopped parsing — every later launch then failed
-  // until the file was repaired by hand. Provider ids and model ids come from
-  // remote APIs, so they are not trusted input.
+// EVERY interpolated string is escaped. These were written raw, so a model id
   const q = (v) => `"${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
   const lines = [`[models.${q(key)}]`, `provider = ${q(provider)}`, `model = ${q(modelId)}`];
   if (opts.display_name) lines.push(`display_name = ${q(opts.display_name)}`);
   // Persist the context window discovered from /v1/models so resolveConfig can
-  // size the context bar per model (not a global 128k).
+  // size the context bar per model, not a global 128k.
   if (opts.contextLength) lines.push(`context_length = ${Number(opts.contextLength)}`);
   if (opts.maxTokens) lines.push(`max_tokens = ${Number(opts.maxTokens)}`);
-  // Per-model output limit (from models.dev `limit.output`, or a provider's
-  // `max_output_tokens`). Its own key so it is not confused with `max_tokens`,
-  // which some endpoints use for the same thing and others do not.
+// Per-model output limit (from models.dev `limit.output`, or a provider's
   if (opts.maxOutputTokens) lines.push(`max_output_tokens = ${Number(opts.maxOutputTokens)}`);
   if (opts.reasoning !== undefined && opts.reasoning !== null) lines.push(`reasoning = ${opts.reasoning ? 'true' : 'false'}`);
   // Thinking levels, from models.dev `reasoning_options` (or a user's own list).
@@ -1229,10 +917,6 @@ export function addModel(provider, modelId, opts = {}) {
 }
 
 // ---- pricing ----------------------------------------------------------------
-// Four flat keys rather than a nested table, because the TOML writer here is
-// hand-rolled and a nested `[models."k".cost]` table would have to be tracked
-// through three separate writers. Prices are USD per 1M tokens, which is the unit
-// models.dev publishes and the unit the cost readout divides by.
 const COST_KEYS = {
   input: 'cost_input',
   output: 'cost_output',
@@ -1251,16 +935,7 @@ function costLines(cost) {
   return out;
 }
 
-/**
- * Convert a models.dev catalog `cost` object into our shape, USD per 1M tokens.
- *
- * ZERO IS A PRICE. The catalog marks a free model as `{input: 0, output: 0}` — 637
- * entries do — and there is no `free` flag to look for. Treating 0 as "missing" (the
- * `n > 0` test) turned every free model into "no pricing", and the readout then fell
- * through to a guess. So the test is `>= 0` and a zero is carried through as a real
- * price: `usageCost` multiplies out to exactly 0 and the readout shows `$0.00`, which
- * is true for a free service.
- */
+/** Convert a models.dev catalog `cost` object into our shape, USD per 1M tokens. */
 export function costFromCatalog(cost) {
   if (!cost || typeof cost !== 'object') return undefined;
   const pick = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : undefined; };
@@ -1273,24 +948,12 @@ export function costFromCatalog(cost) {
   return Object.values(out).some((v) => v !== undefined) ? out : undefined;
 }
 
-/**
- * A stored model entry's pricing, or null when the model has none.
- *
- * Falls back to the ALREADY-FETCHED models.dev catalog. Every model entry written
- * before pricing existed has no cost keys, and re-adding each provider to backfill
- * them is a migration the user should not have to perform — the catalog that
- * produced the entry in the first place already knows the price. The fallback is
- * free (a Map lookup into a memoized object) and silent: when the catalog has not
- * been fetched this session there is simply no fallback, and the readout says the
- * price is unknown rather than guessing.
- */
+/** A stored model entry's pricing, or null when the model has none. */
 export function modelCost(cfg, modelKeyName) {
   const models = (cfg && cfg.raw && cfg.raw.models) || {};
   const key = modelKeyName || (cfg && cfg.model);
   const entry = models[key] || {};
-  // `>= 0`, like costFromCatalog: a model the user priced at ZERO is priced, and must
-  // `>= 0`, like costFromCatalog: a model the user priced at ZERO is priced, and must
-  // not fall through to the catalog (which would charge it someone else's rate).
+// `>= 0`, like costFromCatalog: a model the user priced at ZERO is priced, and must
   const pick = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : undefined; };
   const stored = {
     input: pick(entry.cost_input ?? entry.costInput),
@@ -1303,33 +966,11 @@ export function modelCost(cfg, modelKeyName) {
 }
 
 // ---- catalog price lookup ----------------------------------------------------
-// A model entry with no price keys of its own: look it up in models.dev by its EXACT
-// provider bucket and model id. That is the whole rule.
-//
-// WHY THERE IS NO GUESSING BEYOND THAT. An unmatched model belongs to a provider
-// models.dev does not list — a local proxy, a company endpoint, someone's free
-// gateway — and there is NO WAY to know what it costs. Earlier versions tried to infer
-// a price from the model id (a `deepseek-` prefix looked like DeepSeek's vendor entry;
-// or the same bare name appearing under other providers, taking the most common rate).
-// That produced a CONFIDENT, WRONG number rather than an honest gap: a FREE local
-// proxy serving `workbuddy/deepseek-v4.1-flash` was billed DeepSeek's official rate,
-// and the status line showed $2.57 for a service that charges nothing.
-//
-// An invented price is worse than a missing one. The readout omits the cost segment
-// entirely when there is no price, which is visibly "unknown"; a wrong number is not
-// detectable at all. A provider that resells under a different name can still be
-// priced, but only by SAYING SO: `catalog = "<models.dev id>"` on the provider.
-//
-// The second lookup is the provider's own id inside the bucket: some endpoints report
-// a model as `deepseek-ai/deepseek-flash` where the catalog keys it as `deepseek-flash`,
-// and taking the last path segment matches that without matching a different model.
 function catalogCostFor(cfg, entry, key) {
   if (!catalogCache) return null;
   const providerName = entry.provider || String(key || '').split('/')[0];
   const prov = ((cfg && cfg.raw && cfg.raw.providers) || {})[providerName] || {};
-  // `catalog` records which models.dev entry a renamed provider maps to, so a gateway
-  // serving a vendor's models under its own name can be priced — because the user
-  // declared the mapping, not because we guessed it from the model's name.
+// `catalog` records which models.dev entry a renamed provider maps to, so a gateway
   const catalogId = prov.catalog || providerName;
   const modelId = entry.model || String(key || '').split('/').slice(1).join('/');
   const bucket = catalogCache[catalogId];
@@ -1340,15 +981,7 @@ function catalogCostFor(cfg, entry, key) {
 }
 
 
-/**
- * USD spent for a token total, given pricing. `usage` is the normalised
- * accumulator shape ({ input, output, cached, cacheWrite }), with `cached` being
- * the part of `input` that was a cache READ — so it is billed at the cache price
- * and the remainder at the input price.
- *
- * Returns null when the model has no pricing: an unknown model must report
- * "unknown", never a made-up $0.00 that reads like "this was free".
- */
+/** USD spent for a token total, given pricing. `usage` is the normalised */
 export function usageCost(usage, cost) {
   if (!usage || !cost) return null;
   const per = (tokens, price) => (Number(tokens) || 0) / 1e6 * (Number(price) || 0);
@@ -1365,22 +998,13 @@ export function usageCost(usage, cost) {
 
 
 // Replace (or create) a single `[models."<key>"]` block. Unlike addModel, which is
-// append-only and a no-op when the key exists, this REWRITES the block so the
-// /model editor can change display name / context / output limits. A key passed as
-// undefined or '' is OMITTED, so clearing a field removes it from the file rather
-// than writing an empty value. Other tables are left untouched.
 export function upsertModel(provider, modelId, opts = {}) {
   const file = hncodeConfigFile();
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { /* new file */ }
   const key = modelKey(provider, modelId);
 
-  // WHAT THE ENTRY ALREADY SAYS, read before it is replaced.
-  //
-  // This function deletes the whole `[models."…"]` block and writes a fresh one, so a field the
-  // caller does not pass is GONE. Editing a model's context window in the settings page quietly
-  // stripped its thinking levels, its reasoning flag and its price — the three things an endpoint
-  // does not report and the catalog is the only source of.
+// WHAT THE ENTRY ALREADY SAYS, read before it is replaced.
   let previous = {};
   try {
     const doc = parse(text);
@@ -1440,29 +1064,8 @@ export function upsertModel(provider, modelId, opts = {}) {
 }
 
 // Replace EVERY `[models."<provider>/*"]` block with the given list, persisting a
-// provider's model set after a refresh. `entries` is an array of
-// { id, display_name, contextLength, maxTokens, maxOutputTokens, reasoning, efforts }.
-// Unlike upsertModel (one key) this is the bulk form: entries the provider no longer
-// offers DISAPPEAR from the file, which is what makes Ctrl+R in /provider a real
-// refresh rather than an in-memory-only illusion that the next launch undoes.
-/**
- * Fill one provider's model table, using the CATALOG as the source of truth.
- *
- * This is the operation /provider performs after a provider is added, and it is the reason an
- * endpoint alone is not enough: `/v1/models` reports ids and little else, while models.dev
- * carries each model's context window, output limit, whether it reasons, WHICH thinking levels
- * it offers, and its price. A model written from the endpoint alone gets a generic context bar,
- * no thinking levels and no cost — which is what the desktop did before this existed.
- *
- * Both sources are merged per model: the endpoint wins on identity, the catalog fills the
- * metadata (and covers the case where the endpoint reports nothing at all).
- */
+/** Fill one provider's model table, using the CATALOG as the source of truth. */
 export async function importProviderModels(provider, { baseUrl, apiKey, protocol, catalogModels } = {}) {
-  // A CALLER THAT CANNOT NAME THE KEY MUST NOT BE TREATED AS HAVING NONE.
-  //
-  // The window only ever reads a MASKED hint of a provider's key — it is on screen, and a shoulder-surfer is a
-  // real reader — so it calls this with an empty string and every refresh authenticated as nobody. The file has
-  // the real key, and this runs in the process that can read it.
   if (!apiKey) {
     try {
       const providers = (resolveConfig().raw || {}).providers || {};
@@ -1493,9 +1096,7 @@ export async function importProviderModels(provider, { baseUrl, apiKey, protocol
   const merged = live.length
     ? live.map((m) => enrich(m.id, m))
     : Object.entries(cat).map(([id, m]) => enrich(id, { id, display: (m && m.name) || id }));
-  // Thinking levels come ONLY from the catalog's reasoning_options. `effortsFromReasoning`
-  // returns null when there is nothing usable, so a model that does not reason gets no
-  // invented levels.
+// Thinking levels come ONLY from the catalog's reasoning_options. `effortsFromReasoning`
   const entries = [];
   for (const m of merged) {
     entries.push({
@@ -1508,14 +1109,7 @@ export async function importProviderModels(provider, { baseUrl, apiKey, protocol
       cost: costFromCatalog(m.cost),
     });
   }
-  // REPLACED, not appended. `addModel` skips an id that is already present, which made a
-  // refresh a no-op: the endpoint's new ids landed, but every model that was already in the
-  // file kept the metadata it was first written with, even when the catalog had corrected it.
-  //
-  // AN EMPTY RESULT IS NOT AN EMPTY CATALOGUE. Discovery fails for a wrong key, a dead endpoint, a 502 from a
-  // gateway — and writing [] over the table deletes every model the provider had, so the picker went blank and
-  // the only way back was a refresh that happened to succeed. Nothing is known about the endpoint from a failed
-  // request, so nothing is written.
+// REPLACED, not appended. `addModel` skips an id that is already present, which made a
   if (!entries.length) {
     return { count: 0, fromCatalog: '', empty: true };
   }
@@ -1571,23 +1165,14 @@ function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); 
 
 
 // Fetch the model list from a provider's API. The base URL is used as given and
-// we append only `/models` (so `https://host/v1` → `https://host/v1/models`).
-// Anthropic sends x-api-key + anthropic-version. Returns [{id, display}] or [].
 export async function fetchModels({ baseUrl, apiKey, protocol, throwOnError = false }) {
   const b = String(baseUrl || '').replace(/\/+$/, '');
   if (!b) {
-    // `throwOnError` makes a failure LOUD instead of an empty list. The model
-    // pickers use the quiet form — "no models" is a normal state there — but a
-    // user who pressed "discover models" and got nothing needs to know whether
-    // the endpoint refused the key or simply has no catalogue.
+// `throwOnError` makes a failure LOUD instead of an empty list. The model
     if (throwOnError) throw new Error('no base URL');
     return [];
   }
-  // ANTHROPIC LISTS ITS MODELS UNDER /v1, like everything else it serves.
-  //
-  // The base URL is used exactly as configured — `https://api.anthropic.com` has no version segment, and
-  // `${b}/models` answered 404 there, so a provider added with that protocol discovered nothing at all. The
-  // same rule the chat endpoint already applies: add /v1 only when the base does not carry a version.
+// ANTHROPIC LISTS ITS MODELS UNDER /v1, like everything else it serves.
   const versioned = protocol === 'anthropic' && !/\/v\d+$/.test(b) ? `${b}/v1` : b;
   const url = `${versioned}/models`;
   const headers = { 'content-type': 'application/json' };
@@ -1611,7 +1196,7 @@ export async function fetchModels({ baseUrl, apiKey, protocol, throwOnError = fa
     return arr.map((m) => ({
       id: String(m.id || m.name || ''),
       display: m.display_name || m.displayName || '',
-      // Capability hints (servers vary in what they expose).
+      // Capability hints, servers vary in what they expose.
       contextLength: m.context_length || m.contextLength || m.context_window || undefined,
       maxTokens: m.max_tokens || undefined,          // NEW: per-model token limit from /v1/models
       maxOutputTokens: m.max_output_tokens || m.maxOutputTokens || undefined,
@@ -1628,29 +1213,12 @@ export async function fetchModels({ baseUrl, apiKey, protocol, throwOnError = fa
   } finally { clearTimeout(timer); }
 }
 
-/**
- * Turn models.dev `reasoning_options` into a level list, or null when there is
- * nothing usable. This is the ONLY source of graded thinking levels — we never
- * derive a grade from the model id.
- *
- * The catalog shape is an array of typed entries:
- *   { type: 'effort',        values: ['low','medium','high'] }  -> use `values`
- *   { type: 'budget_tokens', min: 1024 }                        -> on/off
- *   { type: 'toggle' }                                          -> on/off
- * `none` in an effort list means "off"; it is normalised to 'off' and kept first.
- * A model may declare SEVERAL entries and they are not ordered, so the whole array
- * is scanned and an `effort` list wins over the plain toggle. Returns null (not [])
- * when the model declares no options, so the caller can tell "no catalog data" from
- * "explicitly no reasoning".
- */
+/** Turn models.dev `reasoning_options` into a level list, or null when there is */
 export function effortsFromReasoning(reasoningOptions) {
   const opts = Array.isArray(reasoningOptions) ? reasoningOptions : [];
   let graded = null;
   let toggle = false;
-  // Read every entry before deciding. DeepSeek is what made this necessary: its
-  // catalog data is `[{ type: 'toggle' }, { type: 'effort', values: [low, high,
-  // max] }]`, and returning at the FIRST entry read only the toggle — so a model
-  // with three grades showed a plain off/on and `max` was unreachable.
+// Read every entry before deciding. DeepSeek is what made this necessary: its
   for (const o of opts) {
     if (!o || typeof o !== 'object') continue;
     if (!graded && o.type === 'effort' && Array.isArray(o.values) && o.values.length) {
@@ -1671,22 +1239,10 @@ export function effortsFromReasoning(reasoningOptions) {
 }
 
 // ---- thinking effort capability ----
-// The set of selectable efforts for a model. Honours, in order:
-//   1. an explicit `efforts` list on the model entry — this is what a catalog
-//      install writes (from models.dev `reasoning_options`), and what a user can
-//      also set by hand in config.toml (e.g. to name their own "max"/"xhigh")
-//   2. an explicit `reasoning = false` (model cannot think) -> no control
-//   3. `reasoning = true` with no declared levels -> the plain off/on toggle
-// Returns [] when the model has no thinking control (then /model shows no effort
-// row and /effort reports it is unsupported). Grades are NEVER guessed from the
-// model id: models.dev is the source of truth, and a model it does not know simply
-// gets the on/off toggle rather than an invented level list.
 export function effortOptions(cfg, modelKeyName) {
   const models = (cfg.raw && cfg.raw.models) || {};
   const entry = models[modelKeyName || cfg.model] || {};
-  // 1. A user-declared list wins outright (config.toml `efforts = [...]`), so a
-  //    user can name their own levels (max, xhigh, …) even for a model the catalog
-  //    does not know.
+// 1. A user-declared list wins outright (config.toml `efforts = [..]`), so a
   const declared = Array.isArray(entry.efforts) ? entry.efforts.filter(Boolean).slice() : [];
   const alwaysOn = entry.always_thinking === true || entry.alwaysThinking === true;
   if (declared.length) {
@@ -1697,22 +1253,11 @@ export function effortOptions(cfg, modelKeyName) {
   // 2. An explicit `reasoning = false` / `thinking = false` means no control.
   if (entry.reasoning === false || entry.thinking === false) return [];
   if (alwaysOn) return ['on'];
-  // 3. No declared levels. `reasoning = true` (supported) AND a missing field
-  //    (unknown — e.g. an entry created before the catalog stored efforts) both get
-  //    the plain off/on toggle. Grades are NEVER guessed from the model id: the
-  //    graded list is models.dev's to declare, stored as `efforts` when the provider
-  //    was added from the catalog. An entry with no reasoning field is UNKNOWN, not
-  //    "unsupported", so it must not lose its toggle.
+// 3. No declared levels. `reasoning = true` (supported) AND a missing field
   return withAuto(['off', 'on'], cfg, modelKeyName);
 }
 
-/**
- * Put `auto` right after `off` — the position it occupies in omp's ladder.
- *
- * `auto` is only offered when the model declares at least one grade it can resolve
- * to: with no grades on the ladder there is nothing to choose, so `auto` would be a
- * label for "no grade", which the plain `on` toggle already is.
- */
+/** Put `auto` right after `off`, the position it occupies in omp's ladder. */
 function withAuto(list, cfg, modelKeyName) {
   if (list.includes('auto')) return list;
   if (!autoEffortGrades(cfg, modelKeyName).length) return list;
@@ -1722,11 +1267,6 @@ function withAuto(list, cfg, modelKeyName) {
 }
 
 // THE GRADES A MODEL DECLARES, without the `auto` bookkeeping.
-//
-// The ladder lives in one place — `effortOptions` — but `effortOptions` needs to know
-// whether any grade exists (that is what decides whether `auto` is offered), and
-// `autoEffortGrades` needs the grades themselves. Calling one from the other recursed
-// forever, so the raw list is read here and the two use it separately.
 function declaredGrades(cfg, modelKeyName) {
   const models = (cfg.raw && cfg.raw.models) || {};
   const entry = models[modelKeyName || cfg.model] || {};
@@ -1739,18 +1279,6 @@ function declaredGrades(cfg, modelKeyName) {
 }
 
 // THE `auto` GRADE, RIGHT AFTER `off`.
-//
-// `auto` picks the reasoning budget from the PROMPT ITSELF: a one-line question gets
-// the cheapest grade, an open-ended task gets the most expensive one. omp does the same
-// thing (`packages/coding-agent/src/auto-thinking/classifier.ts`), but it asks a judge
-// model to classify the prompt — one extra round trip before every turn, which is
-// exactly the latency the grade was supposed to reduce.
-//
-// The heuristic below answers the same question without a round trip. It looks at the
-// prompt's SIZE and at the words that mark an open-ended task ("refactor", "设计",
-// "排查", "why", …). A trivial prompt gets `low`, an ordinary one `medium`, a hard one
-// `high`. The thresholds are on the PROMPT, not on the history, so the answer does not
-// drift as the conversation grows.
 const AUTO_EFFORT_LOW = 'low';
 const AUTO_EFFORT_MEDIUM = 'medium';
 const AUTO_EFFORT_HIGH = 'high';
@@ -1769,14 +1297,7 @@ const AUTO_EASY_WORDS = [
   '改个名', '打印', '列出', '查看', '读取', '查找',
 ];
 
-/**
- * The grade `auto` resolves to for this prompt.
- *
- * Returns one of `low` / `medium` / `high`. The prompt is the USER's text — the
- * request being answered — not the whole history: the history grows every turn, so a
- * classifier that read it would grade later turns harder than the first one for no
- * reason.
- */
+/** The grade `auto` resolves to for this prompt. */
 export function autoEffort(promptText, opts = {}) {
   const text = String(promptText || '');
   const n = text.trim().length;
@@ -1787,10 +1308,7 @@ export function autoEffort(promptText, opts = {}) {
   const pick = (want) => {
     if (!grades.length) return '';
     if (grades.includes(want)) return want;
-    // The model does not have that grade: take the nearest one it does have, and
-    // the CHEAPER one when the choice is between two. A session that has only
-    // `low` and `high` must not read "medium" as `high`: that is the expensive
-    // grade, and the whole point of `auto` is to spend less on easy work.
+// The model does not have that grade: take the nearest one it does have, and
     const order = ['low', 'medium', 'high'];
     const at = order.indexOf(want);
     for (let i = at - 1; i >= 0; i--) if (grades.includes(order[i])) return order[i];
@@ -1819,42 +1337,21 @@ export function autoEffortGrades(cfg, modelKeyName) {
 }
 
 // Token budget for a NAMED grade, on a protocol that wants a number rather than a word.
-//
-// The grades the catalog declares are low/medium/high, and a user may also write their own
-// in config.toml (`efforts = ["xhigh"]`). A grade with no entry here has no budget of its
-// own to send, and the old code fell back to 8000 — which silently gave an unknown grade the
-// same strength as `medium`.
-//
-// These numbers are the grade's INTENT, not the wire value. llm.js fits the figure to the
-// request's own `max_tokens` (see anthropicThinking), because this API requires a budget
-// that leaves the reply room to be written: 32000 against a 10000 cap is a guaranteed 400,
-// which is exactly what the old mapping sent for `high` and `max`.
 const EFFORT_BUDGETS = { low: 2000, medium: 8000, high: 16000, max: 32000 };
 
 // Map a chosen effort to the wire value for the active protocol.
-//
-// `on` means "thinking on", NOT "medium". The two are different requests: a model may
-// support a plain toggle without any graded control, in which case there is no grade to
-// send and inventing one (`medium`) can be rejected outright by the provider. `on` therefore
-// sends the protocol's plain enable, or nothing at all.
 export function effortWire(cfg, effort) {
   if (!effort || effort === 'off') return null;
   const named = Object.prototype.hasOwnProperty.call(EFFORT_BUDGETS, effort);
 
   if (cfg.protocol === 'anthropic') {
-    // A BUDGET IS REQUIRED whenever thinking is enabled on this protocol, the plain "on"
-    // toggle included: `{type:'enabled'}` on its own is a 400, not a default. `on` therefore
-    // asks for the neutral grade's figure and llm.js fits it to the request's output cap
-    // (see anthropicThinking), so the intent survives but the number is always legal.
+// A BUDGET IS REQUIRED whenever thinking is enabled on this protocol, the plain "on"
     return named
       ? { thinking: { type: 'enabled', budget_tokens: EFFORT_BUDGETS[effort] } }
       : { thinking: { type: 'enabled', budget_tokens: EFFORT_BUDGETS.medium } };
   }
 
-  // Responses API and the OpenAI-compatible shape both take a GRADE word, and neither has
-  // a value meaning "on". So a named grade passes through, and `on` sends nothing — the
-  // request carries whatever the provider does by default for that model, rather than a
-  // grade the model may not accept.
+// Responses API and the OpenAI-compatible shape both take a GRADE word, and neither has
   if (!named) return {};
   if (cfg.protocol === 'responses') return { reasoning: { effort } };
   return { reasoning_effort: effort };
@@ -1870,17 +1367,11 @@ function toTomlLine(k, v) {
 }
 
 // The bare model id sent to the API. The config KEY is authoritative: it is
-// always "<provider>/<model-id>", so the id is the key minus the provider
-// prefix. The entry's `model` field is only consulted when the key has no
-// provider prefix — older hncode versions wrote corrupt values there (e.g. a
-// different model's id), so it must not override a well-formed key.
 export function bareModelId(provider, key, entry) {
   const e = entry || {};
   const providerName = e.provider || provider || '';
   const k = String(key || '');
-  // The API wants the model id on its own (it may carry a sub-prefix like
-  // "qoder/deepseek-flash"), NOT hncode's provider prefix ("traebuddy/"), so
-  // "<provider>/" is stripped off.
+// The API wants the model id on its own (it may carry a sub-prefix like
   if (providerName && k.startsWith(providerName + '/')) return k.slice(providerName.length + 1);
   // When the key has no provider prefix, an explicit `model` field wins;
   // otherwise the key itself is the id.
@@ -1889,8 +1380,6 @@ export function bareModelId(provider, key, entry) {
 }
 
 // Human-friendly model label for the status line.
-//   1. an explicit `display_name` on the [models.*] entry wins (user's choice)
-//   2. otherwise the bare model id, exactly as configured
 export function modelLabel(cfg) {
   const models = (cfg.raw && cfg.raw.models) || {};
   const entry = models[cfg.model] || {};
@@ -1911,13 +1400,9 @@ export function rememberModel(model) {
   let seenTableHeader = false;
   for (const ln of lines) {
     const isModelLine = /^\s*model\s*=/.test(ln);
-    // A top-level `model = "..."` line lives before any `[table]` header.
-    // Once a table header appears, subsequent `model =` lines are table keys,
-    // not the active model.
+// A top-level `model = ".."` line lives before any `[table]` header.
     if (isModelLine && !seenTableHeader && !replaced) {
-      // SAME ESCAPING AS `q()` ELSEWHERE IN THIS FILE. This escaped only quotes, so a model id
-      // holding a backslash produced `model = "a\b"` — an invalid escape, and the whole config
-      // then failed to parse. Backslashes are doubled FIRST, or the quote escape gets doubled too.
+// SAME ESCAPING AS `q()` ELSEWHERE IN THIS FILE. This escaped only quotes, so a model id
       out.push(`model = "${String(model).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`);
       replaced = true;
       continue;
@@ -1955,15 +1440,6 @@ export function effectiveSnapshot(cfg) {
 }
 
 // Re-resolve a provider's base URL / protocol / API key when the user switches
-// providers at runtime (/provider, /model). The chosen provider's [providers.NAME]
-// sub-table takes precedence (it's the point of switching); env vars set at boot
-// are already baked into `cfg` and only remain in effect when the provider table
-// does not override a given field.
-// Recompute the context window for a given model key. `resolveConfig` picks the
-// window from the model's [models.*] entry (context_length), an env/root
-// override, or the default. resolveProvider / resolveModelArg must reuse the
-// SAME rule when the user switches provider/model mid-session, otherwise the
-// status-bar context gauge (state.ctxMax) keeps the stale previous model's value.
 function contextForModel(cfg, modelName) {
   const root = (cfg && cfg.raw) || {};
   const models = (root.models) || {};
@@ -1991,8 +1467,6 @@ export function resolveProvider(cfg, providerName, innerModel) {
 }
 
 // Switch model, optionally moving to a provider declared via [models.NAME].
-// The returned cfg carries BOTH: `model` is the pool key (what the status line
-// and rememberModel use) and `innerModel` is the bare id sent to the API.
 export function resolveModelArg(cfg, modelName) {
   if (!modelName) return cfg;
   const models = (cfg.raw && cfg.raw.models) || {};
@@ -2004,21 +1478,7 @@ export function resolveModelArg(cfg, modelName) {
   return { ...resolveProvider(cfg, provider, inner), model: modelName, maxContextTokens };
 }
 
-/**
- * Draw ONE key from a provider's key pool, by session id.
- *
- * STABLE, NOT RANDOM. The draw is the id's characters summed into an index, so the same session always
- * gets the same key — across restarts too, since the id is what persists. A random draw would put a
- * session's next request on a different account, and the provider's prefix cache would go cold for no
- * reason anyone can see.
- *
- * SPREAD, NOT SEQUENTIAL. Two sessions started a moment apart land on different keys, which is the point:
- * sequential assignment gives every session the first key until the process has started enough sessions to
- * reach the second one.
- *
- * NO POOL MEANS NO CHANGE. The caller passes `cfg.apiKey` back unchanged, so a session with no pool keeps
- * exactly the key it resolved with.
- */
+/** Draw ONE key from a provider's key pool, by session id. */
 export function pickApiKey(cfg, sessionId) {
   const pool = cfg && Array.isArray(cfg.apiKeyPool) ? cfg.apiKeyPool : null;
   if (!pool || !pool.length) return (cfg && cfg.apiKey) || '';

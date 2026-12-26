@@ -5,13 +5,13 @@
 // `effortWire` had NO test coverage at all, and shipped with two silent substitutions:
 //
 //   * `on` was mapped to the grade `medium`, on every protocol. `on` means "thinking on",
-//     not "medium strength" — the two are different requests, and a model that offers only a
+//     not "medium strength", the two are different requests, and a model that offers only a
 //     plain toggle has no grade to send. The user picked "on" and the tool decided "medium".
 //   * An unrecognised grade fell through to `budget || 8000`, so a user-defined grade such
 //     as `xhigh` became byte-identical to `on` and `medium`. config.toml's own comments
 //     advertise naming your own grades, so this hit the documented feature.
 //
-// Neither produced an error — both produced a DIFFERENT request than the one asked for,
+// Neither produced an error, both produced a DIFFERENT request than the one asked for
 // which is why they survived: nothing raises, and the UI shows the choice the user made.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -44,7 +44,7 @@ test('on never sends a grade on the two protocols that only accept grade words',
 });
 
 test('on sends a legal budget on anthropic, because the field is required', () => {
-  // `thinking: { type: 'enabled' }` WITHOUT `budget_tokens` is a 400, not a default — the
+  // `thinking: { type: 'enabled' }` WITHOUT `budget_tokens` is a 400, not a default, the
   // field is REQUIRED whenever thinking is enabled. An earlier version of this test asserted
   // the bare enable and called it "no invented budget"; it was pinning a request the API
   // rejects, so a user who turned thinking on simply got an error instead of a turn.
@@ -57,7 +57,7 @@ test('on and medium differ where the protocol has a word for "on", and cannot on
   // A grade word protocol can say "on" by OMITTING the field and "medium" by naming it.
   // Anthropic has no way to express "thinking on, strength unspecified": the budget is
   // mandatory, so the neutral figure is the only honest resolution and the two coincide.
-  // The number itself is fitted to the output cap in llm.js — see anthropicThinking.
+  // The number itself is fitted to the output cap in llm.js, see anthropicThinking.
   for (const protocol of ['openai', 'responses']) {
     const c = cfgFor(protocol, { efforts: ['low', 'medium', 'high'] });
     assert.notDeepEqual(effortWire(c, 'on'), effortWire(c, 'medium'),
@@ -94,14 +94,14 @@ test('the offered list is unchanged by this fix', () => {
   // would lose a choice they had.
   //
   // The one exception is `auto`, which this branch deliberately adds right after `off`
-  // (see the next test) — it is a new CHOICE, not a change to an existing one.
+  // (see the next test), it is a new CHOICE, not a change to an existing one.
   assert.deepEqual(effortOptions(cfgFor('openai', { reasoning: false }), 'p/m'), []);
   assert.deepEqual(effortOptions(cfgFor('openai', { always_thinking: true }), 'p/m'), ['on']);
 });
 
 test('`auto` sits right after `off`, where omp puts it', () => {
   // `auto` resolves per request from the prompt's own shape, so it is offered to every
-  // model that has at least one grade to resolve TO — a model with no grades has nothing
+  // model that has at least one grade to resolve TO, a model with no grades has nothing
   // for `auto` to pick, and offering it there would be a dead option.
   assert.deepEqual(effortOptions(cfgFor('openai', { efforts: ['low', 'high'] }), 'p/m'), ['off', 'auto', 'low', 'high']);
   // A model with no declared grades gets the plain off/on toggle: `auto` would be a
@@ -115,7 +115,7 @@ test('every offered value maps to something, so the UI cannot offer a dead optio
   // A choice that produced `{}` on a model WITH declared grades would be a lie in the menu.
   //
   // `auto` is the exception, and deliberately: it is resolved PER REQUEST from the
-  // prompt's shape, so `effortWire` never sees it — the request path turns it into a
+  // prompt's shape, so `effortWire` never sees it, the request path turns it into a
   // concrete grade first (see `resolveEffortGrade` in llm.js). A direct `effortWire`
   // call with `auto` is a caller that skipped that step, and it sends nothing.
   for (const protocol of PROTOCOLS) {
@@ -137,7 +137,7 @@ test('every offered value maps to something, so the UI cannot offer a dead optio
 
 test('a grade outside the declared list is still sendable', () => {
   // `/effort <value>` used to REFUSE anything not in `effortOptions` for the current model. That list is
-  // what a model is KNOWN to accept — from the catalog, or from a user's own `efforts = [...]` — and the
+  // what a model is KNOWN to accept, from the catalog, or from a user's own `efforts = [...]`, and the
   // catalog can lag a model while a proxy or gateway may take grades the entry never recorded. Refusing
   // those made `xhigh` fail on a model that understands it, with no way to try.
   //
@@ -155,7 +155,7 @@ test('a grade outside the declared list is still sendable', () => {
 
 test('a user-defined anthropic grade asks for the neutral budget, not a neighbouring one', () => {
   // config.toml documents `efforts = ["xhigh"]`. There is no honest budget for a grade this
-  // side has never heard of, and the protocol does not accept a bare enable — so the neutral
+  // side has never heard of, and the protocol does not accept a bare enable, so the neutral
   // figure is requested, and llm.js fits it to the output cap. What matters is that it is a
   // number this side CHOSE to mean "unspecified", not one borrowed from `low` or `high`.
   const c = cfgFor('anthropic', { efforts: ['xhigh'] });

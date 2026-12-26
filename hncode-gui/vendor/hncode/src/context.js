@@ -1,9 +1,7 @@
 // Context-window breakdown, shared by the TUI's /context and the headless event stream.
-//
-// It used to live inside tui.js, which meant a GUI talking to the CLI over stdout could show
-// only the total token count and had to ask the agent to run /context as a prompt — a command
-// the prompt path does not dispatch, so the request did nothing. Moving the calculation here
-// lets the CLI attach the breakdown to its `context` event and both front ends read the same
+
+// Shared by the TUI's /context and the headless event stream, so both front ends read the
+// same breakdown.
 // numbers.
 
 import { messageTokens } from './term.js';

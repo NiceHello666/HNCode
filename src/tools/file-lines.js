@@ -1,5 +1,5 @@
-// FileLines tool — reports how many lines a file has. Line count ONLY: it never
-// returns file content (use Read for that). This lets an agent size a file
+// FileLines tool: reports how many lines a file has. Line count ONLY: it never
+// returns file content, use Read for that. This lets an agent size a file
 // cheaply before deciding whether/where to Read it.
 
 import fs from 'node:fs';
@@ -29,7 +29,7 @@ export const spec = {
     const stat = fs.statSync(p);
     if (!stat.isFile()) return `Error: not a file: ${args.path}`;
 
-    // Count LINES only — never the content. Read the file in bounded chunks and
+    // Count LINES only: never the content. Read the file in bounded chunks and
     // count newlines, so a huge file is not pulled wholesale into memory just to
     // answer "how many lines". Any of \r\n, \r, or \n counts as one line break,
     // matching the newline forms Read normalizes.

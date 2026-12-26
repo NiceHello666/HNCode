@@ -17,7 +17,7 @@
 // A FOURTH, SELF-INFLICTED DEFECT SHAPES THE TESTS BELOW.
 // A first fix for (1) decided "the lead" must be the user, filtered the inbox down to messages
 // from non-lead senders, and refused to send TO the lead. That broke the one thing the user
-// wanted — commanding the team — and it was a misreading: `lead` is a ROLE on a real agent
+// wanted, commanding the team, and it was a misreading: `lead` is a ROLE on a real agent
 // record. See "the lead is a rostered member with its own inbox, not the user".
 //
 // ROSTER FACTS THIS FILE RELIES ON (both are the real, documented behaviour):
@@ -44,7 +44,7 @@ const { writeToMailbox } = await import('../src/team/mailbox.js');
  *
  * NEITHER RECRUIT IS THE LEAD. `createTeam` records `leadName: team-lead` and `addMember` gives every recruit
  * the plain `member` role. `leadName` is the box `readLeadInbox` opens, so `lead` here is that NAME, not a
- * member — the two recruits are `teammate` and `other`, and both have real inboxes of their own.
+ * member, the two recruits are `teammate` and `other`, and both have real inboxes of their own.
  */
 function freshTeam(teamName) {
   const r = teamMod.createTeam({ teamName, cwd: process.cwd() });
@@ -68,7 +68,7 @@ function freshTeam(teamName) {
 
 test('the lead name is the wire alias, and recruits are members', () => {
   // `createTeam` records `leadName: team-lead`; `addMember` gives every recruit the plain `member` role.
-  // Promoting the first recruit to lead was tried and reversed — see the note in team.js.
+  // Promoting the first recruit to lead was tried and reversed, see the note in team.js.
   const { teamName, lead, teammate } = freshTeam('leadidentity');
   assert.equal(lead, 'team-lead', 'the lead name is the alias');
   const member = teamMod.findMember(teamName, teammate);
@@ -81,7 +81,7 @@ test('the panel can send to the lead, because the lead is an agent', () => {
   // Commanding the team means instructing its lead. Refusing that made the one message the user
   // most wants to send impossible.
   //
-  // The message lands in the LEAD's own inbox for the lead's own `waitForMail` to pick up — it is
+  // The message lands in the LEAD's own inbox for the lead's own `waitForMail` to pick up, it is
   // deliberately not read back by `readLeadInbox`, which serves the user's session and skips
   // anything carrying the user's own `team-lead` alias. Asserting on the box directly is what
   // distinguishes "delivered to the lead" from "echoed to the sender".
@@ -115,11 +115,11 @@ test('a teammate\'s mail is read whichever name it was addressed under', () => {
 
 test('the user\'s own message to the lead is NOT read back as team mail', () => {
   // The reported symptom: the user sent a short greeting to the lead from the panel and was handed
-  // `<team-inbox>team-lead: <their own words></team-inbox>` on the next turn — their own instruction
+  // `<team-inbox>team-lead: <their own words></team-inbox>` on the next turn, their own instruction
   // presented to the model as though a teammate had sent it.
   //
   // Every send from the panel or `/team msg` is stamped `from: TEAM_LEAD_NAME`, so the alias on a
-  // message means THE USER WROTE IT. That is the filter — not "the lead is the user", which is the
+  // message means THE USER WROTE IT. That is the filter, not "the lead is the user", which is the
   // misreading that once deleted this check.
   const { teamName, lead } = freshTeam('selfsent');
   writeToMailbox(teamName, lead, { from: 'team-lead', text: '你好' });
@@ -160,7 +160,7 @@ test('marking consumes exactly the batch that was handed over', () => {
   teamMod.markLeadInboxRead(teamName, batch);
   assert.equal(teamMod.readLeadInbox(teamName).length, 0, 'consumed');
 
-  // A message arriving AFTER the batch was taken must survive — the same read-then-mark window
+  // A message arriving AFTER the batch was taken must survive, the same read-then-mark window
   // the teammate path guards with `markAllRead(…, ids)`.
   writeToMailbox(teamName, lead, { from: 'NiceHello_02', text: 'second' });
   assert.equal(teamMod.readLeadInbox(teamName).length, 1, 'the later message is still waiting');
@@ -190,7 +190,7 @@ test('an empty inbox renders as an empty string, not a stray heading', () => {
 
 test('the roster reports the lead\'s unread count instead of hiding it', () => {
   // `const unread = isLead ? 0 : …` made the roster claim the lead had nothing waiting while
-  // five messages sat in its inbox — the reading that made the team look dead.
+  // five messages sat in its inbox, the reading that made the team look dead.
   const { teamName, lead } = freshTeam('rosterunread');
   writeToMailbox(teamName, lead, { from: 'NiceHello_02', text: 'a' });
   writeToMailbox(teamName, lead, { from: 'NiceHello_02', text: 'b' });

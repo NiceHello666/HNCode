@@ -5,7 +5,7 @@
 // `renderChatLine` calls `chatIsMine`, and an edit that replaced the `paintChat` block removed `chatIsMine` with
 // it. Nothing said so until a line was sent: the renderer threw a ReferenceError, `sendChat`'s catch swallowed it
 // and showed "the message did not go out", and the line that HAD reached the server appeared nowhere. A function
-// the source no longer contains cannot be found by reading it — this scans for the ones that are called.
+// the source no longer contains cannot be found by reading it, this scans for the ones that are called.
 //
 // Only the names this file's own module declares are checked, and only those called from a renderer that builds
 // the room. A name the page reaches through `window.hncode` is not declared here and is not a failure.

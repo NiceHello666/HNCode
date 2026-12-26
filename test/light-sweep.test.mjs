@@ -4,7 +4,7 @@
 // --------------------
 // Both rows used to run a four-phase colour pulse whose band was HALF THE ROW WIDE. Every character
 // kept the new colour after the band passed, so the phrase swung between orange and yellow and then
-// between orange and red — a slow breathing, not a movement, and the red half read as an error state
+// between orange and red, a slow breathing, not a movement, and the red half read as an error state
 // on a row that only means "working".
 //
 // The replacement is a light that PASSES: it runs left to right, and a character returns to its base
@@ -13,7 +13,7 @@
 // Three numbers are tied together, and getting any one wrong produces an animation that looks
 // plausible and behaves wrongly:
 //
-//   the light width    a quarter of the row, rounded DOWN — 2 characters for `Working...`
+//   the light width    a quarter of the row, rounded DOWN, 2 characters for `Working...`
 //   the light shape    a raised cosine reaching 0 at both ends, so it fades in and out
 //   the light speed    milliseconds PER CHARACTER, chosen so a frame advances exactly one
 //                      character, which is the smoothest a 30fps tick can be
@@ -51,8 +51,8 @@ function covered(n, stepMs = 1) {
 // ---------------------------------------------------------------------------
 
 test('the light is a THIRD of the row, rounded DOWN', () => {
-  // Rounding down is the stated rule. The fraction moved to a third in a498fde — a quarter left gaps
-  // between lit neighbours on short names — and this test kept pinning the OLD width's numbers.
+  // Rounding down is the stated rule. The fraction moved to a third in a498fde, a quarter left gaps
+  // between lit neighbours on short names, and this test kept pinning the OLD width's numbers.
   assert.equal(lightWidth(4), 2, 'four characters -> two');
   assert.equal(lightWidth(10), 3, 'ten characters (Working...) -> three, since floor(10/3) is 3');
   assert.equal(lightWidth(12), 4, 'twelve -> four');
@@ -104,7 +104,7 @@ test('the light advances left to right, never backwards', () => {
     const at = peak(ms);
     // A frame with nothing above the visible threshold carries no information about direction. The
     // light's centre starts and ends OUTSIDE the row, so the first and last few frames are legitimately
-    // dark — and treating "nothing lit" as position 0 would read as a jump back to the start.
+    // dark, and treating "nothing lit" as position 0 would read as a jump back to the start.
     if (at < 0) continue;
     samples++;
     assert.ok(at >= last, `the light moved backwards at ${ms}ms (from ${last} to ${at})`);
@@ -136,15 +136,15 @@ test('a character returns to its base colour after the light passes', () => {
 
 test('the row is dark for the rest, and stays dark however long the row has been up', () => {
   // The rest is not a separate case in the implementation: past the crossing the head travels further
-  // past the row's right edge, where the light is already 0. Pinned because a change to the geometry —
-  // the head curving back, or the row wrapping — would light the rest up.
+  // past the row's right edge, where the light is already 0. Pinned because a change to the geometry
+  // the head curving back, or the row wrapping, would light the rest up.
   //
   // The bound is VISIBLE, not exactly zero: a long row's band is wider than its own half (totalHalf
   // caps at n+2, see the note there), so the far tail of the fade can carry a residual glow of ~0.005
   // on the last character. That is far below what a person sees; the test should reject VISIBLE light,
   // which is the thing it exists to guard.
   for (const n of [4, 12, 40]) {
-    // Sample the rest's own span. Sampling at `crossMs` exactly measures nothing — that is where the
+    // Sample the rest's own span. Sampling at `crossMs` exactly measures nothing, that is where the
     // cycle wraps, so the light is entering again and the leftmost characters are legitimately lit.
     const cross = crossMs(n);
     for (const ms of [cross + 16, cross + REST_MS, cycleMs(n) - STEP_MS]) {
@@ -157,7 +157,7 @@ test('the row is dark for the rest, and stays dark however long the row has been
 });
 
 test('the light leaves the row readable: it is never the whole line', () => {
-  // What must not happen is the WHOLE row lighting up at once — that is a wash, not a light, and it was
+  // What must not happen is the WHOLE row lighting up at once, that is a wash, not a light, and it was
   // the old animation's failure. The extent is the light's own half-width totalHalf (core plus the fade
   // tails, capped at the row plus two), so the bound below accounts for exactly what the geometry draws.
   for (const n of [8, 12, 20, 40]) {
@@ -177,7 +177,7 @@ test('the light leaves the row readable: it is never the whole line', () => {
 
 test('the core of the light is at full brightness, and the shoulders fade', () => {
   // The shape asked for: `floor(n/2)` characters at 1, a cosine down to 0 either side. A ramp across the
-  // whole width — the previous shape — left a single bright point, which is what this replaces.
+  // whole width, the previous shape, left a single bright point, which is what this replaces.
   const n = 20;
   const core = lightWidth(n);
   // Put the light's centre on the middle of the row.
@@ -217,7 +217,7 @@ test('the crossing takes longer on a longer row', () => {
       'the crossing is the cycle minus the rest');
   }
   // The invariant: the crossing is a whole number of STEP_MS steps over `n + 2 * margin` cells. The
-  // margin is `lightMargin(n)` — the light's own half-width (WHICH INCLUDES the fade tails, see
+  // margin is `lightMargin(n)`, the light's own half-width (WHICH INCLUDES the fade tails, see
   // totalHalf) capped at ten, so a long row gets Claude Code's full `width + 20` and a short one
   // reaches its text quickly.
   //
@@ -256,7 +256,7 @@ test('the step is long enough to see', () => {
   // scale divides out: it multiplies how many frames each cell gets, not how many cells are crossed.
   assert.equal(crossMsResting(40) / (SWEEP_TICKS / 10), (40 + 2 * 10) * STEP_MS,
     'a 40-character row uses the full margin');
-  // A SHORT row caps the margin, so it finishes sooner — the light must reach the text quickly.
+  // A SHORT row caps the margin, so it finishes sooner, the light must reach the text quickly.
   assert.ok(crossMsResting(4) / (SWEEP_TICKS / 10) < 1000, 'a 4-character row crosses inside 800ms');
 });
 

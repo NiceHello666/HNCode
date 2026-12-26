@@ -2,17 +2,17 @@
 //
 // WHY THIS EXISTS
 // ---------------
-// A session's lessons — a build command that works, a project convention, a debugging recipe
-// proven twice — usually do nothing for the next session unless someone writes them down. This
+// A session's lessons: a build command that works, a project convention, a debugging recipe
+// proven twice: usually do nothing for the next session unless someone writes them down. This
 // mode watches turn ends and, when a turn did real work, runs one hidden capture turn: the model
 // may write a skill file, add a Memory note, or do nothing.
 //
 // THE CAPTURE TURN IS NOT A USER MESSAGE. Its prompt rides as a system message, which the
-// transcript strips on save — so /undo never counts it and the next session never sees it as
+// transcript strips on save: so /undo never counts it and the next session never sees it as
 // something the person typed.
 //
 // SETTINGS (config.toml): `autolearn` arms the mode, `autolearn_auto_continue` enables the hidden
-// capture turn (off means only the standing guidance in the system prompt), `autolearn_min_tool_calls`
+// capture turn, off means only the standing guidance in the system prompt, `autolearn_min_tool_calls`
 // is the threshold of tool calls a turn must make to count as substantive.
 
 import { skillsDir } from './skills.js';

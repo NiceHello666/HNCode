@@ -1,9 +1,9 @@
-// Session replay (/replay) — play a recorded conversation back, one step at a time.
+// Session replay (/replay): play a recorded conversation back, one step at a time.
 //
 // Why this exists: a session file records WHAT happened but not how long it took or
 // in what ORDER relative to the tools, and reading the raw JSON to understand a run
 // is unpleasant. More importantly, when something went wrong two hours ago, the
-// question is "what did the model see when it made that bad call" — and the answer is
+// question is "what did the model see when it made that bad call": and the answer is
 // the transcript AS IT STOOD at that step, which is not the same as the final
 // transcript.
 //
@@ -11,8 +11,8 @@
 // step reconstructable. It is deliberately read-only: nothing here writes a file or
 // resumes execution. A replay that could act would be a footgun.
 //
-// Steps are the unit the user cares about — a user message, an assistant reply, a
-// tool call, a tool result — not raw JSON entries, because one assistant message can
+// Steps are the unit the user cares about: a user message, an assistant reply, a
+// tool call, a tool result: not raw JSON entries, because one assistant message can
 // carry several tool calls and the interesting question is "which tool ran, in what
 // order".
 
@@ -77,7 +77,7 @@ export function buildSteps(messages) {
 /**
  * The state at step `i`: which prompt is being answered and what has been seen.
  *
- * This is the "as it stood" view — the whole reason to replay rather than scroll.
+ * This is the "as it stood" view: the whole reason to replay rather than scroll.
  */
 export function stateAtStep(steps, i) {
   const list = Array.isArray(steps) ? steps : [];

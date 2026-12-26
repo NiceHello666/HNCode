@@ -1,11 +1,11 @@
-// AskUserQuestion tool — ask the user 1-4 structured multiple-choice questions
+// AskUserQuestion tool: ask the user 1-4 structured multiple-choice questions
 // mid-turn and block until they answer. Mirrors kimi-code's AskUserQuestion:
 // the same input shape, the same duplicate validation, and the same result
 // JSON, so a model trained on either behaves the same.
 //
 // The TUI supplies the actual UI through `ctx.askQuestion` (a function injected
-// by the Agent). When it is absent — headless `-p` mode, a plugin harness, or a
-// client that cannot prompt — the tool FAILS with a message telling the model to
+// by the Agent). When it is absent: headless `-p` mode, a plugin harness, or a
+// client that cannot prompt: the tool FAILS with a message telling the model to
 // ask in plain text instead of silently returning an empty answer, which would
 // look like "the user declined".
 
@@ -122,11 +122,11 @@ export const spec = {
   },
 
   async execute(args, ctx) {
-    // AUTO ("Never Ask") forbids asking by definition — the whole point of the
+    // AUTO ("Never Ask") forbids asking by definition: the whole point of the
     // mode is that the agent decides for itself. Checked FIRST so the model gets
     // a clear instruction back instead of a dialog the user never wanted. The
     // wording mirrors kimi-code's `auto-mode-ask-user-question-deny` policy; the
-    // `Error:` prefix is ours — it is what marks the call as failed to the TUI, so
+    // `Error:` prefix is ours: it is what marks the call as failed to the TUI, so
     // the status bullet turns RED instead of staying green on a refusal.
     if (ctx && ctx.permissionMode === 'auto') {
       return 'Error: AskUserQuestion is disabled while auto permission mode is active. Make a reasonable decision and continue without asking the user.';
@@ -165,8 +165,8 @@ export const spec = {
         options,
         multiSelect: !!(q && q.multi_select),
         // CARRIED THROUGH AS `freeText`, which is the name the dialog reads. Without this the flag stopped at
-        // the tool: the question arrived with no options AND no marker, so the dialog drew the option list —
-        // empty apart from its "Other" row — and the field never opened.
+        // the tool: the question arrived with no options AND no marker, so the dialog drew the option list: 
+        // empty apart from its "Other" row: and the field never opened.
         freeText,
       });
     }
@@ -183,13 +183,13 @@ export const spec = {
     try {
       result = await ctx.askQuestion(questions, ctx);
     } catch (err) {
-      // An aborted turn (Esc / Ctrl-C) is not a dismissal — let the agent see the
+      // An aborted turn (Esc / Ctrl-C) is not a dismissal: let the agent see the
       // interruption instead of a fabricated empty answer.
       if (ctx.signal && ctx.signal.aborted) throw err;
       return `Error: could not ask the user: ${(err && err.message) || String(err)}`;
     }
 
-    // Dismissed (Esc) or nothing answered: kimi's exact semantics — an empty
+    // Dismissed (Esc) or nothing answered: kimi's exact semantics: an empty
     // answers object plus a note telling the model NOT to treat it as consent.
     // A dismissal also drops any note the user had started typing.
     const answers = (result && typeof result === 'object' && result.answers) || null;

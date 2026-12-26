@@ -3,17 +3,17 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // "I made a team and it never answers me." Two independent defects produced exactly that, and
-// neither was visible from the roster — the team looked created and the member looked idle.
+// neither was visible from the roster, the team looked created and the member looked idle.
 //
 //   1. `/team add NAME` called `addMember` itself and THEN called the spawner, which called
 //      `addMember` a second time. For the team's FIRST member that name IS `leadName`, which
 //      `addMember` refuses (`"…" is the lead of this team`). So the spawn returned `failed` and
-//      the member stayed a roster row with `taskId: null` — no agent, nothing reading its inbox.
+//      the member stayed a roster row with `taskId: null`, no agent, nothing reading its inbox.
 //
 //   2. `SendMessage` (and the other nine team tools) return `{ content }`, while every other tool
 //      returns a string. That object was pushed into the `tool` message verbatim, and the next
 //      request was rejected with `missing type field in content item at index 0`. So the agent's
-//      first message DID arrive and the conversation died one message later — a team that says
+//      first message DID arrive and the conversation died one message later, a team that says
 //      hello once and never speaks again.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -31,7 +31,7 @@ const spawn = await import('../src/team/spawn.js');
 const store = await import('../src/team/store.js');
 const mbox = await import('../src/team/mailbox.js');
 
-// Every test here STARTS a real teammate, and a running teammate holds the event loop open — so
+// Every test here STARTS a real teammate, and a running teammate holds the event loop open, so
 // the suite would report all-pass and then exit non-zero, which reads as failure. Stopping them
 // is part of the test, not tidiness.
 test.after(() => {
@@ -79,7 +79,7 @@ test('a later member starts the same way', () => {
 test('spawning a name already on the roster reuses the entry rather than failing', () => {
   // The spawner is reachable from more than one caller, and a caller that has already joined the
   // member must not be the reason it never starts. `/team add` is exactly that caller: it calls
-  // `addMember`, then spawns. The spawner must therefore tolerate a name that is already there —
+  // `addMember`, then spawns. The spawner must therefore tolerate a name that is already there
   // which for the FIRST member it always is, and that name is also the one `addMember` refuses.
   team.createTeam({ teamName: 'reuse', cwd: process.cwd() });
   const joined = team.addMember('reuse', { name: 'Worker', cwd: process.cwd() });
@@ -150,12 +150,12 @@ test('an agent that calls SendMessage reaches the lead', async () => {
 });
 test('an agent replying to the `team-lead` alias reaches the USER', () => {
   // The reply that never arrived. The user's own messages are stamped `from: team-lead`, so a
-  // teammate answering one addresses `to: 'team-lead'` — and the user's session is not a roster
+  // teammate answering one addresses `to: 'team-lead'`, and the user's session is not a roster
   // member, it reads the box NAMED `team-lead` (plus the roster lead's).
   //
   // Two ways this broke: the alias was refused as `no member "team-lead"`, and then, once it was
   // mapped to `leadOf(team)`, it resolved back to the SENDING agent for a team whose only agent
-  // is the lead — `Error: that is you`, so the report the agent had just written was dropped.
+  // is the lead, `Error: that is you`, so the report the agent had just written was dropped.
   return import('../src/tools/team.js').then(async ({ SendMessageSpec }) => {
     const { runAs, makeIdentity } = await import('../src/team/context.js');
 

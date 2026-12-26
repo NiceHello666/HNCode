@@ -1,4 +1,4 @@
-// TTSR — Time Travelling Stream Rules: stop a response that breaks a project rule, tell the
+// TTSR: Time Travelling Stream Rules: stop a response that breaks a project rule, tell the
 // model why, and let it retry the same step.
 //
 // WHY THIS EXISTS
@@ -138,7 +138,7 @@ export class TtsrManager {
   /** Drop the per-source stream buffers; called at the start of every model request. */
   resetBuffers() { this.buffers.clear(); }
 
-  /** True when this rule may fire again (repeat gating). */
+  /** True when this rule may fire again, repeat gating. */
   canTrigger(entry) {
     if (!this.injected.has(entry.rule.name)) return true;
     if (entry.repeatMode === 'always') return true;

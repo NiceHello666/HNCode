@@ -85,7 +85,7 @@ function parsePie(src) {
         warnings.push(`diagram truncated: slice cap (${MAX_NODES}) reached`);
     return slices.length === 0 ? null : { title, slices, showData, warnings };
 }
-/** `"Label" : 42.5` — the label may be unquoted as long as it has no colon. */
+/** `"Label" : 42.5`, the label may be unquoted as long as it has no colon. */
 function parseSlice(st) {
     const chars = [...st];
     const quoted = quoteMask(chars);

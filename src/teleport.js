@@ -1,4 +1,4 @@
-// Session teleport — carry a conversation to another machine or another checkout.
+// Session teleport: carry a conversation to another machine or another checkout.
 //
 // Why not just copy the session file: a session's JSON contains absolute paths (the
 // workspace, every file the tools touched) and the tool arguments that name them. A
@@ -70,7 +70,7 @@ function norm(p) {
  * Walking every string compares the path in its NORMALISED form (forward slashes, no
  * trailing separator), so `D:\old\proj`, `D:/old/proj` and a trailing-slash variant
  * all match, and the REPLACEMENT is written back in the separator style the original
- * string used — a Windows session keeps backslashes, a POSIX one keeps slashes.
+ * string used: a Windows session keeps backslashes, a POSIX one keeps slashes.
  */
 export function rewriteWorkspace(session, from, to) {
   const oldPath = norm(from);
@@ -99,7 +99,7 @@ export function rewriteWorkspace(session, from, to) {
  */
 function replaceInString(text, oldPath, newPath) {
   const normText = norm(text);
-  // The whole-string case is by far the most common (a path ARGUMENT). The tail may
+  // The whole-string case is by far the most common, a path ARGUMENT. The tail may
   // carry a trailing separator the normalisation removed, which is dropped with it:
   // `D:\old\proj\` becomes the new path, not the new path plus a stray slash.
   if (normText === oldPath) return toStyle(newPath);
@@ -112,7 +112,7 @@ function replaceInString(text, oldPath, newPath) {
 //
 // The replacement extends past the matched prefix to the END OF THE PATH TOKEN, and
 // the tail is re-emitted with POSIX separators. Without that, moving a Windows
-// checkout to Linux produced `read /home/me/proj\src\a.js` — the prefix rewritten and
+// checkout to Linux produced `read /home/me/proj\src\a.js`: the prefix rewritten and
 // the rest still using backslashes, which resolves on neither system.
 function replaceByIndex(text, oldPath, newPath) {
   const normText = norm(text);

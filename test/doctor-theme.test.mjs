@@ -4,15 +4,15 @@
 // --------------------
 // `doctor` exists because every failure this project actually hit was visible in the
 // environment beforehand and invisible from the TUI: a session file past the V8 string
-// limit (saving stops working), an unwritable store, an MCP server that never connected,
-// a config with no provider. The checks are therefore tested against a FAKE environment —
-// a temp home and store — so the assertions describe the check's rule, not this machine.
+// limit, saving stops working, an unwritable store, an MCP server that never connected,
+// a config with no provider. The checks are therefore tested against a FAKE environment
+// a temp home and store, so the assertions describe the check's rule, not this machine.
 //
 // `theme` exists because `THEMES` and `setTheme` were already in colors.js with no way to
 // reach them. What matters is that every name in the list is actually loadable, that an
 // unknown name is REFUSED rather than half-applied, and that the derived colours
 // `setTheme` computes (scrollbar shades, the light/dark branch) stay sane for each theme
-// — a theme table entry with a missing field would produce an invalid escape at paint
+//, a theme table entry with a missing field would produce an invalid escape at paint
 // time, which is a corrupted frame rather than an error.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -44,7 +44,7 @@ test('a healthy environment reports no errors', async () => {
     const cfg = { provider: 'p', model: 'm', endpoint: 'https://api.example.com/v1', apiKey: 'k' };
     const results = await runDoctor({ cfg, env: { HOME: home, TERM: 'xterm-256color' }, workspace: home });
     // The DISK check reads the real volume, so a machine that is genuinely low on space
-    // fails this test through no fault of the code — which is exactly what happened. The
+    // fails this test through no fault of the code, which is exactly what happened. The
     // claim here is about the CONFIGURED environment, so the one check that measures the
     // host is excluded and has its own test below.
     const code = results.filter((r) => r.severity === 'error' && r.name !== 'disk space');

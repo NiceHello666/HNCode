@@ -46,7 +46,7 @@ test('normalizeCurrency accepts the spellings a user might type', () => {
 test('parseRate reads BOTH reference APIs field names', () => {
   // frankfurter / ECB shape.
   assert.equal(parseRate({ amount: 1, base: 'USD', rates: { CNY: 6.7034 } }, 'CNY'), 6.7034);
-  // open.er-api.com shape — the one an `rates`-only reader missed.
+  // open.er-api.com shape, the one an `rates`-only reader missed.
   assert.equal(parseRate({ result: 'success', base_code: 'USD', conversion_rates: { CNY: 7.12 } }, 'CNY'), 7.12);
 });
 
@@ -120,7 +120,7 @@ test('an unsupported currency yields no rate instead of a fallback', async () =>
 });
 
 // ---------------------------------------------------------------------------
-// syncRate — the path the status row uses
+// syncRate, the path the status row uses
 // ---------------------------------------------------------------------------
 
 test('syncRate answers from an override or the env with no network', () => {

@@ -7,7 +7,7 @@
 //   stdout.write('\x1b[?2004h\x1b[?1000h\x1b[?1002h\x1b[?1006h');
 //   stdout.write('\x1b[?1003h');
 //
-// A terminal that does not implement one — or accepts it and never sends an event — leaves the
+// A terminal that does not implement one, or accepts it and never sends an event, leaves the
 // application waiting for reports that never arrive. What the user sees is a UI whose KEYBOARD works and
 // whose MOUSE does nothing: clicking, dragging and the wheel are all inert, nothing raises, and there is
 // no error anywhere to explain it. Reported on Windows Terminal under Node 22 but not 24, same terminal
@@ -16,7 +16,7 @@
 //
 // The probe already asked DECRQM about synchronized output, so the mechanism existed; it simply was not
 // pointed at the mouse. `ESC[?<mode>$p` draws `ESC[?<mode>;<status>$y`, and status 0 means "never heard
-// of it" — the one answer that says do not bother.
+// of it", the one answer that says do not bother.
 //
 // The rule that makes this safe to add: an UNANSWERED mode stays `null`, which the caller reads as YES.
 // Silence is not a refusal, and a terminal that ignores DECRQM entirely must keep working exactly as it
@@ -84,7 +84,7 @@ test('status 0 — "not recognised" — disables EACH mode independently', () =>
 });
 
 test('a RESET mode is still a mode the terminal knows', () => {
-  // Status 2 means the mode exists but is currently off. That is not a refusal — enabling it is exactly
+  // Status 2 means the mode exists but is currently off. That is not a refusal, enabling it is exactly
   // what hncode is about to do.
   const caps = capsFor([[1000, 2], [1002, 2], [1003, 2]]);
   assert.equal(caps.mouseClick, true);
@@ -95,7 +95,7 @@ test('a RESET mode is still a mode the terminal knows', () => {
 test('an unanswered mode is UNKNOWN, not refused', () => {
   // The whole reason this is safe: a terminal that ignores DECRQM says nothing, and silence must not
   // turn the mouse off. The assertion is "not false" rather than "is null" so it survives a change of
-  // representation — what matters is that the caller cannot read silence as a refusal.
+  // representation, what matters is that the caller cannot read silence as a refusal.
   const caps = parseProbeReplies('\x1b[?1;2c').found;
   for (const field of ['mouseClick', 'mouseDrag', 'mouseHover']) {
     assert.notEqual(caps[field], false,
@@ -136,7 +136,7 @@ test('the enable decision, transcribed', () => {
 
 test('an unprobed terminal reports no refusal', () => {
   // The value the enable step reads when the probe never answered. `emptyCaps` seeds these as null, and
-  // a null is NOT a refusal — a terminal that ignores DECRQM entirely must keep its mouse working.
+  // a null is NOT a refusal, a terminal that ignores DECRQM entirely must keep its mouse working.
   //
   // Asserted through `terminalCaps()`, which is observable, rather than by reaching into the private
   // `emptyCaps`: the property is about what the caller sees, and that function being private is why a
@@ -164,7 +164,7 @@ test('a refusal survives the merge into the caps object', () => {
 
 test('every mouse query is asked BEFORE the DA1 sentinel', () => {
   // The ordering is what makes "silence = not supported" a sound inference. A terminal answers every
-  // query it RECOGNISES, in order, and the sentinel is last — so a query before it that got no reply
+  // query it RECOGNISES, in order, and the sentinel is last, so a query before it that got no reply
   // is one the terminal does not implement. Asked AFTER the sentinel, silence would carry no
   // information and the inference would be reading tea leaves.
   const sentinel = PROBE_QUERY.lastIndexOf('\x1b[c');
@@ -178,7 +178,7 @@ test('every mouse query is asked BEFORE the DA1 sentinel', () => {
 
 test('silence after a sentinel is a refusal, not an unknown', () => {
   // The inference itself. A terminal that answers the sentinel but says nothing about a mouse mode
-  // does not implement it — and enabling it anyway is what produced a UI whose keyboard worked and
+  // does not implement it, and enabling it anyway is what produced a UI whose keyboard worked and
   // whose mouse did nothing.
   //
   // Driven through `probeTerminal` would need a real TTY; the rule is asserted here as the property it

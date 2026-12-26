@@ -3,14 +3,14 @@
 // WHY THESE ASSERTIONS
 // --------------------
 // The schema is now the single source for four things that used to be written out
-// separately — the UI rows, the accepted keys, the defaults, and the validation — and the
+// separately, the UI rows, the accepted keys, the defaults, and the validation, and the
 // failure mode of a "single source" is that it silently covers LESS than the old
 // per-command handling did. So the tests are about coverage and reconciliation, not about
 // any one row:
 //
 //   * every key the code reads must be declared, or it becomes unreachable from /settings;
 //   * every default must be a STRING, because that is what config.toml holds and what the
-//     setter writes — a boolean default made every toggle render "off" regardless;
+//     setter writes, a boolean default made every toggle render "off" regardless;
 //   * `coerceSetting` must be the only place a value is interpreted, so a target cannot
 //     accept `yes` while another rejects it;
 //   * the tabs must partition the rows, and no tab may render empty.
@@ -39,18 +39,18 @@ test('every config key the code reads is declared in the schema', () => {
     for (const m of text.matchAll(/\bcfg\.raw\.([a-z][a-z0-9_]*)(?![\w(])/g)) found.add(m[1]);
     for (const m of text.matchAll(/root\.([a-z][a-z0-9_]*)(?![\w(])/g)) found.add(m[1]);
   }
-  // Keys that are NOT settings, with the reason each is excluded — an exclusion without a
+  // Keys that are NOT settings, with the reason each is excluded, an exclusion without a
   // reason is how a real setting ends up unreachable.
   const notSettings = new Set([
     'models', 'providers',   // data tables, not scalar settings
     'permissions', 'schedule', // structured maps served by their own commands
     'workspace',             // session state, owned by /move
-    'api_key', 'web_token',  // CREDENTIALS — they must never land on a settings screen
+    'api_key', 'web_token',  // CREDENTIALS, they must never land on a settings screen
     'children',              // a file-tree node property, not config at all
     'cool_mode',             // legacy alias read for backwards compatibility
     'focus_texture',         // declared and deliberately without a row
     'model_paths',           // a data table (path -> {model, provider}), like `models` itself
-    'advisor_model',         // set with /advisor; the schema's model tab would duplicate it
+    'advisor_on',            // toggled with /advisor; the model it uses is secondary_model
   ]);
   const missing = [...found].filter((k) => !SETTING_BY_KEY.has(k) && !notSettings.has(k)).sort();
   assert.deepEqual(missing, [],
@@ -112,7 +112,7 @@ test('the theme default names a theme the program ships', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// coercion — the single validation point
+// coercion, the single validation point
 // ---------------------------------------------------------------------------
 
 test('a bool accepts the spellings people write and nothing else', () => {
@@ -204,7 +204,7 @@ test('changedSettings names only what differs, string-compared', () => {
 test('a prose value is returned whole, not pre-truncated', () => {
   // It used to be cut to forty characters HERE, which made the value unusable downstream:
   // the settings row summarised what it was handed, so it reported "1 line, 41 chars" for a
-  // four-line paragraph — the size of the truncation, not of the text.
+  // four-line paragraph, the size of the truncation, not of the text.
   const long = 'x'.repeat(200);
   assert.equal(displayValue({ raw: { system_prompt: long } }, 'system_prompt'), long);
 

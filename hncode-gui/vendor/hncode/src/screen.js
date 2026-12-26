@@ -12,7 +12,7 @@ import { charWidth as termCharWidth } from './term.js';
  * Comparing whole rows also means a one-character change rewrites the entire row, and any consumer that
  * wants to know "did anything under this rectangle change" has to re-derive it from string offsets.
  *
- * So a frame is a grid. Each cell is two integers — a pooled character id and a pooled style id — which makes
+ * So a frame is a grid. Each cell is two integers: a pooled character id and a pooled style id: which makes
  * a comparison an integer compare and makes a rectangle an index range. That is the same shape dsh-tui uses,
  * and it is what lets an image be handled as a region rather than as a special row.
  */
@@ -251,13 +251,13 @@ export class Screen {
 /**
  * Terminal columns a code point occupies.
  *
- * DELEGATED, not reimplemented. This file used to carry its own small table — wide CJK and
- * emoji, narrow everything else — while `term.js` carried the full Unicode one. Two answers
+ * DELEGATED, not reimplemented. This file used to carry its own small table: wide CJK and
+ * emoji, narrow everything else: while `term.js` carried the full Unicode one. Two answers
  * to the same question disagree the moment either learns something the other has not, and
  * they did: `term.js` measures East Asian AMBIGUOUS glyphs as two columns on a CJK terminal
  * (`↳`, `…`, `↑`), and the screen painter still counted them as one. Every such glyph on a
  * row therefore left a column of the painted grid unused, the LAST column of the row was
- * never reached, and the scrollbar drawn in it vanished for exactly those rows — a rail
+ * never reached, and the scrollbar drawn in it vanished for exactly those rows: a rail
  * broken into pieces.
  */
 export function charWidth(ch) {

@@ -3,7 +3,7 @@
  *
  * `/fork` used `messages.slice()`, which copies the array but not the messages in it, so
  * the fork and its parent shared every message object. Nothing went wrong until the
- * fork edited one — then the parent changed too, in a session the user had already
+ * fork edited one: then the parent changed too, in a session the user had already
  * walked away from. A shallow copy of the message is the minimum; the nested fields are
  * copied as well because a turn writes into them (`toolCalls`, a growing `content`
  * string on a streamed assistant message, the `allLines` of a plugin log).

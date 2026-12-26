@@ -2,8 +2,8 @@
  * TeX → a laid-out box tree, measured in font units.
  *
  * The output of this module is geometric, not pixels: each node knows where it goes relative to its parent
- * and how big it is, so the rasteriser only has to walk the tree once. Sizes follow TeX's rules — a
- * superscript is 0.7 of its base, a sub-subscript 0.5 — because matching them is what makes a formula look
+ * and how big it is, so the rasteriser only has to walk the tree once. Sizes follow TeX's rules: a
+ * superscript is 0.7 of its base, a sub-subscript 0.5: because matching them is what makes a formula look
  * typeset rather than assembled.
  *
  * Scope: the constructs that appear in discussion rather than in a paper. Fractions, roots, sub- and

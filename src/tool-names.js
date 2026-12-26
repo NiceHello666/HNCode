@@ -1,8 +1,8 @@
 // The tool NAME table, and nothing else.
 //
 // `toolNames()` used to answer from `tools/index.js`, which imports all 26 tool implementations to
-// read their `spec.name` — 166 ms of every launch, measured, for a list the context breakdown only
-// counts. The names are stable — a tool's registry entry and this table are kept in step by test —
+// read their `spec.name`: 166 ms of every launch, measured, for a list the context breakdown only
+// counts. The names are stable: a tool's registry entry and this table are kept in step by test: 
 // so the count costs nothing, and the IMPLEMENTATIONS still load exactly where they always did:
 // `tools/index.js` for anything that executes, `tools/goal.js` for the goal store.
 //
@@ -16,7 +16,7 @@ export const TOOL_NAMES = [
   'Git', 'AskUserQuestion', 'Agent', 'AgentSwarm',
   'TaskList', 'TaskOutput', 'TaskStop', 'TaskWait', 'TaskInput',
   'AgentList', 'AgentMessage', 'AgentInterrupt', 'AgentClose',
-  'NotebookEdit', 'Diagnostics', 'LSP', 'Memory', 'Goal', 'Autoresearch',
+  'NotebookEdit', 'Diagnostics', 'LSP', 'Memory', 'FileHistory', 'Goal', 'Autoresearch',
   'ActivateSkill', 'PTC',
   // The team set, exported by tools/team.js as TEAM_TOOL_SPECS.
   'TeamCreate', 'TeamDelete', 'SendMessage', 'TeamTaskCreate', 'TeamTaskUpdate',

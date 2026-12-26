@@ -546,7 +546,7 @@ const ZH = {
 
   'perm.title': '权限',
   // THE NAMES ARE THE TERMINAL'S. `/permissions` offers Ask / Yolo / Auto, and a user who reads
-  // "Yolo" there and "放开" here has no way to know they are the same setting — the window looked
+  // "Yolo" there and "放开" here has no way to know they are the same setting, the window looked
   // like it had a fourth mode. Only the descriptions are translated; the names are the names.
   'perm.ask': 'Ask',
   'perm.askDesc': '每次写文件或执行命令前都问你。',

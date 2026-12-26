@@ -1,18 +1,18 @@
-// Tests for the bootstrap module — the ordering step that makes patching possible.
+// Tests for the bootstrap module, the ordering step that makes patching possible.
 //
 // WHY THIS FILE EXISTS
 // --------------------
 // Symbol patching works by rewriting a target module's source *as it loads*. That
 // makes it entirely order-dependent: import a module first and Node serves it from
 // cache, so the patch is silently skipped and the plugin looks installed while
-// doing nothing. There is no error to notice — the symptom is a wrapper that
+// doing nothing. There is no error to notice, the symptom is a wrapper that
 // never runs. bootstrap.js exists to own that ordering, so the ordering IS its
 // contract and has to be pinned by a test.
 //
 // The other thing pinned here is the failure posture. bootstrap runs before
 // anything else in hncode, so anything it throws stops the CLI from starting. A
 // broken plugin directory, a malformed config or a missing Node API must degrade
-// to "no patches, no plugins" — never to "hncode won't launch".
+// to "no patches, no plugins", never to "hncode won't launch".
 //
 // WHY THESE TESTS SPAWN A CHILD PROCESS
 // -------------------------------------
@@ -20,8 +20,8 @@
 // applies requires importing the patched module *after* the loader is installed,
 // and in a test file every import at the top has already happened by the time
 // the first test runs. The ordering only exists at startup. So each case runs in
-// a fresh `node` with the real bootstrap and the real loader — the same sequence
-// bin/hncode performs — and reports what it observed as JSON on stdout.
+// a fresh `node` with the real bootstrap and the real loader, the same sequence
+// bin/hncode performs, and reports what it observed as JSON on stdout.
 //
 // Nothing is stubbed: real temp directories, real plugin files on disk, the real
 // loader, a real hncode symbol (git.js#isRepo) imported through the patched path.
@@ -85,8 +85,8 @@ const COUNT_ISREPO = [
 // ---------------------------------------------------------------------------
 
 test('a plugin patch reaches a module imported AFTER bootstrap', () => {
-  // The whole point of the module. If bootstrap ran too late — or index.js had
-  // already pulled agent.js/llm.js in — git.js would come from the ESM cache
+  // The whole point of the module. If bootstrap ran too late, or index.js had
+  // already pulled agent.js/llm.js in, git.js would come from the ESM cache
   // unpatched and the count would stay 0 with no error anywhere.
   const dir = pluginDir(COUNT_ISREPO);
   try {
@@ -134,7 +134,7 @@ test('loading plugins is what installs the patch loader, and the loader comes fi
 });
 
 test('an empty plugin directory loads cleanly and still reports its directory', () => {
-  // A user with no plugins must reach the TUI normally — no plugins is a valid
+  // A user with no plugins must reach the TUI normally, no plugins is a valid
   // state, not a failure.
   const dir = tmpDir();
   try {
@@ -225,7 +225,7 @@ test('bootstrap marks plugins loaded, so index.js does not load them a second ti
 test('an unreadable plugin directory degrades to no plugins instead of throwing', () => {
   // Point HNCODE_PLUGINS at a FILE: existsSync passes, so the loader gets as far
   // as readdirSync and fails with ENOTDIR. That is the real shape of this failure
-  // — a path that looks configured and is not a directory.
+  //, a path that looks configured and is not a directory.
   const dir = tmpDir();
   const notADir = path.join(dir, 'afile');
   fs.writeFileSync(notADir, 'x', 'utf8');

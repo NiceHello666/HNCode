@@ -3,11 +3,11 @@
 // THE BUG THIS PINS
 // -----------------
 // `/fork` built the copy with `messages: session.messages.slice()`, which copies the
-// ARRAY but not the messages inside it — so the fork and its parent shared every message
+// ARRAY but not the messages inside it, so the fork and its parent shared every message
 // object. Nothing was wrong at the moment of forking; the fork was a faithful copy, and
 // the file on disk was a separate JSON document. The damage came later, from any write
 // into a message: `/compact` replacing `messages`, `/undo` truncating, a plugin rewriting
-// one. Then the PARENT changed — silently, in a session the user had already left.
+// one. Then the PARENT changed, silently, in a session the user had already left.
 //
 // This drives the real `dispatch`, because `cloneMessageForFork` is module-private and a
 // hand-built copy would not prove the command uses it.

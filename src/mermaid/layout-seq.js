@@ -3,8 +3,8 @@
  *
  * Participants get one column each, with lifelines running the full height and
  * a box repeated at top and bottom. Column gaps are solved from the widest
- * thing that has to fit between any two columns — a message label, a note, a
- * self-message stub — then items stack down the canvas in source order.
+ * thing that has to fit between any two columns: a message label, a note, a
+ * self-message stub: then items stack down the canvas in source order.
  */
 import { Canvas, D, drawTextOverEdges, L, R, U } from './canvas.js';
 import { fitLabel, WRAP_WIDTH } from './labels.js';
@@ -138,7 +138,7 @@ export function layoutSequence(seq) {
     });
     // Activations turn the lifeline into a double line from the activating
     // message's arrow row to the deactivating one's (to the bottom while still
-    // open) — two rails, echoing mermaid's slim activation rectangle. Setting
+    // open): two rails, echoing mermaid's slim activation rectangle. Setting
     // the glyph directly leaves the mask bits for `finalizeMask`, whose
     // double-tee pass resolves message junctions on the run (║ → ╟ ╢ ╫).
     const startRow = (k) => {

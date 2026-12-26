@@ -2,13 +2,13 @@
 //
 // The tool used to hardcode `spawn('pwsh', …)`, which relies on `pwsh` being on
 // PATH. On a Windows box with only the built-in Windows PowerShell that name does
-// not resolve at all, so the spawn failed with ENOENT and the whole tool was dead —
+// not resolve at all, so the spawn failed with ENOENT and the whole tool was dead: 
 // no fallback, and nothing in the message said why. It only ever worked where the
 // user had installed PowerShell 7 and added it to PATH by hand.
 //
 // Mirrors Claude Code's findPowerShell (src/utils/shell/powershellDetection.ts):
 // prefer pwsh (Core 7+), fall back to powershell (Desktop 5.1), and cache the
-// answer — the probe shells out, so it must not run per command.
+// answer: the probe shells out, so it must not run per command.
 //
 // The EDITION matters beyond picking a binary: 7+ supports the pipeline chain
 // operators (`&&`, `||`) and 5.1 does not, so the prompt's syntax guidance depends
@@ -61,7 +61,7 @@ function whichSync(name) {
  * Find a usable shell: pwsh, then the built-in powershell, then (on Windows)
  * cmd.exe as a last resort. Returns { path, name, edition } or null.
  *
- * `edition` drives syntax guidance — see the header. It is inferred from the NAME
+ * `edition` drives syntax guidance: see the header. It is inferred from the NAME
  * rather than by running the binary (a spawn per probe is not worth it, and
  * PowerShell 6, also named `pwsh`, is EOL and not a realistic target, so `pwsh`
  * safely implies 7+). `edition: 'cmd'` means neither PowerShell exists and the
@@ -72,7 +72,7 @@ export function detectShell() {
   // POSIX FIRST, AND ON ITS OWN PATH.
   //
   // The PowerShell probe used to run on EVERY platform, so on Linux or macOS it looked for `pwsh`, then
-  // `powershell`, then `cmd.exe`, found none of them, and reported "install PowerShell 7+" — advice that is wrong on
+  // `powershell`, then `cmd.exe`, found none of them, and reported "install PowerShell 7+": advice that is wrong on
   // a machine whose shell has been there all along. A Unix box is never looking for PowerShell and a Windows box is
   // never looking for bash, so the two branches do not overlap at all.
   if (process.platform !== 'win32') {
@@ -103,8 +103,8 @@ export function detectShell() {
 /**
  * Find a shell, honouring a Windows preference.
  *
- * THE CHOICE EXISTS BECAUSE ONE OF THEM CANNOT FINISH A QUICK COMMAND. Windows PowerShell 2 — what a fresh
- * Windows 7 ships with — never reports a child process as finished: the output arrives in a second, and the
+ * THE CHOICE EXISTS BECAUSE ONE OF THEM CANNOT FINISH A QUICK COMMAND. Windows PowerShell 2: what a fresh
+ * Windows 7 ships with: never reports a child process as finished: the output arrives in a second, and the
  * call sits until its five-minute timer. That is a known Node defect on that combination, fixed by PowerShell
  * 5.1. A machine that cannot upgrade still has cmd.exe, which has no such problem, so the window offers the
  * choice where the choice can matter: on Windows only.
@@ -172,7 +172,7 @@ export function resetShellCache() {
  *
  * `interactive` drops `-NonInteractive`, and that is not cosmetic: PowerShell in non-interactive mode
  * treats stdin as an already-finished stream and closes it, so a child started that way reads EOF
- * immediately and exits — before anything can be written to it. The flag has to come off for
+ * immediately and exits: before anything can be written to it. The flag has to come off for
  * `Bash {interactive: true}` to mean anything.
  */
 export function shellSpawnArgs(command, opts = {}) {

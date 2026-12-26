@@ -6,7 +6,7 @@
 // careful too, which is the wrong default and a state the reader has to remember to undo.
 //
 // WHAT A KEYWORD DOES. It contributes a block of instructions to the system prompt for the turn that
-// contains it, and nothing else. The word stays in the user message exactly as typed — it is not a
+// contains it, and nothing else. The word stays in the user message exactly as typed: it is not a
 // command, and stripping it would make the transcript disagree with what the model received.
 //
 // MATCHING IS DELIBERATE. A keyword only counts as prose: not inside a code span, a fenced block, an
@@ -84,7 +84,7 @@ function blankNonProse(text) {
   const tag = /<[/!]?[A-Za-z][^>\n]*>/g;
   while ((m = tag.exec(s)) !== null) blank(m.index, m.index + m[0].length);
   // A WHOLE ELEMENT, contents included. `<kbd>orchestrate</kbd>` is markup, not prose, and the word between
-  // two tags is as much a label as the tag itself — a reader pasting an HTML snippet must not change the turn
+  // two tags is as much a label as the tag itself: a reader pasting an HTML snippet must not change the turn
   // because a tag happened to sit next to a word.
   const element = /<([A-Za-z][\w-]*)\b[^>\n]*>[\s\S]*?<\/\1\s*>/g;
   while ((m = element.exec(s)) !== null) blank(m.index, m.index + m[0].length);

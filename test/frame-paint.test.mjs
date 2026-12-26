@@ -5,7 +5,7 @@
 // -------------------------------------------
 // `diffFrame` is a DIFFERENTIAL painter: it writes only the rows that changed and
 // assumes nothing else has touched the screen. The frame it compares against is the one
-// it BELIEVES it painted, never the real one — so any disagreement between that belief
+// it BELIEVES it painted, never the real one, so any disagreement between that belief
 // and the terminal is permanent, and shows up as stray characters until something forces
 // a full repaint (re-entering the session, a resize).
 //
@@ -14,7 +14,7 @@
 // (the frame is padded), so writing one fills that column EVERY time, and the next row's
 // first character then wraps to the line below. The frame after that is shifted by a row,
 // and this painter never notices. The reported symptom was a few characters of the last
-// reply stranded on screen — sometimes a lone wide glyph, sometimes a stray `a` or `7` —
+// reply stranded on screen, sometimes a lone wide glyph, sometimes a stray `a` or `7`
 // gone after re-entering the session.
 //
 // So the contract is not "the output string looks right" but "a terminal, played
@@ -33,7 +33,7 @@ const stripAll = (s) => String(s)
   .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '');
 
 /**
- * A terminal with autowrap, a bottom margin that SCROLLS, and — the point of this test —
+ * A terminal with autowrap, a bottom margin that SCROLLS, and, the point of this test
  * a pending-wrap flag that NOTHING clears except a carriage return, a line feed, or a
  * printed character consuming it. That is stricter than any real emulator, which is what
  * makes it a useful adversary.
@@ -160,7 +160,7 @@ function replay(setup, steps) {
 test('a full-width row followed by another row does not spill onto the next line', () => {
   // The minimal case: two frames, the first of which fills the last column. Without the
   // carriage return the second row's first character wraps and the row lands one line
-  // too low — the seed of every larger desync.
+  // too low, the seed of every larger desync.
   const { problems } = replay(
     (st) => { st.chat = [{ role: 'assistant', text: 'first' }]; st.running = false; },
     [
@@ -173,7 +173,7 @@ test('a full-width row followed by another row does not spill onto the next line
 });
 
 test('a streaming CJK reply paints exactly what the frame says', () => {
-  // Wide glyphs, markdown headings and a growing row count — the shape a real reply has,
+  // Wide glyphs, markdown headings and a growing row count, the shape a real reply has
   // and the one the stray characters were reported on.
   const reply = '我来看看这个配置。\n\n## 检查\n- `src/config.js` 里的 provider 列表\n\n'
     + '然后修改它，这是一段比较长的中文说明文字，让行宽接近终端宽度。';

@@ -3,7 +3,7 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // A teammate runs tools that can write files and execute commands. Until now it had exactly two options:
-// be allowed to do anything, or be unable to ask. There was no middle — nothing carried "may I run this?"
+// be allowed to do anything, or be unable to ask. There was no middle: nothing carried "may I run this?"
 // from the member to the person who could answer, and nothing carried the answer back.
 //
 // The protocol is the mailbox, because it is the only channel that already reaches both ends:
@@ -27,7 +27,7 @@ const POLL_MS = 250;
 /**
  * A member asks for permission and BLOCKS until the lead answers.
  *
- * Resolves to `{ approved: false, error }` on refusal and on timeout — never throws, because the caller is
+ * Resolves to `{ approved: false, error }` on refusal and on timeout: never throws, because the caller is
  * mid-turn and an exception here would end a member that merely needed a decision. A timeout is reported
  * as a refusal WITH ITS REASON, so the model is told the difference between "no" and "nobody answered".
  */
@@ -76,7 +76,7 @@ export async function requestPermission({
  * Look for the answer to one request, and CONSUME it.
  *
  * Deleted rather than flagged read: the member polls in a loop, so a response left in the box would
- * authorise its NEXT request too — a decision the person never made.
+ * authorise its NEXT request too: a decision the person never made.
  */
 function findResponse(teamName, memberName, requestId) {
   const box = readMailbox(teamName, memberName);

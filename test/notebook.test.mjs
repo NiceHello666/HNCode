@@ -2,7 +2,7 @@
 //
 // WHY THESE ASSERTIONS
 // --------------------
-// A notebook is not a text file: it carries state that the SOURCE does not represent —
+// A notebook is not a text file: it carries state that the SOURCE does not represent
 // stored outputs, per-cell metadata and tags, cell ids that Jupyter's collaboration keys on,
 // kernel metadata at the top level. The dangerous failure is not "the edit did not work", it
 // is "the edit worked and silently dropped everything else", and that failure is invisible in

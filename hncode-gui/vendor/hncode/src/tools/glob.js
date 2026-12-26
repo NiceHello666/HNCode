@@ -1,4 +1,4 @@
-// Glob tool — mirrors the hncode Glob tool schema & behavior.
+// Glob tool: mirrors the hncode Glob tool schema & behavior.
 // Recursive glob from `path` (default cwd), honoring .gitignore/.ignore/.rgignore
 // unless include_ignored. Returns up to 100 matches sorted most-recent-modified first.
 
@@ -9,7 +9,7 @@ import { walkFilesAsync } from './ignore.js';
 import { globToRegexSource, expandBraces } from './matchers.js';
 
 /**
- * Entries directly inside `dir` — no recursion.
+ * Entries directly inside `dir`: no recursion.
  *
  * This is what a pattern with no separator asks for, and answering it with a full tree walk is how a one-line
  * lookup turned into a 43-second scan of a drive.
@@ -40,7 +40,7 @@ export const spec = {
   },
   async execute(args, ctx) {
     // `pattern` is required, but the model can still omit it. Return an error
-    // string like every other tool instead of throwing — an uncaught throw here
+    // string like every other tool instead of throwing: an uncaught throw here
     // aborts the whole turn.
     if (typeof args.pattern !== 'string' || !args.pattern.trim()) {
       return 'Error: `pattern` is required (e.g. "src/**/*.ts").';
@@ -55,7 +55,7 @@ export const spec = {
     if (!fs.statSync(base).isDirectory()) return `Error: --path is not a directory: ${fromDir}`;
 
 const alts = expandBraces(args.pattern);
-    // Each alt is already anchored (globToRegexSource includes ^ and $), so
+    // Each alt is already anchored, globToRegexSource includes ^ and $, so
     // join them into one anchored alternation. The previous code inferred the
     // anchors by slicing the first/last char off globRegex(), which was fragile:
     // a brace pattern has per-alt anchors that slicing stripped into the wrong
@@ -66,7 +66,7 @@ const alts = expandBraces(args.pattern);
     // HOW DEEP TO WALK IS DECIDED BY THE PATTERN, not by the matcher.
     //
     // `*.java` contains no slash, so it describes entries DIRECTLY inside `path`. Matching it against every
-    // file's basename made it hit the whole subtree — which is why one call over a drive root took 43 seconds and
+    // file's basename made it hit the whole subtree: which is why one call over a drive root took 43 seconds and
     // still reported "no files matched", having walked hundreds of thousands of entries to reject them all.
     //
     // A pattern with a separator (`src/**/*.ts`, `**/*.java`) is asking to descend, and gets the full walk. A bare
@@ -74,7 +74,7 @@ const alts = expandBraces(args.pattern);
     const wantsDeep = alts.some((a) => a.includes('/') || a.includes(path.sep));
     let candidates;
     if (wantsDeep) {
-      // ASYNC: a synchronous walk over a large tree freezes the loop it runs on — no paint, no keystroke, no
+      // ASYNC: a synchronous walk over a large tree freezes the loop it runs on: no paint, no keystroke, no
       // timer, for as long as it takes.
       candidates = await walkFilesAsync(base, {
         includeIgnored: !!args.include_ignored,

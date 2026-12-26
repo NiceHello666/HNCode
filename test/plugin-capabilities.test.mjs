@@ -33,7 +33,7 @@ test('with no host, the calls answer instead of throwing', () => {
   assert.equal(API.getTheme(), null);
   assert.equal(API.setTheme('dark'), false, 'no host to repaint with');
   assert.equal(API.isKeyBound('c-t'), false);
-  // `boundKeys` is a GETTER returning an array, not a method — matching `patchSeams` and
+  // `boundKeys` is a GETTER returning an array, not a method, matching `patchSeams` and
   // `serviceNames`, which are read the same way.
   assert.ok(Array.isArray(API.boundKeys));
   assert.deepEqual(API.boundKeys, []);
@@ -105,7 +105,7 @@ test('setTheme validates, forgets nothing, and forwards a good name', async () =
 test('getTheme passes the host answer through, and is null with no host', async () => {
   let restore = await withHost({ getTheme: () => 'dracula' });
   try { assert.equal(API.getTheme(), 'dracula'); } finally { restore(); }
-  // With a host that has no answer, the value is passed through as-is — the host is the
+  // With a host that has no answer, the value is passed through as-is, the host is the
   // authority, and substituting our own default would hide a host that is misconfigured.
   restore = await withHost({ getTheme: () => undefined });
   try { assert.equal(API.getTheme(), undefined); } finally { restore(); }
@@ -117,7 +117,7 @@ test('getTheme passes the host answer through, and is null with no host', async 
 
 test('subagent control forwards to the registry', async () => {
   // Wired to the REAL registry module, not a stub, so the forwarding path is exercised.
-  // The host mapper renames `agentId` to `id` — the name a plugin reads — so the mapping is
+  // The host mapper renames `agentId` to `id`, the name a plugin reads, so the mapping is
   // copied here exactly as tui.js writes it. A test that called listRuns() directly would
   // be checking the registry and not the contract.
   const { listRuns: rawList } = await import('../src/subagent-control.js');

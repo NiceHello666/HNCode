@@ -2,13 +2,13 @@
 //
 // WHY THIS FILE EXISTS
 // --------------------
-// The two families used to be mutually exclusive — the combination was rejected outright. That
+// The two families used to be mutually exclusive, the combination was rejected outright. That
 // left `replace_all` as the only way to change one of several identical snippets, which changes
 // ALL of them. The case it cannot serve is ordinary: a `return 1;` inside three similar functions,
 // where only the middle one should move.
 //
 // The range narrows WHERE to look; the snippet says WHAT to replace inside it. These tests pin the
-// behaviour that makes that useful, and — more importantly — that the range really does confine
+// behaviour that makes that useful, and, more importantly, that the range really does confine
 // the replacement, since a range that did not would be `replace_all` wearing a disguise.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -160,13 +160,13 @@ test('a range without new_string is still an error', async () => {
 test('a half-given range beside an old_string is IGNORED, not refused', async () => {
   // A caller naturally adds `start_line` from the schema's own wording ("1-based first line to
   // replace") expecting it to help. `old_string` already locates the edit, so the unpaired bound is
-  // a hint that failed to pair — refusing rejected a request that was already complete.
+  // a hint that failed to pair, refusing rejected a request that was already complete.
   const file = threeCopies();
   const ctx = await prepare(file);
   const out = await spec.execute(
     { path: file, start_line: 4, old_string: 'return 1;', new_string: 'return 2;' }, ctx,
   );
-  // 'return 1;' appears three times, so the REAL objection is ambiguity — not the stray bound.
+  // 'return 1;' appears three times, so the REAL objection is ambiguity, not the stray bound.
   assert.doesNotMatch(out, /BOTH start_line and end_line/, 'the stray bound is not the problem');
   assert.match(out, /matched 3 occurrences/, 'the snippet is still judged on its own merits');
 });

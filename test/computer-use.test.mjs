@@ -1,6 +1,6 @@
 // The computer-use plugin's pure parts, pinned.
 //
-// WHY THIS FILE EXISTS: the plugin had NO tests at all — 68KB of tool wiring across a dozen platform files, and
+// WHY THIS FILE EXISTS: the plugin had NO tests at all, 68KB of tool wiring across a dozen platform files, and
 // two real defects sat in it unnoticed. `FmtRect` was defined inside one PowerShell script and called from two
 // others, so `GetElementInfo` and the focus reader failed with "The term 'FmtRect' is not recognized"; and the
 // element parser trusted its input completely, so one stray tab shifted every field and a click landed on the
@@ -29,7 +29,7 @@ test('a well-formed row parses into an element', () => {
 
 test('a row with too many columns is DROPPED, not mis-read', () => {
   // A tab inside a name adds a column and shifts every field after it. Before the column check this parsed as
-  // name="a" x=0 enabled=false — plausible-looking numbers describing a different element.
+  // name="a" x=0 enabled=false, plausible-looking numbers describing a different element.
   const withTab = ['1', '1', 'Text', 'a' + ll + 'b', '', '', '0', '0', '5', '5', 'true', '', ''];
   assert.equal(parseElements(row(withTab)).length, 0);
 });
@@ -75,7 +75,7 @@ test('every tool declares its name once', () => {
 
 test('every platform exposes the window-lifecycle methods', async () => {
   // The tools dispatch by name through `platform.call(method, …)`. A backend missing one of these fails at CALL
-  // time, with the model already halfway through a sequence — so the exports are checked here instead.
+  // time, with the model already halfway through a sequence, so the exports are checked here instead.
   for (const mod of ['windows', 'macos', 'linux']) {
     const m = await import(`../plugins/computer-use/platform/${mod}.js`);
     for (const fn of ['getWindowInfo', 'setWindowState', 'waitForWindow']) {

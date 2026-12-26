@@ -1,11 +1,11 @@
 // System-prompt presets for /set-system-prompt.
 //
 // Two independent axes, combined at apply time:
-//   FAMILY — HOW to word the prompt. Model families genuinely differ: Claude
+//   FAMILY: HOW to word the prompt. Model families genuinely differ: Claude
 //            follows tagged structure and literal examples best, GPT-family models
 //            prefer short numbered imperatives, small/quantized local models lose
 //            the middle of long prompts and need terse front-loaded rules.
-//   TASK   — WHAT the prompt is optimized for. A debugging session and a
+//   TASK: WHAT the prompt is optimized for. A debugging session and a
 //            from-scratch build want different defaults about editing and reporting.
 //
 // Combining them means 8 + 6 hand-written pieces instead of 48, while still giving
@@ -19,7 +19,7 @@
 
 // ---- Axis 1: model families (style) ----------------------------------------
 // `style(text)` returns the body: the shared rules, worded the way this family
-// reads best. Keeping the rule SET identical across families is deliberate — only
+// reads best. Keeping the rule SET identical across families is deliberate: only
 // the packaging changes, so behaviour does not silently differ per family.
 const head = (family) => `You are hncode, a coding agent in the user's terminal (${family} profile).`;
 
@@ -51,16 +51,16 @@ const RULES = {
   ],
   // Reasoning wording is PER FAMILY, not shared, because the vendors' own
   // documented mechanisms differ sharply (all verified against their docs):
-  //   DeepSeek — CoT comes back in a separate `reasoning_content` API FIELD, sibling
+  //   DeepSeek: CoT comes back in a separate `reasoning_content` API FIELD, sibling
   //              to `content`; control is {"thinking":{"type":"enabled"}} plus
   //              `reasoning_effort`. Thinking is ON by default. Asking for a
   //              thinking tag would request what the model already emits elsewhere.
-  //   Qwen3    — real tags, but the CHAT TEMPLATE inserts the opening one; the docs
+  //   Qwen3: real tags, but the CHAT TEMPLATE inserts the opening one; the docs
   //              say output "may contain only the closing tag". Telling the model
   //              to always emit both can produce a duplicate opening tag.
-  //   OpenAI   — no tag at all: `reasoning_effort` / `verbosity` parameters, and
+  //   OpenAI: no tag at all: `reasoning_effort` / `verbosity` parameters, and
   //              `type:"reasoning"` response items. In-text tags are our convention.
-  //   Claude   — extended thinking is a `thinking` API parameter with a token
+  //   Claude: extended thinking is a `thinking` API parameter with a token
   //              budget, not a tag. (docs.claude.com is region-blocked here, so this
   //              is stated from the API shape, not quoted from a vendor page.)
   // Our client (llm.js) renders all of these into the same "thinking…" block, so
@@ -157,7 +157,7 @@ ${bullets(RULES.finishing)}
     label: 'Claude',
     sub: 'tagged sections + a worked example (evidence: partial — docs blocked here)',
     // EVIDENCE: partial. Anthropic documents extended thinking as a `thinking` API
-    // parameter with a token budget, not a text tag — that part is reflected in the
+    // parameter with a token budget, not a text tag: that part is reflected in the
     // reasoning rule. The tagged-section + worked-example SHAPE could NOT be
     // verified: docs.claude.com serves only a marketing shell from this network (no
     // page body). Treat the shape as a reasonable default, not a quoted spec.
@@ -200,12 +200,12 @@ narrower than 20 columns.
     // prompt skeleton (Role / Instructions / Reasoning Steps / Output Format /
     // Examples) and stresses directness; the Codex guide's style rules ask for very
     // concise, grouped instructions ordered general -> specific. Hence numbered
-    // imperatives. Reasoning is NOT a text tag for this family — the guide uses
+    // imperatives. Reasoning is NOT a text tag for this family: the guide uses
     // `reasoning_effort` / `verbosity` parameters and separate reasoning response
-    // items — so the reasoning rule here asks only for a clean answer.
+    // items: so the reasoning rule here asks only for a clean answer.
     // ORDER IS THE INSTRUCTION. GPT-family models weight the start and end of a prompt hardest,
-    // so the rules that lose work if ignored — reading before editing, and not destroying an
-    // unverified claim — sit at those two ends rather than in the middle of a flat list.
+    // so the rules that lose work if ignored: reading before editing, and not destroying an
+    // unverified claim: sit at those two ends rather than in the middle of a flat list.
     build: () => `${head('GPT')}
 
 Work inside the workspace using the tools provided.
@@ -228,11 +228,11 @@ Verification is the last step of every task, not an optional one: run something 
     id: 'deepseek',
     label: 'DeepSeek',
     sub: 'rules stated with their reason (evidence: DeepSeek API docs, thinking mode)',
-    // EVIDENCE: DeepSeek API docs (thinking_mode + tool_calls). Two documented facts
+    // EVIDENCE: DeepSeek API docs, thinking_mode + tool_calls. Two documented facts
     // drive this preset:
     //   1. CoT is returned in a separate `reasoning_content` field, sibling to
     //      `content`, and thinking is ON by default (effort high). So the reasoning
-    //      rule must NOT ask for a tag — the model already emits it elsewhere.
+    //      rule must NOT ask for a tag: the model already emits it elsewhere.
     //   2. With `tools` present, `reasoning_content` MUST be echoed back on every
     //      subsequent request or the API returns 400. That is handled by our client,
     //      not the prompt, but it is why this preset does not fight the native
@@ -301,7 +301,7 @@ Running the narrowest failing check first is what turns a plausible diff into a 
     // The decisive documented fact: Qwen3's chat template INSERTS the opening
     // reasoning tag itself, and the docs state output "may contain only the closing
     // tag without an explicit opening tag". So this preset must NOT tell the model to
-    // emit both — doing so invites a duplicate opening tag. It also documents the
+    // emit both: doing so invites a duplicate opening tag. It also documents the
     // /no_think soft switch, which the reasoning rule uses.
     // Qwen also recommends Hermes-style tool calling and supports parallel calls.
     build: () => `${head('Qwen')}
@@ -318,7 +318,7 @@ ${bullets(RULES.research)}
 ${bullets([
     // Qwen3's own chat template inserts the OPENING reasoning tag; the model only
     // writes the closing one. (Qwen docs: output "may contain only </...> without an
-    // explicit opening tag".) So we must NOT tell it to emit both — that invites a
+    // explicit opening tag".) So we must NOT tell it to emit both: that invites a
     // duplicate opening tag. We only ask for the close, plus a clean answer.
     'Close your reasoning block before the answer begins. Do not repeat the reasoning in the answer.',
     'Do not add an opening reasoning tag yourself — it is already provided.',
@@ -353,7 +353,7 @@ Verified: all 24 parser cases pass. Not checked: the empty-input path, which has
 // Appended to the family body as its own section. Kept short: the family part
 // already carries the shared behaviour rules.
 //
-// `label` is deliberately SHORT (≤9 chars) — it becomes a grid column header, and
+// `label` is deliberately SHORT (≤9 chars): it becomes a grid column header, and
 // the grid runs 6 columns wide. `full` carries the readable name for the
 // description line under the grid.
 export const TASKS = [
@@ -494,7 +494,7 @@ Prefer one case that would have caught the bug over several that restate the hap
 
 // Build the full prompt for a (family, task) pair. Returns '' for unknown ids so
 // callers can fall back rather than write a half-formed prompt. A family whose
-// build() throws or yields nothing also returns '' — better an empty editor than
+// build() throws or yields nothing also returns '': better an empty editor than
 // a half-written system prompt saved over the user's own.
 export function buildPreset(familyId, taskId) {
   const fam = FAMILIES.find((f) => f.id === familyId);

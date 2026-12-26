@@ -1,8 +1,8 @@
 // HNCode GUI renderer.
 //
 // The message list is built from two sources and they are kept strictly apart:
-//   1. history — read from the session JSON when a session is opened
-//   2. live — events from a running `hncode --output-format stream-json` child
+//   1. history, read from the session JSON when a session is opened
+//   2. live, events from a running `hncode --output-format stream-json` child
 // A turn appends to the LIVE list; when it ends, the history is re-read so the two never
 // disagree about what was saved.
 
@@ -11,17 +11,17 @@ import { t, setLang, getLang } from './i18n.js';
 //
 // Two hard-coded paths have both failed in the field: `../../src/…` only resolves in a checkout,
 // and `../node_modules/@hncode/hncode/src/…` only resolves when the installed package has the
-// module — which is how the window loaded a WEEK-OLD snapshot that lacked a new file and died at
+// module, which is how the window loaded a WEEK-OLD snapshot that lacked a new file and died at
 // import, taking every binding with it (the HTML and CSS still drew; nothing worked).
 //
 // `cli-module.js` answers the same question for all of them: the checkout's `src/` FIRST (what the
-// developer is editing), then the VENDORED copy inside this package (what an installer ships).
+// developer is editing), then the VENDORED copy inside this package, what an installer ships.
 // NUMBER AND TIME FORMATTING COMES FROM THE CLI's own module, so a token count cannot read
 // two ways in the terminal and the window. The local copies this replaces disagreed with it:
 // 999999 printed as "1000.0k", which is a unit that does not exist.
 import { fmtTokens } from './cli-module.js?format';
 // THE FINISHED-LIST RULE COMES FROM THE TERMINAL: a saved session whose todos are all done
-// shows no panel, there or here — the same predicate, not two opinions about what "over" means.
+// shows no panel, there or here, the same predicate, not two opinions about what "over" means.
 import { todosAllComplete } from './cli-module.js?panels';
 // THE STATUS SENTENCE IS THE TERMINAL'S, not a second spelling of it: the same function builds
 // it for both front ends, so the figures, their order and the words around them cannot drift.
@@ -38,7 +38,7 @@ import { createProviderPane } from './providers.js';
 const $ = (sel) => document.querySelector(sel);
 // UNHANDLED REJECTION GUARD.
 //
-// Two dozen click handlers await an IPC call, and `invoke` rejects when the handler throws —
+// Two dozen click handlers await an IPC call, and `invoke` rejects when the handler throws
 // a settings write that cannot reach the disk, a dialog the main process could not open. Without
 // a sink those became unhandled rejections: the click did nothing and the console kept a stack
 // nobody reads. The specific handlers that can act on the failure catch it themselves; this is
@@ -53,7 +53,7 @@ window.addEventListener('unhandledrejection', (e) => {
 //
 // A throw inside a click handler reaches the console and nowhere else. The specific handlers
 // that can do something about a failure catch it; this says so on screen for the rest, and
-// leaves the page running — the terminal keeps going through the same class of fault.
+// leaves the page running, the terminal keeps going through the same class of fault.
 window.addEventListener('error', (e) => {
   if (!e || !e.message) return;   // a resource that failed to load, not a fault
   const msg = (e && e.message) || String((e && e.error) || '');
@@ -169,7 +169,7 @@ function applyLang(lang) {
   try { setStatusLang(lang); } catch { /* the module is optional to the window */ }
   document.documentElement.lang = lang;
   // A BUTTON'S ICON SURVIVES THE TRANSLATION. `textContent` replaces every child, so a button that carries an
-  // SVG as well as a word lost its icon the first time a language was applied — the rail had seven icons in the
+  // SVG as well as a word lost its icon the first time a language was applied, the rail had seven icons in the
   // markup and none on screen. The label goes into the text node that is not the icon.
   document.querySelectorAll('[data-i18n]').forEach((n) => {
     const icon = n.querySelector('svg');
@@ -182,7 +182,7 @@ function applyLang(lang) {
   document.querySelectorAll('[data-i18n-ph]').forEach((n) => { n.placeholder = t(n.dataset.i18nPh); });
   document.querySelectorAll('[title][data-i18n-title]').forEach((n) => { n.title = t(n.dataset.i18nTitle); });
   $('#langSegment').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.value === lang));
-  // THE PANE NAMES JUST CHANGED, so a filter that was matching the old ones has to run again —
+  // THE PANE NAMES JUST CHANGED, so a filter that was matching the old ones has to run again
   // otherwise a search typed in English keeps hiding panes after a switch to Chinese.
   const ss = $('#settingsSearch');
   if (ss && ss.value) ss.dispatchEvent(new Event('input', { bubbles: true }));
@@ -199,16 +199,16 @@ function applyLang(lang) {
   renderMessages();
   renderModelChip();
   // THE SLASH COMMANDS ARE FETCHED, NOT TRANSLATED HERE. Each description is resolved in the main
-  // process from the CLI's own `cmd.*` table, so a switch has to ask for the list again — the copy
+  // process from the CLI's own `cmd.*` table, so a switch has to ask for the list again, the copy
   // this window holds was built under the previous language.
   window.hncode.commands.list()
     .then((list) => { state.commands = list; updateCommandPanel(); })
     .catch(() => { /* the next `/` will ask again */ });
   // THE GREETING IS A MESSAGE TOO. It is drawn once when the new-session pane comes up, so a
-  // language switch left one line of the interface in the previous language — the most prominent
+  // language switch left one line of the interface in the previous language, the most prominent
   // one, in the middle of an otherwise translated window.
   if ($('#newPane') && !$('#newPane').hidden) typeGreeting();
-  // THE TOOLBAR TOOLTIPS ARE SENTENCES TOO, and their text depends on which control is on — so they are
+  // THE TOOLBAR TOOLTIPS ARE SENTENCES TOO, and their text depends on which control is on, so they are
   // rewritten here rather than left in whichever language they were first painted in.
   paintSortToggle();
   paintArchiveToggle();
@@ -225,7 +225,7 @@ function resolvedTheme() {
 }
 
 // THE FULL SET the terminal ships, not just light/dark. `auto` still resolves against the OS,
-// and a named theme is applied as-is — the palette blocks in style.css carry the same colours
+// and a named theme is applied as-is, the palette blocks in style.css carry the same colours
 // the terminal uses for each name.
 const THEMES = new Set(['auto', 'light', 'dark', 'nord', 'dracula', 'gruvbox', 'mono',
   'catppuccin', 'tokyo', 'solar', 'rose']);
@@ -248,7 +248,7 @@ function applyTheme(theme) {
  * Point the whole interface at a font family.
  *
  * `--font` is what every rule in style.css already reads, so overwriting it on the root element
- * restyles the window in one assignment — there is no second place to keep in step.
+ * restyles the window in one assignment, there is no second place to keep in step.
  *
  * The value is a CSS font-family LIST and is used as written, which is what makes "Noto Sans SC,
  * sans-serif" work; it is NOT escaped or quoted here, because an author writing a list expects the
@@ -316,7 +316,7 @@ function formatTimestamp(ts) {
  * A shape per tool, so a column of cards can be scanned without reading.
  *
  * ONE SET: every path is drawn on the same 14-unit grid with the same 1.3 stroke and round caps, because a set
- * that mixes weights reads as several sets stacked on a column. The paths are deliberately simple — an icon on a
+ * that mixes weights reads as several sets stacked on a column. The paths are deliberately simple, an icon on a
  * 34px row has about fourteen pixels to say one thing, and a detailed drawing says nothing at that size.
  *
  * A TOOL WITH NO ENTRY GETS THE WRENCH. It is the honest answer: something ran, and the reader is about to read
@@ -388,7 +388,7 @@ const TOOL_VERB = {
 /** A tool name to a short verb and the file/short argument it touched. */
 function toolLabel(name, args) {
   // AN UNRECOGNISED TOOL SAYS ITS OWN NAME. The fallback used to be a generic "tool" for everything not in the
-  // table, so a plugin's or an MCP server's call read as "tool <argument>" — the reader could not tell which
+  // table, so a plugin's or an MCP server's call read as "tool <argument>", the reader could not tell which
   // tool ran, and the argument alone names nothing. The name is what identifies the call.
   const known = Object.prototype.hasOwnProperty.call(TOOL_VERB, name);
   const verb = known ? t(TOOL_VERB[name]) : String(name || t('tool.other'));
@@ -442,7 +442,7 @@ function parseDiff(text) {
  *
  * A machine with thousands of sessions cannot hand all of them to the DOM at launch: building
  * every row is what made startup stall. Fifty are drawn, and scrolling to the bottom appends
- * the next fifty — the list is sorted newest-first, so the ones anyone wants are already there.
+ * the next fifty, the list is sorted newest-first, so the ones anyone wants are already there.
  */
 const SESSIONS_PER_PAGE = 50;
 
@@ -451,7 +451,7 @@ const SESSIONS_PER_PAGE = 50;
  *
  * CACHED PER WORKSPACE with a short TTL: a probe is a subprocess, and forty sessions in one repo
  * must not spawn forty `git rev-parse` runs. The cache lives across rebuilds because the rail
- * rebuilds often and the branch rarely changes mid-window. Empty is cached too — a folder without
+ * rebuilds often and the branch rarely changes mid-window. Empty is cached too, a folder without
  * git must not retry on every rebuild.
  */
 const branchCache = new Map();   // workspace -> { branch, stats, at }
@@ -461,7 +461,7 @@ const BRANCH_TTL_MS = 60_000;
  * The git summary for one workspace: branch name plus +N/-N against the default branch.
  *
  * THE DIFF STAT IS THE CODEX branch_summary.rs GitBranchDiffStats: merge-base HEAD against a
- * verified default-branch ref, then `diff --numstat` over that range. Committed changes only —
+ * verified default-branch ref, then `diff --numstat` over that range. Committed changes only
  * the dirty worktree is the thing being worked on right now, not a fact about the branch, and
  * codex ignores it for the same reason. All probes best-effort: no git, no default branch, or
  * a failed command answers an empty summary and the row simply shows less.
@@ -486,7 +486,7 @@ function gitStats(ws) {
   }).catch(() => { /* best-effort stays absent */ });
 }
 
-/** Put (or update) the +N/-N span on one row's meta line. Two coloured children — one per count. */
+/** Put (or update) the +N/-N span on one row's meta line. Two coloured children, one per count. */
 function paintStats(row, value) {
   const meta = row.querySelector('.session-meta');
   if (!meta) return;
@@ -542,7 +542,7 @@ function sessionBranch(s) {
  *
  * LOADED FROM THE SERVER, not from this window's memory: the rail lists sessions that are not
  * open, and their transcript lives on disk. The read is the same one opening a session does, but
- * only the reader's own prompts are kept — a preview of system rows or harness text is noise.
+ * only the reader's own prompts are kept, a preview of system rows or harness text is noise.
  */
 /** The codex expanded_detail_line: a dim "Label:" and the value on one row. */
 function detailLine(label, value) {
@@ -568,10 +568,10 @@ async function loadTranscriptPreview(s, box) {
     detail.appendChild(detailLine(t('sessions.detailBranch'), sessionBranch(s) || '-'));
     box.appendChild(detail);
     // THE CONVERSATION PREVIEW, the codex render_conversation_preview_lines shape: the newest
-    // few lines of the DIALOGUE, whoever said them — user and assistant alternate, because the
+    // few lines of the DIALOGUE, whoever said them, user and assistant alternate, because the
     // question AND the answer are both what the reader skims to recognise the conversation.
     // The old preview kept only user prompts, which answered "what did I ask" but not "what
-    // did it do about it" — two conversations can share the questions.
+    // did it do about it", two conversations can share the questions.
     const msgs = (full && Array.isArray(full.messages)) ? full.messages : [];
     const lines = [];
     for (let i = msgs.length - 1; i >= 0 && lines.length < 6; i--) {
@@ -614,11 +614,11 @@ function sessionRow(s) {
   const row = el('div', 'session' + (s.id === state.currentId ? ' active' : '')
     + (live && live.active ? ' running' : ''));
   row.setAttribute('role', 'option');
-  // The row carries its id so a later pass — the minute ticker that keeps the age labels true —
+  // The row carries its id so a later pass, the minute ticker that keeps the age labels true
   // can find the session it belongs to without a parallel array that can drift out of order.
   row.dataset.sessionId = s.id;
   // THE ROW SAYS ITS FULL TITLE ON HOVER. The rail narrows the text to one line, so a long title is
-  // unreadable there — and an active row already owns `title` for the running marker, so the two
+  // unreadable there, and an active row already owns `title` for the running marker, so the two
   // are combined rather than one silently replacing the other. The model joins them: with dozens
   // of conversations, "which one ran on that model" is a question the row cannot answer in its
   // three lines and the tooltip can.
@@ -634,7 +634,7 @@ function sessionRow(s) {
   const sub = s.preview && s.preview !== s.title ? s.preview : '';
   if (sub) row.appendChild(el('div', 'session-preview', sub));
   // WHY THIS ROW MATCHED. The rail searches the folder as well as the title, so a search for a
-  // project name returns rows whose visible text says nothing about it — the reader sees a list of
+  // project name returns rows whose visible text says nothing about it, the reader sees a list of
   // unrelated titles and cannot tell what the filter did.
   const q = ($('#searchInput') && $('#searchInput').value || '').trim().toLowerCase();
   if (q && s.workspace && !String(s.title || '').toLowerCase().includes(q)
@@ -643,7 +643,7 @@ function sessionRow(s) {
     row.appendChild(el('div', 'session-why', folder));
   }
   // META, THE CODEX FOOTER SHAPE (render_footer_lines): the sort key's own time, then the branch.
-  // The FOLDER IS GONE FROM THE ROW — the group heading above the block already names it, and
+  // The FOLDER IS GONE FROM THE ROW, the group heading above the block already names it, and
   // repeating the path on every row was a column of the same word. Always drawn, even when the
   // branch is absent: a row with no branch says "无分支"/"no branch", because a MISSING line and
   // an EMPTY value look identical after a rebuild. One line, the codex footer always draws one.
@@ -669,11 +669,11 @@ function sessionRow(s) {
   // chevron is the disclosure, and stopping the click there is what keeps the two apart.
   //
   // ONE ROW AT A TIME, the codex `expanded_thread_id` rule: opening a row closes whatever else
-  // was open. The rail is a column — a reader comparing two transcripts wants them adjacent, not
+  // was open. The rail is a column, a reader comparing two transcripts wants them adjacent, not
   // forty rows apart with the first one's details scrolled off the top.
   //
   // THE MARK IS ALWAYS ›, rotated by CSS when open. Swapping the character AND rotating was a
-  // double transform — the open glyph rotated 90° pointed sideways, which read as a 180° turn.
+  // double transform, the open glyph rotated 90° pointed sideways, which read as a 180° turn.
   const chevron = el('button', 'session-expand', '\u203A');
   chevron.type = 'button';
   chevron.title = t('sessions.expand');
@@ -713,14 +713,14 @@ function sessionRow(s) {
       return;
     }
     // CTRL+A ARCHIVES THE FOCUSED ROW, the codex picker's inline archive. In the archived view the
-    // same chord RESTORES — one key, whichever half of the store the rail is reading.
+    // same chord RESTORES, one key, whichever half of the store the rail is reading.
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
       e.preventDefault();
       e.stopPropagation();
       archiveSessionInline(s, row);
       return;
     }
-    // CTRL+T OPENS THE WHOLE TRANSCRIPT in the panel sheet — the codex open_selected_transcript.
+    // CTRL+T OPENS THE WHOLE TRANSCRIPT in the panel sheet, the codex open_selected_transcript.
     // The inline preview caps at five prompts; this is the reader's "show me everything this
     // conversation said, without opening it as the active session".
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't') {
@@ -744,7 +744,7 @@ function sessionRow(s) {
   return row;
 }
 
-/** Arrow-key navigation shared by both row shapes (dense and comfortable). */
+/** Arrow-key navigation shared by both row shapes, dense and comfortable. */
 function rowNavKey(e, row) {
   const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
   if (!step) return false;
@@ -767,11 +767,11 @@ function rowNavKey(e, row) {
 }
 
 /**
- * Archive (or restore) WITHOUT leaving the rail — the codex picker's inline archive.
+ * Archive (or restore) WITHOUT leaving the rail, the codex picker's inline archive.
  *
  * THE ROW LEAVES IMMEDIATELY, like the codex handle_archive_result: the list shrinks at once and
  * the selection moves to where the row was, instead of waiting for the store read that follows.
- * The refresh that comes after is a CORRECTION, not the feedback — the reader saw the effect in
+ * The refresh that comes after is a CORRECTION, not the feedback, the reader saw the effect in
  * the same frame they pressed the key.
  */
 async function archiveSessionInline(s, row) {
@@ -805,7 +805,7 @@ async function archiveSessionInline(s, row) {
 const archiveTombstones = new Map();
 
 /**
- * The WHOLE transcript in the panel sheet — the codex Ctrl+T open_selected_transcript.
+ * The WHOLE transcript in the panel sheet, the codex Ctrl+T open_selected_transcript.
  *
  * NOT the active session. Opening one rewired the window to it; this is a read-only look at a
  * conversation the reader is deciding about. The rows are the same ones openSession builds, drawn
@@ -845,7 +845,7 @@ async function openSessionTranscript(s) {
  * Put text on the clipboard.
  *
  * THROUGH THE MAIN PROCESS, NOT `navigator.clipboard`. The DOM clipboard refuses to work unless
- * the document has focus, and it says so by throwing — which the buttons turned into a quiet
+ * the document has focus, and it says so by throwing, which the buttons turned into a quiet
  * exclamation mark, so a copy button that had failed looked exactly like one that had not been
  * pressed. Electron's own clipboard has no such requirement, and it is the same clipboard the
  * terminal writes to.
@@ -867,7 +867,7 @@ async function copyToClipboard(text) {
  * Copy a reply as RICH TEXT: the markdown AND its HTML rendering, together.
  *
  * THE HTML COMES FROM THE RENDERED BUBBLE, not from a second parser. The message's DOM is already
- * the truth about what this reply looks like — tables, code blocks, links — so serialising it is
+ * the truth about what this reply looks like, tables, code blocks, links, so serialising it is
  * both cheaper and guaranteed to agree with what the reader sees. Images and icons are stripped:
  * a paste that fetches remote pictures is not a gift, and a local diagram belongs to the session
  * it was drawn in.
@@ -905,7 +905,7 @@ async function readFromClipboard() {
  * A text context menu: copy, cut, paste, select all.
  *
  * WHY THIS EXISTS AT ALL. Electron draws no menu of its own unless the application builds one, so
- * right-clicking a reply in this window did nothing — no copy, no select-all. In a terminal that
+ * right-clicking a reply in this window did nothing, no copy, no select-all. In a terminal that
  * gesture belongs to the emulator; in a window it is the application's job and nobody had done it.
  * The actions go through the DOM so they work on a SELECTION in the transcript and inside a field,
  * which are the two places a person right-clicks.
@@ -1008,7 +1008,7 @@ function openSessionMenu(e, s) {
     [s.archived ? t('sessions.unarchive') : t('sessions.archive'), async () => {
       // AN ARCHIVED SESSION IS KEPT, not deleted. It stays in the store with a flag and leaves the
       // rail; restoring puts it back. A conversation that has served its purpose is not worth
-      // deleting — the cost block above answers "what did I spend on it", and the file is the record.
+      // deleting, the cost block above answers "what did I spend on it", and the file is the record.
       const want = !s.archived;
       await window.hncode.sessions.setArchived(s.id, want);
       showContextNotice(want ? t('sessions.archived') : t('sessions.restored'));
@@ -1017,7 +1017,7 @@ function openSessionMenu(e, s) {
     }],
     [t('sessions.fork'), async () => {
       // A RUNNING TURN IS NOT ON DISK YET. The fork copies the FILE, so the turn in flight would
-      // be missing from the copy — a fork that looks like the conversation but silently lacks
+      // be missing from the copy, a fork that looks like the conversation but silently lacks
       // its newest exchange. Say so instead of producing the wrong copy.
       if (state.activeTurn && state.turnSessionId === s.id) {
         showContextNotice(t('sessions.stopBeforeFork'));
@@ -1037,7 +1037,7 @@ function openSessionMenu(e, s) {
     [t('sessions.addDir'), async () => {
       // An extra folder the read tools may reach, the window's /add-dir. Session-scoped: the
       // terminal asks whether to remember one in config.toml, and that question belongs in a
-      // place a window cannot lose — the file itself.
+      // place a window cannot lose, the file itself.
       const dir = await window.hncode.ws.pickExtra();
       if (!dir) return;
       if (!state.addDirs.includes(dir)) state.addDirs.push(dir);
@@ -1066,7 +1066,7 @@ function openSessionMenu(e, s) {
     [t('sessions.viewTranscript'), async () => {
       openSessionTranscript(s);
     }],
-    // REVEAL IN FILE EXPLORER, for a reader who wants the workspace's own tools — the terminal's
+    // REVEAL IN FILE EXPLORER, for a reader who wants the workspace's own tools, the terminal's
     // session picker cannot offer it, and an app that knows the folder can.
     ...(s.workspace ? [[t('sessions.reveal'), async () => {
       try { await window.hncode.shell.reveal(String(s.workspace)); }
@@ -1074,7 +1074,7 @@ function openSessionMenu(e, s) {
     }]] : []),
     [t('confirm.delete'), async () => {
       // A RUNNING SESSION OWNS ITS FILE. Deleting one while its turn runs leaves the child
-      // writing to a path that no longer exists, so the session reappears as a fragment —
+      // writing to a path that no longer exists, so the session reappears as a fragment
       // or the write fails and the work is lost with nothing said. Stop it first.
       if (state.activeTurn && state.turnSessionId === s.id) {
         showContextNotice(t('sessions.stopBeforeDelete'));
@@ -1083,7 +1083,7 @@ function openSessionMenu(e, s) {
       if (!await askConfirm(t('sessions.confirmDelete'), t('confirm.delete'), t('settings.cancel'))) return;
       await window.hncode.sessions.remove(s.id);
       // A SHARED CONVERSATION ENDS WHEN ITS SESSION DOES. The peers are still connected to a
-      // conversation that no longer exists — reading a transcript that can never grow, sending into
+      // conversation that no longer exists, reading a transcript that can never grow, sending into
       // a queue nobody will answer. Stopping the share destroys their sockets, and the `collab:closed`
       // event tells each one the room is gone.
       if (shareState && s.id === shareState.sessionId) {
@@ -1146,7 +1146,7 @@ function openSessionMenu(e, s) {
   // from the record rather than the list projection: the list is metadata only by design.
   menu.insertBefore(sessionContextBlock(s), menu.firstChild);
   // ON SCREEN, MEASURED RATHER THAN GUESSED. The menu carries a cost block plus six actions, and the
-  // fixed insets it used (120px tall, 180px wide) were smaller than the thing being placed — so a menu
+  // fixed insets it used (120px tall, 180px wide) were smaller than the thing being placed, so a menu
   // opened near the bottom or the right edge of the window came out cut off, its last actions outside
   // the viewport. The node is measured AFTER it is in the DOM but before the reader sees a wrong place,
   // and each axis clamps against the real height.
@@ -1198,7 +1198,7 @@ function sessionContextBlock(s) {
   window.hncode.sessions.read(s.id).then((full) => {
     if (!full || !full.ctxBreakdown) {
       // SAID, not silently skipped: an empty space under the bar reads as a rendering fault, and
-      // the reason is worth knowing — this record predates the breakdown being stored.
+      // the reason is worth knowing, this record predates the breakdown being stored.
       box.appendChild(el('div', 'cmc-empty', t('ctx.unavailable')));
       return;
     }
@@ -1227,11 +1227,11 @@ function sessionContextBlock(s) {
 }
 function filteredSessions() {
   // THE LIST IS EVERYTHING; the workspace GROUPS are the structure. A search still narrows,
-  // but there is no folder filter above it anymore — the group headings are the navigation.
+  // but there is no folder filter above it anymore, the group headings are the navigation.
   const base = state.sessions;
   const q = ($('#searchInput').value || '').trim().toLowerCase();
   if (!q) return base;
-  // THE CODEX FIELD SET: title, preview, workspace — and the id and git branch, which are what a
+  // THE CODEX FIELD SET: title, preview, workspace, and the id and git branch, which are what a
   // reader actually has when they have lost a session ("it was on main", or a fragment of the id
   // from a share link). The branch is the CACHED one, never a fresh probe: search must stay free.
   return base.filter((s) => {
@@ -1254,12 +1254,12 @@ function renderSessions(reset = true) {
   }
 
   // THE JOINED CONVERSATION SITS ABOVE THIS MACHINE'S OWN. Its record lives on the peer and never appears in
-  // `sessions:list`, so nothing else would draw it — and a session the rail does not show is one the reader
+  // `sessions:list`, so nothing else would draw it, and a session the rail does not show is one the reader
   // cannot return to after opening something else.
   //
   // EVERY REBUILD, not only a reset. A reset rebuild clears the list and a non-reset pass appends under
-  // whatever is already there, so the row survived both — until a reset was followed by code that
-  // REPLACED the list's children (the workspace groups below do exactly that), and the row that was drawn
+  // whatever is already there, so the row survived both, until a reset was followed by code that
+  // REPLACED the list's children, the workspace groups below do exactly that, and the row that was drawn
   // first was thrown away with the rest. Drawing it again here costs one check and keeps the conversation
   // a click away; drawing it twice in one pass does not happen, because both call sites guard on the
   // same `reset` flag this branch runs under once.
@@ -1279,7 +1279,7 @@ function renderSessions(reset = true) {
     return;
   }
 
-  // WORKSPACE GROUPS, as disclosure CARDS: one card per workspace — path, count, a chevron —
+  // WORKSPACE GROUPS, as disclosure CARDS: one card per workspace, path, count, a chevron
   // DEFAULT COLLAPSED, and clicking it reveals that folder's sessions. The card is a row like a
   // session row: same height, same hover, same click. "Which project" is answered by browsing:
   // you see the folders, you open the one you want.
@@ -1344,22 +1344,22 @@ function groupHeading(g) {
   head.type = 'button';
   head.setAttribute('aria-expanded', open ? 'true' : 'false');
   // THE MARK IS ALWAYS ›, rotated by CSS when open. Swapping the character AND rotating was a
-  // double transform — ⌄ rotated 90° points left, which read as a 180° turn.
+  // double transform, ⌄ rotated 90° points left, which read as a 180° turn.
   head.appendChild(el('span', 'rail-group-mark', '\u203A'));
   head.appendChild(el('span', 'rail-group-path', g.heading || t('sessions.noFolder')));
   head.appendChild(el('span', 'rail-group-count', String(g.sessions.length)));
   // THE SESSIONS INSERT IN PLACE, the same frame the reader clicks. A full renderSessions(true)
-  // rebuilt the whole rail per click — with hundreds of rows that is one wasted rebuild and a
+  // rebuilt the whole rail per click, with hundreds of rows that is one wasted rebuild and a
   // visible lag between the press and the list appearing. The rows are built right here and
   // inserted after the heading; folding removes them again in the same way.
   //
   // PRE-BUILT AND CACHED ON THE GROUP. The rows exist before the first click, so opening is
-  // insertion, not construction — and every later click reuses them until a refresh rebuilds
-  // the group (the cached node list is then dropped with the rest of the rail).
+  // insertion, not construction, and every later click reuses them until a refresh rebuilds
+  // the group, the cached node list is then dropped with the rest of the rail.
   const rowsFor = () => {
     if (!g._rows) g._rows = g.sessions.map(sessionRow);
     // THE OPEN GROUP'S BLOCK CARRIES A SURFACE (see .rail-group-group): marking the rows here means
-    // both paths — the pre-render below and a click — get it without a second pass.
+    // both paths, the pre-render below and a click, get it without a second pass.
     for (const row of g._rows) row.classList.add('rail-group-group');
     return g._rows;
   };
@@ -1384,7 +1384,7 @@ function groupHeading(g) {
 
 /**
  * THE HOME COMES FROM THE MAIN PROCESS (window.hncode.home(), fetched once at startup) because
- * the renderer has no Node and os does not exist here — an earlier attempt called os.homedir()
+ * the renderer has no Node and os does not exist here, an earlier attempt called os.homedir()
  * directly and took the whole rail down with a ReferenceError on the first render.
  */
 let _userHome = '';
@@ -1408,27 +1408,27 @@ function loadMoreSessions() {
 }
 
 async function refreshSessions() {
-  // THE ARCHIVE VIEW READS THE OTHER SIDE OF THE STORE. Everything downstream — merge, render, the
-  // context menu — is identical; only the source differs. Pending entries are a live-view idea and
+  // THE ARCHIVE VIEW READS THE OTHER SIDE OF THE STORE. Everything downstream, merge, render, the
+  // context menu, is identical; only the source differs. Pending entries are a live-view idea and
   // are skipped below for the archived side.
   const next = state.railArchived
     ? await window.hncode.sessions.listArchived()
     : await window.hncode.sessions.list();
   // A TURN ENDS FREQUENTLY AND THE RAIL RARELY GAINS OR LOSES A ROW. Comparing the ids and titles skips the
-  // rebuild that `updatedAt` alone would always trigger — that field changes on every turn, so a full
+  // rebuild that `updatedAt` alone would always trigger, that field changes on every turn, so a full
   // comparison meant a hundred rows were rebuilt every time one finished.
   //
   // A SESSION THE DISK DOES NOT HAVE YET IS KEPT. The record for a new conversation is written when its
-  // turn ends, so a read in between returned a list without it — and assigning that list over the top
+  // turn ends, so a read in between returned a list without it, and assigning that list over the top
   // deleted the row the window had just added. The optimistic entries are the ones with a pending mark.
   const live = Array.isArray(next) ? next : [];
   // TOMBSTONES HOLD. A row just archived/restored inline stays out of the merged list until its
-  // tombstone expires — the codex seen-key rule: an older page already in flight cannot put the
+  // tombstone expires, the codex seen-key rule: an older page already in flight cannot put the
   // session back into the picker in between.
   const onDisk = new Set(live.filter((s) => !archiveTombstones.has(s.id)).map((s) => s.id));
   const liveNoTombstone = live.filter((s) => !archiveTombstones.has(s.id));
   // A PENDING ROW SURVIVES ONLY WHILE THE DISK LACKS IT. As soon as the record is written the real entry
-  // wins — including its title, which the server derives from the first line. Keeping the optimistic one on
+  // wins, including its title, which the server derives from the first line. Keeping the optimistic one on
   // top is what left a named conversation showing "untitled". No optimistic row exists on the archived side.
   const pending = state.railArchived ? [] : (state.sessions || []).filter((s) => s._pending && !onDisk.has(s.id));
   const merged = [...pending, ...liveNoTombstone];
@@ -1469,7 +1469,7 @@ function replayBacklog(id) {
  *
  * THE INSTALL RAN IN THE MAIN PROCESS, so there is no function here to call: this asks for the
  * serialisable list and reports a click back by id. That is what keeps a plugin's code in the
- * process that owns it, and it is also why a row's label arrives already written — the plugin's
+ * process that owns it, and it is also why a row's label arrives already written, the plugin's
  * copy went through `api.both.registerMessages`, the same table this window reads.
  */
 async function paintPluginRail() {
@@ -1527,7 +1527,7 @@ function stopTurnAndCloseDialogs() {
   state.activeTurn = false;
   state.turnSessionId = null;
   // AND THE REPLY STOPS STREAMING. The message kept its `streaming` flag, so the reasoning card
-  // said "thinking" about a turn the reader had just stopped — the model was not working, and the
+  // said "thinking" about a turn the reader had just stopped, the model was not working, and the
   // window said it was. The text is kept: what it had already thought is still what it thought.
   for (const msg of state.messages) {
     if (msg && msg.streaming) {
@@ -1555,7 +1555,7 @@ function stopTurnAndCloseDialogs() {
  *
  * THE TITLE ARRIVES LATE. `auto_title` names a conversation from its first exchange, so a session that is
  * open while the turn runs has no name yet. The header was written once, when the session was opened, and
- * never looked again — so the rail showed a name the header above the transcript did not. Every path that
+ * never looked again, so the rail showed a name the header above the transcript did not. Every path that
  * can learn a name goes through here: opening a session, and finishing a turn.
  *
  * An empty name shows the same placeholder the rail uses; a blank header reads as one that failed to paint.
@@ -1572,8 +1572,8 @@ function paintConvoTitle(title) {
 /**
  * Build the rows a window draws from the flat transcript rows.
  *
- * ONE FUNCTION FOR BOTH PATHS. A locally opened session and a joined conversation receive the same row shape — a
- * tool row already resolved against its call — and both need the reader's disclosure state carried across a
+ * ONE FUNCTION FOR BOTH PATHS. A locally opened session and a joined conversation receive the same row shape, a
+ * tool row already resolved against its call, and both need the reader's disclosure state carried across a
  * reload. `openByIndex` is POSITIONAL because a saved row carries no identity to key on; a row list is built in
  * write order front to back, so position is the only stable correspondence there is.
  */
@@ -1606,22 +1606,22 @@ function rowsToMessages(rows, openByIndex = []) {
 
 async function openSession(id, opts = {}) {
   // ONLY THE TURN BELONGING TO THIS CONVERSATION IS STOPPED. This used to stop whatever was
-  // running, which killed the work in another session the moment you glanced at a different one —
+  // running, which killed the work in another session the moment you glanced at a different one
   // the window is the only surface where two conversations can be in flight, and switching away
   // is the ordinary thing to do.
   if (state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId)) {
     stopTurnAndCloseDialogs();
   }
   // A QUEUE BELONGS TO ITS SESSION, and it is KEPT there. Lines typed against one conversation
-  // were being dropped the moment another was opened — the work had been written and the
+  // were being dropped the moment another was opened, the work had been written and the
   // person had moved away for a second. They are parked per session and brought back when that
   // session is opened again; only an explicit "new session" clears one.
   if (!opts.keepQueue && state.currentId && state.currentId !== id) {
     state.queuesBySession.set(state.currentId, state.queued.slice());
     state.queued = (state.queuesBySession.get(id) || []).slice();
     renderQueue();
-    // AND THE DRAFT IN THE BOX. It is the same kind of work as a queued line — already written,
-    // not yet sent — and switching away threw it out. Parked by session and brought back, so
+    // AND THE DRAFT IN THE BOX. It is the same kind of work as a queued line, already written
+    // not yet sent, and switching away threw it out. Parked by session and brought back, so
     // moving between two conversations never costs what was typed.
     //
     // THE PARK IS ON DISK, not only in memory. A draft that survives a session switch but not a
@@ -1637,7 +1637,7 @@ async function openSession(id, opts = {}) {
     }
   }
   // A PENDING QUESTION BELONGS TO THE SESSION THAT ASKED IT. The dialog module holds its own
-  // state, so hiding the sheet left that state armed — the next answer went to the session the
+  // state, so hiding the sheet left that state armed, the next answer went to the session the
   // user had already left. Closing through the module resets it; a switch while a turn is
   // running has already done this via stopTurnAndCloseDialogs. The approval sheet is the same
   // bargain: an allow/deny is a decision about ONE tool call in ONE session.
@@ -1648,21 +1648,21 @@ async function openSession(id, opts = {}) {
   paintWaitingTitle(false);
   state.approval = null;
   pendingApprovals.length = 0;
-  // THE TODO LIST IS SESSION STATE, and the record has it — the terminal restores its panel the
+  // THE TODO LIST IS SESSION STATE, and the record has it, the terminal restores its panel the
   // same way. The rail cannot supply it: `listSessions` reads only each file's header, which is
   // exactly what makes the rail instant, so the one session being opened is read in full here.
   // Without this the panel only ever showed the live event, and reopening a conversation showed
   // an empty plan for work the agent had already laid out.
   // CLEARED FIRST, THEN READ. The clear used to run AFTER the read (it was the next statement,
   // which executes before the promise resolves but the order read as if it followed) and wiped
-  // the list the read had just restored — so the panel was empty on every conversation that was
+  // the list the read had just restored, so the panel was empty on every conversation that was
   // opened rather than run, and only a live event ever filled it again.
   state.liveTodos = [];
   paintTodos();
   window.hncode.sessions.read(id).then((full) => {
     if (!full || state.currentId !== id) return;   // switched away while reading
     const list = full.todos;
-    // A FINISHED LIST IS NOT RESTORED — the terminal drops it for the same reason, and the
+    // A FINISHED LIST IS NOT RESTORED, the terminal drops it for the same reason, and the
     // predicate is the one function so the two cannot disagree.
     state.liveTodos = Array.isArray(list) && !todosAllComplete(list) ? list.slice() : [];
     paintTodos();
@@ -1683,7 +1683,7 @@ async function openSession(id, opts = {}) {
   paintGaugeFromRecord(id);
   paintUsageFromRecord(id);
   // THE OBJECTIVE COMES BACK WITH THE SESSION. The CLI stores it with the conversation, so a
-  // resumed session that is mid-goal should say so — otherwise the goal line vanishes until the
+  // resumed session that is mid-goal should say so, otherwise the goal line vanishes until the
   // agent touches the Goal tool again. Clear it here; fill it from the record after the load.
   state.goal = '';
   state.goalOwner = 'agent';
@@ -1702,13 +1702,13 @@ async function openSession(id, opts = {}) {
     .filter(Boolean).map((k) => t('mode.' + k));
   // ONLY what the composer does not already say. The model, effort, PERMISSION and the folder are
   // all chips directly above the input, one click from changing them, so repeating one here put
-  // the same value in two places — and the permission chip already reads "Auto".
+  // the same value in two places, and the permission chip already reads "Auto".
   //
   // THE HEADER CARRIES MODES ONLY. It used to fall back to "27 turns", which printed a second copy
-  // of a number the status row below already shows — the same figure twice, in two places that
+  // of a number the status row below already shows, the same figure twice, in two places that
   // update at different times. The tallies belong on the status row, under the composer.
-  // NOTHING WHEN THERE IS NOTHING TO SAY. It used to fall back to a label — first "27 turns",
-  // then the word for the stats panel — which put a word next to the title that named a panel
+  // NOTHING WHEN THERE IS NOTHING TO SAY. It used to fall back to a label, first "27 turns"
+  // then the word for the stats panel, which put a word next to the title that named a panel
   // rather than anything about the conversation. The row is empty for most sessions, and that is
   // what it should look like.
   $('#convoMeta').textContent = badges.length ? badges.join(' · ') : '';
@@ -1752,7 +1752,7 @@ async function openSession(id, opts = {}) {
   // from `state.workspace`, which was only ever set by the new-session picker.
   //
   // AN EMPTY LIST ENTRY IS NOT AN EMPTY SESSION. A refresh can land while the rail is rebuilding,
-  // and `s` is then a blank object — reading its `workspace` cleared the chip on a conversation
+  // and `s` is then a blank object, reading its `workspace` cleared the chip on a conversation
   // that had always had a folder. The record is the authority; the list is a cache.
   if (s.workspace) {
     state.workspace = s.workspace;
@@ -1789,7 +1789,7 @@ async function openSession(id, opts = {}) {
   state.historyStart = page.start;
   state.historyTotal = page.total;
   // WHAT THE READER OPENED STAYS OPEN. `page.rows` has no idea about disclosure, so the live values are
-  // collected first and re-applied by tool id — otherwise every reload folds every card.
+  // collected first and re-applied by tool id, otherwise every reload folds every card.
   // THE SAVED ROWS HAVE NO ID, so a map keyed by one never matched. The disclosure state is replayed by
   // POSITION instead: the rows come back in the order they were written, and the live list has the
   // same shapes front to back.
@@ -1899,7 +1899,7 @@ function cachedMarkdown(text) {
  *
  * THE RECOGNISED SET is the git verbs codex's own renderer acts on. Each button runs the command
  * through the same shell escape `!` uses, so the output lands in a tool card like every other
- * command, and the CWD comes from the directive's own attribute — a model that annotated the reply
+ * command, and the CWD comes from the directive's own attribute, a model that annotated the reply
  * with a cwd means THAT folder, not whatever the window has open.
  *
  * CLICKING IS DELIBERATE. A directive is a suggestion the model made, not a command that ran: the
@@ -1943,7 +1943,7 @@ function directiveActions(text) {
 /**
  * A message's text, with any environment block removed.
  *
- * The clock is appended to the REQUEST, never to the record — but a message object that has been
+ * The clock is appended to the REQUEST, never to the record, but a message object that has been
  * through the request path can carry it, and a bubble showing a timestamp under somebody's own
  * words is wrong whichever path put it there.
  */
@@ -1955,7 +1955,7 @@ function withoutEnv(text) {
 /**
  * One message, built on its own.
  *
- * A row that was painted before it had prose has to be REPLACED when the prose arrives — the text box is
+ * A row that was painted before it had prose has to be REPLACED when the prose arrives, the text box is
  * part of the row's structure, not something that can be added to an existing one. This is the same builder
  * the transcript uses, so the replacement cannot look different from the row it stands in for.
  */
@@ -1963,7 +1963,7 @@ function renderMessageNode(m, isNew = false) {
   const frag = document.createDocumentFragment();
   renderMessageInto(frag, m, isNew);
   // THE ROW ITSELF, not the fragment. `replaceWith(fragment)` inserts the fragment's children and REMOVES
-  // the target — it does not put one node in another's place, and handing it a wrapper that still holds
+  // the target, it does not put one node in another's place, and handing it a wrapper that still holds
   // several children is how a replace turned into "the row appears twice".
   return frag.firstElementChild || null;
 }
@@ -1971,8 +1971,8 @@ function renderMessageNode(m, isNew = false) {
 /**
  * One line of the room, drawn as a bubble in the conversation.
  *
- * THE SAME ROWS A MESSAGE USES — `.msg.user` is a filled bubble on the right, `.msg.assistant` an outlined one on
- * the left — so a line between two people and a reply from the model read as the same kind of thing. What differs
+ * THE SAME ROWS A MESSAGE USES, `.msg.user` is a filled bubble on the right, `.msg.assistant` an outlined one on
+ * the left, so a line between two people and a reply from the model read as the same kind of thing. What differs
  * is who is speaking: a room line always carries a name, because "the other window" is not a person.
  */
 function renderChatLine(m) {
@@ -2025,7 +2025,7 @@ function msgIcon(kind) {
 
 function renderMessageInto(frag, m, isNew = false) {
   // A LINE FROM THE ROOM. It is a bubble in the conversation like any other message, and it is not part of the
-  // history the model reads — so it is drawn here and never added to `state.messages`.
+  // history the model reads, so it is drawn here and never added to `state.messages`.
   if (m.role === 'chat') {
     frag.appendChild(renderChatLine(m));
     return;
@@ -2045,7 +2045,7 @@ function renderMessageInto(frag, m, isNew = false) {
   // "HNCode" above every reply was noise that pushed the text down.
   if (m.role === 'user') node.appendChild(el('div', 'msg-role', t('chat.you')));
   // A reply that thought keeps its reasoning as a CARD: two lines of it, like the terminal, and a
-  // note saying how much is behind them. There is NO FOLDING ARROW. The terminal has none — it
+  // note saying how much is behind them. There is NO FOLDING ARROW. The terminal has none, it
   // draws the first lines and says how many more there are, and a control that only exists in one
   // of the two front ends is a difference nobody asked for. The click opens it here because a
   // window has room for the whole block; the terminal expands it with a key.
@@ -2057,7 +2057,7 @@ function renderMessageInto(frag, m, isNew = false) {
   // row between two fixed-height things should have.
   if (m.role === 'assistant' && String(m.thinking || '').trim()) {
     // LIVE MEANS THE REASONING IS THE LAST THING HAPPENING. A message that already has tool calls or
-    // prose has moved past it, however long the turn runs — otherwise every finished step kept the
+    // prose has moved past it, however long the turn runs, otherwise every finished step kept the
     // "思考中" label and a turn with three steps showed three live blocks.
     const movedOn = (Array.isArray(m.tools) && m.tools.length > 0) || !!String(m.text || '').trim();
     const live = !!m.streaming && !movedOn;
@@ -2095,7 +2095,7 @@ function renderMessageInto(frag, m, isNew = false) {
   else txt.appendChild(cachedMarkdown(replyWithoutPlan(m.text)));
   // A CARET NEEDS TEXT TO SIT AFTER. While the model is still reasoning the message exists with
   // empty text and `streaming` true, so this drew an empty bubble with a blinking caret under the
-  // reasoning row — a reply that read as blank.
+  // reasoning row, a reply that read as blank.
   // NO CARET ONCE THE MODEL HAS MOVED TO A TOOL. The paragraph is finished; a caret under it says
   // otherwise for the whole rest of the turn.
   const hasCalls = Array.isArray(m.tools) && m.tools.length > 0;
@@ -2107,7 +2107,7 @@ function renderMessageInto(frag, m, isNew = false) {
   row.appendChild(txt);
   body.appendChild(row);
   // ASSISTANT DIRECTIVES become action buttons under the reply. `::name{attrs}` in the model's
-  // markdown is a claim the harness can act on — ::git-commit, ::git-push — and a button the reader
+  // markdown is a claim the harness can act on, ::git-commit, ::git-push, and a button the reader
   // clicks is how the claim becomes a command without retyping it into the composer. Recognised
   // names only: an unknown directive renders as it is, still readable, not a dead button.
   if (m.role === 'assistant' && !m.streaming) {
@@ -2120,7 +2120,7 @@ function renderMessageInto(frag, m, isNew = false) {
   }
   if (m.role === 'assistant') {
     // AN ICON BESIDE THE WORD. The label says what it does and the icon lets it be found without reading, which
-    // is what a reader scanning a long reply does. The icon swaps to a tick on success — a word changing to
+    // is what a reader scanning a long reply does. The icon swaps to a tick on success, a word changing to
     // another word is easy to miss, a shape changing is not.
     const copy = el('button', 'msg-copy');
     copy.type = 'button';
@@ -2150,13 +2150,13 @@ function renderMessageInto(frag, m, isNew = false) {
       }, 1400);
     });
     // INTO THE ROW, beside the text. Appended to the body it stacked under the bubble, and with
-    // the old absolute positioning it drew on top of the last line — both are "in the message"
+    // the old absolute positioning it drew on top of the last line, both are "in the message"
     // when what was asked for is "next to it".
     row.appendChild(copy);
   }
   node.appendChild(body);
   // THE PLAN CARD. A reply from Plan mode ends with a <|plan|> block, and that block IS the
-  // deliverable — a wall of Markdown in the prose is not something a reader can approve. Drawn
+  // deliverable, a wall of Markdown in the prose is not something a reader can approve. Drawn
   // between the prose and the copy button, because it is what the reader acts on.
   const planText = m.role === 'assistant' ? extractPlanBlock(m.text) : null;
   if (planText) {
@@ -2169,13 +2169,13 @@ function renderMessageInto(frag, m, isNew = false) {
 
 /**
  * The codex turn_details fold: TOOL-ONLY rows that a turn has finished with collapse into ONE
- * summary line — `▸ Ran 3 commands` / `▸ Explored files · ran 2 commands` — and clicking it
+ * summary line, `▸ Ran 3 commands` / `▸ Explored files · ran 2 commands`, and clicking it
  * reveals the cards underneath. A turn that read four files and grepped twice is six cards in a
  * wall the reader scrolls past; codex folds exactly these (TurnRow::Tools, label() in
  * turn_details.rs) and reveals them on demand.
  *
  * THE SHAPE OF THE FOLD. A segment is everything between two prompts. EVERYTHING the model did
- * in it — the reasoning, the tool calls — folds into ONE summary line; only the final prose
+ * in it, the reasoning, the tool calls, folds into ONE summary line; only the final prose
  * answer stays visible. The codex fold holds the reasoning rows INSIDE the group
  * (ActivityDetails pushes them between the calls), so opening it shows the whole work trail in
  * order, and the answer never hides behind it. A still-streaming segment renders as an OPEN
@@ -2190,7 +2190,7 @@ function toolGroupLabel(tools) {
   let wrote = 0;
   let ran = 0;
   for (const t of tools) {
-    // BOTH SHAPES: a live entry is the tool object itself; a saved entry (loaded from disk)
+    // BOTH SHAPES: a live entry is the tool object itself; a saved entry, loaded from disk
     // wraps it as { saved }. The NAME lives one level down on the saved form.
     const name = (t.saved ? t.saved.name : t.name) || '';
     if (/^(Read|Grep|Glob|FileLines|ReadMediaFile)$/.test(name)) read++;
@@ -2209,7 +2209,7 @@ function toolGroupLabel(tools) {
  *
  * The fold's open/closed state has to survive a repaint, and the key it survives on must not move.
  * An array index does move: paging older history PREPENDS rows, every index below shifts, and a
- * group the reader opened closes by itself. The object is the only stable identity — a rebuild
+ * group the reader opened closes by itself. The object is the only stable identity, a rebuild
  * makes fresh DOM but keeps the same message objects, and paging keeps them too.
  */
 const msgIds = new WeakMap();
@@ -2223,7 +2223,7 @@ function stableMsgId(m) {
 
 /**
  * The whole segment's contents in one fold. EVERYTHING goes in: the reasoning rows and the tool
- * cards, in the order they happened (the codex ActivityDetails positions details between calls).
+ * cards, in the order they happened, the codex ActivityDetails positions details between calls.
  * `live` keeps the group open while the turn is running.
  */
 function toolGroupRow(group, foldId) {
@@ -2259,7 +2259,7 @@ function toolGroupRow(group, foldId) {
   };
   head.addEventListener('click', () => setOpen(!row.classList.contains('open')));
   // A LIVE GROUP OPENS WITHOUT ENTERING THE SET. Its open-ness is the turn still running, not a
-  // reader's choice — putting the id in toolFolds here pinned every live segment open for good:
+  // reader's choice, putting the id in toolFolds here pinned every live segment open for good:
   // when the answer landed and the rebuild folded the group, the restore branch found the id the
   // live pass had planted and re-opened it. A finished segment folds unless the reader personally
   // opened it.
@@ -2278,7 +2278,7 @@ function toolGroupRow(group, foldId) {
  * `updateStreamingTail` handles the text of a reply as it arrives; this is for the moments the
  * ROWS change. That made the plan-card and tool-card paths pay a full rebuild of 300 messages
  * every time a step started, which is why a turn with several tools stuttered. It now recognises
- * the common case — the same rows as last time plus some at the end — and appends only those.
+ * the common case, the same rows as last time plus some at the end, and appends only those.
  * Any other change (a reload, a deletion, a switched session) still redraws everything.
  */
 function renderMessages() {
@@ -2295,16 +2295,16 @@ function renderMessages() {
   const painted = state._paintedCount || 0;
   // THE ROOM'S LINES ARE PART OF THE TRANSCRIPT ON SCREEN. They are drawn in the same column as the model's
   // replies, in the same bubbles, so a line between two people and an answer from the model are read as the same
-  // kind of thing. They are NOT in `state.messages` — that array is the history the model reads and the file on
-  // disk — so they are counted here and appended after the messages.
+  // kind of thing. They are NOT in `state.messages`, that array is the history the model reads and the file on
+  // disk, so they are counted here and appended after the messages.
   const chatCount = chatLines.length;
   // ACROSS EVERY ROW. A card belongs to the message that made the call, which is not the newest one
-  // as soon as the turn opens another — reading only the tail reported zero and hid the card.
+  // as soon as the turn opens another, reading only the tail reported zero and hid the card.
   const toolCount = state.messages.reduce((n, m) => n + (Array.isArray(m && m.tools) ? m.tools.length : 0), 0);
   // THE STATES OF THOSE CARDS, not only how many there are.
   //
   // `writing` -> `running` changes no count, so the short circuit answered "nothing changed" and the dot
-  // stayed grey for the whole time a tool was running — a ten-second command showed one state from start to
+  // stayed grey for the whole time a tool was running, a ten-second command showed one state from start to
   // finish. The status string is part of what is on screen.
   let toolStates = '';
   for (const m of state.messages) {
@@ -2320,10 +2320,10 @@ function renderMessages() {
   // already owns, so touching the DOM here would only cost a reflow.
   //
   // EXCEPT WHEN A STREAM ENDED. `streaming` going false changes no count, and it is what removes
-  // the caret — so the short circuit left it blinking under a finished reply.
+  // the caret, so the short circuit left it blinking under a finished reply.
   const anyStreaming = state.messages.some((m) => m && m.streaming);
   // WHETHER A REASONING ROW EXISTS, not how long it is. The length changes on every chunk, and putting
-  // it in this test meant one full rebuild per token — which is also why an opened reasoning block closed
+  // it in this test meant one full rebuild per token, which is also why an opened reasoning block closed
   // again on the next token, since a rebuild makes a fresh row that starts collapsed. A row already on
   // screen is updated in place by `paintThinkRow`; only the first chunk of a message needs a rebuild, to
   // create it.
@@ -2344,7 +2344,7 @@ function renderMessages() {
   // A change in the tool count of the LAST row disqualifies this path: that row is already on
   // screen and a tool cannot be added to it without knowing which nodes belong to it. The old
   // attempt removed `lastElementChild` to make room, which during a turn is the
-  // session-actions bar — it deleted the wrong node and left the transcript a row short.
+  // session-actions bar, it deleted the wrong node and left the transcript a row short.
   if (sameSession && painted > 0 && state.messages.length > painted
       && body.childElementCount > 0 && toolSame) {
     const frag = document.createDocumentFragment();
@@ -2377,18 +2377,18 @@ function renderMessages() {
   //
   // Clearing the body resets `scrollTop` to 0, so a reader who had scrolled up was thrown to the top and then
   // dragged to the bottom by the next paint. The tallies decide which path runs, and a tool card changing
-  // state is enough to choose this one — so it happened mid-turn, repeatedly, on the rows being read.
+  // state is enough to choose this one, so it happened mid-turn, repeatedly, on the rows being read.
   const keepTop = body.scrollTop;
   const keepPinned = state.pinnedToBottom !== false;
   body.textContent = '';
   // One reflow for 300 rows instead of 300: build off-DOM, then append once.
   //
   // NOTHING IS MARKED NEW HERE. A full rebuild happens on a session switch, a reload or a
-  // compaction — none of which means "these messages just arrived". Every row would otherwise
+  // compaction, none of which means "these messages just arrived". Every row would otherwise
   // fade in at once, which reads as the whole conversation being replayed.
   const frag = document.createDocumentFragment();
-  // THE FOLD WALK, the codex turn segment: between two prompts, EVERYTHING the model did —
-  // reasoning rows, tool calls — goes into ONE group; only the final prose answer stays
+  // THE FOLD WALK, the codex turn segment: between two prompts, EVERYTHING the model did
+  // reasoning rows, tool calls, goes into ONE group; only the final prose answer stays
   // outside. A group STARTS at the first assistant row after a prompt and ENDS at prose (the
   // answer). A segment whose answer has not arrived yet (still streaming) renders OPEN so the
   // reader watches the work; when the answer lands, the rebuild folds it.
@@ -2439,7 +2439,7 @@ function renderMessages() {
   // PUT IT BACK BEFORE ANYONE ELSE ADDS TO IT.
   //
   // Every caller that cares about the reader's place measures `scrollHeight` around this call and restores the
-  // offset itself — `loadEarlierMessages` prepends rows and then adds the height they introduced. Restoring
+  // offset itself, `loadEarlierMessages` prepends rows and then adds the height they introduced. Restoring
   // here only undoes the reset, so those measurements describe the same anchor they would have without a
   // rebuild. Following the tail is the one case where the caller wants the bottom instead, and it says so by
   // leaving `pinnedToBottom` on.
@@ -2459,7 +2459,7 @@ function renderMessages() {
   sessionActions.paint();
   // A REBUILD DROPS EVERY FIND MARK. `runFind` marks rows by class, and the rows it marked are
   // gone: the counter still said "1/1123" while nothing on screen was highlighted. Whatever
-  // caused the repaint — scrolling far enough to page in history, or a streaming reply — the
+  // caused the repaint, scrolling far enough to page in history, or a streaming reply, the
   // marks are re-applied without scrolling, so the reader's place does not jump.
   if ($('#findInput') && $('#findInput').value.trim() && !$('#findBar').hidden) runFind(false);
 }
@@ -2468,7 +2468,7 @@ function renderMessages() {
  * The LAST <|plan|> block in a reply, or null.
  *
  * Same delimiters the terminal uses, and the same rule that a later block wins: a model that
- * revises its plan prints two, and the second is the one it means. The bars matter — `<plan>` is
+ * revises its plan prints two, and the second is the one it means. The bars matter, `<plan>` is
  * a bare word in angle brackets, so prose or an HTML sample could match it by accident.
  */
 function extractPlanBlock(text) {
@@ -2530,12 +2530,12 @@ async function approvePlan(id, planText) {
 /**
  * Whether a tool card starts expanded.
  *
- * `show_tool_details` is a real setting both front ends read, and it defaults to false in the schema — a collapsed
+ * `show_tool_details` is a real setting both front ends read, and it defaults to false in the schema, a collapsed
  * row is what a reader wants when every call is followed by its output, and opening one is a click.
  */
 function toolStartsOpen() {
   // ABSENT MEANS COLLAPSED. `flagOn(undefined)` answers true, which is right for a switch that is on unless it was
-  // turned off — but this one is off unless it was turned on, so the missing case has to be decided here.
+  // turned off, but this one is off unless it was turned on, so the missing case has to be decided here.
   const v = state.cfg && state.cfg.show_tool_details;
   if (v === undefined || v === null) return false;
   return flagOn(v);
@@ -2572,7 +2572,7 @@ function renderPlanCard(m, planText) {
     card.appendChild(body);
 
     // A PLAN IS ONLY DECIDABLE WHILE THE SESSION IS IN PLAN MODE. A reopened conversation still
-    // has its old plan blocks, and offering Approve there would re-send a plan from a week ago —
+    // has its old plan blocks, and offering Approve there would re-send a plan from a week ago
     // so those render as the record they are: the card, no buttons.
     const actionable = !m.planApproved && sessionPlanMode();
     if (m.planApproved) card.appendChild(el('div', 'plan-done', t('plan.done')));
@@ -2616,7 +2616,7 @@ function thinkPreview(text, streaming) {
  *
  * THE SUMMARY IS DSH'S RULE: while the reasoning streams, the first line of the LATEST COMPLETED
  * paragraph; once it settles, the first line of the whole block. A paragraph still arriving has a
- * half-sentence for a first line, so previewing it flickers instead of reading — and the sentence
+ * half-sentence for a first line, so previewing it flickers instead of reading, and the sentence
  * that says what this step is about is the opening line of the paragraph it just finished.
  *
  * `**` is dropped because the summary renders as plain text, not Markdown.
@@ -2633,8 +2633,8 @@ function thinkSummary(text, running) {
   } else {
     pick = body;
   }
-  // ONE LINE, WHATEVER THE SOURCE LOOKED LIKE. A reasoning block wraps for its own reasons —
-  // lists, indentation, a blank line between steps — and taking the first LINE of it showed a
+  // ONE LINE, WHATEVER THE SOURCE LOOKED LIKE. A reasoning block wraps for its own reasons
+  // lists, indentation, a blank line between steps, and taking the first LINE of it showed a
   // fragment ("Let me") where the sentence continued on the next one.
   //
   // NO LENGTH CAP. The row is a fixed width and the text is clipped by the stylesheet, which knows
@@ -2736,7 +2736,7 @@ function thinkRow(text, running) {
   bodyInner.appendChild(bodyBox);
   bodyShell.appendChild(bodyInner);
   // BUILT ON FIRST OPEN. This row is rebuilt for every reasoning chunk, and parsing the whole
-  // block each time blocked the main thread for the length of the thinking — see the note above.
+  // block each time blocked the main thread for the length of the thinking, see the note above.
   let bodyBuilt = false;
   const buildBody = () => {
     if (bodyBuilt) return;
@@ -2761,7 +2761,7 @@ function thinkRow(text, running) {
     // THE BODY IS BUILT BEFORE THE FIRST FRAME of the opening animation, so the height it is growing
     // into is the height it will have.
     if (open) buildBody();
-    // THE READER'S OWN CLICK WINS, and it is remembered. Nothing folds a block on its own any more —
+    // THE READER'S OWN CLICK WINS, and it is remembered. Nothing folds a block on its own any more
     // a block that closed itself a second after being opened reads as the window undoing the click.
     row.dataset.byReader = open ? '1' : '';
     if (row._message) row._message._thinkOpen = open;
@@ -2801,12 +2801,12 @@ function renderTool(tool, isNew = false) {
   // one missed "Edit rejected:", so a refused edit wore a green dot over text saying it refused.
   const status = tool.failed ? 'err' : tool.status;
   // A FAILED CALL OPENS ITSELF. The reason is the only thing worth reading on that row, and a
-  // folded card means noticing a red dot and clicking to learn what went wrong — which is not
+  // folded card means noticing a red dot and clicking to learn what went wrong, which is not
   // what anyone does while a turn is still streaming. An explicit `open: false` still wins, so a
   // reader who collapsed it keeps it collapsed on the next repaint.
   const open = tool.open === false ? false : (tool.open || !!tool.failed);
   // ONLY A ROW THAT JUST ARRIVED ANIMATES. A full rebuild repaints every card, and a card fading
-  // in because the list was redrawn says the tool ran again — which it did not.
+  // in because the list was redrawn says the tool ran again, which it did not.
   // A CARD THAT IS BUILT ALREADY OPEN DOES NOT ANIMATE. It is not opening; it was always that way, and
   // the rebuilt copy has to look identical to the one it replaced.
   const card = el('div', 'tool' + (open ? ' open settled' : '') + (isNew ? ' is-new' : '') + (status ? ' st-' + status : ''));
@@ -2818,7 +2818,7 @@ function renderTool(tool, isNew = false) {
   // ONLY A TOOL THAT EDITS FILES HAS A DIFF.
   //
   // `parseDiff` counted any line starting with "-" as a deletion, so a tool whose output merely
-  // contained a markdown bullet — a skill listing "-6 items" — showed a red "-6" in its header.
+  // contained a markdown bullet, a skill listing "-6 items", showed a red "-6" in its header.
   // The counts mean something only for the tools that report an edit, and for those the payload
   // says so; a file tool without a structured diff is the only fallback worth parsing.
   const editsFiles = /^(Edit|Write|NotebookEdit)$/.test(tool.name || '');
@@ -2833,7 +2833,7 @@ function renderTool(tool, isNew = false) {
   if (counts.add) sum.appendChild(el('span', 'tool-counts tool-add', t('tool.added', { n: counts.add })));
   if (counts.del) sum.appendChild(el('span', 'tool-counts tool-del', t('tool.removed', { n: counts.del })));
   // A FAILURE SAYS WHY ON THE SUMMARY ROW. The reason lives in the card body, which a reader who
-  // folded the card — or who is scanning a column of cards — never sees, so "编辑" over a red dot
+  // folded the card, or who is scanning a column of cards, never sees, so "编辑" over a red dot
   // named the tool that failed without naming what went wrong.
   if (status === 'err') {
     const why = failureLine(tool.output);
@@ -2853,11 +2853,11 @@ function renderTool(tool, isNew = false) {
     sum.appendChild(el('span', 'tool-counts tool-time', took));
   }
 
-  // COPYING A CARD'S OUTPUT IS THE ONE THING A TERMINAL DOES BETTER — select and copy is a drag
+  // COPYING A CARD'S OUTPUT IS THE ONE THING A TERMINAL DOES BETTER, select and copy is a drag
   // there, and the card had no way at all. The button sits on the summary row and stops the click
   // from reaching the toggle behind it.
 // THE CARD'S COPY BUTTON, an SVG icon like every other button in the window. Words ("copy"/"ok")
-// were the interim answer to a glyph that fonts may lack; the drawn icon is the real answer — the
+// were the interim answer to a glyph that fonts may lack; the drawn icon is the real answer, the
 // same stroke language, round caps, and it cannot render as a box.
   const copyText = tool.diff ? (tool.diff.raw || tool.output || '') : (tool.output || '');
   if (String(copyText).trim()) {
@@ -2868,7 +2868,7 @@ function renderTool(tool, isNew = false) {
     copy.addEventListener('click', async (e) => {
       e.stopPropagation();
       // THROUGH THE MAIN PROCESS. `navigator.clipboard` throws "Document is not focused" when the
-      // window is not the focused one, and this catch turned that into a quiet "!" — a button that
+      // window is not the focused one, and this catch turned that into a quiet "!", a button that
       // had failed looked exactly like one that had done nothing.
       if (await copyToClipboard(String(copyText))) {
         copy.replaceChildren(msgIcon('check'));
@@ -2884,7 +2884,7 @@ function renderTool(tool, isNew = false) {
     sum.appendChild(copy);
   }
 
-  // THE DISCLOSURE ANGLE, drawn by CSS (.tool-chevron::after) — an empty span that carries the
+  // THE DISCLOSURE ANGLE, drawn by CSS (.tool-chevron::after), an empty span that carries the
   // rotation state, never a typed character.
   sum.appendChild(el('span', 'tool-chevron'));
   // The toggle starts from what is ON SCREEN, not from the stored flag: a failed card renders open
@@ -2909,7 +2909,7 @@ function renderTool(tool, isNew = false) {
   let detailArgs = tool.args;
   // A FAILED CALL SHOWS WHAT IT SAID, not what it was asked to do.
   //
-  // The two branches below replace the body with the ARGUMENT — a Write's content, a Bash command — because that
+  // The two branches below replace the body with the ARGUMENT, a Write's content, a Bash command, because that
   // is what a successful call produced. On a failure the argument is not the answer: a rejected Write drew the
   // file it wanted to write and the reason it was refused appeared nowhere on the card. The reason comes first,
   // and the argument is only a fallback for a tool that returned nothing at all.
@@ -2929,7 +2929,7 @@ function renderTool(tool, isNew = false) {
   //
   // A page of output with nothing above it does not say what produced it, and the summary row
   // truncates the command to whatever fits. Writing it INTO the output means it is the first
-  // line of the detail — so it scrolls with what it produced, and the copy button copies it
+  // line of the detail, so it scrolls with what it produced, and the copy button copies it
   // along with the result, which is what someone reproducing it needs.
   //
   // `>` is how a shell marks a command, and the terminal prints it this way too.
@@ -2937,7 +2937,7 @@ function renderTool(tool, isNew = false) {
     const cmdLine = String(tool.args.command).replace(/\r?\n/g, " ").trim();
     detailSource = `> ${cmdLine}\n` + String(detailSource || "");
   }
-  // NOTHING TO SHOW IS A STATE, NOT A BUG. An Edit whose diff is drawn has no body text at all — the same
+  // NOTHING TO SHOW IS A STATE, NOT A BUG. An Edit whose diff is drawn has no body text at all, the same
   // for any tool whose output is a receipt rather than content. An empty `<pre>` under it would draw a
   // strip of padding with nothing in it, which reads as a rendering failure.
   const plain = tool.diff
@@ -2987,8 +2987,8 @@ function renderTool(tool, isNew = false) {
   }
   // NOTHING TO SHOW MEANS NOTHING TO OPEN.
   //
-  // The card used to append the detail box regardless, so a tool with no body — a successful Write, an Edit whose
-  // diff is drawn in the summary row — still offered a chevron. Clicking it opened a strip of padding with nothing
+  // The card used to append the detail box regardless, so a tool with no body, a successful Write, an Edit whose
+  // diff is drawn in the summary row, still offered a chevron. Clicking it opened a strip of padding with nothing
   // in it, which reads as a card that failed to render. A row with nothing behind it now says so by not offering.
   const hasBody = !!(plain || mediaCount);
   if (hasBody) card.appendChild(detail);
@@ -3024,7 +3024,7 @@ function countsOfDiff(diff) {
  * The local version listed every old line as a deletion and every new line as an addition, which
  * is not a diff: an edit that changed one word redrew the whole block. `src/diff.js` runs the LCS
  * and numbers rows from the real file, so the card shows what actually changed. The rows arrive
- * asynchronously (main imports the module), so the card fills when they land.
+ * asynchronously, main imports the module, so the card fills when they land.
  */
 function renderDiff(diff) {
   const box = el('div', 'diff');
@@ -3033,7 +3033,7 @@ function renderDiff(diff) {
     box.textContent = '';
     for (const row of rows || []) {
       // A GAP IS NOT A ROW. The unchanged lines it stands for were elided, and the rows around it
-      // already say what happened — a blank row between them reads as a missing result, and a mark
+      // already say what happened, a blank row between them reads as a missing result, and a mark
       // in the margin reads as a scrollbar handle that belongs to no scrollbar. The terminal does
       // the same (see src/rows-tool-result.js).
       if (row.type === 'gap') continue;
@@ -3046,7 +3046,7 @@ function renderDiff(diff) {
     }
   };
   // THE ROWS ARE COMPUTED ONCE PER DIFF. A running turn rebuilds this card on every chunk, and each
-  // rebuild asked the main process to diff the same two strings again — a round trip per frame for an
+  // rebuild asked the main process to diff the same two strings again, a round trip per frame for an
   // answer that cannot change. The result is kept on the diff object itself, which the tool carries.
   if (Array.isArray(diff.rows)) { paint(diff.rows); return box; }
   if (Array.isArray(diff._rows)) { paint(diff._rows); return box; }
@@ -3100,8 +3100,8 @@ function renderPlain(output, args, isDiff = false) {
 /**
  * Fill `pre` with the CLI's colouring for `text`, once it arrives.
  *
- * The call is async (main imports the tokenizer on demand), so the plain text is painted first
- * and replaced when the coloured version lands — a card that paused blank while a highlighter
+ * The call is async, main imports the tokenizer on demand, so the plain text is painted first
+ * and replaced when the coloured version lands, a card that paused blank while a highlighter
  * loaded would be worse than one that settles a frame later.
  */
 // ONE OBSERVER FOR THE WHOLE WINDOW. Creating one per card would trade the IPC queue for a
@@ -3122,13 +3122,13 @@ function annotateWithCliHighlight(pre, text, filePath) {
     // "not yet visible" as "replaced", so a folded card was never highlighted at all.
     if (!pre.isConnected && pre.dataset.painted === '1') return;
     // The PATH goes over the wire, not a resolved language: main owns the name->language table,
-    // and a profile object does not survive IPC. The THEME goes too — the palette is per theme.
+    // and a profile object does not survive IPC. The THEME goes too, the palette is per theme.
     window.hncode.highlight.lines(lines, filePath, document.documentElement.dataset.theme || 'dark').then((coloured) => {
       if (!coloured || !pre.isConnected) return;
       pre.textContent = '';
       for (const runs of coloured) {
         // THE GUTTER IS ITS OWN COLOUR. A Read listing arrives as `<number>\t<code>` and the number was
-        // coloured like the code — bright ink, where a line number is a mark in the margin. An Edit's diff
+        // coloured like the code, bright ink, where a line number is a mark in the margin. An Edit's diff
         // already draws its numbers dim (`--code-gutter`), so the two kinds of card disagreed about what a
         // gutter looks like.
         let atLineStart = true;
@@ -3188,7 +3188,7 @@ function scrollToBottom() {
 //
 // ONE CONVERSATION, TWO WINDOWS. The server owns the turn and the model; whoever joins follows it and can act
 // on it. Every event arrives through the same turn-event channel the local server uses, so nothing below draws
-// anything new — this is the same transcript with a different transport.
+// anything new, this is the same transcript with a different transport.
 //
 // While joined, an op goes to the peer instead of this machine's server. The model is the server's to decide,
 // which is why the chip follows rather than offering a choice.
@@ -3196,7 +3196,7 @@ let collab = null;   // { info, sessionId, model, effort, title } while joined
 let shareState = null;
 
 // WHO IS HERE, as the server has it. The names are what the readers typed, and the list is the answer to "who
-// else is in this conversation" — which is the only thing the session-info sheet is for.
+// else is in this conversation", which is the only thing the session-info sheet is for.
 let collabPeople = [];
 
 // A NAME, KEPT LOCALLY. The other window has to attribute a line to somebody, and "the other window" is not
@@ -3210,7 +3210,7 @@ function peerDisplayName() {
 /**
  * Store the name shown to the other window.
  *
- * The server keeps the roster, so the name is told to it as well — a name that only this window knows is a name
+ * The server keeps the roster, so the name is told to it as well, a name that only this window knows is a name
  * nobody else can attribute a line to.
  */
 function setPeerDisplayName(name) {
@@ -3226,7 +3226,7 @@ function setPeerDisplayName(name) {
  * Who is in this conversation.
  *
  * THE SERVER'S LIST, not a guess made from what this window happens to know. The server sees every connection,
- * so it is the only place the roster can be complete — a window that listed its own idea of who was there was
+ * so it is the only place the roster can be complete, a window that listed its own idea of who was there was
  * always exactly one person short.
  */
 function openCollabInfo() {
@@ -3286,7 +3286,7 @@ function undoLabel(m) {
  * A prompt the reader actually typed.
  *
  * THE SERVER HAS THE REAL PREDICATE and uses it when it rewinds; this one only has to be good enough to label the
- * choices, so it drops the obvious harness rows — system reminders and compaction handoffs — rather than importing
+ * choices, so it drops the obvious harness rows, system reminders and compaction handoffs, rather than importing
  * the terminal's parser into the window.
  */
 function isRealUserPromptGui(m) {
@@ -3306,7 +3306,7 @@ function paintUndoList() {
     return;
   }
   // NEWEST FIRST, so "the last thing that happened" is the first row the eye meets. The count the server needs is
-  // how many prompts the rewind drops, which is the position from the end — not the row's index in this list.
+  // how many prompts the rewind drops, which is the position from the end, not the row's index in this list.
   for (let i = undoPicks.length - 1; i >= 0; i--) {
     const row = el('button', 'undo-row' + (i === undoChosen ? ' on' : ''));
     row.type = 'button';
@@ -3380,8 +3380,8 @@ $('#undoGo')?.addEventListener('click', () => {
     if (r && Array.isArray(r.messages)) {
       // RELOAD THE CONVERSATION THE WAY A RESUMED ONE IS LOADED.
       //
-      // A hand-built map threw away everything a message carries besides its prose — the tool calls, their
-      // arguments, the diffs, the reasoning blocks — so a rewound transcript came back as a wall of plain text
+      // A hand-built map threw away everything a message carries besides its prose, the tool calls, their
+      // arguments, the diffs, the reasoning blocks, so a rewound transcript came back as a wall of plain text
       // with every card missing. `openSession` is the one path that rebuilds all of it, and a mid-turn rewind has
       // already been refused, so there is nothing here for it to stop.
       openSession(state.currentId, { keepQueue: true })
@@ -3395,7 +3395,7 @@ $('#undoGo')?.addEventListener('click', () => {
 
 /**
  * EDIT, not just rewind. The picked prompt comes back into the composer AND the turns after it are
- * dropped — the codex backtrack shape: "I misspoke, let me say it again" is one decision, and making
+ * dropped, the codex backtrack shape: "I misspoke, let me say it again" is one decision, and making
  * the reader rewind first and retype second loses what they wrote.
  */
 $('#undoEdit')?.addEventListener('click', () => {
@@ -3423,7 +3423,7 @@ $('#undoEdit')?.addEventListener('click', () => {
 });
 
 /**
- * ESC BACKTRACK, the codex shape: the first Esc primes it (and the footer hint says so), the second
+ * ESC BACKTRACK, the codex shape: the first Esc primes it, and the footer hint says so, the second
  * opens this sheet. A reader who missespoke reaches it in two keystrokes instead of remembering that
  * a rewind button exists somewhere.
  */
@@ -3448,7 +3448,7 @@ function paintBacktrackHint(on) {
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.repeat) return;
-  // A sheet owns Escape first — every one of them answers it — so backtrack only primes from the plain
+  // A sheet owns Escape first, every one of them answers it, so backtrack only primes from the plain
   // view, where nothing else is waiting for the key.
   const anySheet = ['#undoSheet', '#confirmSheet', '#panelSheet', '#pickSheet', '#editorSheet',
     '#keysSheet', '#captureSheet', '#collabChatSheet', '#collabInfoSheet']
@@ -3542,7 +3542,7 @@ function paintCollabPanel() {
   if (!shareState) return;
 
   // THE ADDRESS A PEER USES, in order of reach: the public address the router gave us, then what the reader
-  // typed, then the interface address — which only works on the same network.
+  // typed, then the interface address, which only works on the same network.
   const addrs = $('#collabAddresses');
   const fwd = shareState.forward || {};
   if (addrs) {
@@ -3555,7 +3555,7 @@ function paintCollabPanel() {
     else addrs.textContent = (shareState.host || '') + ':' + port;
   }
   // WHAT THE ROUTER DID, said plainly. A share that is only reachable from this LAN must not look like one that
-  // works from anywhere — the reader would send a link that silently fails.
+  // works from anywhere, the reader would send a link that silently fails.
   const route = $('#collabRoute');
   if (route) {
     if (fwd.state === 'open') route.textContent = t('collab.forwardOpen', { via: fwd.via || '?', addr: fwd.external || '' });
@@ -3628,14 +3628,14 @@ async function openShareSheet() {
   const sheet = $('#collabShareSheet');
   if (sheet) sheet.hidden = false;
 
-  // WHAT WAS TYPED LAST TIME WINS; the system account name fills the rest. The public address is never probed —
+  // WHAT WAS TYPED LAST TIME WINS; the system account name fills the rest. The public address is never probed
   // it is empty by default and only a reader who knows their network can fill it in.
   if (name) name.value = prefs.name || peerDisplayName();
   if (port) port.value = prefs.port;
   if (host) host.value = prefs.publicHost;
 
   // WHICH CONVERSATION THIS LINK OPENS. The dialog asked only how to reach this machine, so the reader handed out
-  // an invitation without knowing what was on the other end of it — and a peer joined a room with nothing in it.
+  // an invitation without knowing what was on the other end of it, and a peer joined a room with nothing in it.
   const what = $('#csWhat');
   if (what) {
     const title = String(($('#convoTitle') || {}).textContent || '').trim();
@@ -3751,8 +3751,8 @@ function chatMentionsMe(line) {
 /**
  * Draw the room's lines into the transcript.
  *
- * The rows are ordinary `.msg` rows — `.msg.user` is the filled bubble on the right, `.msg.assistant` the
- * outlined one on the left — so a line between two people and a reply from the model are the same kind of thing on
+ * The rows are ordinary `.msg` rows, `.msg.user` is the filled bubble on the right, `.msg.assistant` the
+ * outlined one on the left, so a line between two people and a reply from the model are the same kind of thing on
  * screen. A second set of rules for the same idea drifts the moment either changes.
  */
 function paintChatRows() {
@@ -3809,7 +3809,7 @@ function paintChat() {
  * Whether this line is this window's own, judged by the name it carries.
  *
  * THE NAME IS THE IDENTITY. There is no account behind a shared conversation, so two windows are told apart by
- * what their readers typed — which is why the name is asked before joining rather than invented.
+ * what their readers typed, which is why the name is asked before joining rather than invented.
  */
 function chatIsMine(line) {
   const me = peerDisplayName().toLowerCase();
@@ -3835,7 +3835,7 @@ async function sendChat() {
   const text = String(box.value || '').trim();
   if (!text) return;
   // THE BOX IS EMPTIED ONLY ONCE THE LINE IS GONE. A line that failed to send used to vanish from the box as
-  // well as from the room, so the reader had to type it again — and for a long message that is a real loss.
+  // well as from the room, so the reader had to type it again, and for a long message that is a real loss.
   const restore = () => { if (!box.value) box.value = text; };
   try {
     if (collab) {
@@ -3867,7 +3867,7 @@ function payloadFor(text) {
 
 $('#collabChatSend')?.addEventListener('click', sendChat);
 $('#collabChatInput')?.addEventListener('keydown', (e) => {
-  // ENTER SENDS, SHIFT+ENTER IS A NEWLINE — the habit from every chat box, and the opposite of the composer.
+  // ENTER SENDS, SHIFT+ENTER IS A NEWLINE, the habit from every chat box, and the opposite of the composer.
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void sendChat(); }
 });
 
@@ -3899,7 +3899,7 @@ window.hncode.collab.onInvite(async (invite) => {
  * What an `hncode://join` link carries, or null when it carries something else.
  *
  * The main process packs the whole invitation into the query string: it can be long, and a link that breaks
- * across lines is one nobody can send. Both forms are read — the packed one and the field-by-field one — so a
+ * across lines is one nobody can send. Both forms are read, the packed one and the field-by-field one, so a
  * link from an older window still opens.
  */
 function parseInviteLink(raw) {
@@ -3917,7 +3917,7 @@ function parseInviteLink(raw) {
     if (payload) {
       // base64url, unpadded: padded base64 has `+`, `/` and `=` for a chat client to eat.
       const b64 = payload.replace(/-/g, '+').replace(/_/g, '/');
-      // `atob`, NOT `Buffer`. This runs in the window, where Buffer does not exist — the throw landed in the
+      // `atob`, NOT `Buffer`. This runs in the window, where Buffer does not exist, the throw landed in the
       // catch below and every pasted link was reported as invalid while the same bytes decoded fine in the
       // main process.
       const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
@@ -3953,7 +3953,7 @@ $('#collabJoinBtn')?.addEventListener('click', () => {
   if (!invite || !invite.port || !invite.token) { if (note) note.textContent = t('collab.badInvite'); return; }
 
   // ASK BEFORE CONNECTING, for the one thing the link cannot carry: what to call this reader. There is no
-  // certificate to compare — the token in the link is what authenticates the connection.
+  // certificate to compare, the token in the link is what authenticates the connection.
   pendingInvite = invite;
   const name = $('#cjName');
   if (name) name.value = peerDisplayName();
@@ -4011,7 +4011,7 @@ $('#cjConfirm')?.addEventListener('click', async () => {
     applyCollabInfo(r.info);
     showContextNotice(t('collab.joined'));
     // THE TRANSCRIPT COMES FROM THE HOST. `openSession` would read this machine's session file, and the shared
-    // conversation is not on this machine — that read returned nothing and the window showed an empty room. The
+    // conversation is not on this machine, that read returned nothing and the window showed an empty room. The
     // rows are already in the info the peer answered with, built by the same function a local session uses.
     showPage(null);
     showNewPane(false);
@@ -4149,7 +4149,7 @@ function updateContextRing(tokens, max, breakdown) {
   // The breakdown arrives with every context event; keep it for the ring's panel.
   if (breakdown) state.contextBreakdown = breakdown;
   // KEPT FOR THE STATS PANEL. The ring draws the same numbers, but the panel read the session
-  // record — which only gains them when the turn ends, so its context row was blank for the
+  // record, which only gains them when the turn ends, so its context row was blank for the
   // whole turn that produced them.
   if (Number.isFinite(Number(tokens)) && Number(tokens) >= 0) state.ctxTokens = Number(tokens);
   if (Number.isFinite(Number(max)) && Number(max) > 0) state.ctxMax = Number(max);
@@ -4158,7 +4158,7 @@ function updateContextRing(tokens, max, breakdown) {
   const CIRC = 50.27;
 
   // BOTH RINGS ARE DRAWN. There is one in the composer and one in the new-session pane, and only
-  // the first was ever updated — so a session started from the new-session pane showed no gauge
+  // the first was ever updated, so a session started from the new-session pane showed no gauge
   // at all until it was reopened from the rail.
   const rings = [
     { ring: $('#ctxRing'), fill: $('#ctxFill') },
@@ -4192,11 +4192,11 @@ function updateContextRing(tokens, max, breakdown) {
 
 /**
  * Pull the trailing unterminated table out of a streaming bubble's text, holding it on the
- * message. THE CLI's holdbackTail (tui.js), ported: the scan is a TAIL SCAN, deliberately —
+ * message. THE CLI's holdbackTail (tui.js), ported: the scan is a TAIL SCAN, deliberately
  * a table that closed several paragraphs ago is stable and never re-enters the holdback.
  *
  * THE HELD TEXT IS NOT LOST. `m.text` keeps everything (the hold lives on `m._held`), so the
- * turn-end rebuild — which reads `m.text` — paints the whole reply including the completed
+ * turn-end rebuild, which reads `m.text`, paints the whole reply including the completed
  * table. The hold is a delay, not a loss.
  */
 function holdbackTail(m) {
@@ -4216,7 +4216,7 @@ function holdbackTail(m) {
   if (start >= lines.length) { m._held = ''; return; }
   const tail = lines.slice(start);
   // A CONFIRMED table needs the delimiter pair. Without one, the run might be a single stray
-  // pipe line — hold it anyway while streaming (one line), because its delimiter may be the very
+  // pipe line, hold it anyway while streaming (one line), because its delimiter may be the very
   // next chunk; the turn-end flush releases it if it never comes.
   const confirmed = tail.some(isTableSep);
   if (!confirmed && tail.length > 1) { m._held = ''; return; }
@@ -4287,7 +4287,7 @@ function paintThinkRow(last, m) {
 /**
  * Put the streaming caret at the end of the last thing written, not on a line of its own.
  *
- * Appending it to the message box put it below whatever the Markdown produced — after a list, a table or a
+ * Appending it to the message box put it below whatever the Markdown produced, after a list, a table or a
  * code block, it sat on a new line at the left edge, which reads as a stray cursor in the transcript
  * rather than "the reply continues here". It belongs inside the final block, right after its last
  * character.
@@ -4325,7 +4325,7 @@ function paintStreamingTail(m) {
   const body = $('#chatBody');
   // THE LAST ELEMENT IS NOT ALWAYS THE REPLY: the session-actions bar is appended after the
   // transcript once a reply has any text, so `lastElementChild` was that bar while streaming.
-  // The lookup then failed and every token took the full-rebuild path — the exact cost this
+  // The lookup then failed and every token took the full-rebuild path, the exact cost this
   // function exists to avoid.
   let last = body.lastElementChild;
   while (last && !last.classList.contains('msg')) last = last.previousElementSibling;
@@ -4344,7 +4344,7 @@ function paintStreamingTail(m) {
     // PROSE WITH NOWHERE TO GO MEANS THE ROW WAS BUILT WHILE IT HAD NONE. A message that reasoned
     // first was painted as a reasoning-only row; when the reply started, this painter had no text box to
     // write into and returned, and `renderMessages` was short-circuited because nothing structural had
-    // changed — so the prose only appeared when the turn ended and the transcript was rebuilt. Build the
+    // changed, so the prose only appeared when the turn ended and the transcript was rebuilt. Build the
     // box here instead.
     if (String(m.text || '').trim()) {
       const shell = renderMessageNode(m);
@@ -4363,7 +4363,7 @@ function paintStreamingTail(m) {
   }
   // MARKDOWN WHILE STREAMING, THROTTLED.
   //
-  // Writing `textContent` meant a reply stayed plain text until the turn ended — code fences,
+  // Writing `textContent` meant a reply stayed plain text until the turn ended, code fences
   // bold and lists all appeared at once, at the end. Parsing the whole document on every token is
   // the other extreme: it rebuilds the subtree hundreds of times a second and makes a long reply
   // stutter. So the parse runs at most once per `STREAM_MD_MS`, which the eye reads as live.
@@ -4400,11 +4400,11 @@ function paintStreamingTail(m) {
   if (m.streaming && String(m.text || '').trim()) attachCaret(txt);
 
   // THE THINKING ROW WHILE IT STREAMS. Same shape as the settled one, so the row does not
-  // change height when the turn ends — that jump is what made a finished turn look like it had
+  // change height when the turn ends, that jump is what made a finished turn look like it had
   // redrawn itself.
   // THINKING IS "THE REASONING IS STILL GROWING", not "the turn is still running". Judged by
-  // `m.streaming` alone the row said "thinking" for the rest of the turn — through the reply and
-  // through every tool call — because the turn outlives the thought.
+  // `m.streaming` alone the row said "thinking" for the rest of the turn, through the reply and
+  // through every tool call, because the turn outlives the thought.
   paintThinkRow(last, m);
 
   // Only follow the tail when the reader has not scrolled up to read something earlier.
@@ -4463,8 +4463,8 @@ $('#panelCopy')?.addEventListener('click', async () => {
 /**
  * A LIST TO CHOOSE FROM.
  *
- * TWO SOURCES. A request from the server (`/log`, `/output-style`) carries labels only — a picker item holds
- * callbacks on the terminal side, and a callback cannot travel — so the answer is the POSITION of the row and the
+ * TWO SOURCES. A request from the server (`/log`, `/output-style`) carries labels only, a picker item holds
+ * callbacks on the terminal side, and a callback cannot travel, so the answer is the POSITION of the row and the
  * server runs what it kept. A picker the window opened itself (`/search`, `/files`) keeps its own `onPick`, because
  * the callback is already on this side.
  *
@@ -4504,7 +4504,7 @@ function answerPick(index, cancelled) {
   pickRequest = null;
   $('#pickSheet').hidden = true;
   if (onPick || onCancel) {
-    // THE WINDOW'S OWN PICKER. Its callback is here, so it runs here — no round trip, and no timeout to wait out.
+    // THE WINDOW'S OWN PICKER. Its callback is here, so it runs here, no round trip, and no timeout to wait out.
     try {
       if (cancelled) { if (onCancel) onCancel(); return; }
       const chosen = items[index];
@@ -4597,7 +4597,7 @@ $('#editorSheet')?.addEventListener('click', (e) => {
 });
 $('#editorBody')?.addEventListener('keydown', (e) => {
   // Ctrl+S SAVES. The terminal's editor uses the same chord, and a textarea would otherwise only ever lose the
-  // buffer — there is no other way out that keeps what was typed.
+  // buffer, there is no other way out that keeps what was typed.
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
     answerEditor($('#editorBody').value, false);
@@ -4608,12 +4608,12 @@ $('#editorBody')?.addEventListener('keydown', (e) => {
  * AN MCP ELICITATION, AS A FORM.
  *
  * The server sent a JSON schema (`requestedSchema`) describing the answer it wants; this draws each
- * property as the control its `type` names — a string becomes a text field, a boolean a checkbox,
+ * property as the control its `type` names, a string becomes a text field, a boolean a checkbox
  * and an enum (either `enum` directly or inside an `anyOf`) a select. Everything else degrades to a
  * text field, because a question the reader cannot answer is worse than one they answer by hand.
  *
- * THE VALUES GO BACK WHOLE, keyed by property name. Cancelling is a real answer — the server is
- * told `cancel` — not an empty submission.
+ * THE VALUES GO BACK WHOLE, keyed by property name. Cancelling is a real answer, the server is
+ * told `cancel`, not an empty submission.
  */
 let formRequest = null;
 
@@ -4711,7 +4711,7 @@ $('#formSheet')?.addEventListener('click', (e) => {
   if (e.target === $('#formSheet')) answerForm(null, true);
 });
 $('#formFields')?.addEventListener('keydown', (e) => {
-  // Enter SUBMITS the form — the same bargain the composer makes.
+  // Enter SUBMITS the form, the same bargain the composer makes.
   if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ($('#formSubmit') || {}).click(); }
 });
 
@@ -4719,7 +4719,7 @@ $('#formFields')?.addEventListener('keydown', (e) => {
  * Append streamed output to an open tool card.
  *
  * Two costs were paid on EVERY chunk: a scan of every `.tool` element in the transcript to find
- * this one, and a full rebuild of the `<pre>` — which also started a fresh highlighting round
+ * this one, and a full rebuild of the `<pre>`, which also started a fresh highlighting round
  * trip. A command that prints a thousand lines did that a thousand times. The card is now looked
  * up once and cached, the redraw is coalesced to one per frame, and the existing `<pre>` is
  * rewritten in place so the reader's scroll position inside a long output survives.
@@ -4730,7 +4730,7 @@ const toolPaintQueued = new WeakSet();
 /**
  * Repaint a card's summary row: the verb and what it is acting on.
  *
- * The summary is built once, when the card is created, and the arguments arrive AFTER that — so a call whose
+ * The summary is built once, when the card is created, and the arguments arrive AFTER that, so a call whose
  * target is only known from its arguments said "搜索" with nothing after it for the whole time the query was
  * being written. This rewrites the two text spans in place, which is cheap enough to run per chunk.
  */
@@ -4806,7 +4806,7 @@ function withCommandLine(tool) {
 // A turn running in the background still produces everything the transcript needs, and the old
 // guard threw all of it away: switching back meant the transcript was whatever had been saved
 // when you left, with the rest of the turn invisible. The events are buffered per session and
-// replayed on open — the same reason the runtime snapshot is pushed per session.
+// replayed on open, the same reason the runtime snapshot is pushed per session.
 //
 // The buffer is bounded: a very long turn replays from the FILE when it ends anyway, since
 // turn-done re-reads the record. This only covers the turn you switched away from mid-flight.
@@ -4820,11 +4820,11 @@ function backlogFor(id) {
 
 function onTurnEvent({ sessionId, event }) {
   // THE TURN THAT IS RUNNING OWNS ITS EVENTS, whatever id they carry. A new conversation is
-  // named by the server, and its first events arrive before the answer that carries the name — so
+  // named by the server, and its first events arrive before the answer that carries the name, so
   // comparing against `state.currentId` parked every one of them in a backlog for a session this
   // window had never opened.
   // A RUNNING TURN OWNS ITS EVENTS UNDER EITHER NAME. `turn:start` has not answered yet when the
-  // first ones arrive, so this window still holds `new-…` while they carry the assigned id — an
+  // first ones arrive, so this window still holds `new-…` while they carry the assigned id, an
   // exact comparison parked them all in a backlog and the reply showed up nowhere.
   const placeholder = !state.currentId || String(state.currentId).startsWith('new-')
     || !state.turnSessionId || String(state.turnSessionId).startsWith('new-');
@@ -4887,7 +4887,7 @@ function onTurnEvent({ sessionId, event }) {
       // Reasoning streams separately from the reply. The terminal draws a live "thinking…" block;
       // dropping it here left the window showing nothing at all during a long think, which reads
       // as a hang. The text accumulates on the current assistant message and renders as a
-      // collapsed strip above the reply — openable, but out of the way.
+      // collapsed strip above the reply, openable, but out of the way.
       const m = currentAssistant();
       m.thinking = (m.thinking || '') + String(event.text || '');
       updateStreamingTail(m);
@@ -4907,7 +4907,7 @@ function onTurnEvent({ sessionId, event }) {
     }
     case 'tool_args': {
       // A CARD IS MADE HERE IF NONE EXISTS. `tool_start` normally arrives first, but a provider that coalesces its
-      // frames can deliver the arguments in the same batch — and a dropped event leaves the call unannounced.
+      // frames can deliver the arguments in the same batch, and a dropped event leaves the call unannounced.
       // Refusing to draw the arguments because the announcement was missed threw them away for good.
       let tool = findToolById(event.id);
       let madeNow = false;
@@ -4918,17 +4918,17 @@ function onTurnEvent({ sessionId, event }) {
         madeNow = true;
       }
       if (madeNow) {
-        // THE CARD DID NOT EXIST, SO THERE IS NO NODE TO UPDATE — it has to be painted. `updateToolSummary`
+        // THE CARD DID NOT EXIST, SO THERE IS NO NODE TO UPDATE, it has to be painted. `updateToolSummary`
         // reaches into the DOM for the row it already drew, and a row that was never drawn has nothing to reach.
         renderMessages();
       }
       if (tool) {
-        // THE ARGUMENTS ARRIVE AS RAW JSON CHUNKS, one piece at a time — a Write's content, an Edit's
+        // THE ARGUMENTS ARRIVE AS RAW JSON CHUNKS, one piece at a time, a Write's content, an Edit's
         // old and new text. The handler used to throw the chunk away and leave `args` empty, so a card
         // said "命令 Bash" with nothing under it until the call finished and the result replaced it.
         const chunk = String(event.chunk || '');
         tool.argsJson = (tool.argsJson || '') + chunk;
-        // A PARTIAL JSON DOCUMENT IS NOT PARSEABLE, and that is expected — but its FIRST keys usually are.
+        // A PARTIAL JSON DOCUMENT IS NOT PARSEABLE, and that is expected, but its FIRST keys usually are.
         // A Write streams `{"path":"…","content":"…` and the path is complete long before the content is,
         // so the card can name its file while the model is still writing it.
         //
@@ -4979,7 +4979,7 @@ function onTurnEvent({ sessionId, event }) {
       // THE ARGUMENTS ARE FINAL HERE, and they replace whatever was salvaged from the stream.
       //
       // `event.args || tool.args` looks right and is not: an empty object is truthy, so a call that arrived
-      // with `args: {}` replaced the accumulated ones with nothing — and the card's summary, which reads its
+      // with `args: {}` replaced the accumulated ones with nothing, and the card's summary, which reads its
       // target out of `args`, fell back to the tool's name. That is why a card looked different while the
       // turn ran than it did after it.
       if (event.args && typeof event.args === 'object' && Object.keys(event.args).length) {
@@ -5036,7 +5036,7 @@ function onTurnEvent({ sessionId, event }) {
         //
         // The turn's owner and the queued lines carry the transient id too. Leaving them behind
         // broke the drain: a line typed during that first turn was tagged `new-…`, the session
-        // became `abc`, and the ownership test then skipped it forever — the message sat in the
+        // became `abc`, and the ownership test then skipped it forever, the message sat in the
         // queue and never sent.
         if (state.turnSessionId === transient) state.turnSessionId = event.sessionId;
         for (const item of state.queued) {
@@ -5070,7 +5070,7 @@ function onTurnEvent({ sessionId, event }) {
       return;
     case 'compacting':
       // THE ROW SAYS SO WHILE IT RUNS. Compaction rewrites the history, so it is the one long pause where
-      // nothing else on screen moves — the placeholder text alone read as an ordinary generation. The row is
+      // nothing else on screen moves, the placeholder text alone read as an ordinary generation. The row is
       // marked and given the compaction wording; `compacted` clears both.
       state.statusLine = t('status.compacting');
       state.compacting = true;
@@ -5107,7 +5107,7 @@ function onTurnEvent({ sessionId, event }) {
       return;
     case 'compacted':
       // THE GAUGE FOLLOWS THE COMPACTION. These events carry the size AFTER the pass, and the
-      // history they describe no longer exists in its old form — without this the ring kept the
+      // history they describe no longer exists in its old form, without this the ring kept the
       // pre-compaction figure until the next provider report, which looked like compaction freed
       // nothing.
       state.compacting = false;
@@ -5131,7 +5131,7 @@ function onTurnEvent({ sessionId, event }) {
       return;
     case 'notice':
       // A COMPACTION ROW IS NOT A SENTENCE. `/compact` reports with a phase and the token counts either side of
-      // the shrink, and flattening that to a toast threw the numbers away — the reader was told something happened
+      // the shrink, and flattening that to a toast threw the numbers away, the reader was told something happened
       // and not what it cost. The same treatment the agent's own `compacted` event gets: the ring follows the new
       // size, and the notice says before → after.
       if (event.role === 'compaction') {
@@ -5152,14 +5152,14 @@ function onTurnEvent({ sessionId, event }) {
         return;
       }
       // A BACKGROUND TASK FINISHED. The card the terminal draws is a headline and a detail line, and the task's
-      // own output is deliberately NOT included — the model reads it through TaskOutput, and a reader who watched
+      // own output is deliberately NOT included, the model reads it through TaskOutput, and a reader who watched
       // that call should not see the same lines twice.
       if (event.role === 'bg_task') {
         if (event.text) showContextNotice(String(event.text));
         return;
       }
       // SOMETHING A COMMAND SAID. The server runs the terminal's own commands, and a command's output belongs in
-      // the transcript — without this a `/version` that answered would look like a window that did nothing.
+      // the transcript, without this a `/version` that answered would look like a window that did nothing.
       if (event.text) showContextNotice(String(event.text));
       return;
     case 'incomplete':
@@ -5173,7 +5173,7 @@ function onTurnEvent({ sessionId, event }) {
       return;
     case 'steer':
       // A line the CLI injected into the RUNNING turn. It becomes a user row because that is
-      // exactly what the model received — the transcript has to match the request, or a later
+      // exactly what the model received, the transcript has to match the request, or a later
       // reader cannot tell why the model answered a thing that is not in the history.
       if (String(event.text || '').trim()) {
         state.messages.push({ role: 'user', text: String(event.text), tools: [], streaming: false });
@@ -5197,7 +5197,7 @@ function onTurnEvent({ sessionId, event }) {
       // this branch exists so the case is explicit rather than an accidental fall-through.
       //
       // AND IT IS THE LAST CHANCE TO SAY WHY A TURN FAILED. A run that fails before it produces anything emits
-      // `error` and then `done`, with no `result` in between — the `result` branch below is what renders a
+      // `error` and then `done`, with no `result` in between, the `result` branch below is what renders a
       // failure, so the reason was stored and never shown: the window went quiet and the prompt looked
       // swallowed.
       if (state.pendingError) {
@@ -5224,12 +5224,22 @@ function onTurnEvent({ sessionId, event }) {
       }
       return;
     }
+    case 'advisor_note': {
+      // The advisor speaks for the user: its note becomes ghost text in the empty composer
+      // and is accepted with Enter or Tab; it never enters the transcript.
+      const noteText = String(event.text || '').replace(/^(note|concern|blocker):\s*/i, '').trim();
+      if (noteText) {
+        state.lastAdvisorNote = { severity: event.severity || 'note', text: noteText };
+        paintAdvisorGhost();
+      }
+      return;
+    }
     case 'todos':
       // The agent maintains a todo list through its own tool; keep the latest state so the
       // session-status panel can show it without asking the model again.
       state.liveTodos = Array.isArray(event.todos) ? event.todos : [];
       // A PANEL THAT IS OPEN STAYS LIVE. It only repainted on open, so a task list that changed
-      // under a visible panel kept showing the state from when it was opened — stale in exactly
+      // under a visible panel kept showing the state from when it was opened, stale in exactly
       // the moment the reader is looking at it.
       if (!$('#todoPanel').hidden) paintTodos();
       paintGoalLine();
@@ -5238,7 +5248,7 @@ function onTurnEvent({ sessionId, event }) {
     case 'usage':
       // Provider-reported token totals; the status panel shows them when present.
       state.liveUsage = event.total || event.usage || null;
-      // The usage panel repaints on open only — same staleness the todo panel had.
+      // The usage panel repaints on open only, same staleness the todo panel had.
       if (!$('#statsPanel').hidden) paintSessionStats();
       return;
     case 'context':
@@ -5266,11 +5276,11 @@ function onTurnEvent({ sessionId, event }) {
     case 'error': {
       // AN EMPTY OBJECT IS NOT A MESSAGE. The CLI emits `{"type":"error","error":{}}` for a
       // failure it has already described in the `result` event, and `String({})` printed
-      // "[object Object]" into the reply — a transport failure rendered as prose that meant
+      // "[object Object]" into the reply, a transport failure rendered as prose that meant
       // nothing. The real reason arrives with `result`, which handles its own error row.
       //
       // NOTHING IS CREATED HERE. This used to call `currentAssistant()`, which PUSHES an empty
-      // assistant message when the last one is not streaming — so a run that failed before it
+      // assistant message when the last one is not streaming, so a run that failed before it
       // wrote one character left an empty bubble under the prompt. `onTurnDone` then re-read the
       // session record and replaced the whole list, and the prompt just sent looked swallowed.
       const reason = typeof event.error === 'string' ? event.error
@@ -5290,8 +5300,8 @@ async function onTurnDone({ sessionId, finalId, code }) {
   // turn marked running forever. Show it in the transcript and release the composer.
   try {
     // A `turn-done` ON THIS CONNECTION ENDS THE REPLY STREAMING HERE. Comparing ids failed in
-    // both directions — the transient `new-…` this window named versus the real one the server
-    // assigned — and the early return left a finished reply marked as streaming: an empty bubble,
+    // both directions, the transient `new-…` this window named versus the real one the server
+    // assigned, and the early return left a finished reply marked as streaming: an empty bubble
     // a caret, and no working marker because `activeTurn` had already been cleared.
     const wasThisTurn = state.activeTurn || state.messages.some((m) => m && m.streaming)
       || state.turnSessionId === sessionId || state.turnSessionId === finalId;
@@ -5303,7 +5313,7 @@ async function onTurnDone({ sessionId, finalId, code }) {
     state.activeTurn = false;
     state.turnSessionId = null;
     // RELEASE EVERY HELD TABLE TAIL before the final repaint (the CLI's releaseHoldback). The
-    // hold lives on `_held`, and the text on `m.text` — putting the tail back is what makes the
+    // hold lives on `_held`, and the text on `m.text`, putting the tail back is what makes the
     // finished reply show the completed table instead of ending at the prose before it.
     for (const m of state.messages) {
       if (m && m._held) {
@@ -5322,13 +5332,13 @@ async function onTurnDone({ sessionId, finalId, code }) {
     // THE STREAM IS OVER ON SCREEN TOO. Cleared before anything below can throw.
     for (const msg of state.messages) if (msg && msg.streaming) msg.streaming = false;
     // EVERY MESSAGE, not just the last: a turn that ended with a tool row left the assistant
-    // message one or more behind the end, and its flag stayed set — so the next turn appended to
+    // message one or more behind the end, and its flag stayed set, so the next turn appended to
     // the reply before it and the transcript showed one ever-growing message.
     for (const msg of state.messages) if (msg && msg.streaming) msg.streaming = false;
     const m = state.messages[state.messages.length - 1];
     if (m && !String(m.text || '').trim() && !(m.tools || []).length && m.role === 'assistant') {
       // AN EMPTY BUBBLE IS NOT A REPLY. A turn that produced no prose (only tool calls, or none at
-      // all) leaves an assistant bubble with nothing in it — a blank row between the tool cards,
+      // all) leaves an assistant bubble with nothing in it, a blank row between the tool cards
       // with the copy button under it. Only the screen: the CLI is the one that writes the
       // transcript, and it does not save an empty message either.
       state.messages.pop();
@@ -5338,7 +5348,7 @@ async function onTurnDone({ sessionId, finalId, code }) {
     // showed a clean ending for a turn that produced nothing.
     //
     // AND ONLY WHEN STDERR SAID NOTHING. A CLI that failed on its own prints the reason to stderr, and that
-    // reason is already on screen as its own row — adding "exited with code 1" under it is a second message
+    // reason is already on screen as its own row, adding "exited with code 1" under it is a second message
     // that explains nothing the first did not. This is the fallback for a silent death.
     if (Number(code) > 0 && !state.sawStderr) {
       state.messages.push({ role: 'tool', text: '', streaming: false,
@@ -5351,7 +5361,7 @@ async function onTurnDone({ sessionId, finalId, code }) {
     renderMessages();
     // THE TRANSCRIPT IS ALREADY RIGHT. It was built from the events as they arrived, and
     // re-reading the session file here would replace it with whatever the server had managed to
-    // write — which, under a resident server, may be the state before the turn. Only the
+    // write, which, under a resident server, may be the state before the turn. Only the
     // metadata is refreshed: the rail (title, rounds) and the gauge.
     await refreshSessions();
     const doneId = finalId || sessionId;
@@ -5360,7 +5370,7 @@ async function onTurnDone({ sessionId, finalId, code }) {
       if (s) {
         state.rounds = Number(s.rounds) || state.rounds;
         // AWAITED, BECAUSE IT IS ASYNC. It resolves the session's cost through the price table, so the value
-        // here is a Promise until it settles — assigning that to the status line printed "[object Promise]"
+        // here is a Promise until it settles, assigning that to the status line printed "[object Promise]"
         // on every turn that ended with a known cost. Everything below still runs: the row is repainted when
         // the figure arrives instead of one frame earlier with the previous numbers.
         statusFromRecord(s).then((line) => {
@@ -5371,7 +5381,7 @@ async function onTurnDone({ sessionId, finalId, code }) {
         // THE TITLE ARRIVES AFTER THE TURN, NOT BEFORE IT.
         //
         // `auto_title` names the conversation from its first exchange, so a session opened while it ran had
-        // no name yet and this window never looked again — the header stayed empty for the rest of the
+        // no name yet and this window never looked again, the header stayed empty for the rest of the
         // session even though the rail showed the name. The terminal writes its window title from the same
         // field and refreshed it here for the same reason.
         paintConvoTitle(s.title);
@@ -5416,7 +5426,7 @@ function onTurnError({ sessionId, finalId, error }) {
   //
   // ONLY AN EXISTING BUBBLE IS CLOSED. `currentAssistant()` PUSHES one when the last message is
   // not streaming, so a run that failed before writing anything left an empty assistant message
-  // under the prompt — and the prompt just sent looked like it had been swallowed.
+  // under the prompt, and the prompt just sent looked like it had been swallowed.
   const last = state.messages[state.messages.length - 1];
   if (last && last.role === 'assistant' && last.streaming) last.streaming = false;
   // THE FAILURE BELONGS TO THE TURN THAT IS RUNNING, whatever id it was filed under. A new
@@ -5488,15 +5498,15 @@ function paintApproval(req) {
   const detail = $('#approvalDetail');
   detail.textContent = JSON.stringify(req.args || {}, null, 2);
   detail.hidden = true;
-  // THE CARD DOCKED ABOVE THE COMPOSER, not over the window. The reader needs the transcript —
-  // that is what the call is about — and a modal hid it.
+  // THE CARD DOCKED ABOVE THE COMPOSER, not over the window. The reader needs the transcript
+  // that is what the call is about, and a modal hid it.
   $('#approvalDock').hidden = false;
   // THE COMPOSER STEPS ASIDE while a decision is pending. The turn is blocked on this answer, so
   // typing into the box would queue a message behind a call that cannot proceed until the click.
   // Keeping it visible but inert said the opposite of what was true.
   syncComposerForPendingDecision();
   // A WINDOW IN THE BACKGROUND CANNOT ASK. The card is the only sign that a turn is blocked on an
-  // answer, and the CLI gives up after five minutes — so the title says it too, which is the one
+  // answer, and the CLI gives up after five minutes, so the title says it too, which is the one
   // part of the window a taskbar or an alt-tab list still shows.
   paintWaitingTitle(true);
   // The terminal answers an approval with one key; a window should not require a mouse.
@@ -5547,7 +5557,7 @@ function showNextApproval() {
  *
  * `remember` is the terminal's Ctrl+A: the decision covers every later call of the same SHAPE
  * for the rest of the session. It used to be implied by a plain Allow, so one Yes quietly
- * authorised every future `Bash: npm test` — the reader had answered about one command and the
+ * authorised every future `Bash: npm test`, the reader had answered about one command and the
  * window recorded a policy. Allow is now what it says, and the session grant is its own button.
  */
 function answerApproval(approved, remember) {
@@ -5606,13 +5616,13 @@ function markCallDeclined(approval) {
 /**
  * Show one of the main region's views: the transcript, the new-session pane, or a whole page.
  *
- * A page REPLACES the conversation area the way the new-session pane does — it is not a dialog
+ * A page REPLACES the conversation area the way the new-session pane does, it is not a dialog
  * on top of it. MCP and schedules are places you work, so they get the space the transcript
  * gets, and Esc or the rail's session list takes you back.
  */
 const PAGES = { mcp: '#mcpPage', schedule: '#schedPage', plugins: '#pluginsPage', skills: '#skillsPage', collab: '#collabPage' };
 // THE BUTTON THAT OPENS EACH VIEW. Without this the rail cannot say which one is open: `showPage` switched the
-// panes and left every button looking identical. The new-session pane is in the list because it is a view too —
+// panes and left every button looking identical. The new-session pane is in the list because it is a view too
 // it is the one the window starts on, and a rail that does not mark it reads as though nothing were open.
 const PAGE_BUTTONS = {
   new: '#newSession',
@@ -5673,7 +5683,7 @@ function showNewPane(on) {
   // half a screen. Hiding it is what lets the pane centre against the whole card.
   $('#chatBody').hidden = on;
   // Do NOT clear the queue here. showNewPane(false) runs when a turn finishes and the saved
-  // session is reopened — clearing here would discard every line the user typed while that
+  // session is reopened, clearing here would discard every line the user typed while that
   // turn was running, just before drainQueue could send them. Only the explicit New Session
   // action clears the queue.
   // A NEW SESSION STARTS WITH NO GAUGE. The ring kept the size of the conversation that was
@@ -5681,7 +5691,7 @@ function showNewPane(on) {
   if (on) {
     const ring = $('#newCtxRing');
     if (ring) ring.hidden = true;
-    // THE PANE AND THE ID ARE ONE FACT. Nothing has started, so nothing has an id — without this
+    // THE PANE AND THE ID ARE ONE FACT. Nothing has started, so nothing has an id, without this
     // they drift apart after a refresh, and a message sent from this pane went down the
     // existing-conversation path while the reader was looking at a fresh one. A running turn is
     // left alone: its id is what stop and steer are keyed on.
@@ -5716,8 +5726,8 @@ function flipSource() {
  * Slide the composer from the new-session card's place down to its own.
  *
  * A FLIP: measure where it must end, put it back at the origin with a transform, then release the
- * transform so the browser animates the difference. The curve is ease-out with a long tail —
- * fast at the start, settling into place — because a linear slide over this distance reads as a
+ * transform so the browser animates the difference. The curve is ease-out with a long tail
+ * fast at the start, settling into place, because a linear slide over this distance reads as a
  * jump cut, and a symmetric ease reads as a wobble.
  */
 function flipComposer(from) {
@@ -5832,7 +5842,7 @@ function renderWorkspace() {
   // BOTH COMPOSERS START AT THE SAME HEIGHT.
   //
   // `autosizeComposer` only ran on `input`, so a box nobody had typed into kept the browser default for a
-  // two-row textarea — 53px — while the other, having been typed into once, sat at the minimum 44px. The two
+  // two-row textarea, 53px, while the other, having been typed into once, sat at the minimum 44px. The two
   // are the same field in two places, and they were nine pixels apart for as long as neither had focus.
   for (const id of ['#prompt', '#newPrompt']) {
     const box = $(id);
@@ -5893,7 +5903,7 @@ function placePopover(pop, anchor) {
 }
 
 // A RESIZE MOVES THE ANCHOR, NOT THE PANEL. An open menu was left at coordinates its anchor
-// had moved away from — often half outside the window — because nothing repositioned it.
+// had moved away from, often half outside the window, because nothing repositioned it.
 window.addEventListener('resize', () => {
   for (const pop of document.querySelectorAll('.popover, .ctx-panel, .stats-panel, .todo-panel, .command-panel, .mention-panel, .perm-popover')) {
     if (pop.hidden || pop.classList.contains('closing')) continue;
@@ -5923,7 +5933,7 @@ function updateComposer() {
   syncWorkingTicker();
   // THE BUTTON ANSWERS FOR THIS COMPOSER'S SESSION, not for the process. `activeTurn` is one flag
   // across the window; a turn left running in the conversation being left turned the NEW session's
-  // send button into a stop button — one that could neither send nor stop anything, because the
+  // send button into a stop button, one that could neither send nor stop anything, because the
   // child it named belongs to another conversation.
   const mine = turnIsMine();
   for (const id of ['#sendBtn', '#newSendBtn']) {
@@ -5947,7 +5957,7 @@ function updateComposer() {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 16 16');
     // A FILLED GLYPH HAS TO ASK FOR IT. The stylesheet draws every icon as an outline (`fill: none`),
-    // and that rule beats the element's own `fill` attribute — so the stop square, which is a solid
+    // and that rule beats the element's own `fill` attribute, so the stop square, which is a solid
     // block, came out as an empty outline. `data-filled` is the flag the sheet looks for.
     if (wantStop) svg.setAttribute('data-filled', '');
     const shape = document.createElementNS('http://www.w3.org/2000/svg', wantStop ? 'rect' : 'path');
@@ -5974,7 +5984,7 @@ function updateComposer() {
   for (const bar of document.querySelectorAll('.working-bar')) {
     if (mine) {
       // UNHIDE AND SHOW IN THE SAME TICK. The class used to be added from `requestAnimationFrame`,
-      // and a later `updateComposer` could run the hide branch first — removing the class the
+      // and a later `updateComposer` could run the hide branch first, removing the class the
       // frame was about to add. The row then stayed at `opacity: 0` for the whole turn while the
       // stop button, set synchronously, was correct.
       if (bar.hidden) { bar.hidden = false; void bar.offsetWidth; }
@@ -5989,12 +5999,45 @@ function updateComposer() {
   paintStackDepth();
   paintGoalLine();
   // STDIN MODE ANNOUNCEMENT. Without it the composer looked normal while every keystroke was
-  // being routed into a process — a surprise the first time it happens. The placeholder states
+  // being routed into a process, a surprise the first time it happens. The placeholder states
   // it where the typing goes, and the card's outline marks the area the keystrokes land in.
   const box = $('#prompt');
-  if (box) box.placeholder = state.stdinMode ? t('chat.stdinPlaceholder') : t('chat.placeholder');
+  paintAdvisorGhost();
   const card = document.querySelector('.composer-wrap');
   if (card) card.classList.toggle('stdin', !!state.stdinMode);
+}
+
+/** Whether the advisor ghost may show: idle, empty composer, nothing queued. */
+function advisorGhostText() {
+  const note = state.lastAdvisorNote;
+  if (!note || !note.text) return '';
+  const box = $('#prompt');
+  if (!box || box.value.trim()) return '';
+  if (state.activeTurn || (state.queued || []).length) return '';
+  return note.text;
+}
+
+/** Paint the advisor ghost into the empty composer placeholder, or the normal placeholder. */
+function paintAdvisorGhost() {
+  const box = $('#prompt');
+  if (!box) return;
+  const ghost = advisorGhostText();
+  box.placeholder = ghost || (state.stdinMode ? t('chat.stdinPlaceholder') : t('chat.placeholder'));
+  box.classList.toggle('advisor-ghost', !!ghost);
+}
+
+/** Accept the advisor ghost into the composer: it becomes an editable draft, not a send. */
+function acceptAdvisorGhost() {
+  const ghost = advisorGhostText();
+  if (!ghost) return false;
+  const box = $('#prompt');
+  box.value = ghost;
+  state.lastAdvisorNote = null;
+  autosizeComposer(box);
+  updateComposer();
+  paintAdvisorGhost();
+  box.setSelectionRange(ghost.length, ghost.length);
+  return true;
 }
 
 /**
@@ -6015,7 +6058,7 @@ function updateComposer() {
  *
  * AND ONE RULE ABOUT TIMING. While a turn is running, a new message is QUEUED, not dropped and
  * not used to stop the run: typing more while the agent works is how a person corrects course,
- * and the old behaviour — stopping on every Enter — made the second line cancel the first.
+ * and the old behaviour, stopping on every Enter, made the second line cancel the first.
  * Steering a running turn is its own gesture, because it changes what the model is doing.
  */
 /**
@@ -6033,12 +6076,13 @@ function sessionPlanMode() {
 
 async function send() {
   // THE PANE DECIDES, not the id. An id can still be set while the new-session pane is on
-  // screen — a refresh leaves them out of step — and reading only the id sent the message down
+  // screen, a refresh leaves them out of step, and reading only the id sent the message down
   // the existing-conversation path: no pane switch, and every later message went to a composer
   // that had never come back.
+  state.lastAdvisorNote = null;
   const isNew = !state.currentId || $('#newPane')?.hidden === false;
   const input = isNew ? $('#newPrompt') : $('#prompt');
-  const text = input.value.trim();
+  const text = expandPasteChips(input.value).trim();
   if (!text) return;
 
   // STDIN MODE. A foreground command asked for input; this line goes to THE PROCESS, not to the
@@ -6050,7 +6094,7 @@ async function send() {
     renderMessages();
     if (state.pinnedToBottom !== false) scrollToBottom();
     window.hncode.turn.stdin(state.currentId, text);
-    // The line went to a PROCESS, not to the model — it is not a prompt to recall.
+    // The line went to a PROCESS, not to the model, it is not a prompt to recall.
     dropLastPrompt();
     return;
   }
@@ -6068,13 +6112,13 @@ async function send() {
   if (text.startsWith('/')) {
     // A command typed during a turn waits like any other line; starting a second turn
     // while the first holds THIS SESSION would interleave two runs. A turn in another
-    // conversation does not hold this one — the flag is window-wide.
+    // conversation does not hold this one, the flag is window-wide.
     const busyHere = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
   try { window.__sendLog.push('send: busyHere=' + busyHere); } catch { /* diagnostic */ }
     if (busyHere) {
       // Same shape as the ordinary path below: a queued line carries the session it was typed
       // against, or it would be drained into whichever conversation is opened next. The
-      // ATTACHMENTS ride along too — a file dropped on a line that had to wait was dropped on the
+      // ATTACHMENTS ride along too, a file dropped on a line that had to wait was dropped on the
       // floor, and the queued message arrived without the file it was about.
       try { window.__sendLog.push('send: QUEUED'); } catch { /* diagnostic */ }
     state.queued.push({ text, sessionId: state.turnSessionId || state.currentId, att: takeAttachments() });
@@ -6085,7 +6129,7 @@ async function send() {
     }
     const [command, ...rest] = text.slice(1).split(/\s+/);
     const arg = rest.join(' ');
-    // Try a known command FIRST. A command like /model must not create a session id —
+    // Try a known command FIRST. A command like /model must not create a session id
     // that would leave the next ordinary message looking for a saved session that does not
     // exist, and it would lose the workspace. "Known" covers both the ones this window answers
     // itself and the ones the server runs; `run` decides which, and returns false for anything
@@ -6125,14 +6169,14 @@ async function send() {
     return;
   }
 
-  // TEMPORARY — remove once the second message is confirmed to go through.
+  // TEMPORARY, remove once the second message is confirmed to go through.
   try { window.__sendLog = (window.__sendLog || []); window.__sendLog.push('send: isNew=' + isNew + ' active=' + state.activeTurn + ' turnSid=' + String(state.turnSessionId).slice(-10) + ' cur=' + String(state.currentId).slice(-10)); } catch { /* diagnostic */ }
   // While a turn is running in THIS conversation, hold the line and send it when that turn ends.
   const busyHere = state.activeTurn && (!state.turnSessionId || state.turnSessionId === state.currentId);
   if (busyHere) {
     // THE LINE IS BOUND TO THE TURN'S SESSION, not to whatever is on screen. A queued line the
     // user typed against session A must not be steered into session B just because they switched
-    // away while the turn ran — and `turnSessionId` is the only record of which one owns it.
+    // away while the turn ran, and `turnSessionId` is the only record of which one owns it.
     // The attachments ride along for the same reason the session id does: they belong to THIS line.
     state.queued.push({ text, sessionId: state.turnSessionId || state.currentId, att: takeAttachments() });
     input.value = '';
@@ -6154,12 +6198,12 @@ async function send() {
 
   // THE ATTACHMENTS ARE TAKEN BEFORE THE ROW IS PAINTED, so what the transcript shows is what the
   // run receives. Taking them at the `turn.start` call instead left the on-screen prompt without
-  // the file paths the model was given — the two disagreed about the same message.
+  // the file paths the model was given, the two disagreed about the same message.
   const att = takeAttachments();
   const sent = withAttachmentPaths(text, att.paths);
   // THE PREVIOUS REPLY IS FINISHED. Its `streaming` flag decides whether `currentAssistant()`
   // reuses it or starts a new one, and a stale flag made every turn append to the reply before
-  // it — three turns read as one ever-growing message.
+  // it, three turns read as one ever-growing message.
   for (const prev of state.messages) if (prev && prev.streaming) prev.streaming = false;
   state.messages.push({ role: 'user', text: sent, tools: [], streaming: false });
   input.value = '';
@@ -6173,7 +6217,7 @@ async function send() {
   renderMessages();
   // SENDING ALWAYS BRINGS THE NEW ROW INTO VIEW. The transcript jumping to the bottom is the
   // confirmation that the line went somewhere; without it the message lands below the fold and
-  // the window looks like it swallowed it — which is exactly how a failed send also looks.
+  // the window looks like it swallowed it, which is exactly how a failed send also looks.
   state.pinnedToBottom = true;
   scrollToBottom();
   // The chip can change the folder for an existing session; prefer that live value over the
@@ -6184,7 +6228,7 @@ async function send() {
   window.hncode.turn.start(state.currentId, sent, { workspace, permission: state.permission, plan: sessionPlanMode(), images: att.images, addDirs: state.addDirs.slice() })
     .then((res) => {
       // THE SERVER NAMED THE SESSION. A new conversation has no id until it does, and every
-      // event arrives under the id it was given — so the window adopts it here. Without this the
+      // event arrives under the id it was given, so the window adopts it here. Without this the
       // working marker and the stop button both stayed off, because the turn they were watching
       // was running in a session the window had never heard of.
       if (res && res.ok !== false && res.sessionId) {
@@ -6199,12 +6243,12 @@ async function send() {
         }
         // THE TURN IS STILL THIS ONE. `turnSessionId` names the session whose turn is running,
         // and it was set when the click happened. Re-pointing it at the id the server chose is
-        // what keeps the marker and the stop button on screen — leaving it on the old id made
+        // what keeps the marker and the stop button on screen, leaving it on the old id made
         // every later `mine` test fail, so the turn appeared to end three hundred milliseconds
         // after it began.
         if (state.activeTurn) state.turnSessionId = res.sessionId;
         // PAINT FROM THE STATE THAT IS RUNNING, BEFORE THE RAIL IS REFRESHED. The rail reads
-        // sessions from disk, and this one has not been written yet — a repaint driven by it
+        // sessions from disk, and this one has not been written yet, a repaint driven by it
         // shows an idle conversation.
         updateComposer();
         renderMessages();
@@ -6212,13 +6256,13 @@ async function send() {
           // THE NEW SESSION GOES INTO THE RAIL NOW, not on the next read of the disk.
           //
           // `refreshSessions` reads the session list from disk, and the record for this turn has not been
-          // written yet — so a fresh conversation ran with nothing in the rail until some later event
+          // written yet, so a fresh conversation ran with nothing in the rail until some later event
           // triggered a refresh. The id and the title are known here; the row is inserted optimistically and
           // the next real read replaces it.
           const known = state.sessions.find((s) => s.id === res.sessionId);
           if (!known) {
             // THE TITLE IS THE FIRST LINE, the same rule the server applies (`titleFromPrompt`). Waiting for
-            // the disk meant the row read "untitled" for the whole first turn — the one turn the reader is
+            // the disk meant the row read "untitled" for the whole first turn, the one turn the reader is
             // watching. Counted by code point, or an emoji in the prompt is split in half.
             const first = String(sent || '').replace(/\s+/g, ' ').trim();
             const chars = Array.from(first);
@@ -6239,7 +6283,7 @@ async function send() {
       }
       if (res && res.ok === false) {
         // THE EVENT ALREADY SAID SO. Main sends `turn-error` for the same failure, and both paths
-        // wrote a row — the transcript showed one error twice. This is the fallback for a
+        // wrote a row, the transcript showed one error twice. This is the fallback for a
         // failure that never reached the event channel.
         if (!state.pendingError) {
           state.messages.push({ role: 'assistant', text: t('error.start', { msg: res.error }), tools: [], streaming: false });
@@ -6253,7 +6297,7 @@ async function send() {
         renderMessages();
       }
     })
-    // A REJECTED START IS A FAILED START, with the same release as the ok:false path — a
+    // A REJECTED START IS A FAILED START, with the same release as the ok:false path, a
     // composer stuck in "working" over a turn that never spawned cannot be stopped.
     .catch((e) => {
       console.log("[send] REJECTED: " + ((e && e.stack) || e));
@@ -6454,7 +6498,7 @@ function renderQueue() {
 /** Send the next queued line once a turn has finished. */
 function drainQueue() {
   // STDIN MODE HOLDS THE QUEUE. A queued line is a message FOR THE MODEL; draining it while a
-  // foreground command owns the composer would feed that message into the process instead —
+  // foreground command owns the composer would feed that message into the process instead
   // e.g. answering a prompt with what was meant as a follow-up question.
   //
   // AND A TURN IN ANOTHER CONVERSATION DOES NOT HOLD THIS ONE. The flag is window-wide, so queued
@@ -6492,8 +6536,8 @@ function drainQueue() {
  * A dropped file becomes an ATTACHMENT, whatever it is.
  *
  * It used to depend on the type: an image attached, everything else had its path typed into the
- * box. That made the same gesture mean two different things — a dropped PDF put a line of text in
- * the middle of what you were writing, and a dropped screenshot did not — and the path it inserted
+ * box. That made the same gesture mean two different things, a dropped PDF put a line of text in
+ * the middle of what you were writing, and a dropped screenshot did not, and the path it inserted
  * was not obviously a file at all once the prompt got long.
  *
  * An attachment says what it is for every kind. An image carries its BYTES, because the provider
@@ -6516,7 +6560,7 @@ async function handleDrop(e) {
  * Attach a pasted image to the next message.
  *
  * It used to be SAVED into the workspace and its PATH typed into the composer, which made the
- * model open a file with a tool before it could see the picture — and left a PNG in the user's
+ * model open a file with a tool before it could see the picture, and left a PNG in the user's
  * project. The bytes go to the CLI as an image part instead, which is what the provider expects
  * and what pasting a screenshot means.
  *
@@ -6540,7 +6584,7 @@ async function attachImage(file, input) {
 /** The pending images, as chips above whichever composer is on screen. */
 function paintAttachments() {
   // BOTH COMPOSERS. The new-session pane has its own card, and a paste made there has to be
-  // visible in it — one of the two would otherwise show no sign that anything was attached.
+  // visible in it, one of the two would otherwise show no sign that anything was attached.
   for (const id of ['#attachStrip', '#attachStrip2']) {
     const box = $(id);
     if (!box) continue;
@@ -6590,23 +6634,52 @@ function withAttachmentPaths(text, paths) {
  *
  * An image is written into the workspace and its PATH is inserted, because that is the only form
  * ReadMediaFile will accept. Anything else becomes its own path, which the model can open with
- * its tools — the same thing the terminal inserts.
+ * its tools, the same thing the terminal inserts.
  *
  * Only images were handled before, so copying a PDF in Explorer and pasting it here did nothing
  * at all: no path, no message, nothing to tell "clipboard was empty" from "the window ignored
  * it". A paste that lands nowhere is worse than one that lands wrong, because the second can be
  * seen.
  */
+// Collapsed paste chip, mirroring the TUI: the marker sits in the composer and expandPasteChips
+// puts the full text back at send time. A large text paste folds even on one line.
+const PASTE_STORE = { next: 1, map: new Map() };
+/** Insert text at the caret of a textarea, replacing the selection. */
+function composerInsert(box, text) {
+  const start = box.selectionStart, end = box.selectionEnd;
+  box.value = box.value.slice(0, start) + text + box.value.slice(end);
+  box.setSelectionRange(start + text.length, start + text.length);
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+}
+/** Store the full text and return the chip text that stands in for it. */
+function collapsePaste(rawText) {
+  const text = String(rawText);
+  const id = PASTE_STORE.next++;
+  PASTE_STORE.map.set(id, text);
+  const lines2 = text.split('\n').length;
+  if (lines2 > 1) return `[paste #${id} +${lines2} lines]`;
+  return `[paste #${id} ${text.length} chars]`;
+}
+/** Replace every [paste #N ...] marker with its stored text. */
+function expandPasteChips(text) {
+  const s = String(text || '');
+  if (!s.includes('[paste #')) return s;
+  return s.replace(/\[paste #(\d+) (?:\+\d+ lines|\d+ lines|\d+ chars|1 line|image)\]/g, (whole, id) => {
+    const t2 = PASTE_STORE.map.get(Number(id));
+    return t2 != null ? t2 : whole;
+  });
+}
+
 async function onComposerPaste(e) {
   const dt = e.clipboardData;
   if (!dt) return;
-  // THE SUPPRESS WINDOW STARTS HERE. See the keydown handlers — an Enter inside 120ms of this
-  // paste is part of the paste, not a submit (the codex paste_burst window).
+  // THE SUPPRESS WINDOW STARTS HERE. See the keydown handlers, an Enter inside 120ms of this
+  // paste is part of the paste, not a submit, the codex paste_burst window.
   lastPasteAt = Date.now();
   const pasted = String(dt.getData('text/plain') || '');
   // A CLIPBOARD THAT CARRIES AN IMAGE IS AN IMAGE, whatever else it also carries.
   //
-  // Snipaste and the Windows snipping tool put the bitmap AND a string on the clipboard at once — often
+  // Snipaste and the Windows snipping tool put the bitmap AND a string on the clipboard at once, often
   // the image's own path, sometimes an empty string. The text branch returned early on that string, so the
   // screenshot was dropped and the path was typed into the composer instead. The bitmap is what the person
   // meant: nothing else explains why a paste would carry one.
@@ -6624,6 +6697,14 @@ async function onComposerPaste(e) {
     // A PASTE THAT IS BIGGER THAN THE WINDOW SHOULD SAY SO. Dropping a whole log into the composer
     // is the usual way to fill a context by accident, and the number is the only thing that makes
     // the size visible before the send.
+    // A BIG PASTE FOLDS INTO A CHIP, like the TUI: 600+ chars or multi-line.
+    const pasteLines = (pasted.match(/\n/g) || []).length + 1;
+    if (pasted.length >= 600 || pasteLines > 1) {
+      e.preventDefault();
+      composerInsert(e.currentTarget, collapsePaste(pasted));
+      if (pasted.length > 8000) showContextNotice(t('chat.pastedLarge', { n: Math.round(pasted.length / 1000) }));
+      return;
+    }
     if (pasted.length > 8000) {
       showContextNotice(t('chat.pastedLarge', { n: Math.round(pasted.length / 1000) }));
     }
@@ -6673,7 +6754,7 @@ const sessionActions = createSessionActions({
   t, $, state,
   openCapture: () => capture.open(),
   exportMd: exportSessionMd,
-  // The clipboard goes through the main process — see `copyToClipboard`.
+  // The clipboard goes through the main process, see `copyToClipboard`.
   copyText: (text) => copyToClipboard(text),
   // The drawn icon set the message rows use, so one stroke language everywhere. Without it the
   // action bar had no icon to draw and threw on the first copy.
@@ -6750,7 +6831,7 @@ window.hncode.app.onReloaded(async () => {
     // A READ THAT CAME BACK EMPTY DOES NOT CLEAR THE CHOICE.
     //
     // This fires right after a save, and it used to assign whatever it got: when the read raced the write,
-    // `current` and `effort` both came back empty and the chip fell back to the placeholder — a model that
+    // `current` and `effort` both came back empty and the chip fell back to the placeholder, a model that
     // HAD been saved looked lost, which is exactly the "I picked one and it says model again" report. An
     // empty answer here means "nothing to say yet", not "the user has no model".
     const pack = await window.hncode.models.read().catch(() => null);
@@ -6798,7 +6879,7 @@ async function saveSettingsFor(selector) {
 
 $('#savePrompts')?.addEventListener('click', async () => {
   const b = $('#savePrompts');
-  // The key/value rows go through the same saver every other pane uses — the loop was written
+  // The key/value rows go through the same saver every other pane uses, the loop was written
   // out here and again inside it, which is two places for one rule.
   const rowsOk = await saveSettingsFor('#pane-prompt .prompt-editor[data-key]');
   let failed = rowsOk === t('settings.saveFailed') ? 1 : 0;
@@ -6865,7 +6946,7 @@ $('#presetLoad')?.addEventListener('click', async () => {
   const preset = promptPresets.find((p) => p.id === id);
   // THE PANE IS `#pane-prompt`, not `.pane-prompt`: it is a section with id 'pane-prompt' and
   // class 'pane'. The old class selector matched nothing, so the handler returned early and
-  // the button did nothing at all — no error, no change, no clue.
+  // the button did nothing at all, no error, no change, no clue.
   const box = $('#pane-prompt .prompt-editor[data-key="system_prompt"]');
   if (!preset) {
     showContextNotice(t('prompt.presetMissing'));
@@ -6892,7 +6973,7 @@ $('#saveBehaviour')?.addEventListener('click', async () => {
 });
 
 // THE FONT APPLIES AS YOU TYPE and is written once typing stops. A font is a look, not a value
-// with consequences — waiting for a Save button would mean judging a typeface from a text field.
+// with consequences, waiting for a Save button would mean judging a typeface from a text field.
 // The write is debounced because a config.toml rewrite per keystroke is a disk write per keystroke.
 let uiFontTimer = null;
 $('#uiFontInput')?.addEventListener('input', (e) => {
@@ -6906,7 +6987,7 @@ $('#uiFontInput')?.addEventListener('input', (e) => {
 //
 // The text field already takes a CSS font-family list; what a file picker adds is the ability to
 // use a face that is not installed. The file is declared as `@font-face` from a `file://` URL and
-// the family that declaration names goes into the field — so the setting is a path plus a name,
+// the family that declaration names goes into the field, so the setting is a path plus a name
 // both readable, and the next launch re-declares it from the same path.
 //
 // The font must be re-declared on every launch because `@font-face` lives in the document, not in
@@ -7024,7 +7105,7 @@ window.hncode.turn.onRuntime((snapshot) => {
   // one into a working state.
   // A SNAPSHOT THAT DOES NOT NAME THIS CONVERSATION IS NOT EVIDENCE. While `turn:start` is in
   // flight the id here is the transient `new-…` and the snapshot is keyed by the assigned one, so
-  // the lookup misses — and reading that miss as "not running" ended the turn a second after it
+  // the lookup misses, and reading that miss as "not running" ended the turn a second after it
   // began. Only a snapshot that actually mentions this session may clear the flag.
   const known = me !== undefined;
   const active = !!(me && me.active);
@@ -7037,7 +7118,7 @@ window.hncode.turn.onRuntime((snapshot) => {
   scheduleSessionsPaint();
 });
 // THE TERMINAL WRITES THE SAME SESSION FILES. When one changes on disk the rail and the open
-// conversation are re-read — this is what makes a turn somebody is running in `hncode` appear here
+// conversation are re-read, this is what makes a turn somebody is running in `hncode` appear here
 // as it happens, without this window having to poll or spawn anything.
 window.hncode.sessions.onStoreChanged(() => {
   // THE RAIL IS CHEAP: a header per session, and the list is what tells the reader a conversation
@@ -7045,7 +7126,7 @@ window.hncode.sessions.onStoreChanged(() => {
   refreshSessions();
   // A TURN RUNNING ANYWHERE HOLDS THIS. The file a turn is writing lags that turn, and reading it back
   // mid-stream replaces rows that are still arriving. `runtime` knows about every session, not only
-  // this window's own turn — so a conversation running in a terminal no longer rebuilds the transcript
+  // this window's own turn, so a conversation running in a terminal no longer rebuilds the transcript
   // here on every save, which is what kept closing every card the reader had opened.
   const anyRunning = Object.values(state.runtime || {}).some((r) => r && r.active);
   if (state.activeTurn || anyRunning) return;
@@ -7076,7 +7157,7 @@ document.addEventListener('contextmenu', (e) => {
 /**
  * A stderr line is the CLI's own voice, not the model's reply. Appending it to the assistant
  * bubble made a warning read as something the model said, styled as prose; it becomes a failed
- * tool row instead, which is what it is — the call the CLI could not make. Both the live path
+ * tool row instead, which is what it is, the call the CLI could not make. Both the live path
  * and the background replay land here, one rendering for two routes.
  */
 function renderStderrRow(text) {
@@ -7117,7 +7198,7 @@ if (window.hncode.plugins) {
 
 window.hncode.turn.onStderr(({ sessionId, text }) => {
   // STDERR FOR A BACKGROUND SESSION IS PARKED TOO. The buffer replays through the same switch,
-  // whose shape is { sessionId, event } — so a stderr line becomes the event it would have been,
+  // whose shape is { sessionId, event }, so a stderr line becomes the event it would have been
   // instead of vanishing because the session was not the one on screen.
   if (sessionId !== state.currentId) {
     const b = backlogFor(sessionId);
@@ -7135,7 +7216,7 @@ window.hncode.turn.onStderr(({ sessionId, text }) => {
 // opens it; leaving closes it; clicking holds it open for as long as you want to read it, which
 // is the one thing a pointer-only gesture cannot do.
 //
-// The numbers are the ones the last `context` event carried — the same set the terminal's
+// The numbers are the ones the last `context` event carried, the same set the terminal's
 // /context prints, with no prompt sent and nothing computed here.
 let ctxHoverTimer = null;
 let ctxPinned = false;
@@ -7196,8 +7277,8 @@ document.addEventListener('pointerdown', (e) => {
  * The segmented context bar, as one element.
  *
  * THE SEGMENTS AND THEIR ORDER ARE THE TERMINAL'S (`src/context-bar.js`): system prompt, user
- * messages, assistant, thinking, then tool results. Order is part of the reading — the session
- * grows left to right in the sequence the context does — and a window that reordered them would
+ * messages, assistant, thinking, then tool results. Order is part of the reading, the session
+ * grows left to right in the sequence the context does, and a window that reordered them would
  * be showing a different bar under the same numbers.
  *
  * `usage` fills the whole width, not the sum of the segments: the provider's count includes the
@@ -7212,7 +7293,7 @@ function contextBarNode(b, used, cap) {
   // TWO FIGURES NEED COMPUTING, AND BOTH ARE SUBTRACTIONS.
   //
   // Thinking has no per-message source: `agent.js` keeps reasoning out of `messages` because it
-  // must not be sent back, so it is whatever the gauge counts that the conversation does not — the
+  // must not be sent back, so it is whatever the gauge counts that the conversation does not, the
   // same subtraction `contextSegments` does in the terminal.
   //
   // Tool definitions ARE in the conversation's accounting but not in any message, so they are added
@@ -7238,7 +7319,7 @@ function contextBarNode(b, used, cap) {
   // EVERY NON-ZERO SEGMENT GETS ROOM TO BE SEEN, and together they fill only the used part.
   //
   // `flex-grow` shares the width in proportion to the token counts; `min-width` is what keeps a 1%
-  // segment from collapsing to a fraction of a pixel — which is what made this bar read as two
+  // segment from collapsing to a fraction of a pixel, which is what made this bar read as two
   // colours when it held five. The terminal has the same rule (`allocateBarColumns`: one column
   // minimum each) for the same reason: a segment nobody can see is a segment nobody can read.
   //
@@ -7285,7 +7366,7 @@ function paintContextBreakdown() {
   if (!b) { box.appendChild(el('div', 'mm-empty', t('ctx.unavailable'))); return; }
 
   // THE BAR THE TERMINAL DRAWS UNDER ITS STATUS LINE. The panel listed shares as separate bars,
-  // one per category, which answers "how big is each" but not "what is the whole made of" — the
+  // one per category, which answers "how big is each" but not "what is the whole made of", the
   // question the ring above it invites. This is one bar, in the terminal's own order and colours,
   // so the two front ends show the same picture of the same window.
   box.appendChild(contextBarNode(b, used, cap));
@@ -7335,8 +7416,8 @@ function paintContextBreakdown() {
 // ---- model picker -----------------------------------------------------------
 
 /**
- * The model chip exists three times — the composer, the new-session pane, and the model pane in
- * Settings — and all of them must show the same choice. Only the first was wired originally, so a
+ * The model chip exists three times, the composer, the new-session pane, and the model pane in
+ * Settings, and all of them must show the same choice. Only the first was wired originally, so a
  * new session displayed the literal placeholder "model", and the Settings pane had no control at
  * all: it told the reader to go and find the menu above the composer.
  */
@@ -7401,8 +7482,8 @@ function renderModelRoot() {
 /**
  * Open one list beside the root, or none.
  *
- * CASCADING, not drilled: the root does not move — not its anchor, not its height, not its
- * contents — and the list opens to whichever SIDE has room. Drilling replaced the root, which
+ * CASCADING, not drilled: the root does not move, not its anchor, not its height, not its
+ * contents, and the list opens to whichever SIDE has room. Drilling replaced the root, which
  * meant hovering a row destroyed the row being hovered.
  *
  * The side is decided from the space actually available: right of the root first, because that
@@ -7453,7 +7534,7 @@ let modelCursor = 0;
  *
  * Three settings name a model and they are not interchangeable: `model` is what a turn is sent
  * to, `subagent_model` what delegated work runs on, `secondary_model` what side questions and
- * recaps use. An empty value on the last two means "follow the default" — the terminal treats
+ * recaps use. An empty value on the last two means "follow the default", the terminal treats
  * it that way, and so does the chip.
  */
 function chooseModelFor(slot, id) {
@@ -7469,7 +7550,7 @@ function chooseModelFor(slot, id) {
     const effort = state.selectedEffort && (!offer.length || offer.includes(state.selectedEffort))
       ? state.selectedEffort : '';
     // A REFUSED SAVE IS NOT SILENT. This call used to be fire-and-forget, so a write that failed left the
-    // chip showing the new choice and config.toml holding the old one — the next start read the old value and
+    // chip showing the new choice and config.toml holding the old one, the next start read the old value and
     // the click looked like it had never happened.
     window.hncode.models.save({ model: id, effort }).then((ok) => {
       if (ok !== false) return;
@@ -7486,7 +7567,7 @@ function chooseModelFor(slot, id) {
     return;
   }
   // THE CHIP READS `state.cfg`, which the save does not touch. Painting straight away showed the
-  // OLD value — the setting was written and the card still said "same as default", which reads as
+  // OLD value, the setting was written and the card still said "same as default", which reads as
   // a click that did nothing.
   window.hncode.settings.save(key, id)
     .then(() => window.hncode.settings.read())
@@ -7503,7 +7584,7 @@ function paintModelSlots() {
     const v = String((state.cfg && state.cfg[key]) || '').trim();
     n.textContent = v || t('model.sameAsDefault');
     n.classList.toggle('is-default', !v);
-    // The chip is capped in width, so the full id lives in the tooltip — the same bargain the
+    // The chip is capped in width, so the full id lives in the tooltip, the same bargain the
     // rail's rows make with a long title.
     if (n.parentElement) n.parentElement.title = v || t('model.sameAsDefault');
   }
@@ -7513,7 +7594,7 @@ function renderModelList(filter) {
   const list = $('#modelList');
   list.textContent = '';
   // A NEW FILTER MEANS DIFFERENT ROWS, so the cursor starts at the top of them: keeping the index
-  // would land on an unrelated model after a keystroke. The KEYBOARD STATE resets with it — the
+  // would land on an unrelated model after a keystroke. The KEYBOARD STATE resets with it, the
   // tint went away with the list, and the next list has not been keyed through yet.
   modelCursor = 0;
   modelCursorActive = false;
@@ -7547,7 +7628,7 @@ function renderModelList(filter) {
         if (state.modelSlot === 'model') {
           state.selectedModel = m.id;
           // THE LEVEL TRAVELS WITH THE MODEL UNLESS THE NEW ONE CANNOT TAKE IT. It used to be
-          // cleared here, and clearing it DELETED the `effort` key from config.toml — so the next
+          // cleared here, and clearing it DELETED the `effort` key from config.toml, so the next
           // start found no level and the window showed the default instead of the one that was
           // chosen. A level the new model does not offer is not a preference, it is noise, so that
           // one is dropped; every other level is kept.
@@ -7560,7 +7641,7 @@ function renderModelList(filter) {
         chooseModelFor(state.modelSlot, m.id);
         // THE CATALOGUE'S "CURRENT" MARK COMES FROM `state.models.current`, which only moves when
         // the pack is re-read. Writing the choice and leaving the catalogue stale made the models
-        // page keep marking the OLD one — which reads as "the choice did not save" — and left its
+        // page keep marking the OLD one, which reads as "the choice did not save", and left its
         // "use as default" button offering a model that was already default.
         window.hncode.models.read().then((pack) => {
           // A PACK WITH NO `current` IS A READ THAT LOST A RACE, not a user who unset the model. Assigning
@@ -7623,7 +7704,7 @@ function renderModelList(filter) {
  * The keyboard cursor in the model list.
  *
  * Index into the list's own rows rather than into `state.models`, so the cursor follows what is
- * actually drawn after a filter — a match on the filtered list is what the reader is looking at.
+ * actually drawn after a filter, a match on the filtered list is what the reader is looking at.
  */
 function modelListRows() {
   return [...document.querySelectorAll('#modelList .model-item')];
@@ -7632,7 +7713,7 @@ function paintModelCursor() {
   const rows = modelListRows();
   if (modelCursor >= rows.length) modelCursor = Math.max(0, rows.length - 1);
   // THE CURSOR IS A KEYBOARD STATE, NOT A HIGHLIGHT. Painting it on the first row as soon as the
-  // list renders read as a selection — a tint on a row the reader never touched. The class goes on
+  // list renders read as a selection, a tint on a row the reader never touched. The class goes on
   // only once the arrow keys have actually moved it.
   if (!modelCursorActive) {
     rows.forEach((r) => r.classList.remove('cursor'));
@@ -7686,7 +7767,7 @@ function renderEffortList() {
 /**
  * Put the model menu beside its chip, on whichever side has room.
  *
- * IT ALWAYS OPENED UPWARD, which is right for the composer — that chip sits at the bottom of
+ * IT ALWAYS OPENED UPWARD, which is right for the composer, that chip sits at the bottom of
  * the window, and growing up is the only direction available. The settings pane opens the same
  * menu from the TOP of the page, where "upward" means the box is squeezed into the strip above
  * the chip and most of the list is cut off. The direction is now decided from the space that
@@ -7741,7 +7822,7 @@ function openModelPopover(anchor) {
   renderModelRoot();
   // IN A COLLABORATION THE LIST IS THE HOST'S. The shared turn runs on the peer's machine with the
   // peer's providers; a menu drawn from this machine's config advertised models it would never use
-  // and hid the ones it would. `share_info` carries the server's own list — refresh it here, and
+  // and hid the ones it would. `share_info` carries the server's own list, refresh it here, and
   // render whatever is available now so the menu is never blank while the request is in flight.
   // THE SCROLL POSITION RETURNS, so a long list is not a climb from the top on every open. The
   // choice lives in localStorage; a fresh window starts at the top.
@@ -7791,23 +7872,23 @@ window.addEventListener('resize', () => {
  * Close a popover with an exit animation.
  *
  * `hidden` takes effect on the next frame, so setting it directly made every popover disappear
- * instantly — it opened with a scale and fade and closed with a snap, which reads as a glitch.
+ * instantly, it opened with a scale and fade and closed with a snap, which reads as a glitch.
  * The element gets a `closing` class, and `hidden` follows when the animation ends.
  */
 /**
  * Hide a popover.
  *
  * `hidden` is set NOW, not when an animation ends. Waiting on `animationend` made closing depend
- * on an event that might not arrive — a window with reduced motion on, a panel whose entrance
- * animation was still holding the property, a class removed mid-flight — and a menu that will
+ * on an event that might not arrive, a window with reduced motion on, a panel whose entrance
+ * animation was still holding the property, a class removed mid-flight, and a menu that will
  * not close is the worst thing a menu can do. The exit animation is decoration on top of a
  * state that has already changed.
  */
 /**
  * Hide a popover, with its exit animation when there is one.
  *
- * The close is driven by a TIMER, not by `animationend`. An event that may never arrive — no
- * rule for this element, reduced motion, a class removed mid-flight — would leave the panel on
+ * The close is driven by a TIMER, not by `animationend`. An event that may never arrive, no
+ * rule for this element, reduced motion, a class removed mid-flight, would leave the panel on
  * screen forever, and a menu that will not close is the worst thing a menu can do. 160ms is
  * longer than every exit in the sheet, so the animation finishes and then the class comes off.
  */
@@ -7852,7 +7933,7 @@ for (const id of ['#sendBtn', '#newSendBtn']) {
 $('#composer').addEventListener('submit', (e) => {
   e.preventDefault();
   // THE BUTTON IS A STOP BUTTON WHILE A TURN RUNS, in its glyph and in its title, but this
-  // handler only ever called `send()` — whose first line returns on an empty field. Clicking
+  // handler only ever called `send()`, whose first line returns on an empty field. Clicking
   // stop with nothing typed did nothing at all.
   const mine = turnIsMine();
   if (mine && !$('#prompt').value.trim()) {
@@ -7871,7 +7952,7 @@ $('#composer').addEventListener('submit', (e) => {
  * Text is APPENDED to the field, never sent: dictation produces something to read before it
  * goes anywhere, which is the whole reason it writes into the composer instead of submitting.
  *
- * Built on the browser's own recogniser — no dependency, and no audio leaves the page through
+ * Built on the browser's own recogniser, no dependency, and no audio leaves the page through
  * anything this project wrote.
  */
 function createDictation({ getInput }) {
@@ -7880,7 +7961,7 @@ function createDictation({ getInput }) {
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   // NO RECOGNISER MEANS NO BUTTON, on EITHER composer. The empty state carries its own mic (the new
   // session is where a conversation begins), and hiding only one of them left a visible button that did
-  // nothing at all — which is exactly the "点不动" a reader reported.
+  // nothing at all, which is exactly the "点不动" a reader reported.
   if (!Rec || (!mic && !micNew)) {
     if (mic) mic.hidden = true;
     if (micNew) micNew.hidden = true;
@@ -7979,7 +8060,7 @@ function createDictation({ getInput }) {
   const holdStart = () => { held = true; if (!on) start(); };
   const holdEnd = () => { held = false; if (on) stop(); };
   // BOTH BUTTONS TOGGLE. Only the conversation's mic was wired, so the new-session pane's mic drew
-  // itself, accepted the click, and did nothing — the report was "点不动".
+  // itself, accepted the click, and did nothing, the report was "点不动".
   for (const m of mics()) m.addEventListener('click', () => toggle());
   return { available: true, toggle, holdStart, holdEnd, isOn: () => on };
 }
@@ -8123,12 +8204,12 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 /**
- * Apply an externally edited draft — the codex apply_external_edit contract.
+ * Apply an externally edited draft, the codex apply_external_edit contract.
  *
  * THE ATTACHMENTS FOLLOW THE TEXT. A paste chip the reader deleted while in the editor must not
  * come back, and one they re-typed a marker for must not silently vanish: each attachment SURVIVES
  * only while its name still appears in the returned text. The composer value, the attachment strip
- * and the caret all land in the state the reader expects — cursor at the end, where an editor hand-off
+ * and the caret all land in the state the reader expects, cursor at the end, where an editor hand-off
  * naturally resumes.
  */
 function applyExternalEdit(box, text) {
@@ -8158,7 +8239,7 @@ const dictation = createDictation({
 });
 // CTRL+M. Held it is push-to-talk; tapped it toggles. The threshold is what tells the two apart
 // without a second gesture to learn. It was Ctrl+Space, which is the IME's "switch input method"
-// chord on Windows — a reader typing Chinese never reached the window at all.
+// chord on Windows, a reader typing Chinese never reached the window at all.
 let voiceHoldTimer = null;
 let voiceHeld = false;
 const isVoiceKey = (e) => (e.key === 'm' || e.key === 'M' || e.code === 'KeyM') && (e.ctrlKey || e.metaKey);
@@ -8205,6 +8286,13 @@ document.addEventListener('keyup', (e) => {
   }
 
 $('#prompt').addEventListener('keydown', (e) => {
+  if (histSearch && !(e.ctrlKey || e.metaKey) && e.key !== 'Control' && e.key !== 'Meta') histSearch = null;
+  // Advisor ghost: Enter or Tab accepts it into the composer instead of sending.
+  if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.isComposing && !$('#prompt').value.trim()) {
+    if (acceptAdvisorGhost()) { e.preventDefault(); return; }
+  }
+  if (composerKillKey(e, e.target)) return;
+  if (composerHistorySearch(e, e.target)) return;
   if (mention.keydown(e, e.target)) return;
   const open = !$('#commandPanel').hidden;
   if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -8222,7 +8310,7 @@ $('#prompt').addEventListener('keydown', (e) => {
   }
   if (open && e.key === 'Escape') { e.preventDefault(); hidePopover($('#commandPanel')); return; }
   // PASTE ENTER SUPPRESSION, the codex paste_burst window (PASTE_ENTER_SUPPRESS_WINDOW, 120ms).
-  // An Enter arriving just after a paste is part of the paste — clipboard managers and IMEs
+  // An Enter arriving just after a paste is part of the paste, clipboard managers and IMEs
   // replay programmatic key events, and a multi-line paste followed by a keydown Enter in the
   // same burst SUBMITTED the message and threw away the rest of the clipboard. Inside the
   // window, Enter is a newline; a real second press (a human re-presses) still submits.
@@ -8239,7 +8327,7 @@ $('#prompt').addEventListener('keydown', (e) => {
  * Move through the composer's prompt history, or leave the field alone.
  *
  * ONE COPY FOR BOTH COMPOSERS. The two textareas had the same forty lines written out
- * separately, and the guard that made the first ArrowUp work was only ever added to one of them —
+ * separately, and the guard that made the first ArrowUp work was only ever added to one of them
  * so the new-session composer still did nothing on ↑. Returns true when the key was consumed.
  */
 function walkHistory(e, input) {
@@ -8283,7 +8371,7 @@ function walkHistory(e, input) {
  *
  * THE ATTACHMENT BAR IS THE PROOF. Text restored alone would leave the reader believing the picture
  * is still there when the bar is empty; restoring both is the only state that tells the truth. An
- * entry older than this feature carries no `att`, which reads exactly as "no attachments" — the same
+ * entry older than this feature carries no `att`, which reads exactly as "no attachments", the same
  * reading a bare string always had.
  */
 function applyHistoryEntry(entry, input) {
@@ -8302,7 +8390,7 @@ function promptHistory() {
  *
  * ONE ENTRY SHAPE, TWO FIELDS. Older history stored a bare string; every reader below accepts both,
  * so nothing breaks on the first run after this change. An attachment whose data was a pasted IMAGE
- * rides as its data URL (it already does — `state.attachments` holds `{data, name, mimeType}`), so
+ * rides as its data URL (it already does, `state.attachments` holds `{data, name, mimeType}`), so
  * a restored draft re-attaches the picture exactly as it went out.
  */
 function rememberPrompt(text, attachments) {
@@ -8348,7 +8436,7 @@ function movePromptHistory(from, to) {
     if (!Array.isArray(moved) || !moved.length) return;
     let existing = [];
     try { existing = JSON.parse(localStorage.getItem(toKey) || '[]'); } catch { existing = []; }
-    // The TRANSIENT key holds the OLDER lines (the first prompt of the session), so it goes first.
+    // The TRANSIENT key holds the OLDER lines, the first prompt of the session, so it goes first.
     const merged = [...moved, ...(Array.isArray(existing) ? existing : [])];
     while (merged.length > PROMPT_HISTORY_MAX) merged.shift();
     localStorage.setItem(toKey, JSON.stringify(merged));
@@ -8366,7 +8454,7 @@ function movePromptHistory(from, to) {
 function forgetPromptHistory(id) {
   if (!id) return;
   try { localStorage.removeItem('hncode.history.' + id); } catch { /* nothing to remove */ }
-  // AND ITS PARKED DRAFT. Both live under the session id, and both are work the reader typed —
+  // AND ITS PARKED DRAFT. Both live under the session id, and both are work the reader typed
   // a session that is gone takes both with it, or they sit on disk forever.
   try { localStorage.removeItem('hncode.draft.' + id); } catch { /* nothing to remove */ }
   state.draftsBySession.delete(id);
@@ -8376,7 +8464,7 @@ function forgetPromptHistory(id) {
  * The composer draft, parked on DISK by session.
  *
  * `draftsBySession` (the in-memory map) already survives a session switch; this is the half it
- * cannot cover — a window restart. localStorage under the session id, written on every park and
+ * cannot cover, a window restart. localStorage under the session id, written on every park and
  * read when the session opens. An empty draft REMOVES the entry: a park that keeps stale text
  * after the user cleared the box would resurrect words they deliberately deleted.
  */
@@ -8395,7 +8483,7 @@ function parkDraft(id, text) {
 
 function loadDraft(id) {
   if (!id) return '';
-  // THE LIVE MAP FIRST — a draft parked this session is fresher than the disk copy, which may
+  // THE LIVE MAP FIRST, a draft parked this session is fresher than the disk copy, which may
   // predate edits made since.
   if (state.draftsBySession.has(id)) return state.draftsBySession.get(id) || '';
   try { return localStorage.getItem('hncode.draft.' + id) || ''; }
@@ -8405,12 +8493,12 @@ function loadDraft(id) {
 /**
  * Grow the composer to fit its text, without forcing a layout on every keystroke.
  *
- * The obvious version — set `height: auto`, read `scrollHeight`, write the height back — is a forced
+ * The obvious version, set `height: auto`, read `scrollHeight`, write the height back, is a forced
  * synchronous layout, and it measured 319ms per keystroke on a conversation with 30 rows on screen. Every
  * character paid it, which is what "typing is slow in a long conversation" actually was.
  *
  * Two changes make it cheap. The height is computed from the LINE COUNT, which the browser gives us
- * without layout, and it is only written when the count changes — so typing inside a line touches the
+ * without layout, and it is only written when the count changes, so typing inside a line touches the
  * style attribute not at all.
  */
 const COMPOSER_LINE = 22;
@@ -8428,14 +8516,106 @@ function autosizeComposer(box) {
   box.style.height = wanted + 'px';
 }
 
+// Emacs-style kill ring for the composer: Ctrl+K kills to end of line, Ctrl+W kills the
+// previous word, Ctrl+Y yanks the most recent entry; consecutive kills accumulate.
+const killRing = { ring: [], limit: 10, index: -1 };
+function killPush(text, accumulate) {
+  if (!text) return;
+  if (accumulate && killRing.ring.length) killRing.ring[killRing.ring.length - 1] += text;
+  else { killRing.ring.push(text); if (killRing.ring.length > killRing.limit) killRing.ring.shift(); }
+  killRing.index = -1;
+}
+function killYank(pop) {
+  if (!killRing.ring.length) return null;
+  if (pop && killRing.index >= 0) {
+    killRing.index = (killRing.index - 1 + killRing.ring.length) % killRing.ring.length;
+  } else {
+    killRing.index = killRing.ring.length - 1;
+  }
+  return killRing.ring[killRing.index];
+}
+let lastEditKind = null;
+
+/** Apply the kill ring to a composer keydown; returns true when the key was consumed. */
+function composerKillKey(e, box) {
+  if (!box || e.isComposing) return false;
+  const mod = e.ctrlKey || e.metaKey;
+  if (!mod || e.altKey || e.shiftKey) return false;
+  const key = e.key.toLowerCase();
+  if (key !== 'k' && key !== 'w' && key !== 'y') return false;
+  const value = box.value;
+  const caret = box.selectionStart;
+  if (key === 'k') {
+    const tail = value.slice(caret);
+    if (!tail) return false;
+    e.preventDefault();
+    killPush(tail, lastEditKind === 'kill');
+    box.value = value.slice(0, caret);
+    box.setSelectionRange(caret, caret);
+    lastEditKind = 'kill';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+  if (key === 'w') {
+    const before = value.slice(0, caret);
+    const cut = before.replace(/\S+\s*$|\s+$/, '').length;
+    const killed = before.slice(cut);
+    if (!killed) return false;
+    e.preventDefault();
+    killPush(killed, lastEditKind === 'kill');
+    box.value = before.slice(0, cut) + value.slice(caret);
+    box.setSelectionRange(cut, cut);
+    lastEditKind = 'kill';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+  const entry = killYank(lastEditKind === 'yank');
+  if (entry == null) return false;
+  e.preventDefault();
+  box.value = value.slice(0, caret) + entry + value.slice(caret);
+  box.setSelectionRange(caret + entry.length, caret + entry.length);
+  lastEditKind = 'yank';
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+
+// Ctrl+R history search: cycles backwards through prompt history matching what is typed.
+let histSearch = null;
+/** Ctrl+R in the composer: search history; returns true when the key was consumed. */
+function composerHistorySearch(e, box) {
+  if (!box || e.isComposing) return false;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return false;
+  if (e.key.toLowerCase() !== 'r') return false;
+  e.preventDefault();
+  e.stopPropagation();
+  const hist = promptHistory().map(histText);
+  if (!hist.length) return true;
+  if (!histSearch) histSearch = { query: box.value, cursor: hist.length, tried: new Set() };
+  const q = histSearch.query.toLowerCase();
+  for (let i = histSearch.cursor - 1; i >= 0; i--) {
+    const text = String(hist[i] || '');
+    if (q && !text.toLowerCase().includes(q)) continue;
+    if (q && histSearch.tried.has(text)) continue;
+    histSearch.cursor = i;
+    histSearch.tried.add(text);
+    box.value = text;
+    box.setSelectionRange(text.length, text.length);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+  return true;
+}
+
 $('#prompt').addEventListener('input', (e) => {
+  if (lastEditKind !== 'kill' && lastEditKind !== 'yank') lastEditKind = null;
+  state.lastAdvisorNote = null;
   autosizeComposer(e.target);
   state.commandIndex = 0;
   updateCommandPanel();
   updateComposer();
   mention.changed(e.target);
   // The queue held back while this box had a draft. Clearing it is the signal that the draft is
-  // gone, so this is the moment to try again — once, and only if a turn is not running.
+  // gone, so this is the moment to try again, once, and only if a turn is not running.
   if (!e.target.value.trim() && state.queued.length && !state.activeTurn) setTimeout(drainQueue, 0);
 });
 
@@ -8548,7 +8728,7 @@ document.addEventListener('click', (e) => {
 // THE READER'S SCROLL WINS OVER THE STREAM.
 //
 // `pinnedToBottom` was decided only in the `scroll` handler, and while a reply streams
-// `scrollToBottom()` sets `scrollTop` every frame — which fires `scroll`, which asks "am I at the
+// `scrollToBottom()` sets `scrollTop` every frame, which fires `scroll`, which asks "am I at the
 // bottom?" and answers yes, because the program has just put it there. A wheel gesture in the
 // middle of that race was overwritten before it could take effect: scrolling up while the model
 // typed did nothing at all.
@@ -8569,7 +8749,7 @@ chatBody.addEventListener('scroll', (e) => {
   const n = e.currentTarget;
   const gap = n.scrollHeight - n.scrollTop - n.clientHeight;
   // RE-ATTACHING NEEDS A REAL RETURN TO THE TAIL. The old test was a 48px band, which is inside
-  // the range a single streamed line moves the content by — so one frame of a growing reply
+  // the range a single streamed line moves the content by, so one frame of a growing reply
   // re-pinned a reader who had just scrolled away. Coming back means being within a few pixels.
   if (gap < 8) state.pinnedToBottom = true;
   else if (gap > 48) state.pinnedToBottom = false;
@@ -8589,7 +8769,7 @@ chatBody.addEventListener('scroll', (e) => {
 /**
  * The "back to the latest" pill.
  *
- * Visible only when the reader is not at the bottom — that is the one case where the transcript
+ * Visible only when the reader is not at the bottom, that is the one case where the transcript
  * keeps growing somewhere they cannot see. Nothing else about it is conditional: it is a fact
  * about where they are, not a notification to be dismissed.
  */
@@ -8612,7 +8792,7 @@ $('#sessionList').addEventListener('scroll', (e) => {
 $('#newComposer').addEventListener('submit', (e) => {
   e.preventDefault();
   // `updateComposer` treats this button the same way as the main one, so it gets the same stop
-  // branch — even though the pane that holds it is hidden while a turn runs. Scoped to this
+  // branch, even though the pane that holds it is hidden while a turn runs. Scoped to this
   // session: a turn left running in the conversation being left is not this button's to stop.
   const mine = turnIsMine();
   if (mine && !$('#newPrompt').value.trim()) {
@@ -8629,7 +8809,7 @@ $('#newPrompt').addEventListener('keydown', (e) => {
   if (mention.keydown(e, e.target)) return;
   // Prompt history, the terminal's ↑. One implementation for both composers.
   if (walkHistory(e, e.target)) return;
-  // THE SAME PASTE-ENTER WINDOW as the main composer (the codex paste_burst suppression).
+  // THE SAME PASTE-ENTER WINDOW as the main composer, the codex paste_burst suppression.
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && Date.now() - lastPasteAt < 120) {
     e.preventDefault();
     return;
@@ -8652,7 +8832,7 @@ $('#searchInput').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('#searchInput').value = ''; renderSessions(true); $('#searchInput').blur(); }
 });
 
-// THE VIEW CONTROLS, as ICONS on the search row — the codex set: Filter, Status (archive), Sort.
+// THE VIEW CONTROLS, as ICONS on the search row, the codex set: Filter, Status (archive), Sort.
 // Each is a reading habit kept in localStorage. Icons rather than the codex text toolbar because
 // that toolbar's line exists in a full-screen picker; in a 300px column it was four words of
 // chrome standing between the reader and the list.
@@ -8700,7 +8880,7 @@ paintSortToggle();
 // the one in Settings, which used to have no control at all.
 //
 // A CLICK OPENS IT. Hovering used to open the menu as well, on the theory that the pointer
-// arriving is already the question — in practice it opened on its way past, and a menu that
+// arriving is already the question, in practice it opened on its way past, and a menu that
 // arrives without being asked is a menu that has to be dismissed without being read.
 //
 // Dismissal is a click outside (see CLOSING THE PICKER below), NOT the pointer leaving. A menu
@@ -8744,8 +8924,8 @@ $('#configProviders')?.addEventListener('click', () => {
 // one of the two alone leaves a hole where the menu does not close.
 //
 // NOT a capture listener: `contains(e.target)` is the whole test, and capture would run our
-// handler before the click had a chance to reach a control that legitimately lives outside —
-// the rail, the composer — which then still has to receive its own click.
+// handler before the click had a chance to reach a control that legitimately lives outside
+// the rail, the composer, which then still has to receive its own click.
 //
 // The chips are excluded by the same `contains` check they need: clicking the chip toggles the
 // menu, and closing it here first made that click a no-op.
@@ -8821,7 +9001,7 @@ $('#modelSearch').addEventListener('keydown', (e) => {
 // The provider pane owns its own editing state; see providers.js for why.
 //
 // `onSaved` RE-READS THE MODEL LIST for the composer's picker. The pane can only refresh itself, and the
-// picker holds what `startApp` gave it — so without this a provider added in Settings did not reach the
+// picker holds what `startApp` gave it, so without this a provider added in Settings did not reach the
 // model menu until the window was restarted.
 const providerPane = createProviderPane({
   bridge: window.hncode, t, state, $, askConfirm,
@@ -8857,13 +9037,13 @@ async function openSettings(pane = 'appearance') {
   } catch { /* the sheet still opens with what it has */ }
   await showPane(pane);
   // FOCUS MOVES INTO THE SHEET. It used to stay on the body, so Tab walked the controls BEHIND
-  // the dialog — the sheet looked open and the keyboard was somewhere else entirely.
+  // the dialog, the sheet looked open and the keyboard was somewhere else entirely.
   if (search) requestAnimationFrame(() => search.focus());
 }
 
 async function showPane(name) {
   // A PANE THAT DOES NOT EXIST FALLS BACK to the first one, rather than hiding every pane
-  // and leaving an empty sheet — reachable from /settings <anything>.
+  // and leaving an empty sheet, reachable from /settings <anything>.
   if (!$('#pane-' + name)) name = 'appearance';
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('on', b.dataset.pane === name));
   document.querySelectorAll('.pane').forEach((p) => { p.hidden = p.id !== 'pane-' + name; });
@@ -8917,7 +9097,7 @@ async function showPane(name) {
  *
  * Settings arrive as whatever the TOML writer produced: a real boolean from the settings sheet,
  * or the STRING "false" from a value typed by hand or written by an older build. `=== false`
- * missed the string, so `title_display = "false"` was read as ON and the title was hidden —
+ * missed the string, so `title_display = "false"` was read as ON and the title was hidden
  * the exact opposite of what the file asked for.
  *
  * Absent means the key's own default, which for every switch this window reads is on.
@@ -8947,7 +9127,7 @@ function applyDisplaySettings() {
 async function loadSwitches() {
   await loadNumbers();
   const settings = await window.hncode.settings.read().catch(() => ({}));
-  // Kept, not just poured into the form: a few behaviours (whether a tool card starts open)
+  // Kept, not just poured into the form: a few behaviours, whether a tool card starts open
   // read the config outside the settings sheet, and a second IPC call to answer that would be
   // a round trip per tool.
   state.cfg = settings || {};
@@ -9058,7 +9238,7 @@ async function renderProviders() { await providerPane.load(); }
  * Rename the session: the title BECOMES the input while the pointer is on it.
  *
  * There used to be a pencil button next to the name. It was a second thing to find for an action
- * the name already invites, and the button only appeared on hover anyway — so the person had to
+ * the name already invites, and the button only appeared on hover anyway, so the person had to
  * pass over the title, notice a glyph had appeared, and then hit it. The field is the same place,
  * and leaving it commits, which is what "edit the name" means.
  *
@@ -9086,7 +9266,7 @@ function beginTitleEdit() {
     if (!next || next === before) return;
     label.textContent = next;
     // The window title names the session too, so a rename that the file refused must not
-    // leave the old name in the taskbar — it is set again in both outcomes below.
+    // leave the old name in the taskbar, it is set again in both outcomes below.
     try {
       document.title = next + ' \u2014 HNCode';
       await window.hncode.sessions.rename(state.currentId, next);
@@ -9107,7 +9287,7 @@ function beginTitleEdit() {
 }
 
 // THE NAME ITSELF IS THE CONTROL. Entering the field is the edit, so the pointer arriving starts
-// it and the pointer leaving commits — no pencil, no click to enter, no click to leave.
+// it and the pointer leaving commits, no pencil, no click to enter, no click to leave.
 $('#convoTitle')?.addEventListener('mouseenter', () => beginTitleEdit());
 // The keyboard needs a route in that is not a pointer.
 $('#convoTitle')?.addEventListener('focus', () => beginTitleEdit());
@@ -9176,7 +9356,7 @@ document.addEventListener('keydown', async (e) => {
     updateComposer();
     return;
   }
-  // ESC LEAVES A PAGE, always — before the turn-stopping rule, which only applies mid-turn.
+  // ESC LEAVES A PAGE, always, before the turn-stopping rule, which only applies mid-turn.
   if (e.key === 'Escape' && Object.values(PAGES).some((sel) => $(sel) && !$(sel).hidden)) {
     e.preventDefault();
     hidePages();
@@ -9232,7 +9412,7 @@ for (const [id, btn] of [['#pluginInstallName', '#pluginInstall'], ['#skillInsta
 //
 // Both routes end at the same main-process call, so a skill installed by clicking and one installed
 // by dragging are the same file in the same directory with the same name rule. The DROP handler
-// reads `dataTransfer.files` for the path — Electron gives a real path for a dropped file, which is
+// reads `dataTransfer.files` for the path, Electron gives a real path for a dropped file, which is
 // the one thing a browser cannot do and the reason this is wired here rather than in the page.
 $('#skillDrop')?.addEventListener('click', () => importSkillFromDisk());
 $('#skillDrop')?.addEventListener('keydown', (e) => {
@@ -9384,8 +9564,8 @@ const registryState = {
 /** The rows one tab shows, from the list the CLI returned. */
 function registryRows(kind, tab) {
   const d = registryState[kind].data || {};
-  // EVERY LIST IS TREATED AS A LIST. One of these was an object rather than an array — a failed
-  // fetch's answer, a half-built state — and `.map` on it threw inside a render, which took the
+  // EVERY LIST IS TREATED AS A LIST. One of these was an object rather than an array, a failed
+  // fetch's answer, a half-built state, and `.map` on it threw inside a render, which took the
   // whole window down instead of drawing one empty tab.
   const listOf = (v) => (Array.isArray(v) ? v : []);
   if (tab === 'loaded') return listOf(d.loaded).map((name) => ({ name, description: '', status: 'loaded' }));
@@ -9479,7 +9659,7 @@ function paintRegistry(kind) {
   }
 }
 
-/** Install or remove one row, then refresh — the list is the CLI's, so it is asked again. */
+/** Install or remove one row, then refresh, the list is the CLI's, so it is asked again. */
 async function runRegistry(kind, action, name, isUpdate = false) {
   // AN UPDATE OVERWRITES THE LOCAL COPY, and the installer says so only after the fact. Asking
   // first is the difference between "Update" replacing a file the person edited and the same
@@ -9565,8 +9745,8 @@ async function loadMcpServers() {
 /**
  * The server list, with each server's state on its own row.
  *
- * The row says what the terminal's `/mcp` says — name, transport, what it runs, and whether it
- * can start at all — because those are four facts about one thing, and reading them from a
+ * The row says what the terminal's `/mcp` says, name, transport, what it runs, and whether it
+ * can start at all, because those are four facts about one thing, and reading them from a
  * separate text dump meant matching rows to lines by eye.
  */
 function paintMcpServers() {
@@ -9631,8 +9811,8 @@ function paintMcpServers() {
 /**
  * Build a cron expression from the form.
  *
- * The form asks for the four things a schedule has — how often, which days, what time, what to
- * ask — because writing `0 9 * * 1-5` is a job for someone who already knows the syntax. The
+ * The form asks for the four things a schedule has, how often, which days, what time, what to
+ * ask, because writing `0 9 * * 1-5` is a job for someone who already knows the syntax. The
  * expression is still what gets stored: it is what the CLI parses, and the advanced field beside
  * it takes anything the presets cannot say.
  *
@@ -9673,7 +9853,7 @@ function paintScheduleForm() {
   const freq = $('#schedFreq').value;
   $('#schedDays').hidden = freq !== 'weekly';
   // `hourly` and `minutes` have no time of day, and `weekly` needs its day pills. Hiding the
-  // input is not enough — the label beside it stays, so each pair is hidden together.
+  // input is not enough, the label beside it stays, so each pair is hidden together.
   const noTime = freq === 'hourly' || freq === 'minutes';
   $('#schedTimeWrap').hidden = noTime;
   $('#schedTime').hidden = noTime;
@@ -9774,7 +9954,7 @@ $('#mcpAdd')?.addEventListener('click', async () => {
   showContextNotice(t('settings.mcpRestart'));
   await loadMcpServers();
 });
-// ONE CLOSE PATH FOR ALL THREE ROUTES — the × button, Escape, and a click on the backdrop. Each
+// ONE CLOSE PATH FOR ALL THREE ROUTES, the × button, Escape, and a click on the backdrop. Each
 // hid the sheet and left the focus where it had been, which after focus moves into the search
 // field means the caret sits inside a hidden element.
 function closeSettings() {
@@ -9790,7 +9970,7 @@ function closeSettings() {
 }
 $('#closeSettings').addEventListener('click', closeSettings);
 // THE SETTINGS SHEET IS AN ESCAPE TARGET TOO. Every other overlay in this window answers Escape
-// — approval, question, model menu, keys — and this one silently kept the keyboard out, leaving
+//, approval, question, model menu, keys, and this one silently kept the keyboard out, leaving
 // it covering whatever was underneath until someone found the small ×.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('#settingsSheet').hidden && !e.defaultPrevented) {
@@ -9887,7 +10067,7 @@ async function updateAbout() {
  */
 function updateCommandPanel() {
   // THE VISIBLE BOX, not whichever one exists. A new conversation keeps its own composer, and
-  // reading `#prompt` there meant the panel answered for a field nobody was typing in — so `/`
+  // reading `#prompt` there meant the panel answered for a field nobody was typing in, so `/`
   // in the new-session pane showed nothing at all.
   // `field` and not `box`: the placement code below already uses `box` for the composer's rect.
   const field = $('#newPane').hidden ? $('#prompt') : $('#newPrompt');
@@ -9898,11 +10078,11 @@ function updateCommandPanel() {
   const q = value.slice(1).toLowerCase();
   // Only offer commands with a real control here; the rest would be sent as a prompt the
   // headless CLI does not dispatch, which looks like a click that does nothing. "Real control"
-  // includes the ones the server runs — a forwarded command still ends somewhere.
+  // includes the ones the server runs, a forwarded command still ends somewhere.
   const native = state.commands.filter((c) => KNOWN_COMMANDS.has(c.name)
     && (c.name.toLowerCase().includes(q)
       || (c.aliases || []).some((al) => al.toLowerCase().includes(q))));
-  // A PLUGIN'S entry has a real control too — its own, in the main process — so it belongs in the
+  // A PLUGIN'S entry has a real control too, its own, in the main process, so it belongs in the
   // same list. `applyCommand` tells the two apart by name, so nothing else has to know.
   const fromPlugins = [...(state.pluginCommands || new Map()).values()]
     .filter((c) => String(c.name).toLowerCase().includes(q))
@@ -9923,8 +10103,8 @@ function updateCommandPanel() {
   });
 
   panel.hidden = false;
-  // THE COMPOSER THAT IS ON SCREEN. `#composer` is always in the DOM — hidden while the
-  // new-session pane is up — so anchoring to it positioned the panel from a zero rect, off the
+  // THE COMPOSER THAT IS ON SCREEN. `#composer` is always in the DOM, hidden while the
+  // new-session pane is up, so anchoring to it positioned the panel from a zero rect, off the
   // bottom of the window. That reads exactly like `/` doing nothing.
   const anchor = $('#newPane').hidden ? $('#composer') : ($('#newComposer') || $('#composer'));
   if (!anchor) { panel.hidden = true; return; }
@@ -9999,7 +10179,7 @@ async function statusFromRecord(s) {
 /**
  * The session's cost as money, or '' when no price is known.
  *
- * THE PRICE IS COMPUTED, NOT STORED. A session record carries `usage` — token counts — and has
+ * THE PRICE IS COMPUTED, NOT STORED. A session record carries `usage`, token counts, and has
  * never carried a price; the terminal works the money out from the model's rate at the moment it
  * prints the row. Reading a `cost` field that no writer ever sets is why the window showed no
  * figure at all.
@@ -10038,20 +10218,56 @@ function paintStatusLine() {
   box.classList.toggle('compacting', !!state.compacting);
 }
 
-/** Draw the agent todo list from the latest event. */
+// A todo node children list, whatever key the payload used.
+function todoKidsOf(t) {
+  if (!t) return [];
+  if (Array.isArray(t.children)) return t.children;
+  if (Array.isArray(t.subtasks)) return t.subtasks;
+  return [];
+}
+
+// A category lights when any descendant is in_progress.
+function todoDescendantActive(t) {
+  for (const k of todoKidsOf(t)) {
+    if (!k) continue;
+    if (k.status === 'in_progress') return true;
+    if (todoDescendantActive(k)) return true;
+  }
+  return false;
+}
+
+// Flatten the todo tree in reading order with depth, so a tree renders nested.
+function todoRowsOf(list) {
+  const out = [];
+  const walk = (arr, depth) => {
+    for (const t of arr || []) {
+      if (!t) continue;
+      out.push({ todo: t, depth });
+      const kids = todoKidsOf(t);
+      if (kids.length) walk(kids, depth + 1);
+    }
+  };
+  walk(list, 0);
+  return out;
+}
+
+/** Draw the agent todo list from the latest event: a tree, categories lit when a child runs. */
 function paintTodos() {
   const box = $('#todoBody');
   box.textContent = '';
   const todos = state.liveTodos || [];
   if (!todos.length) { box.appendChild(el('div', 'mm-empty', t('todo.empty'))); return; }
-  for (const item of todos) {
-    const row = el('div', 'todo-item');
-    // THE MARK IS CSS, not text: a drawn check when done, a filled dot when running, an empty
-    // circle when pending (see .todo-mark). Text brackets read as prose; a glyph needs a font.
-    const mark = el('span', 'todo-mark ' + (item.status || 'pending'), '');
+  for (const { todo: item, depth } of todoRowsOf(todos)) {
+    const row = el('div', 'todo-item' + (depth ? ' todo-child' : ''));
+    row.style.paddingLeft = (depth * 14) + 'px';
+    const isCategory = todoKidsOf(item).length > 0;
+    const lit = item.status === 'in_progress' || (isCategory && todoDescendantActive(item));
+    const mark = el('span', 'todo-mark ' + (item.status || 'pending') + (lit ? ' lit' : ''), '');
     row.appendChild(mark);
     const title = el('span', 'todo-title', item.title || '');
     if (item.status === 'done') title.classList.add('done');
+    if (isCategory) title.classList.add('category');
+    if (lit) title.classList.add('lit');
     row.appendChild(title);
     box.appendChild(row);
   }
@@ -10060,7 +10276,7 @@ function paintTodos() {
 /**
  * The models page: every entry, and the editor for one of them.
  *
- * The terminal edits three fields with Ctrl+E — display name, context window, output limit —
+ * The terminal edits three fields with Ctrl+E, display name, context window, output limit
  * because those are what an endpoint does not report and what a person has to correct. The
  * rest of the entry is the model's own nature: provider, id, whether it reasons, which
  * thinking levels it offers, its price. Those are shown READ-ONLY above the fields, so this
@@ -10121,7 +10337,7 @@ async function openModelEditor(id) {
   $('#modelOutput').value = d.maxOutputTokens ? String(d.maxOutputTokens) : '';
 
   // SETTING IT AS THE DEFAULT IS WHAT A READER COMES HERE FOR, and the editor only offered the
-  // three storage fields — choosing it meant leaving for the composer's menu and finding the same
+  // three storage fields, choosing it meant leaving for the composer's menu and finding the same
   // id in a longer list. The button is absent on the model that is already current.
   const isCurrent = !!(state.models && state.models.current === id);
   if (!isCurrent) {
@@ -10143,7 +10359,7 @@ async function openModelEditor(id) {
  * Write the three editable fields back.
  *
  * `upsertModel` replaces the whole section, so a field the user cleared is CLEARED rather than
- * left stale — the terminal's form says the same ("blank clears the value").
+ * left stale, the terminal's form says the same ("blank clears the value").
  */
 async function saveModelEdit() {
   if (!modelChosen) return;
@@ -10200,7 +10416,7 @@ function paintSessionStats() {
     const val = el('span', 'stats-v', v);
     row.appendChild(val);
     // THE ID IS WHAT A BUG REPORT ASKS FOR FIRST, and a value in a popover is awkward to select
-    // with the pointer. Clicking it copies — only that row, because every value copying on click
+    // with the pointer. Clicking it copies, only that row, because every value copying on click
     // would make the panel a minefield for anyone who wanted to select part of it.
     if (isId) {
       row.classList.add('stats-copy');
@@ -10216,11 +10432,11 @@ function paintSessionStats() {
   }
 
   // /memory-profile: where the bytes actually went, through the CLI's own bucketing. A row
-  // that shows the breakdown on click — filled async like the cost row.
+  // that shows the breakdown on click, filled async like the cost row.
   if (state.currentId) {
     const prow = el('div', 'stats-row stats-link');
     prow.appendChild(el('span', 'stats-k', t('stats.profile')));
-    // NOT AN ELLIPSIS. `…` reads as "loading", and nothing is loading until the row is clicked —
+    // NOT AN ELLIPSIS. `…` reads as "loading", and nothing is loading until the row is clicked
     // it sits there for as long as the panel is open. The label says what pressing it does.
     const pval = el('span', 'stats-v', t('stats.profileHint'));
     prow.appendChild(pval);
@@ -10237,7 +10453,7 @@ function paintSessionStats() {
   // THE BREAKDOWN, not just the total. `/usage` in the terminal separates input from output,
   // cached from cache-write and reasoning, because "12k tokens" cannot tell you whether the
   // session is re-reading its whole history every call or actually generating. Same numbers, so
-  // no new source — the same liveUsage the total already reads.
+  // no new source, the same liveUsage the total already reads.
   const u = state.liveUsage || {};
   const parts = [
     ['stats.in', u.input], ['stats.out', u.output], ['stats.cached', u.cached],
@@ -10318,10 +10534,10 @@ function openStatsPanel() {
 // WHAT THE COMMAND RUNNER IS GIVEN. The comments name the two additions; the call itself is one argument
 // per line, because the wiring test reads this list and a comment inside it is a name it cannot resolve.
 //
-// `openUndoSheet` — the command and any button that offers it open the same sheet, so the list of prompts and
+// `openUndoSheet`, the command and any button that offers it open the same sheet, so the list of prompts and
 // the confirm step cannot end up defined twice.
 //
-// `sendText` — `/import-session` attaches a file's text to a message, and that message is sent the way a typed
+// `sendText`, `/import-session` attaches a file's text to a message, and that message is sent the way a typed
 // one is: queued if a turn is running, and shown as the reader's own words rather than as something the window
 // did behind their back.
 /** A COMMAND THAT SENDS SOMETHING, through the composer. */
@@ -10354,7 +10570,7 @@ function applyCommand(name) {
   }
   // A PLUGIN'S PALETTE COMMAND RUNS IN THE MAIN PROCESS, where its install() put it. Nothing
   // about it is native to this window, so it is dispatched by name and never typed into the
-  // composer — sending it as a prompt would ask the model to run a command it cannot see.
+  // composer, sending it as a prompt would ask the model to run a command it cannot see.
   if (window.hncode.plugins && state.pluginCommands && state.pluginCommands.has(command)) {
     hidePopover($('#commandPanel'));
     window.hncode.plugins.paletteRun(command, arg)
@@ -10489,7 +10705,7 @@ $('#themeNext').addEventListener('click', async () => {
 
 // ---- boot --------------------------------------------------------------------
 
-// THE FILES CAN CHANGE WHILE THE WINDOW IS IN THE BACKGROUND — a rename or a delete in the
+// THE FILES CAN CHANGE WHILE THE WINDOW IS IN THE BACKGROUND, a rename or a delete in the
 // terminal. Refreshing when the window comes forward is the one moment it matters and the one
 // moment a read is free.
 window.addEventListener('focus', () => {
@@ -10605,14 +10821,14 @@ function dropLastPrompt() {
  * The running turn's task list, on ONE line beside the working marker.
  *
  * The panel stays for reading the whole list; this is the same data at the size of a status
- * line, because that is where the terminal puts it — you should not have to open anything to
+ * line, because that is where the terminal puts it, you should not have to open anything to
  * know what the agent is working on.
  */
 /**
  * The working row's numbers: how long, and at what cost so far.
  *
  * The terminal's row carries both. A spinner alone says something is happening but not whether
- * it has been going for two seconds or two minutes — which is the question a reader actually has.
+ * it has been going for two seconds or two minutes, which is the question a reader actually has.
  */
 let workingTicker = null;
 function fmtElapsed(ms) {
@@ -10681,7 +10897,7 @@ function paintWorkingTodos() {
   const done = todos.length - open;
   const running = todos.filter((x) => x.status === 'in_progress').length;
 
-  // THE HEADER: the counts, in the same words the terminal uses. Not a fraction — "2 done, 1 in
+  // THE HEADER: the counts, in the same words the terminal uses. Not a fraction, "2 done, 1 in
   // progress, 3 to go" says the shape of the work at a glance, where "6/9" does not.
   const parts = [];
   if (done) parts.push(t('todo.progressDone', { n: done }));
@@ -10710,11 +10926,15 @@ function paintWorkingTodos() {
   // CREATION ORDER, always: a task list is a sequence, and a view that reorders it shows
   // something the agent never planned.
   list.textContent = '';
-  for (const item of todos) {
-    const row = el('li', 'todo-dock-row ' + (item.status || 'pending'));
+  for (const { todo: item, depth } of todoRowsOf(todos)) {
+    const isCategory = todoKidsOf(item).length > 0;
+    const lit = item.status === 'in_progress' || (isCategory && todoDescendantActive(item));
+    const row = el('li', 'todo-dock-row ' + (item.status || 'pending') + (lit ? ' lit' : ''));
+    row.style.paddingLeft = (depth * 14) + 'px';
     row.appendChild(el('span', 'todo-dock-dot'));
     const title = el('span', 'todo-dock-text', item.title || '');
     if (item.status === 'done') title.classList.add('done');
+    if (isCategory) title.classList.add('category');
     row.appendChild(title);
     list.appendChild(row);
   }
@@ -10723,7 +10943,7 @@ function paintWorkingTodos() {
 /**
  * No longer drawn. The goal was a bare unstyled line above the composer, a thing the terminal
  * does not show either; the objective stays reachable through the pause control it used to carry,
- * which now lives nowhere — but a goal still announces itself through the work it produces.
+ * which now lives nowhere, but a goal still announces itself through the work it produces.
  */
 function paintGoalLine() {
   const box = document.getElementById('goalBar');

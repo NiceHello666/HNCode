@@ -1,4 +1,4 @@
-// Grep tool — mirrors the hncode Grep tool schema & behavior.
+// Grep tool: mirrors the hncode Grep tool schema & behavior.
 // One implementation: the pure-JS walker below. It used to run ripgrep when one happened to be on PATH, which
 // broke the zero-runtime-dependency promise and gave two different answers for the same query depending on the
 // machine.
@@ -35,7 +35,7 @@ export const spec = {
   async execute(args, ctx) {
     // Same workspace boundary as Read/Write/Edit. Grep resolved `path` directly,
     // so `Grep { pattern: 'KEY', path: 'C:/Users/...' }` searched any directory
-    // on disk — the search tools had no gate at all.
+    // on disk: the search tools had no gate at all.
     let base;
     try { base = resolvePath(args.path || '.', ctx); } catch (e) { return `Error: ${e.message}`; }
     if (!fs.existsSync(base)) return `Error: path does not exist: ${args.path}`;
@@ -51,7 +51,7 @@ async function grepJs(args, base, ctx) {
   const flags = 'g' + (args['-i'] ? 'i' : '') + (args.multiline ? 's' : '');
   const re = new RegExp(args.pattern, flags);
   // A FILE PATH IS NOT A DIRECTORY. `walkFilesAsync` starts with `readdir`, which throws on a file and whose
-  // failure is swallowed — so `Grep { path: 'src/app.js' }` searched nothing and reported "No matches found" for
+  // failure is swallowed: so `Grep { path: 'src/app.js' }` searched nothing and reported "No matches found" for
   // text that was plainly there. The file is handed straight to the search when the path names one.
   let files;
   try {
@@ -81,7 +81,7 @@ async function grepJs(args, base, ctx) {
       // The WHOLE file, not `truncateBuf(buf)`. That helper caps a tool RESULT at
       // 128 KB, which is right for what is handed back to the model and wrong as the
       // haystack: on this repo it cut src/tui.js (878 KB) to its first 15%, so any
-      // pattern appearing later in the file reported "No matches found" — a silent
+      // pattern appearing later in the file reported "No matches found": a silent
       // false negative on the biggest, most-edited file there is. Real ripgrep
       // searches everything and caps only its OUTPUT, which is what happens here now:
       // the rows are collected in full and `paginate` + `head_limit` bound the result.
@@ -94,7 +94,7 @@ async function grepJs(args, base, ctx) {
     // is), and a '\r' is a real character to a regex:
     //   * `foo$` and `^foo$` matched NOTHING, because the line really ends "\r";
     //   * every returned match line carried a stray '\r', cleaned up by paginate()
-    //     only for the final output — after the matching had already gone wrong.
+    //     only for the final output: after the matching had already gone wrong.
     // One normalisation here is what `rg` does internally, and it makes the JS
     // path agree with it.
     const normalized = txt.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
@@ -116,7 +116,7 @@ async function grepJs(args, base, ctx) {
       let count = 0;
       for (let i = 0; i < lines.length; i++) {
         // `re` carries the `g` flag, so RegExp.test() advances lastIndex and
-        // the NEXT call starts mid-string — every other matching line was
+        // the NEXT call starts mid-string: every other matching line was
         // skipped. Reset lastIndex before each test.
         re.lastIndex = 0;
         if (re.test(lines[i])) {
@@ -146,7 +146,7 @@ function emitContext(out, file, idx, lines, a) {
 function paginate(raw, args) {
   if (raw === '' || raw === undefined || raw === null) return 'No matches found.';
   // Split on either newline style and drop the trailing empty element a final
-  // CRLF leaves behind — `rg` always ends with one, and it rendered as a stray
+  // CRLF leaves behind: `rg` always ends with one, and it rendered as a stray
   // blank line under the last match.
   let lines = raw.split(/\r?\n/).filter((l) => l.length > 0);
   if (args.offset) lines = lines.slice(args.offset);

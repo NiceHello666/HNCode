@@ -1,4 +1,4 @@
-// TaskList / TaskOutput / TaskStop / TaskWait — manage background tasks spawned
+// TaskList / TaskOutput / TaskStop / TaskWait: manage background tasks spawned
 // by Bash (run_in_background) and Agent (run_in_background). The task records
 // live in the shared registry (src/agent-task.js), so the CLI tools and the
 // /tasks panel read exactly the same data.
@@ -68,7 +68,7 @@ export const TaskStopSpec = {
     const reason = args.reason || 'Stopped by TaskStop';
     try {
       // An agent OR teammate task aborts through its controller; a process is killed.
-      // Keyed on the handle, not the kind — a teammate task carries `_abort` too
+      // Keyed on the handle, not the kind: a teammate task carries `_abort` too
       // (see spawnTeammate), and gating on kind==='agent' left teammates unstoppable.
       if (typeof t._abort === 'function') {
         t._abort();
@@ -82,7 +82,7 @@ export const TaskStopSpec = {
     } catch (e) {
       return `Failed to stop ${t.taskId}: ${e.message}`;
     }
-    // 'killed' — a deliberate stop, distinct from a failure (kimi's vocabulary).
+    // 'killed': a deliberate stop, distinct from a failure (kimi's vocabulary).
     settleTask(t, 'killed', { stopReason: reason });
     return `Stopped task ${t.taskId}. reason: ${reason}`;
   },
@@ -93,7 +93,7 @@ export const TaskStopSpec = {
  *
  * WHY THIS EXISTS
  * ---------------
- * A background command's stdin is /dev/null by default — deliberately, because leaving it as an open pipe
+ * A background command's stdin is /dev/null by default: deliberately, because leaving it as an open pipe
  * made `cat` and `npm init` block until the timeout. That also meant a command that WANTS input could never
  * be given any: a REPL, a prompt-driven generator, or a server reading commands had no way in.
  *

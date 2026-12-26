@@ -1,4 +1,4 @@
-// ReadMediaFile tool — hands a media file to the model as a REAL attachment.
+// ReadMediaFile tool: hands a media file to the model as a REAL attachment.
 //
 // An image does not come back as a paragraph describing itself: it returns
 // `{ text, media: [{ type: 'image', mimeType, data }] }`, which the agent stores
@@ -13,7 +13,7 @@ import { resolvePath } from './utils.js';
 // Bytes, not a bit count. Raised well past the old 20MB/64KB limits: the point of
 // this tool is to LOOK at things, and a modern screenshot or photo routinely
 // exceeds them. Override with HNCODE_MEDIA_MAX_BYTES when a provider has its own
-// ceiling (most cap a single image at 5MB after base64).
+// ceiling, most cap a single image at 5MB after base64.
 const DEFAULT_MAX_BYTES = 50 * 1024 * 1024;
 function maxBytes() {
   const v = Number(process.env.HNCODE_MEDIA_MAX_BYTES);
@@ -58,7 +58,7 @@ export const spec = {
     catch (e) { return e.message; }
 
     // Async fs throughout. These calls used to be sync, and an image may be tens
-    // of MB — reading it (plus the base64 encode) blocked the event loop long
+    // of MB: reading it (plus the base64 encode) blocked the event loop long
     // enough to freeze the TUI while the Working spinner was animating.
     let stat;
     try { stat = await fs.promises.stat(p); }

@@ -5,8 +5,8 @@
 // The end-to-end harness (tools/check_term_probe.mjs, driven by
 // test/term-probe-e2e.test.mjs) is what proves the wiring, but it only ever feeds it
 // the handful of replies one terminal emits. The parser is the part that has to be
-// right about every shape a reply can take — four hex digits vs two, BEL vs ST, a
-// reply split across TCP-sized reads, a keystroke arriving in the middle of one — so
+// right about every shape a reply can take, four hex digits vs two, BEL vs ST, a
+// reply split across TCP-sized reads, a keystroke arriving in the middle of one, so
 // it is tested directly here. The protocol side (what gets written, and that keystrokes
 // are never eaten) is covered by the sibling file, which drives the real module
 // against streams.
@@ -48,7 +48,7 @@ test('the `#rrggbb` background spelling is accepted too', () => {
 });
 
 test('kitty flags of 0 still mean the protocol is supported', () => {
-  // 0 is "supported, nothing enabled" — the state the query is asked from. Reading it
+  // 0 is "supported, nothing enabled", the state the query is asked from. Reading it
   // as "unsupported" would disable the protocol on exactly the terminals that have it.
   assert.equal(parseProbeReplies('\x1b[?0u').found.kitty, true);
   assert.equal(parseProbeReplies('\x1b[?31u').found.kitty, true);
@@ -150,7 +150,7 @@ test('the light/dark split uses luma, and only knows what it was told', () => {
   assert.equal(isLightBg({ r: 240, g: 240, b: 240 }), true);
   // Mid grey is the ambiguous case, and luma puts it just OVER the line: 128*1.0 = 128.
   // A saturated colour of the same average reads very differently, which is why a
-  // plain per-channel mean is not used — a pure blue at (0,0,255) averages 85 and would
+  // plain per-channel mean is not used, a pure blue at (0,0,255) averages 85 and would
   // be called dark, yet it reads as a dark background.
   assert.equal(isLightBg({ r: 128, g: 128, b: 128 }), true);
   assert.equal(isLightBg({ r: 127, g: 127, b: 127 }), false);
@@ -206,7 +206,7 @@ test('the cell size is asked for with XTWINOPS 16, and 14 as a cross-check', () 
   //
   // First it asked through DECRPM (`CSI ? 2026;2$p`) and parsed for opcodes that never
   // arrive, so it matched nothing and every image refused to draw. Then it asked `CSI 14 t`
-  // — which is the TEXT AREA — and parsed for 14/18, so it still matched nothing.
+  //, which is the TEXT AREA, and parsed for 14/18, so it still matched nothing.
   //
   // The CELL is XTWINOPS 16 (dsh-TUI's terminal-querier.ts, `terminalCellSizePixels`). Both
   // replies are `CSI 6 ; w ; h t`, so the parser matches the REPORT opcode: 6 for the cell,
@@ -222,7 +222,7 @@ test('the cell size is asked for with XTWINOPS 16, and 14 as a cross-check', () 
 
 test('the graphics query is the protocol escape code, not a keyboard variant', () => {
   // `CSI ? 1u` was guessed as a kitty-graphics query. It is really a variant of the
-  // KEYBOARD query, so it collided with the keyboard probe — and because an unanswered
+  // KEYBOARD query, so it collided with the keyboard probe, and because an unanswered
   // query is inferred as "not supported" once the sentinel arrives, that turned images OFF
   // on exactly the terminals that support them. The real query is an APC.
 assert.ok(PROBE_QUERY.includes('\x1b_G'), 'the graphics query is an APC (ESC _G)');
@@ -231,7 +231,7 @@ assert.ok(PROBE_QUERY.includes('\x1b_G'), 'the graphics query is an APC (ESC _G)
   // It must carry a REAL payload, and the one the renderer actually uploads with. A probe
   // that asks about a format we would not send reports on a format we would not send: this
   // one was `f=24` (PNG in a file), while `kittyImageSequence` sends `f=100` file bytes and
-  // dsh-TUI probes `f=32,o=z` — direct RGBA over zlib. Probing that path is what actually
+  // dsh-TUI probes `f=32,o=z`, direct RGBA over zlib. Probing that path is what actually
   // tells us whether the terminal will take what we send.
   assert.ok(PROBE_QUERY.includes('f=32'), 'probe direct RGBA, the format the renderer uses');
   assert.ok(PROBE_QUERY.includes('o=z'), 'and the compression we would use');
@@ -242,7 +242,7 @@ assert.ok(/;[A-Za-z0-9+/=]{8,}\x1b\\/.test(PROBE_QUERY),
 test('a terminal that answers nothing about graphics is not treated as having it', () => {
   // The inference that made the collision harmful: a sentinel arriving means every query
   // was answered in order, so silence about graphics means "no". Inference happens in
-  // probeTerminal, not here — this pins the parse half, so a silent terminal yields no
+  // probeTerminal, not here, this pins the parse half, so a silent terminal yields no
   // kittyGraphics field and the caller draws the text fallback.
   const plain = parseProbeReplies('\x1b]11;rgb:ffff/ffff/ffff\x07\x1b[4;800;600t\x1b[6;8;17t\x1b[?1;2c');
   assert.equal(plain.found.kittyGraphics, undefined);
@@ -251,7 +251,7 @@ test('a terminal that answers nothing about graphics is not treated as having it
 });
 
 test('the graphics reply is consumed even when it carries no cell size', () => {
-  // The `OK` reply lists supported formats and image ids — not a cell size. An earlier
+  // The `OK` reply lists supported formats and image ids, not a cell size. An earlier
   // version read a cell out of it by pattern, which never matched anything, and the caller
   // fell back on a `kittyGraphicsCell` that was therefore always null. The cell size comes
   // from XTWINOPS only; this pins that the reply is still fully consumed either way, so a

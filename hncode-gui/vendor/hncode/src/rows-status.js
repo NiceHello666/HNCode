@@ -1,6 +1,6 @@
 // Two status rows in the transcript: the compaction card and a reasoning ("thinking") block.
 //
-// Both return rows that may carry `color` instead of `raw: true` — the caller paints them by wrapping the text in that
+// Both return rows that may carry `color` instead of `raw: true`: the caller paints them by wrapping the text in that
 // colour, which is what keeps a cached row cheap to re-render.
 
 import { C } from './colors.js';
@@ -23,7 +23,7 @@ export function compactionRows(msg, width, expanded, spin) {
   const done = msg.phase === 'done';
   const canceled = msg.phase === 'cancelled';
   const bulletColor = done ? C.green : canceled ? C.yellow : C.white;
-  // Blink off `spin` — the same monotonic tick the tool-call bullets use. It has to be a STATE-driven phase, NOT
+  // Blink off `spin`: the same monotonic tick the tool-call bullets use. It has to be a STATE-driven phase, NOT
   // `Date.now()`: the render cache is validated against the spin key, so a clock-derived phase changes without
   // invalidating the cache and the bullet renders once and then freezes.
   const on = ((spin || 0) >> 3) % 2 === 0;
@@ -36,8 +36,12 @@ export function compactionRows(msg, width, expanded, spin) {
       ? col(uiText(` (Ctrl-O to ${expanded ? 'hide' : 'show'} compaction summary)`), C.gray) : '';
     head = bullet + col(uiText('Compaction complete'), C.green + C.bold) + detail + hint;
   } else if (canceled) {
-    head = bullet + col(uiText('Compaction cancelled'), C.yellow + C.bold)
-      + (msg.reason ? col(' (' + msg.reason + ')', C.gray) : '');
+    // TWO paths reach this card: the user interrupted (no reason), and the summariser
+    // itself failed, reason carried. A failure must not read as the user's own action.
+    const failed = !!msg.reason;
+    head = bullet
+      + col(uiText(failed ? 'Compaction failed' : 'Compaction cancelled'), (failed ? C.orange : C.yellow) + C.bold)
+      + (failed ? col(' (' + msg.reason + ')', C.gray) : '');
   } else {
     head = bullet + col(uiText('Compacting context…'), C.cyan + C.bold);
   }
@@ -86,15 +90,15 @@ export function thinkingRows(msg, width, expanded) {
     if (ln === '') { contentLines.push(''); continue; }
     for (const w of wrapWords(ln, bodyW)) contentLines.push(w);
   }
-  // AN EMPTY REASONING BLOCK DRAWS NOTHING.
+  // AN EMPTY REASONING BLOCK IS A FACT ABOUT THE TURN, so it is still drawn: as one quiet row.
   //
-  // A model may emit a `think` event with no text, and the block that spans a tool call can be left with nothing in it —
-  // the tool boundary finalises the block, so when the model reasons again it opens a NEW one. Either way the old code
-  // drew a bare `●` row (or a lone "thinking…" spinner), which reads as a rendering bug: there is no thought to show.
+  // A model may emit a `think` event with no text, and the block that spans a tool call can be left
+  // with nothing in it. Hiding it made the turn look as if it never reasoned at all; the two states
+  // are different and the reader can act on them differently.
   //
-  // Only the RENDERING is suppressed. The block stays in `state.chat`, so the next `think` event APPENDS to it rather
-  // than opening another one — the state machine, and the row cache that keys on it, is unchanged.
-  if (!contentLines.some((l) => l.trim() !== '')) return [];
+  // LIVE IS UNCHANGED: a pending block keeps its spinner, because "thinking, nothing yet" is exactly
+  // what is happening. FINISHED AND EMPTY says `(no data)`, which is the honest report.
+  const empty = !contentLines.some((l) => l.trim() !== '');
   const PREVIEW = expanded ? Infinity : 2;
   // The reasoning BODY is italic; the "thinking…" label and the "N more lines" hint are NOT. Closed with endItalic
   // rather than a reset, so the row keeps the dim grey it is drawn in.
@@ -105,9 +109,17 @@ export function thinkingRows(msg, width, expanded) {
     // re-wrap the whole reasoning block each time, which is what made long thinking look laggy. The caller substitutes
     // the live frame outside the cache instead.
     out.push({ text: SPIN_PLACEHOLDER + uiText(' thinking…'), ind: '', color: C.gray });
+    // NOTHING TO PREVIEW YET: `contentLines` holds one empty string for empty text, and drawing
+    // it added a blank indented row under the spinner.
+    if (empty) return out;
     const vis = contentLines.length > PREVIEW ? contentLines.slice(-PREVIEW) : contentLines;
     for (const l of vis) out.push({ text: it(l), ind: INDENT, color: C.gray });
   } else {
+    if (empty) {
+      // FINISHED, NOTHING IN IT. One row, no preview and no expand hint: there is nothing to expand.
+      out.push({ text: uiText('(no data)'), ind: '● ', color: C.gray });
+      return out;
+    }
     const shown = contentLines.slice(0, PREVIEW);
     shown.forEach((l, i) => out.push({ text: it(l), ind: i === 0 ? '● ' : INDENT, color: C.gray }));
     if (contentLines.length > PREVIEW) {

@@ -4,7 +4,7 @@
  *
  * The pieces below it know nothing about terminals. `parse.js` builds the node tree, `layout.js` measures it
  * in font units, `render.js` turns it into RGBA and `sixel.js` encodes that for the terminal. This module is
- * where the terminal's facts arrive — its protocol and its cell size — so the same formula lands on whole
+ * where the terminal's facts arrive: its protocol and its cell size: so the same formula lands on whole
  * cells on every display.
  *
  * The bundled face is STIX Two Math: it carries the repertoire this pipeline uses (fractions, big operators
@@ -22,7 +22,7 @@ import { kittyTransmit, kittyPlace, kittyImageId } from './kitty.js';
  * Ex per cell height. A formula is set to the same size as the text around it by matching the x-HEIGHT, not
  * the em: a terminal cell is about twice as tall as it is wide, and a font's em is roughly twice its
  * x-height, so one ex per cell height lands the two on the same scale. dsh-tui uses 0.5 of the cell height
- * for body text and 0.72 for display math (src/math/layout.ts there); 0.55 is the display value here.
+ * for body text and 0.72 for display math, src/math/layout.ts there; 0.55 is the display value here.
  */
 const EX_PER_CELL_HEIGHT = 0.55;
 /** Margin around the ink, in pixels. A bracket's arms sit exactly on the box edge, so this is not optional. */
@@ -61,7 +61,7 @@ const LAYOUT_CACHE_MAX = 128;
  * Whether the parse kept a command as literal source text.
  *
  * `parse.js` does not throw on a command it does not know: it emits the command as an atom so nothing is
- * lost. For a BITMAP that is the wrong answer — the picture would spell `\notacommand` in STIX glyphs — so a
+ * lost. For a BITMAP that is the wrong answer: the picture would spell `\notacommand` in STIX glyphs: so a
  * formula carrying one is declined and the caller falls back to the text form, which shows the same source
  * in the code style the reader expects.
  */
@@ -153,7 +153,7 @@ const MIN_SCALE = 0.55;
  * Render a formula as an RGBA image, shrunk uniformly when it would not fit.
  *
  * The size policy is dsh-tui's (src/math/layout.ts there): set the formula at ONE base size tied to the
- * terminal's cell, then shrink it UNIFORMLY — never stretch it, never enlarge it — only as far as it must to
+ * terminal's cell, then shrink it UNIFORMLY: never stretch it, never enlarge it: only as far as it must to
  * fit the columns and rows it is allowed. Below a legibility floor the picture is refused, so the caller
  * falls back to text instead of drawing something unreadable.
  *
@@ -191,7 +191,7 @@ export function renderTexImage(tex, opts = {}) {
   // picture, and serving the uncropped one from the cache would put it back where it started.
   const skipTop = Math.max(0, Math.round(opts.skipTop || 0));
   // `maxHeight` is an exact PIXEL limit, not a row limit: it is what a picture clipped by the transcript panel
-  // needs, and it has to cut the raster itself — a band crop cannot express it.
+  // needs, and it has to cut the raster itself: a band crop cannot express it.
   const maxHeight = opts.maxHeight > 0 ? Math.round(opts.maxHeight) : 0;
   const key = [tex, px, skipTop, maxHeight, colour.r, colour.g, colour.b].join('\u0000');
   const hit = rasterCache.get(key);
@@ -231,7 +231,7 @@ export function encodeTexImage(tex, opts = {}) {
 
   // THE SEQUENCE IS CACHED TOO, keyed by the raster it comes from.
   //
-  // Encoding is the expensive half of the pipeline — a palette pass for Sixel, a base64 stream for Kitty —
+  // Encoding is the expensive half of the pipeline: a palette pass for Sixel, a base64 stream for Kitty: 
   // and it was paid on EVERY frame even when the raster itself came from a cache. Scrolling changes a
   // placement's ROW, not the picture it draws, so the same formula was re-encoded dozens of times while the
   // view moved. The key is the raster's own identity, so a hit can only return bytes for exactly these pixels.
@@ -246,7 +246,7 @@ export function encodeTexImage(tex, opts = {}) {
 
   // KITTY IS TWO PARTS, AND ONLY ONE OF THEM IS RESENT. `kittyId` owns the uploaded pixels; `kittyPlacement`
   // is the twenty-byte command that puts them at a cell. A frame that only moves a picture re-sends the
-  // placement and leaves the pixels alone — which is the whole point of the protocol.
+  // placement and leaves the pixels alone: which is the whole point of the protocol.
   const built = protocol === 'kitty'
     ? {
       sequence: kittyTransmit(kittyImageId(image.rgba, image.width, image.height), image.rgba, image.width, image.height),
@@ -260,7 +260,7 @@ export function encodeTexImage(tex, opts = {}) {
     : {
       // A FORMULA IS LINE ART: one ink colour, and the raster is its antialiased coverage. Encoding that as a
       // grey ramp dissolves hairline strokes into speckle once the terminal fits it, so the coverage is
-      // promoted to a one-bit mask in that single ink colour — the rule dsh-tui applies for the same reason
+      // promoted to a one-bit mask in that single ink colour: the rule dsh-tui applies for the same reason
       // (src/ink/sixel-codec.ts, `lineArt`).
       sequence: encodeSixel(image.rgba, image.width, image.height, {
         transparent: true,

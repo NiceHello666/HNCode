@@ -1,6 +1,6 @@
 // The two swarm bugs, driven through the real code paths.
 //
-// BUG 1 — every cell but the first stayed "Queued…" for the whole run.
+// BUG 1, every cell but the first stayed "Queued…" for the whole run.
 // `agent-swarm.js` reported progress only through `appendTaskOutput`, which feeds the
 // BACKGROUND TASK buffer (TaskOutput, and the record that survives a detach). The
 // transcript's progress block does not read that: it counts `[n/m] finished` lines out
@@ -8,7 +8,7 @@
 // `ctx.onOutput`. Nothing ever wrote there, so the count stayed 0 and the "cell i ===
 // done" rule put cell 0 on "Working…" and left every other cell at its initial phase.
 //
-// BUG 2 — AgentSwarm was offered on every turn. `state.swarm` only appended a paragraph
+// BUG 2, AgentSwarm was offered on every turn. `state.swarm` only appended a paragraph
 // to the system prompt; the tool stayed in the catalog, so 128 subagents could run in a
 // session where the user had never opted in.
 import assert from 'node:assert/strict';
@@ -43,7 +43,7 @@ test('AgentSwarm reports progress to the live sink, not only the task buffer', (
 test('AgentSwarm names the agent in each progress line, not just a running total', () => {
   const src = fs.readFileSync(new URL('../src/tools/agent-swarm.js', import.meta.url), 'utf8');
   // A bare `[n/m]` count forces the reader to guess WHICH agents are done, and the guess
-  // is wrong whenever they finish out of order — which they do, since the workers pull from
+  // is wrong whenever they finish out of order, which they do, since the workers pull from
   // a shared queue.
   assert.match(src, /\[#\$\{i \+ 1\}\] finished/, 'the finish line names its agent');
   assert.match(src, /\[#\$\{i \+ 1\}\] progress/, 'and a progress line reports one agent at a time');
@@ -89,7 +89,7 @@ test('a cell with no ratio does not claim to be half done', () => {
   const row = grid.map(strip).find((l) => l.includes('001')) || '';
   // COUNT the filled cells. The old `!/\[#{5,}\]/` was vacuous: a bar is `#…#---…`, so the
   // run of `#` is always followed by `-`, and the pattern only matched if EVERY cell was
-  // filled — it stayed green with the 0.5 placeholder restored. It also could not tell
+  // filled, it stayed green with the 0.5 placeholder restored. It also could not tell
   // 5% from 50%.
   const filled = (row.match(/#/g) || []).length;
   const total = filled + (row.match(/-/g) || []).length;
@@ -150,7 +150,7 @@ test('the tool description says the mode is required', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// the progress block still renders (the fix must not break the drawing)
+// the progress block still renders, the fix must not break the drawing
 // ---------------------------------------------------------------------------
 
 test('a mixed swarm renders one cell per subagent plus a status line', () => {

@@ -15,7 +15,7 @@ export { sourceBox } from './source-box.js';
  *
  * The diagram is laid out at whatever size it needs; `art.width` reports the
  * columns that turned out to be. Deciding what to do when that exceeds the
- * space at hand is the caller's — `sourceBox` is the usual answer:
+ * space at hand is the caller's: `sourceBox` is the usual answer:
  *
  * ```ts
  * const art = render(src)
@@ -29,7 +29,7 @@ export { sourceBox } from './source-box.js';
  *
  * Rendering is best-effort in every grammar: a statement either contributes
  * what parsed or is dropped, and a diagram over a size cap renders its prefix.
- * Everything given up on is listed in `art.warnings` — advisory only, never a
+ * Everything given up on is listed in `art.warnings`: advisory only, never a
  * reason to withhold the art.
  */
 export function render(src) {

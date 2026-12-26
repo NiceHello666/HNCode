@@ -1,10 +1,20 @@
-// FetchURL tool — fetch a web page's main text content (Node built-in fetch, no deps).
+// FetchURL tool: fetch a web page's main text content (Node built-in fetch, no deps).
 
 import os from 'node:os';
-import http from 'node:http';
-import https from 'node:https';
 
 const MAX_BYTES = 200 * 1024; // generous cap for large pages
+
+// `node:http` IS LOADED ON DEMAND. Importing it alone measured 42 ms, and the ordinary path never
+// touches it: `fetch` handles every verified request. Only the `insecure` path (which needs
+// `rejectUnauthorized: false`) and a redirect through it need this transport.
+let httpModsPromise = null;
+function loadHttpMods() {
+  if (!httpModsPromise) {
+    httpModsPromise = Promise.all([import('node:http'), import('node:https')])
+      .then(([h, s]) => ({ http: h.default || h, https: s.default || s }));
+  }
+  return httpModsPromise;
+}
 
 // Strip HTML tags and collapse whitespace into readable plain text.
 export function htmlToText(html) {
@@ -68,12 +78,12 @@ const RETRY_AFTER_MS = 1500;
 /**
  * Fetch with the browser headers, retrying a 429 once.
  *
- * `insecure` SKIPS CERTIFICATE VERIFICATION, for a host whose chain is broken — an internal server with a
- * self-signed certificate, an expired intermediate — where the alternative is not fetching it at all.
+ * `insecure` SKIPS CERTIFICATE VERIFICATION, for a host whose chain is broken: an internal server with a
+ * self-signed certificate, an expired intermediate: where the alternative is not fetching it at all.
  *
  * `fetch` has no per-request switch for this: the option lives on the dispatcher, and Node does not expose
  * one without the `undici` package this project does not depend on. So that path goes through
- * `node:https` instead. It is the SAME request — same headers, same redirects, same body cap — just built
+ * `node:https` instead. It is the SAME request: same headers, same redirects, same body cap: just built
  * by hand so `rejectUnauthorized: false` can be passed.
  */
 export async function fetchWithRetry(url, signal, insecure = false) {
@@ -93,8 +103,8 @@ export async function fetchWithRetry(url, signal, insecure = false) {
  * buffered up to MAX_BYTES and handed back as an object with `.ok`, `.status`, `.headers.get()` and
  * `.arrayBuffer()`, so the rest of `execute` does not know which transport ran.
  */
-export function httpsRequest(url, signal, insecure) {
-  return new Promise((resolve, reject) => {
+export async function httpsRequest(url, signal, insecure) {
+  return loadHttpMods().then(({ http, https }) => new Promise((resolve, reject) => {
     let u;
     try { u = new URL(url); } catch (e) { reject(e); return; }
     const mod = u.protocol === 'http:' ? http : https;
@@ -135,7 +145,7 @@ export function httpsRequest(url, signal, insecure) {
     req.on('error', reject);
     if (signal) signal.addEventListener('abort', () => req.destroy(new Error('interrupted')), { once: true });
     req.end();
-  });
+  }));
 }
 
 export const spec = {
@@ -194,7 +204,9 @@ export const spec = {
       if (isHtml) {
         text = htmlToText(body.toString('utf8'));
       } else if (contentType.includes('json')) {
-        text = 'The returned content is the full response body, returned verbatim:\n\n' + body.toString('utf8');
+        // NO PREFIX HERE. The generic one below (line ~207) already says what the content is; a
+        // second copy put the same sentence twice at the top of every JSON response.
+        text = body.toString('utf8');
       } else if (contentType.includes('text/')) {
         text = body.toString('utf8');
       } else {
@@ -209,14 +221,14 @@ export const spec = {
       if (isTruncated) out += `\n\n[... truncated; page larger than ${Math.round(MAX_BYTES / 1024)} KB]`;
       return out;
     } catch (e) {
-      // 'fetch failed' IS NOT A REASON. Node puts the real cause — ENOTFOUND, ECONNREFUSED,
-      // CERT_HAS_EXPIRED, a TLS handshake failure — on `e.cause`, and only `e.message` was read, so
+      // 'fetch failed' IS NOT A REASON. Node puts the real cause: ENOTFOUND, ECONNREFUSED,
+      // CERT_HAS_EXPIRED, a TLS handshake failure: on `e.cause`, and only `e.message` was read, so
       // every distinct failure looked identical and told the caller nothing they could act on.
       const cause = e && e.cause ? (e.cause.code || e.cause.message) : '';
       const base = e && e.name === 'AbortError' ? 'interrupted' : (e.message || String(e));
       const msg = cause && !String(base).includes(cause) ? `${base} (${cause})` : base;
       // SAY WHAT TO DO ABOUT A BROKEN CHAIN. `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` means the machine cannot
-      // reach the issuer — a corporate proxy, a missing intermediate, a self-signed host — and the page
+      // reach the issuer: a corporate proxy, a missing intermediate, a self-signed host: and the page
       // is otherwise fine. The caller cannot act on the code alone, so the switch that does work is named.
       // Any code mentioning a certificate is a chain problem the caller can work around.
       const chain = /CERT|SELF_SIGNED|ISSUER|VERIFY_LEAF|UNABLE_TO_GET/i.test(String(cause) + ' ' + String(base));

@@ -3,7 +3,7 @@
 // The delimiters were changed from `<plan>` to `<|plan|>`. That is not cosmetic: a bare
 // `<plan>` is a plausible thing for prose, HTML, or a code fence to contain, so the
 // extraction could latch onto text the model never meant as a plan block. The pipes
-// make an accidental match effectively impossible, and these tests pin both halves —
+// make an accidental match effectively impossible, and these tests pin both halves
 // the new tag is found, and the old one is NOT.
 
 import test from 'node:test';
@@ -19,7 +19,7 @@ test('a pipe-delimited plan block is extracted', () => {
 });
 
 test('the LAST block wins when the reply has more than one', () => {
-  // The prompt tells the model only the last block is used, so extraction must match —
+  // The prompt tells the model only the last block is used, so extraction must match
   // a model that revises mid-reply must not have its first attempt approved.
   const text = `<|plan|>old attempt</|plan|>\nsome prose\n<|plan|>new attempt</|plan|>`;
   assert.equal(extractPlan(text), 'new attempt');
@@ -45,7 +45,7 @@ test('an empty block yields null, so it cannot be approved', () => {
 
 test('the old bare <plan> tag is NOT a delimiters any more', () => {
   // The regression this whole change is about. A reply that merely mentions the word
-  // "plan" in prose — or shows HTML, or quotes a tag inside a code fence — must not be
+  // "plan" in prose, or shows HTML, or quotes a tag inside a code fence, must not be
   // read as offering a plan to approve, because approving it would turn prose into an
   // instruction.
   assert.equal(extractPlan('We should <plan> this carefully.'), null);
@@ -86,7 +86,7 @@ test('extraction is case-insensitive but the pipes are mandatory on the OPEN tag
   assert.equal(extractPlan('<plan>body</|plan|>'), null);
   assert.equal(extractPlan('<plan>body</plan>'), null);
   // A pipe-delimited OPEN with a bare close is an UNCLOSED block, and an unclosed block
-  // runs to the end of the reply (see the streaming test above) — the bare close is just
+  // runs to the end of the reply (see the streaming test above), the bare close is just
   // text inside it. This is deliberate: while a reply streams, the closing tag has not
   // arrived yet, so an unterminated block must still be readable.
   assert.equal(extractPlan('<|plan|>body</plan>'), 'body</plan>');

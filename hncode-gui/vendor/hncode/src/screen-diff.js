@@ -9,7 +9,7 @@
  * --------------------------
  * The previous painter rewrote a changed row from column 1. On a 200 column terminal a one-character change
  * cost 200 characters plus a style preamble, which is what kept the frame expensive enough that a periodic
- * full repaint looked attractive — and that periodic repaint is what shredded the screen whenever a bitmap was
+ * full repaint looked attractive: and that periodic repaint is what shredded the screen whenever a bitmap was
  * present. Writing only the changed cell range removes the reason for a full repaint to exist.
  *
  * BITMAPS OUTLIVE CELL WRITES, SO THEY ARE RECONCILED, NOT DRAWN
@@ -31,8 +31,8 @@
 /**
  * How many rows of six pixels a Sixel sequence advances the cursor by.
  *
- * Windows Terminal leaves the cursor on the row of the LAST band — its `SixelParser::_updateTextCursor`
- * preserves the column and takes the final band — so the painter that addresses rows absolutely does not need
+ * Windows Terminal leaves the cursor on the row of the LAST band: its `SixelParser::_updateTextCursor`
+ * preserves the column and takes the final band: so the painter that addresses rows absolutely does not need
  * the number. It is needed by callers that write text after a picture relative to the cursor.
  *
  * @param {string} sequence
@@ -48,7 +48,7 @@ export function sixelCursorAdvance(sequence) {
  * Erase a rectangle of a bitmap: real SPACE CHARACTERS over its cells, not just Erase Character.
  *
  * `ESC [ n X` asks the terminal to drop the characters in that span, and terminals disagree about whether that
- * also drops the PIXELS underneath — on Windows Terminal it does not reliably, so `ESC[nX` alone left the
+ * also drops the PIXELS underneath: on Windows Terminal it does not reliably, so `ESC[nX` alone left the
  * previous formula visible through the new frame. Spaces are unambiguous: a cell written with a space has
  * nothing on it, and writing a cell is the one operation every terminal implements the same way.
  *
@@ -78,7 +78,7 @@ function eraseRect(rect) {
  *   - the ROW, because scrolling moves a picture to a different row and a picture that is only re-addressed
  *     leaves its pixels behind at the old one;
  *   - the CELL BOX, because a crop shortens the picture and the erase has to know the new extent;
- *   - a hash of the PAYLOAD, because the same formula can be drawn at two different cuts — `skipTop` changes
+ *   - a hash of the PAYLOAD, because the same formula can be drawn at two different cuts: `skipTop` changes
  *     the pixels while the row and the box may stay the same, and without the hash the second one was never
  *     sent.
  *
@@ -161,7 +161,7 @@ export function diffScreens(prev, next, images = [], opts = {}) {
 
   // WHICH OF THOSE ACTUALLY HAVE TO BE DRAWN AGAIN.
   //
-  // A picture whose placement key is unchanged — same row, same cell box, same payload hash — is already on
+  // A picture whose placement key is unchanged: same row, same cell box, same payload hash: is already on
   // screen exactly as this frame wants it, so sending it again would cost bytes and buy nothing. The key holds
   // the row precisely so that SCROLLING always misses it: a formula that moved is a different placement, and
   // the terminal does not carry sixel pixels across rows.
@@ -175,12 +175,12 @@ export function diffScreens(prev, next, images = [], opts = {}) {
 
   // ---- erase what is going away ------------------------------------------------
   // A placement leaves for two reasons: the content changed, or IT MOVED. Both need the old pixels gone, and
-  // both need them gone in the same write as the replacement — an erase with no draw is a blank rectangle,
+  // both need them gone in the same write as the replacement: an erase with no draw is a blank rectangle,
   // and that rectangle is what covered the transcript, the scrollbar and the composer.
   //
   // THE ERASE ALSO CLEARS THE RECORD. Emitting the blank is only half of it: `prev` is the frame the NEXT
   // paint compares against, and it still says those cells held the old text. The next diff then finds "no
-  // change" and writes nothing, so the old glyphs stay on screen *under* the new ones — the overlap. dsh-tui
+  // change" and writes nothing, so the old glyphs stay on screen *under* the new ones: the overlap. dsh-tui
   // does the same thing (src/ink/sixel-graphics.ts, `clearRegion(baseline, …)` over every erased rect) and
   // for the same reason.
   let erase = '';
@@ -226,7 +226,7 @@ export function diffScreens(prev, next, images = [], opts = {}) {
   // AUTO-WRAP OFF FOR THE WHOLE FRAME.
   //
   // A sixel draw leaves the cursor somewhere inside the picture. If that lands on the last column, the
-  // terminal's auto-wrap pushes a line — and once the screen is full, that scrolls it. Every row here is
+  // terminal's auto-wrap pushes a line: and once the screen is full, that scrolls it. Every row here is
   // placed by absolute address, so wrapping buys nothing and costs the one thing that must not move: the
   // screen. Turning it off for the frame is what makes re-sending every picture on every frame safe.
   const WRAP_OFF = '\x1b[?7l';
@@ -236,11 +236,11 @@ export function diffScreens(prev, next, images = [], opts = {}) {
 
   if (sizeChanged) {
     // The terminal's contents are unknown or the wrong shape: paint every row, in order, then every picture
-    // by absolute address at the END — the same shape as the diff path, for the same reason.
+    // by absolute address at the END: the same shape as the diff path, for the same reason.
     //
     // A picture whose FIRST VISIBLE row is 0 can carry a NEGATIVE `row`: it is cropped, not absent. Looking
     // pictures up by `img.row` therefore missed it whenever it straddled the top of the window, which is most
-    // of the time a formula is being scrolled past — it simply never got drawn on the first frame.
+    // of the time a formula is being scrolled past: it simply never got drawn on the first frame.
     //
     // A row a picture covers is written only up to the picture's RIGHT EDGE: the rest of that row is the
     // interface's, and the scrollbar lives in its last column.
@@ -270,7 +270,7 @@ export function diffScreens(prev, next, images = [], opts = {}) {
   //     }
   //
   // The reason is what a Sixel does to the terminal: each draw moves the screen, so a redraw that was not
-  // required is a visible jump. A picture therefore goes back on screen only when the text around it moved —
+  // required is a visible jump. A picture therefore goes back on screen only when the text around it moved: 
   // when a changed row overlaps the picture's own rectangle. An idle tick, a status-line number, a spinner:
   // none of them touch a formula's rows, and none of them may cost a draw.
   const imageRows = new Set();
@@ -283,18 +283,18 @@ export function diffScreens(prev, next, images = [], opts = {}) {
     if (ev.kind === 'image') {
       const span = placementRows(ev.img, next.height);
       const redraw = drawNeeded.has(placementKey(ev.img));
-      // THE TEXT IS REWRITTEN ONLY WHEN THE PICTURE IS REWRITTEN — otherwise the rewrite ERASES it.
+      // THE TEXT IS REWRITTEN ONLY WHEN THE PICTURE IS REWRITTEN: otherwise the rewrite ERASES it.
       //
       // The rows a picture owns are blank in the cell model, so writing their text means writing spaces, and
       // a space over a cell destroys the pixels on it. Doing that on a frame whose picture was SKIPPED (the
       // cache hit) blanked a picture that was still on screen: it vanished for a frame, came back on the next
-      // one, went away again — the flicker. The two decisions are one decision: either this rectangle is
+      // one, went away again: the flicker. The two decisions are one decision: either this rectangle is
       // repainted end to end, or nothing touches it.
       //
       // AND ONLY UP TO THE LAST COLUMN, BUT SKIPPING THE SCROLLBAR'S.
       //
       // The row belongs to the interface, not to the picture: everything to the right of the formula is
-      // ordinary text and has to be rewritten, or the previous frame's characters stay there — a horizontal
+      // ordinary text and has to be rewritten, or the previous frame's characters stay there: a horizontal
       // rule left over from a code fence hanging off the end of every formula. Writing the FULL row instead
       // erased the scrollbar, whose track sits in the last column of exactly these rows, so it stops one short.
       if (redraw) {
@@ -331,7 +331,7 @@ export function diffScreens(prev, next, images = [], opts = {}) {
  * the formula appeared to slide in and out of existence.
  *
  * A crop can only land on a band boundary, so the drop is rounded DOWN to a whole band. Dropping less than a
- * full cell leaves at most one band of pixels above the window — invisible — and never removes pixels that
+ * full cell leaves at most one band of pixels above the window: invisible: and never removes pixels that
  * belong on screen.
  *
  * @param {number} hiddenRows Cell rows of the placement that sit above the window.
@@ -349,7 +349,7 @@ function bandsToDrop(hiddenRows, cellHeight) {
  *
  * THE HEADER IS PART OF THE FIRST SEGMENT. A payload is `ESC P ... q "..." #...` followed by one segment per
  * band separated by `-`, so slicing the split array without re-attaching the first element throws away the
- * DCS introducer, the raster attributes and the palette — and the terminal then has no idea what the bytes
+ * DCS introducer, the raster attributes and the palette: and the terminal then has no idea what the bytes
  * are and reads them as text.
  *
  * @param {string} seq The full sequence.
@@ -378,10 +378,10 @@ function placeImage(img, height, cellHeight) {
   const cellH = cellHeight > 0 ? cellHeight : 20;
   const hiddenRows = top - img.row;             // cell rows of the picture clipped away at the TOP
 
-  // CROP THE PIXELS, NOT THE PAYLOAD — AND CROP BOTH EDGES.
+  // CROP THE PIXELS, NOT THE PAYLOAD: AND CROP BOTH EDGES.
   //
   // A sixel payload can only be cut on a six-pixel band boundary, and a cell is 20 pixels, so cropping the
-  // encoded bytes always leaves 0..5 pixels of the picture above the window — up to a quarter of a cell. That
+  // encoded bytes always leaves 0..5 pixels of the picture above the window: up to a quarter of a cell. That
   // leftover is the slide: the formula shifts as the view scrolls and snaps back when the leftover happens to
   // be zero, which reads as "it only appears at certain scroll positions".
   //
@@ -411,9 +411,9 @@ function placeImage(img, height, cellHeight) {
   // A BITMAP STARTS WHERE THE TEXT DOES: every transcript row opens with a one-column pad, so the picture
   // goes one column in, where its own text would have started.
   //
-  // THE CURSOR IS RE-ANCHORED AFTER THE DRAW. A Sixel leaves the cursor inside the picture — on Windows
+  // THE CURSOR IS RE-ANCHORED AFTER THE DRAW. A Sixel leaves the cursor inside the picture: on Windows
   // Terminal it is the last band's row at the drawing column (`SixelParser::_updateTextCursor`), other
-  // terminals differ — and every byte written after it is positioned relative to that. Re-anchoring costs
+  // terminals differ: and every byte written after it is positioned relative to that. Re-anchoring costs
   // nine bytes and means nothing downstream has to know where a Sixel left the cursor.
   return `\x1b[?80l\x1b[${top + 1};${(img.col || 0) + 1}H\x1b[0m${seq}\x1b[?80h`
     + `\x1b[${top + 1};${(img.col || 0) + 1}H`;
@@ -463,7 +463,7 @@ function regenerate(source, skipTop, maxColumns, maxHeight) {
  * The first and last screen row a placement may touch, clipped to both the screen and its own panel.
  *
  * `clipTop`/`clipBottom` come from the composer: a formula belongs to the transcript, which ends where the
- * input box begins. Clipping to the screen alone let a picture's last rows spill into the composer — the
+ * input box begins. Clipping to the screen alone let a picture's last rows spill into the composer: the
  * formula slid down into the input box before it left the view.
  *
  * @param {{row:number, rows:number, clipTop?:number, clipBottom?:number}} img
@@ -493,14 +493,14 @@ function rowText(screen, y, from, to) {
   let styleId = -1;
   // A RUN STARTS ON A CHARACTER, NEVER ON THE SECOND HALF OF A WIDE ONE.
   //
-  // The second half of a wide glyph — the `spacer` cell a CJK character occupies beside
-  // its first — holds no character of its own. Writing the run from there would emit the
+  // The second half of a wide glyph: the `spacer` cell a CJK character occupies beside
+  // its first: holds no character of its own. Writing the run from there would emit the
   // following character INTO the middle of the wide one, and the terminal would put it one
   // column to the left of where the grid says it goes: the row came out one character wide
   // and everything after it shifted, which is how a tool line came to read `BBash`.
   //
   // So the run starts at the wide character's FIRST half when the range begins in its
-  // second, and the wide character's own second half is skipped as it always was — the
+  // second, and the wide character's own second half is skipped as it always was: the
   // terminal advances the cursor over it by itself.
   let start = from;
   while (start > 0 && screen.isSpacer(start, y)) start--;

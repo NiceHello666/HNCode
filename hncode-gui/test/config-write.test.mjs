@@ -1,7 +1,7 @@
 // Setting one key must not damage the rest of config.toml.
 //
 // The writer edits text rather than re-serialising a parsed document, so a bug in the edit
-// silently mangles whatever it did not mean to touch — and this file holds every provider, every
+// silently mangles whatever it did not mean to touch, and this file holds every provider, every
 // model entry and the permission rules. A loss here is a user's whole setup.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

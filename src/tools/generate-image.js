@@ -1,7 +1,7 @@
-// GenerateImage — ask an image model for a picture, and hand the bytes back as media.
+// GenerateImage: ask an image model for a picture, and hand the bytes back as media.
 //
 // WHY A TOOL RATHER THAN A CHAT RESPONSE: /images/generations is a separate endpoint from the chat one. A
-// gateway will say so itself — asking `glm/image` on chat/completions answers "use POST /v1/images/generations".
+// gateway will say so itself: asking `glm/image` on chat/completions answers "use POST /v1/images/generations".
 // The chat models here answer "I cannot output images", because the wire format they speak has no way to carry
 // one back.
 //
@@ -24,7 +24,7 @@ function providerFor(cfg, wanted) {
   const text = String(wanted || '');
 
   // THE PREFIX IS A PROVIDER ONLY IF IT NAMES ONE. Model ids look like `provider/name` and a gateway's ids
-  // look like `vendor/name` — `glm/image` is a model on the `buddy` provider, not a provider called `glm`. A
+  // look like `vendor/name`: `glm/image` is a model on the `buddy` provider, not a provider called `glm`. A
   // prefix that is not in the config is part of the model id, and the session's own provider is used.
   const slash = text.indexOf('/');
   const prefix = slash > 0 ? text.slice(0, slash) : '';
@@ -48,7 +48,7 @@ function providerFor(cfg, wanted) {
  * What these bytes actually are, from their magic number.
  *
  * A gateway's `b64_json` is whatever its backend produced, and writing `image/png` for all of them puts a JPEG
- * behind a PNG content type — which the window renders as a broken image, with nothing saying why.
+ * behind a PNG content type: which the window renders as a broken image, with nothing saying why.
  */
 function sniffMime(buf) {
   if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';

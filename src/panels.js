@@ -1,10 +1,7 @@
 // The stacked panels above the composer: the title strip, the todo list and the queue.
-//
-// Each pair of functions here is a HEIGHT and a RENDERER for the same panel. Keeping them in one module is what stops
-// them disagreeing: a reserved height that does not match the drawn rows shifts every row below it by one.
 
-import { C } from './colors.js';
-import { col, fitAnsi, wrapWords } from './text.js';
+import { C, isLightTheme } from './colors.js';
+import { col, fitAnsi, wrapWords, visualCol } from './text.js';
 import { uiText } from './i18n.js';
 import { breatheColour, breathePair, glintFor, openRows, reducedMotionOn, rgbEsc, tweenTo, tweenValue, mixEsc } from './animate.js';
 
@@ -14,11 +11,6 @@ const TODO_PULSE_PEAK = glintFor([0, 215, 255]);
 const TITLE_RULE_PEAK = glintFor([70, 130, 180]);
 
 // ---- open-unfold motion ---------------------------------------------------
-// A panel does not appear at full height: it unfolds row by row over this many milliseconds,
-// and FOLDS BACK on the way out. The count is a retained tween retargeted in place, so an
-// interruption (Ctrl+T mid-open, a queue draining mid-fold) reverses from the height on screen.
-// The height is an INTEGER, and BOTH the height function and the renderer ask for it, so the
-// reserved rows and the drawn rows cannot disagree.
 const PANEL_OPEN_MS = 250;
 function panelRows(state, key, full, open, stamp) {
   const n = Math.max(0, Math.round(full) || 0);
@@ -28,9 +20,7 @@ function panelRows(state, key, full, open, stamp) {
   const now = Date.now();
   let rec = bag[key];
   if (!rec) {
-    // First sight of this state: a freshly-opened panel (stamp inside the window) unfolds
-    // from 0; any other first sight is settled at its target so a hand-built state or a
-    // first paint has no motion to replay.
+// First sight of this state: a freshly-opened panel (stamp inside the window) unfolds
     const at = Number(stamp) || 0;
     rec = at && now - at < PANEL_OPEN_MS
       ? { from: 0, to: target, at, dur: PANEL_OPEN_MS }
@@ -49,49 +39,28 @@ function hoverFade(amount, rest, peak) {
 
 // ---- title strip ----------------------------------------------------------
 
-/**
- * The title strip along the top of the screen.
- *
- * `maxRows` is how many rows of name to show. A name that fits on one row uses one; a longer one WRAPS, and the rows it
- * needs are reserved for it — a terminal is narrow, and cutting a session name to its first forty characters loses the
- * part that told them apart. The last visible row ends in `…` when the name continues below.
- *
- * `state.titleRows` is the height the user dragged the rule to. `0` or unset means "as many as the name needs", which
- * is what a fresh session wants. The rule is always the LAST row, so it is always in the same place to grab.
- */
+/** The title strip along the top of the screen. The placeholder reads as a real name,
+ *  the left margin matches the transcript, the name wraps to the width with colour applied
+ *  per row, and an overflowing name ends in an ellipsis. */
 export function renderTitleBar(state, w, hover, maxRows) {
   const title = String(state.sessionTitle || '').trim();
-  // A NAMELESS SESSION IS NOT A BLANK BAND. `Untitled` says the strip is there and can be clicked; an empty row reads
-  // as a rendering gap.
   const label = title || 'Untitled';
   const out = [];
-  // ONE LEADING SPACE, matching the transcript's own left margin so the name lines up with the messages below.
   const PAD = ' ';
   const room = Math.max(1, w - PAD.length);
   const rows = Math.max(1, Math.round(maxRows) || 1);
-  // Wrap the name to the width, keeping ANSI out of it — the colour is applied per row below.
   const wrapped = wrapWords(label, room);
   const shownRows = wrapped.slice(0, rows);
-  // A name with more rows than the band can show ends in `…` on its last visible row.
   const more = wrapped.length > shownRows.length;
-  // THE PLACEHOLDER IS THE SAME COLOUR AS A REAL NAME. Dimming it made a fresh session's band look disabled — as if the
-  // strip were not there to be clicked. The word already says the session has no name.
-  // Hover is a 0..1 amount faded in and out by the frame composer (true/false from a
-  // hand-built state still works): the text lifts cyan → heading, the rule border → cyan.
   const h = typeof hover === 'number' ? Math.max(0, Math.min(1, hover)) : (hover ? 1 : 0);
   const textColor = h <= 0 ? C.cyan : h >= 1 ? C.heading : mixEsc(C.cyan, C.heading, h);
   const ruleColor = h <= 0 ? C.border : h >= 1 ? C.cyan : mixEsc(C.border, C.cyan, h);
-  // AN ACTIVE COMPACTION MAKES THE RULE BREATHE — the same slow pulse the Working row has, one
-  // step of the theme's own border hue toward white, so the band reads as "working on it" without
-  // becoming a second colour. Idle frames keep `ruleColor` exactly, so nothing changes on screen
-  // when no work is in flight.
   const pulse = state && state.running && state.compacting
     ? breathePair(C.border, rgbEsc(TITLE_RULE_PEAK), Date.now(), 1800, reducedMotionOn(state))
     : ruleColor;
   for (let i = 0; i < shownRows.length; i++) {
     let line = shownRows[i];
     if (i === shownRows.length - 1 && more) {
-      // Trim one column so the ellipsis fits inside the width instead of pushing the row over.
       line = fitAnsi(line, room - 1).trimEnd() + '…';
     }
     out.push(fitAnsi(PAD + col(line, textColor + C.bold), w));
@@ -107,12 +76,7 @@ export function titleRowsNeeded(state, w) {
   return Math.max(1, wrapWords(title, room).length);
 }
 
-/**
- * Name rows currently shown: the dragged height when set, otherwise as many as the name needs.
- *
- * Reading it from `state.titleRows` rather than from the frame keeps the drag arithmetic independent of what was last
- * painted.
- */
+/** Name rows currently shown: the dragged height when set, otherwise as many as the name needs. */
 export function titleRowCount(state) {
   const need = titleRowsNeeded(state, state.cols || process.stdout.columns || 80);
   const set = Math.round(Number(state.titleRows) || 0);
@@ -124,54 +88,120 @@ export function titleRowCount(state) {
 /** How many todo rows the panel shows when nothing has been dragged. */
 export const TODO_MAX_VISIBLE = 5;
 
-/**
- * The first `max` entries, in the order they were written.
- *
- * This used to RANK: in-progress first, then one done item, then pending. On a status change the panel therefore
- * reshuffled — the item being worked on jumped to the top and a finished one followed it — and the list stopped
- * describing the order the work was planned in. A task list is a sequence; a view that reorders it is showing something
- * other than what was written.
- */
+/** Flatten a todo tree in reading order, tagging each entry with its depth and parent index. */
+export function flattenTodos(todos) {
+  const out = [];
+  const walk = (list, depth, parentIndex, parentLast) => {
+    if (!Array.isArray(list)) return;
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      if (!item) continue;
+      const kids = Array.isArray(item.children) ? item.children : (Array.isArray(item.subtasks) ? item.subtasks : []);
+      const last = i === list.length - 1;
+      const index = out.length;
+      out.push({ todo: item, depth, last, kids: kids.length, parentIndex, parentLast });
+      if (kids.length) walk(kids, depth + 1, index, last);
+    }
+  };
+  walk(todos, 0, -1, false);
+  return out;
+}
+
+// Only the leaves count as tasks: a parent with children is a grouping, not a unit.
+export function countTodosTree(todos) {
+  let total = 0;
+  let done = 0;
+  let active = 0;
+  for (const entry of flattenTodos(todos)) {
+    if (entry.kids > 0) continue;
+    total++;
+    const s = entry.todo.status;
+    if (s === 'done' || s === 'completed') done++;
+    else if (s === 'in_progress') active++;
+  }
+  return { done, total, active };
+}
+
+/** First `max` flattened rows in creation order. Each row carries `{ todo, depth, last, */
 export function selectVisibleTodos(todos, max = TODO_MAX_VISIBLE) {
-  const list = Array.isArray(todos) ? todos : [];
+  const flat = flattenTodos(todos);
   const limit = Number.isFinite(max) ? Math.max(0, Math.round(max)) : TODO_MAX_VISIBLE;
-  if (list.length <= limit) return { rows: list, hidden: 0, counts: {} };
-  const rows = list.slice(0, limit);
+  if (flat.length <= limit) {
+    const rows = flat.map((e, i) => ({ todo: e.todo, depth: e.depth, last: e.last, entryIndex: i, lastAtDepth: isLastAtDepth(flat, i) }));
+    return { rows, hidden: 0, counts: {} };
+  }
+  const rows = flat.slice(0, limit).map((e, i) => ({ todo: e.todo, depth: e.depth, last: e.last, entryIndex: i, lastAtDepth: isLastAtDepth(flat, i) }));
   const counts = { done: 0, in_progress: 0, pending: 0 };
-  for (let i = limit; i < list.length; i++) {
-    const s = list[i] && list[i].status;
+  for (let i = limit; i < flat.length; i++) {
+    const s = flat[i] && flat[i].todo && flat[i].todo.status;
     counts[s] = (counts[s] || 0) + 1;
   }
-  return { rows, hidden: list.length - rows.length, counts };
+  return { rows, hidden: flat.length - rows.length, counts };
 }
 
-/** One todo line: a status mark and the title, coloured by status. */
-export function todoRow(todo, w, state) {
-  // THE IN-PROGRESS MARKER BREATHES while a turn runs — the same slow pulse as the title rule,
-  // one shade of the cyan toward white, so the row the model is working on reads as alive. A
-  // stopped turn (or a hand-built state without one) keeps the flat cyan it always had.
-  const pulse = state && state.running && !reducedMotionOn(state)
-    ? breathePair(C.cyan + C.bold, rgbEsc(TODO_PULSE_PEAK) + C.bold, Date.now(), 1800, false)
-    : C.cyan + C.bold;
-  const mark = todo.status === 'in_progress' ? col('●', pulse)
-    : todo.status === 'done' ? col('✓', C.green)
-    : col('○', C.gray);
-  const title = todo.status === 'in_progress' ? col(todo.title, C.white + C.bold)
-    : todo.status === 'done' ? col(todo.title, C.gray)
-    : col(todo.title, C.white);
-  return '  ' + mark + ' ' + fitAnsi(title, Math.max(1, w - 4));
+function isLastAtDepth(flat, i) {
+  // A row's connector branch closes (`└─`) when no later sibling or child follows it on the
+  // same parent's line: i.e. it is the last entry in its parent's subtree.
+  const cur = flat[i];
+  if (!cur.last) return false;
+  for (let k = i + 1; k < flat.length; k++) {
+    if (flat[k].depth <= cur.depth) break;
+  }
+  return true;
 }
 
-/**
- * Is this list FINISHED — every item done, and at least one item?
- *
- * A finished list is DROPPED, not merely hidden: it has stopped being a list of what is left to do, so the data goes as
- * well as the panel. Hiding alone left the array to be persisted with the session and handed back to the model as
- * `cfg.todoState`, which is a finished plan being described as current work.
- *
- * `every` on an EMPTY array is true, so the length check is load-bearing: this must not fire for "no todos", which is a
- * different state with its own handling everywhere else.
- */
+/** Whether a todo is a category (groups children) rather than a leaf task. */
+export function todoIsCategory(todo) {
+  const kids = Array.isArray(todo && todo.children) ? todo.children
+    : (Array.isArray(todo && todo.subtasks) ? todo.subtasks : []);
+  return kids.length > 0;
+}
+
+/** True when any descendant of `todo` is in_progress: the category lights up from below. */
+function descendantActive(todo) {
+  const kids = Array.isArray(todo && todo.children) ? todo.children
+    : (Array.isArray(todo && todo.subtasks) ? todo.subtasks : []);
+  for (const k of kids) {
+    if (!k) continue;
+    if (k.status === 'in_progress') return true;
+    if (descendantActive(k)) return true;
+  }
+  return false;
+}
+
+/** A category draws like any task and lights when a child is active. */
+function todoLineBody(todo, state) {
+  const active = todo.status === 'in_progress' || descendantActive(todo);
+  const done = todo.status === 'done' || todo.status === 'completed';
+  const dropped = todo.status === 'abandoned' || todo.status === 'cancelled' || todo.status === 'dropped';
+  if (done && !active) return col(`✓ ${todo.title}`, C.green);
+  if (dropped) return col('○', C.red) + ' ' + col(todo.title, C.gray);
+  if (active) {
+    const pulse = state && state.running && !reducedMotionOn(state)
+      ? breathePair(C.cyan + C.bold, rgbEsc(TODO_PULSE_PEAK) + C.bold, Date.now(), 1800, false)
+      : C.cyan + C.bold;
+    return col('●', pulse) + ' ' + col(todo.title, C.white + C.bold);
+  }
+  return col('○', C.gray) + ' ' + col(todo.title, C.gray);
+}
+
+export function todoRow(todo, w, state, depth = 0, branch = '├─') {
+  const indent = '  ' + '  '.repeat(depth) + branch + ' ';
+  return fitAnsi(col(indent, C.gray) + todoLineBody(todo, state), Math.max(1, w - 3));
+}
+
+// `Todo 1/4 · ● next`: the one-line summary for short terminals. Same leaf-only count
+// as the header bar; a parent grouping is not a task.
+export function todoCompactLine(todos, maxW = 40) {
+  const { done, total } = countTodosTree(todos);
+  const flat = flattenTodos(todos).filter((e) => e.kids === 0);
+  const next = flat.find((e) => e.todo.status !== 'done' && e.todo.status !== 'completed' && e.todo.status !== 'abandoned');
+  const head = col(uiText('Todo'), C.cyan + C.bold) + col(` ${done}/${total}`, C.gray) + col(' · ', C.gray);
+  const tail = next ? todoLineBody(next.todo, null) : col('✓ done', C.green);
+  return fitAnsi(head + tail, maxW);
+}
+
+/** Is this list FINISHED: every item done, and at least one item? */
 export function todosAllComplete(list) {
   const todos = Array.isArray(list) ? list : [];
   return todos.length > 0 && todos.every((t) => t && t.status === 'done');
@@ -182,72 +212,91 @@ export function todoListFinished(state) {
   return todosAllComplete(state && state.todos);
 }
 
-/**
- * How many todo ROWS the panel shows.
- *
- * `state.todoRows` (set by dragging the top rule) wins when present; otherwise the automatic heuristic decides. Always
- * clamped to [1, todos.length]: at least ONE row, never more than exist.
- */
+/** How many todo ROWS the panel shows. */
 export function todoRowCount(state) {
   const todos = state.todos || [];
   if (!todos.length) return 0;
   // A finished list has no rows: see `todoListFinished`.
   if (todoListFinished(state)) return 0;
+  const totalRows = flattenTodos(todos).length;
   const manual = state.todoRows;
   let rows;
   if (typeof manual === 'number' && Number.isFinite(manual)) {
     rows = Math.round(manual);
   } else {
-    rows = state.todosExpanded ? todos.length : selectVisibleTodos(todos).rows.length;
+    rows = state.todosExpanded ? totalRows : selectVisibleTodos(todos).rows.length;
   }
-  return Math.max(1, Math.min(todos.length, rows));
+  return Math.max(1, Math.min(totalRows, rows));
 }
 
-/**
- * Height (in rows) the todo panel will occupy, for layout math.
- *
- * The height is a RETAINED TWEEN: opening unfolds the panel in, a finished list folds it
- * away, and Ctrl+T mid-flight retargets from the height on screen. The visible rows stay
- * lazy (first call per state shows the settled height) and clamp to what the state has now.
- */
 export function todoPanelHeight(state) {
   const todos = state.todos || [];
   const finished = todoListFinished(state);
   const want = finished ? 0 : todoRowCount(state);
-  const extra = (todos.length > want ? 1 : 0) * (finished ? 0 : 1);
+  const extra = (todos.length > 0 && flattenTodos(todos).length > want ? 1 : 0) * (finished ? 0 : 1);
   const target = todos.length && !finished ? 2 + want + extra : 0;
   return panelRows(state, 'todo', target, true, state._todoOpenAt);
+}
+
+// Progress bar: done cells in the accent, active cells in a muted accent between the accent and the track, pending on the track.
+function horizontalProgressBar(done, active, total, cells) {
+  const n = Math.max(2, cells | 0);
+  const doneN = Math.max(0, Math.min(n, Math.round((done / Math.max(1, total)) * n)));
+  const activeN = active > 0 && done + active <= total ? Math.max(1, Math.round((active / Math.max(1, total)) * n)) : 0;
+  const a = Math.min(n, doneN + activeN);
+  return col('━'.repeat(doneN), C.cyan) + col('━'.repeat(Math.max(0, a - doneN)), mixEsc(C.cyan, C.gray, 0.8)) + col('─'.repeat(Math.max(0, n - a)), C.gray);
+}
+
+function toNode(item) {
+  const kids = Array.isArray(item.children) ? item.children : (Array.isArray(item.subtasks) ? item.subtasks : []);
+  return { item, kids: kids.map(toNode) };
+}
+
+/** Flatten once with `{ todo, depth, last, ancestorsOpen }` per row. */
+function visibleTreeRows(todos) {
+  const out = [];
+  const walk = (nodes, depth, ancestorsOpen) => {
+    nodes.forEach((node, i) => {
+      const last = i === nodes.length - 1;
+      out.push({ todo: node.item, depth, last, ancestorsOpen });
+      if (node.kids.length) walk(node.kids, depth + 1, [...ancestorsOpen, !last]);
+    });
+  };
+  walk(todos.map(toNode), 0, []);
+  return out;
 }
 
 export function renderTodoPanel(state, w, hoverTop, dragTop) {
   const todos = state.todos || [];
   const finished = todoListFinished(state);
   const want = finished ? 0 : todoRowCount(state);
-  const extra = (todos.length > want ? 1 : 0) * (finished ? 0 : 1);
+  const flatLen = flattenTodos(todos).length;
+  const extra = (flatLen > want ? 1 : 0) * (finished ? 0 : 1);
   const full = todos.length && !finished ? 2 + want + extra : 0;
-  // `full` is ZERO once the list is empty or finished: the frame composer supplies the
-  // last drawn rows while `panelRows` folds the height away, so drawing the hint alone
-  // during the fold would replace the panel with a stray line.
   if (full <= 0) return [];
   const cap = panelRows(state, 'todo', full, true, state._todoOpenAt);
   if (cap <= 0) return [];
   const out = [];
-  // Hover colour faded in and out (numeric amount from the frame composer).
   const ruleColor = dragTop ? C.scrollThumbActive : hoverFade(hoverTop, C.border, C.hover);
   out.push(col('─'.repeat(w), ruleColor));
-  out.push(col(uiText('  Todo'), C.cyan + C.bold));
-  // CREATION ORDER, ALWAYS. Which rows fit is still the panel's decision — it takes the first `want` in order.
-  const rows = todos.slice(0, want);
-  for (const t of rows) out.push(todoRow(t, w, state));
-  const hidden = todos.length - rows.length;
-  if (hidden > 0) {
-    const counts = { done: 0, in_progress: 0, pending: 0 };
-    for (const t of todos) if (!rows.includes(t)) counts[t.status] = (counts[t.status] || 0) + 1;
-    const dist = [['done', 'done'], ['in_progress', 'in progress'], ['pending', 'pending']]
-      .filter(([k]) => counts[k] > 0).map(([k, label]) => `${counts[k]} ${uiText(label)}`).join(', ');
-    // The hint appears exactly when rows are hidden — which is exactly when Ctrl+T is useful — so this is where the key
-    // has to be discoverable.
-    out.push(col(`  ${uiText(`… +${hidden} more`)}${dist ? ` (${dist})` : ''} ${uiText('· ctrl+t to expand · drag the top rule to resize')}`, C.gray));
+
+  const { done: doneCount, active: activeCount, total } = countTodosTree(todos);
+  const bar = horizontalProgressBar(doneCount, activeCount, total, 10);
+  out.push(col(uiText('  Todo'), C.cyan + C.bold) + '  ' + bar + col(` ${doneCount}/${total}`, C.gray));
+
+  const visible = visibleTreeRows(todos).slice(0, want);
+  for (let i = 0; i < visible.length; i++) {
+    const r = visible[i];
+    let spine = '';
+    for (let a = 0; a < r.depth; a++) spine += r.ancestorsOpen[a] ? '│  ' : '   ';
+    const branch = r.last ? '└─' : '├─';
+    const prefix = '  ' + spine + branch + ' ';
+    out.push(fitAnsi(col(prefix, C.gray) + todoLineBody(r.todo, state), Math.max(1, w - 2)));
+  }
+  if (extra) {
+    const hidden = Math.max(0, flatLen - want);
+    const dist = uiText(`… +${hidden} more · ctrl+t to expand`);
+    out.push(fitAnsi('  ' + col('└─ ', C.gray) + col(dist, C.gray), Math.max(1, w - 2)));
   }
   return out.slice(0, cap);
 }
@@ -257,12 +306,7 @@ export function renderTodoPanel(state, w, hoverTop, dragTop) {
 /** How many queued messages the panel shows when nothing has been dragged. */
 export const QUEUE_MAX_VISIBLE = 5;
 
-/**
- * How many queue ROWS the panel shows.
- *
- * `state.queueRows` (set by dragging the top rule) wins when present; otherwise show all items up to the cap. Always
- * clamped to [1, queued.length]: at least ONE row, never more than exist.
- */
+/** How many queue ROWS the panel shows. */
 export function queueRowCount(state) {
   const queued = state.queued || [];
   if (!queued.length) return 0;
@@ -276,56 +320,44 @@ export function queueRowCount(state) {
   return Math.max(1, Math.min(queued.length, rows));
 }
 
-/** Height (in rows) the queue panel will occupy, for layout math. */
+/** Height (in rows) the queue panel will occupy, for layout math. Mirrors renderQueuePanel:
+ *  ONE group header + `rows` message rows + the `└ ↑ to edit` footer. */
 export function queuePanelHeight(state) {
   const queued = state.queued || [];
   const rows = queued.length ? queueRowCount(state) : 0;
-  const extra = queued.length > rows ? 1 : 0; // the "… +N more" hint
-  const target = queued.length ? 2 + rows + extra : 0;
-  // Same retained tween as the todo panel: appears and disappears with an unfold/fold.
+  const target = queued.length ? 3 + rows : 0;
   return panelRows(state, 'queue', target, true, state._queueOpenAt);
 }
 
-/**
- * The queue pane: one rule, one line per queued message, one dim hint line.
- *
- * Queued input is held while the agent is streaming and is injected by Ctrl+S (or by the agent itself at the next tool
- * boundary). Supports auto-collapse and drag-to-resize like the todo panel.
- */
+/** The queue band: a top divider, the drag handle, a `Queue · N` header, dim indexed rows.
+ *  The hint footer owns the band's single `└` branch, so rows are numbered rather than
+ *  branched. Once the queue drained there is nothing live to draw. */
 export function renderQueuePanel(state, w, hoverTop, dragTop) {
   const queued = state.queued || [];
   const want = queued.length ? queueRowCount(state) : 0;
-  const extra = queued.length > want ? 1 : 0;
-  const full = queued.length ? 2 + want + extra : 0;
-  // Same as the todo panel: once the queue drained, the frame composer draws the last
-  // snapshot while `panelRows` folds the height away, so there is nothing live to draw.
-  if (full <= 0) return [];
-  const cap = panelRows(state, 'queue', full, true, state._queueOpenAt);
+  const target = queued.length ? 3 + want : 0;
+  if (target <= 0) return [];
+  const cap = panelRows(state, 'queue', target, true, state._queueOpenAt);
   if (cap <= 0) return [];
 
   const out = [];
   const ruleColor = dragTop ? C.scrollThumbActive : hoverFade(hoverTop, C.border, C.hover);
   out.push(col('─'.repeat(w), ruleColor));
-  out.push(col(uiText('  Queue'), C.cyan + C.bold));
+  out.push(col(uiText('  Queue'), C.cyan + C.bold) + col(`  ·  ${queued.length}`, C.gray));
 
   const rows = queued.slice(0, want);
-  for (const text of rows) {
-    // Collapse to a single line, so one queued message is one row however it was typed.
-    const single = String(text).replace(/\s+/g, ' ').trim();
-    out.push(col('  ', C.cyan) + col('> ', C.cyan) + col(fitAnsi(single, Math.max(1, w - 6)), C.white));
+  for (let i = 0; i < rows.length; i++) {
+    const item = rows[i];
+    const text = typeof item === 'string' ? item : String((item && item.text) || '');
+    const single = text.replace(/\s+/g, ' ').trim();
+    const lead = `    ${i + 1}. `;
+    const leadW = visualCol(lead);
+    out.push(col(lead, C.gray) + col(fitAnsi(single, Math.max(1, w - leadW - 1)), C.white));
   }
 
   const hidden = queued.length - rows.length;
-  if (hidden > 0) {
-    const more = uiText(`… +${hidden} more`);
-    const hint = state.running
-      ? `${more} · ${uiText('↑ to edit · ctrl-s to steer immediately')} · ${uiText('drag top rule to resize')}`
-      : `${more} · ${uiText('↑ to edit · will send now')} · ${uiText('drag top rule to resize')}`;
-    out.push(col('  ' + hint, C.gray));
-  } else {
-    const hint = state.running ? uiText('↑ to edit · ctrl-s to steer immediately') : uiText('↑ to edit · will send now');
-    out.push(col('  ' + hint, C.gray));
-  }
-
-  return out;
+  const base = state.running ? uiText('↑ to edit · ctrl-s to steer now') : uiText('↑ to edit');
+  const moreHint = hidden > 0 ? `  ${uiText(`… +${hidden} more`)}` : '';
+  out.push(col('  └ ' + fitAnsi(base + moreHint, Math.max(1, w - 5)), C.gray));
+  return out.slice(0, cap);
 }

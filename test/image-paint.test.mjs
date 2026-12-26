@@ -2,7 +2,7 @@
 //
 // This is the regression that matters most in this file's subject: a Sixel draw MOVES THE TERMINAL'S
 // SCREEN. Re-sending one on a frame whose text did not change pushes the interface down, and the next paint
-// draws it at the new offset — measured on Windows Terminal, a once-a-second re-send left the composer
+// draws it at the new offset, measured on Windows Terminal, a once-a-second re-send left the composer
 // repeated down the page and a formula stranded at the bottom of a window whose text had scrolled away.
 //
 // So what is asserted here is not "a picture is drawn" but "a picture is NOT drawn again": the first paint
@@ -22,7 +22,7 @@ import {
 } from '../src/tui.js';
 
 // THE LAZY TeX LOADER, BEFORE ANY ASSERTION. The renderer is synchronous inside a paint, so the
-// FIRST frame a formula appears in draws the Unicode fallback while the module loads — by design,
+// FIRST frame a formula appears in draws the Unicode fallback while the module loads, by design
 // the same bargain mermaid strikes. A test that asserts on the FIRST paint therefore has to hold
 // until the loader settles, or it measures the fallback and reports the painter as broken.
 await texReady();
@@ -63,8 +63,8 @@ function paint(st, resend) {
 }
 
 test('a picture is sent once, and an idle frame touches neither its pixels nor its text', () => {
-  // TWO RULES, AND THEY ARE ONE RULE: either a picture's whole rectangle is repainted — its text cells and
-  // its payload — or NOTHING in that rectangle is written.
+  // TWO RULES, AND THEY ARE ONE RULE: either a picture's whole rectangle is repainted, its text cells and
+  // its payload, or NOTHING in that rectangle is written.
   //
   // Writing the text cells of a picture that is not being redrawn means writing SPACES, and a space over a
   // cell destroys the pixels on it. That was the flicker: the picture was skipped (a cache hit), its rows were
@@ -79,7 +79,7 @@ test('a picture is sent once, and an idle frame touches neither its pixels nor i
   assert.ok(first.out.includes('\u001b[?7l'), 'auto-wrap is turned off');
   assert.ok(first.out.includes('\u001b[?7h'), 'and turned back on at the end');
 
-  // An idle tick: the placement key is unchanged, so there is nothing to draw — and, crucially, nothing to
+  // An idle tick: the placement key is unchanged, so there is nothing to draw, and, crucially, nothing to
   // erase either.
   const second = paint(st, false);
   assert.equal(pictures(second.out), 0, `an idle frame sends nothing (${second.out.length} bytes)`);
@@ -112,8 +112,8 @@ test('a picture that scrolled IS sent again, because it moved', () => {
 test('a picture that MOVED is erased and redrawn, in one write', () => {
   // The position is part of a placement's identity. A formula that scrolled one row up is a DIFFERENT
   // placement: its new row has to be drawn, and its old row has to be erased. Skipping it because the raster
-  // matched is what left a blank rectangle at the new row — a rectangle that covered the transcript, the
-  // scrollbar and the composer — and stale pixels at the old one.
+  // matched is what left a blank rectangle at the new row, a rectangle that covered the transcript, the
+  // scrollbar and the composer, and stale pixels at the old one.
   setTerminalCaps({ extensions: ['sixel'], cell: CELL });
   resetCellFrame();
   resetShownImages();
@@ -149,12 +149,12 @@ test('a picture that MOVED is erased and redrawn, in one write', () => {
 
 test('no cursor address is ever negative, however far the transcript is scrolled', () => {
   // A FORMULA MOSTLY LIVES HALF OFF THE TOP OF THE WINDOW. Scrolling moves it up one row at a time, so a
-  // placement's row goes negative — and `ESC [-1;2H` is not a cursor position, it is a malformed sequence.
+  // placement's row goes negative, and `ESC [-1;2H` is not a cursor position, it is a malformed sequence.
   // A terminal that gives up part-way through one reads the rest of the frame's bytes as TEXT, which is
   // what "the formulas and the prose melted together" looked like on screen.
   //
   // dsh-tui never emits one: it crops the raster to the visible rows before encoding (src/ink/
-  // sixel-graphics.ts there, `variant` — `crop` is the intersection with `clip`). This paints the same way,
+  // sixel-graphics.ts there, `variant`, `crop` is the intersection with `clip`). This paints the same way
   // so what is asserted here is that every address the writer emits is a real one.
   setTerminalCaps({ extensions: ['sixel'], cell: CELL });
   resetCellFrame();
@@ -181,7 +181,7 @@ test('a picture straddling the top is cropped by the right number of BANDS', () 
   // CELL ROWS AND SIXEL BANDS ARE DIFFERENT UNITS, and confusing them is what made a formula slide into place
   // as the view scrolled. A placement is measured in cell rows; its payload is measured in bands of six PIXEL
   // rows. With a 20-pixel cell one cell row is 3.3 bands, so dropping `hidden` bands for `hidden` rows threw
-  // away a sixth of the picture that should have stayed — the image was drawn from the wrong point in its own
+  // away a sixth of the picture that should have stayed, the image was drawn from the wrong point in its own
   // payload, and the offset changed by whole rows as the scroll moved.
   setTerminalCaps({ extensions: ['sixel'], cell: CELL });
   resetCellFrame();
@@ -254,7 +254,7 @@ test('a refused picture leaves no hole: the text stays where it was', () => {
   // And the write is bounded rather than carrying an enormous raster.
   assert.ok(out.length < 512 * 1024, `the write stays bounded: ${out.length} bytes`);
 
-  // The picture is either drawn (one payload) or refused (none) — never half of each.
+  // The picture is either drawn (one payload) or refused (none), never half of each.
   const drawn = pictures(out);
   assert.ok(drawn === 0 || drawn === 1, `the picture is all-or-nothing: ${drawn} payloads`);
   // A refusal must not come with an erase, because nothing replaces it: that is the hole.

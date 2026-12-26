@@ -160,7 +160,7 @@ export function iterationPrompt(exp) {
 /**
  * Run the fixed harness (`autoresearch.sh`) in `cwd`, capturing output.
  *
- * The command is NOT a parameter — a benchmark that can be swapped between iterations
+ * The command is NOT a parameter: a benchmark that can be swapped between iterations
  * measures nothing comparable. On POSIX `sh autoresearch.sh` runs it. On Windows there is
  * usually no `sh`, so PowerShell runs the FILE directly (`-File`), which executes both a
  * PowerShell script and a bash-style `echo "METRIC x=1"` script; a bash-only script fails

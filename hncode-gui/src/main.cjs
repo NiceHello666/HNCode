@@ -1,9 +1,9 @@
-// hncode-gui — Electron main process.
+// hncode-gui, Electron main process.
 //
 // WHAT THIS PROCESS DOES, AND DOES NOT DO
 // ---------------------------------------
 // It owns three things: the window, the list of sessions on disk, and a set of hncode child
-// processes (one per active conversation). Everything else lives in the renderer.
+// processes, one per active conversation. Everything else lives in the renderer.
 //
 // It does NOT reimplement hncode. Every turn is a `hncode -p ... --output-format stream-json`
 // child; its stdout lines are the event stream the UI renders. That is the same contract the
@@ -18,7 +18,7 @@
 const { app, BrowserWindow, ipcMain, dialog, nativeTheme, clipboard, shell } = require('electron');
 // EVERY TURN IS A CHILD PROCESS. This line was replaced by a comment in an earlier edit, and the
 // absence is silent until the first send: `spawn is not defined`, reported as "could not start
-// hncode" — which reads like a missing install rather than a missing import.
+// hncode", which reads like a missing install rather than a missing import.
 const { spawn } = require('node:child_process');
 // THE STATS PANEL READS THIS so a resumed conversation counts from what was already spent.
 const fs = require('node:fs');
@@ -49,7 +49,7 @@ function sessionsDir() {
  * every file is stat'ed, the newest `limit` are sorted by mtime, and only those are parsed.
  *
  * The order is by mtime rather than by a field inside the JSON, which is why the parse cannot
- * change the ranking — a file's own `updatedAt` is written by the same process that touched it.
+ * change the ranking, a file's own `updatedAt` is written by the same process that touched it.
  */
 function listSessions(limit = 60) {
   const dir = sessionsDir();
@@ -122,8 +122,8 @@ function readSession(id) {
 /**
  * The messages, flattened to the rows the renderer draws.
  *
- * A LONG SESSION HAS THOUSANDS OF THEM — one real transcript measured 4299, of which 1915
- * were tool calls — and putting all of that in the DOM stalls the window. Only the newest
+ * A LONG SESSION HAS THOUSANDS OF THEM, one real transcript measured 4299, of which 1915
+ * were tool calls, and putting all of that in the DOM stalls the window. Only the newest
  * `limit` are sent; the renderer asks for more when the user scrolls up.
  *
  * A tool call carries its name and arguments so the renderer can draw a one-line card
@@ -165,8 +165,8 @@ function deleteSession(id) {
  * Rename a session by editing ONLY its title line.
  *
  * This used to parse the whole file and write it back with `JSON.stringify(doc)`. Two things
- * were wrong with that. It reformatted every message in the file — the CLI writes pretty JSON,
- * and a compact rewrite is a large diff on every save — and, worse, it wrote a snapshot taken
+ * were wrong with that. It reformatted every message in the file, the CLI writes pretty JSON
+ * and a compact rewrite is a large diff on every save, and, worse, it wrote a snapshot taken
  * from disk while the child process may be appending to the same session: the rename won and
  * the turn's newest messages were lost. Replacing the one `"title"` value in the raw text
  * touches nothing else.
@@ -174,7 +174,7 @@ function deleteSession(id) {
 async function renameSession(id, title) {
   await loadHncodeSession();
   // THROUGH THE SAME WRITER AS EVERY OTHER FIELD. Reading the document and writing it back is a
-  // lost-update race — the child appends messages between the two, and the write put the older
+  // lost-update race, the child appends messages between the two, and the write put the older
   // transcript back. `patchSessionFields` touches only the named key in the raw text.
   const clean = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   return patchSessionFields(id, { title: clean });
@@ -186,7 +186,7 @@ async function renameSession(id, title) {
  * The hncode package root, so its modules can be imported by path.
  *
  * IN AN INSTALLED APP THIS MUST NOT BE INSIDE THE ASAR. `hncodePath()` finds the CLI's shim, and
- * the shim can live in app.asar — where Electron's `existsSync` says yes and Node's module loader
+ * the shim can live in app.asar, where Electron's `existsSync` says yes and Node's module loader
  * says no, so every `import()` of a CLI module failed with "Cannot find module
  * app.asar/vendor/hncode/src/toml.js". The unpacked copy beside the asar is a real directory, so
  * it is preferred whenever it exists.
@@ -203,7 +203,7 @@ let rendererLog = (s) => { try { process.stderr.write('[hncode-gui] ' + s + '\n'
 /**
  * Where the CLI lives, in priority order.
  *
- * SELF-CONTAINED, TWO WAYS. The checkout comes first — `hncode-gui/` sits inside the CLI's own
+ * SELF-CONTAINED, TWO WAYS. The checkout comes first, `hncode-gui/` sits inside the CLI's own
  * repository, so a developer's change takes effect with no npm publish and no stale node_modules
  * snapshot in between. Then the VENDORED copy: a full CLI shipped inside this package, so an
  * installer carries the exact version the GUI was built against and never resolves one from npm.
@@ -214,7 +214,7 @@ function hncodePath() {
 
   // On Windows the bare `bin/hncode` is an EXTENSIONLESS ESM script. The Node inside Electron
   // 22 cannot load that (`ERR_UNKNOWN_FILE_EXTENSION`), while the system Node that ships next
-  // to it can. The package also ships `hncode.cmd`, which is just `node "%~dp0\hncode" %*` —
+  // to it can. The package also ships `hncode.cmd`, which is just `node "%~dp0\hncode" %*`
   // launching that runs the CLI under the system Node, which is the same interpreter a person
   // gets when they type `hncode` in a terminal.
   const ext = process.platform === 'win32' ? '.cmd' : '';
@@ -222,7 +222,7 @@ function hncodePath() {
   const candidates = [];
 
   // 1. THE CHECKOUT THIS GUI LIVES IN, FIRST. `hncode-gui/` sits inside the CLI's repository, so
-  //    `../../bin/hncode` is the SOURCE the developer is editing — and using it means a change to
+  //    `../../bin/hncode` is the SOURCE the developer is editing, and using it means a change to
   //    src/ takes effect on the next launch, with no npm publish and no stale node_modules
   //    snapshot in between. The old order put the installed package first, which is how the
   //    window loaded a WEEK-OLD copy of the CLI while the source had today's fix: the renderer
@@ -268,7 +268,7 @@ function hncodePath() {
 // ---- runtime state, pushed ---------------------------------------------------
 //
 // The window used to learn what was running by ASKING, one `invoke` per panel, and every ask
-// landed at a different moment — a rail row could say "idle" while the composer showed a turn in
+// landed at a different moment, a rail row could say "idle" while the composer showed a turn in
 // flight, because the two had read the state seconds apart. There is one authority here: the
 // `running` map. Whenever it changes, everything that depends on it is recomputed and pushed as a
 // single snapshot, so every panel draws from the same instant.
@@ -280,8 +280,8 @@ const runtime = new Map();   // sessionId -> { active, startedAt, text, pid }
 /**
  * The state of every session this process knows anything about.
  *
- * Only what the PROCESS owns: which turns are running and since when. Everything else — todos,
- * the todo plan, the context numbers — belongs to the session FILE and is read from the record,
+ * Only what the PROCESS owns: which turns are running and since when. Everything else, todos
+ * the todo plan, the context numbers, belongs to the session FILE and is read from the record
  * because the CLI is the one that writes it and a copy here would be a second truth.
  */
 function runtimeSnapshot() {
@@ -289,7 +289,7 @@ function runtimeSnapshot() {
   // THE RECORDED STATE, VERBATIM. `runtime` is what `setRuntime` writes and what a turn's
   // lifecycle actually changes; `running` only knows about per-turn child processes, which the
   // resident server does not use. Deriving `active` from it meant every push claimed nothing was
-  // running — a marker that lit and went out in the same breath.
+  // running, a marker that lit and went out in the same breath.
   for (const [id, st] of runtime) {
     out[id] = {
       active: !!st.active,
@@ -312,7 +312,7 @@ function setRuntime(id, patch) {
   runtime.set(id, { ...prev, ...patch });
   broadcastRuntime();
   // A FINISHED SESSION IS DROPPED, after the push that says it finished. Without the sweep the
-  // map kept one entry per conversation this process ever ran — the window is left open for days
+  // map kept one entry per conversation this process ever ran, the window is left open for days
   // and nothing else ever removed them. The delay is what lets the active:false frame land
   // before the id disappears from the snapshot entirely.
   if (patch && patch.active === false) {
@@ -332,7 +332,7 @@ let dataLogStarted = false;
 // ---- the resident session server --------------------------------------------
 //
 // THE WINDOW USED TO START A PROCESS PER MESSAGE. Every line typed spawned `hncode -p`, which
-// re-read the config, re-loaded every plugin and re-parsed the session file, then exited — so
+// re-read the config, re-loaded every plugin and re-parsed the session file, then exited, so
 // nothing survived between turns, a running turn could not be talked to, and stopping meant
 // killing a process that might not have finished writing. A stopped turn could lose the whole
 // conversation because the save came after a title request that was cut off with it.
@@ -422,7 +422,7 @@ async function ensureResident() {
     }
     if (!resident.proc && !livePid) {
       // THE SERVER IS STARTED THROUGH THE SAME SHIM THE TURNS USED. `hncode.cmd` is a batch
-      // file, so it needs cmd.exe on Windows — feeding it to a Node interpreter fails with
+      // file, so it needs cmd.exe on Windows, feeding it to a Node interpreter fails with
       // ERR_UNKNOWN_FILE_EXTENSION before the server prints anything.
       const isCmd = process.platform === 'win32' && /\.cmd$/i.test(bin);
       const cmd = isCmd ? (process.env.ComSpec || 'cmd.exe') : process.execPath;
@@ -445,11 +445,11 @@ async function ensureResident() {
     }
 
     // WAIT FOR THE SOCKET, NOT FOR THE PROCESS. A named pipe exists only once the server has
-    // called listen(), and connecting before that fails with ENOENT — which is not a failure,
+    // called listen(), and connecting before that fails with ENOENT, which is not a failure
     // it is "not yet".
     //
     // THE BUDGET IS 30 SECONDS, NOT 10. Measured on a cold start: the child was spawned at 06.493 and began
-    // listening at 17.800 — twelve seconds, most of it Node loading the CLI — and the loop gave up at 17.358,
+    // listening at 17.800, twelve seconds, most of it Node loading the CLI, and the loop gave up at 17.358
     // four hundred milliseconds short. The window then reported "connect ENOENT" for a server that was
     // starting correctly, and the retry only worked because a second attempt found the pipe already there.
     let lastErr = null;
@@ -469,7 +469,7 @@ async function ensureResident() {
     throw lastErr || new Error('the server did not accept a connection');
     } finally {
       // WHATEVER HAPPENED. A start that threw used to leave this promise in place, and every
-      // later call awaited that same settled promise — one failed start poisoned the connection.
+      // later call awaited that same settled promise, one failed start poisoned the connection.
       resident.starting = null;
     }
   })();
@@ -501,7 +501,7 @@ function installReader(s) {
   // ONLY THE LISTENER IS REMOVED. Destroying the old socket killed the one `resident.socket` still
   // pointed at, and every request after that failed with `connect ENOENT`.
   // THE SAME SOCKET ALREADY HAS A READER. `ensureResident` runs on every request, and each run
-  // that reuses the established connection used to attach another `data` listener — so the second
+  // that reuses the established connection used to attach another `data` listener, so the second
   // turn replied twice, the third three times.
   if (resident.readerSocket === s) return;
   if (resident.readerSocket) {
@@ -581,7 +581,7 @@ function forwardResidentEvent(ev, activeSessions) {
   delete out.sessionId;
   // LOGGED: THE EVENTS THAT NAME A CALL OR END SOMETHING.
   //
-  // `data` and `think` are the token stream — one line per chunk, hundreds per reply, and they say nothing
+  // `data` and `think` are the token stream, one line per chunk, hundreds per reply, and they say nothing
   // the transcript does not. What a diagnostic needs is which tool started, which came back, and how a turn
   // ended. Logging the token stream cost a synchronous file write per token, which is what made a streamed
   // answer arrive in stalls.
@@ -634,7 +634,7 @@ async function residentTurn(sessionId, text, mode, workspace) {
   rendererLog('[resident] opened as ' + String(resident.currentSession).slice(-12));
   const sid = resident.currentSession;
   // UNDER THE ID THE WINDOW SENT TOO. It keys its own lookups on that one, and until
-  // `turn:start` answers it is the only id the window has — a snapshot keyed only by the
+  // `turn:start` answers it is the only id the window has, a snapshot keyed only by the
   // server's name reads as "this conversation is not running" and ends the turn on screen.
   if (sessionId) setRuntime(sessionId, { active: true, pid: resident.proc ? resident.proc.pid : null });
   setRuntime(sid, { active: true, pid: resident.proc ? resident.proc.pid : null });
@@ -672,13 +672,13 @@ async function residentTurn(sessionId, text, mode, workspace) {
 /**
  * Give this process a `fetch`, because Electron 22 ships Node 16 and Node 16 has none.
  *
- * The CLI modules the window reuses were written for a runtime with `fetch` — `fx.js` calls the
+ * The CLI modules the window reuses were written for a runtime with `fetch`, `fx.js` calls the
  * reference-rate APIs with it. Without this the window reports "no rate available" on a machine
  * that has one, while the terminal shows the converted figure: the same readout disagreeing
  * with itself, which is the drift this file has been removing.
  *
  * Only what those callers use: `ok`, `json()` and a signal to abort on. `https` is part of Node,
- * so this is not a dependency — it is the platform primitive the newer runtime wraps.
+ * so this is not a dependency, it is the platform primitive the newer runtime wraps.
  */
 function installFetchShim() {
   if (typeof globalThis.fetch === 'function') return;
@@ -785,7 +785,7 @@ function startTurn(sessionId, text, opts = {}) {
 
   // Launching the CLI's own shim, not Electron: `process.execPath` is electron.exe, and the
   // Node inside Electron 22 refuses the extensionless ESM bin. `hncode.cmd` is
-  // `node "%~dp0\hncode" %*`, so this runs the CLI under the system Node — the same
+  // `node "%~dp0\hncode" %*`, so this runs the CLI under the system Node, the same
   // interpreter a person gets by typing `hncode`, which is the point.
   //
   // `cmd.exe /c` rather than `shell: true`: with the shell option Node concatenates the
@@ -795,7 +795,7 @@ function startTurn(sessionId, text, opts = {}) {
   const isCmd = process.platform === 'win32' && /\.cmd$/i.test(bin);
   const spawnCmd = isCmd ? process.env.ComSpec || 'cmd.exe' : bin;
   const spawnArgs = isCmd ? ['/c', bin, ...args.slice(1)] : args.slice(1);
-  // A SESSION'S FOLDER CAN BE GONE — deleted, renamed, on a drive that is not mounted. Spawning
+  // A SESSION'S FOLDER CAN BE GONE, deleted, renamed, on a drive that is not mounted. Spawning
   // with a missing cwd fails with a bare ENOENT that reads as "hncode is broken"; this names the
   // folder instead and leaves the window usable.
   let cwd = opts.workspace || os.homedir();
@@ -824,8 +824,8 @@ function startTurn(sessionId, text, opts = {}) {
       rendererLog('[turn] non-json stdout: ' + String(line).slice(0, 160));
       return;
     }
-    // TOKEN STREAMS ARE NOT LOGGED PER CHUNK. `data` and `think` arrive once per token — often hundreds a
-    // second — and one line each turned the diagnostics into a wall that hid the events that matter. The
+    // TOKEN STREAMS ARE NOT LOGGED PER CHUNK. `data` and `think` arrive once per token, often hundreds a
+    // second, and one line each turned the diagnostics into a wall that hid the events that matter. The
     // first chunk of a burst is noted; the rest are counted and flushed on the next event that is not one.
     if (ev.type === 'data' || ev.type === 'think') {
       dataLogCount += 1;
@@ -936,7 +936,7 @@ function answerApproval(sessionId, id, approved) {
  *
  * `steer` injects a line into the turn the model is in the middle of, so a person can correct
  * course without stopping it. `answer` replies to an AskUserQuestion. Both are one JSON line on
- * the child's stdin, which is the protocol the CLI reads — see the front-end note in index.js.
+ * the child's stdin, which is the protocol the CLI reads, see the front-end note in index.js.
  */
 function writeToChild(sessionId, payload) {
   // A dialog may hold the transient id while a remap has already rekeyed the child.
@@ -1089,8 +1089,8 @@ function createWindow() {
   const LOG_MAX = 2 * 1024 * 1024;
   // WRITTEN IN BATCHES, NOT PER LINE.
   //
-  // This used to do three synchronous file operations per log line — `statSync` to check the size,
-  // `appendFileSync` to write — and a reply produces one line for every token. The main process sat in the
+  // This used to do three synchronous file operations per log line, `statSync` to check the size
+  // `appendFileSync` to write, and a reply produces one line for every token. The main process sat in the
   // filesystem while events queued up behind it, which is what a streamed answer felt like: the text arrived
   // in stalls. Lines are buffered now and flushed on a timer, and the size is tracked in memory.
   let logBuf = [];
@@ -1104,7 +1104,7 @@ function createWindow() {
     try {
       if (logSize < 0) { try { logSize = fs.statSync(logPath).size; } catch { logSize = 0; } }
       if (logSize + chunk.length > LOG_MAX) {
-        // KEEP THE NEWEST HALF. Read once, at the rotation — not on every line.
+        // KEEP THE NEWEST HALF. Read once, at the rotation, not on every line.
         let text = '';
         try { text = fs.readFileSync(logPath, 'utf8'); } catch { /* no file yet */ }
         text += chunk;
@@ -1134,8 +1134,8 @@ function createWindow() {
   });
   mainWindow.webContents.on('render-process-gone', (_e, details) => {
     logLine('[render-gone] ' + JSON.stringify(details));
-    // A CRASHED RENDERER IS RELOADED. The children keep running — they belong to this process, not
-    // the page — and the window replays its state from the pushed runtime on the way back up.
+    // A CRASHED RENDERER IS RELOADED. The children keep running, they belong to this process, not
+    // the page, and the window replays its state from the pushed runtime on the way back up.
     if (details && details.reason !== 'clean-exit') {
       setTimeout(() => { try { mainWindow?.webContents.reload(); } catch { /* window gone */ } }, 400);
     }
@@ -1152,8 +1152,8 @@ function createWindow() {
     }, 1500);
   });
   // LINKS GO TO THE REAL BROWSER. `target=_blank` from a rendered reply otherwise opens a second
-  // Electron window, which has no address bar and no session. Only http(s) is allowed through —
-  // the same rule the markdown renderer applies — so `file://` and custom schemes stay blocked.
+  // Electron window, which has no address bar and no session. Only http(s) is allowed through
+  // the same rule the markdown renderer applies, so `file://` and custom schemes stay blocked.
   // The app's own file URLs, compared as a prefix: a link to any other file is a navigation.
   const appRootUrl = require('node:url').pathToFileURL(__dirname + require('node:path').sep).href;
   // The window never navigates away from the app file: a link reached by keyboard, or one that
@@ -1237,7 +1237,7 @@ async function loadPluginsForWindow() {
     //
     // `notice()` in plugin.js does not print anything: it queues a line and the front end is expected to take
     // it. The terminal drains the queue after loading; this window never did, so a plugin that failed to load,
-    // or a file with no `install`, reported the reason into a queue nobody read — the file was on disk, nothing
+    // or a file with no `install`, reported the reason into a queue nobody read, the file was on disk, nothing
     // appeared in the UI, and there was no way to tell a broken plugin from an ignored one.
     const notices = plugin.takePluginNotices && plugin.takePluginNotices();
     for (const n of notices || []) {
@@ -1285,7 +1285,7 @@ ipcMain.handle('plugins:paletteRun', async (_e, name, arg) => {
 // ---- the plugins and skills pages ----------------------------------------------
 //
 // THE CLI OWNS BOTH LISTS. It already knows which plugins are loaded, which are on disk, and what
-// the repository offers — and the terminal's `/plugins` and `/skills` are the browsers built on
+// the repository offers, and the terminal's `/plugins` and `/skills` are the browsers built on
 // that. Reading them through the same modules is what keeps the window from growing a second
 // opinion about what is installed.
 
@@ -1298,7 +1298,7 @@ async function srcModule(name) {
 // THE LOCAL HALF. A directory listing and the running set: no network, so the page is usable
 // the moment it opens. It is a separate call from the remote one because the repository is a
 // GitHub round trip, and one slow or failed fetch must not hold the list of what is already
-// installed hostage — the page used to stay empty until the fetch came back, and stayed empty
+// installed hostage, the page used to stay empty until the fetch came back, and stayed empty
 // for good when it did not.
 ipcMain.handle('registry:local', async (_e, kind) => {
   try {
@@ -1373,7 +1373,7 @@ ipcMain.handle('registry:remove', async (_e, kind, name) => {
  * A skill file from this machine: pick one, or take the paths a drop handed over.
  *
  * THE SAME `importSkill` THE TERMINAL'S `/import-skill` USES. It already resolves the name from the
- * front matter, refuses a path-shaped name, and reports whether it replaced something — so a skill
+ * front matter, refuses a path-shaped name, and reports whether it replaced something, so a skill
  * installed here and one installed from the TUI land in the same place with the same rules.
  *
  * SEVERAL AT ONCE, because a drop can carry a folder's worth. Each result is reported separately:
@@ -1445,7 +1445,7 @@ app.setAppUserModelId('com.hncode.gui');
  *
  * macOS and Linux have no equivalent hook: electron-builder's `afterPack` runs on the BUILD machine, not
  * the user's, and an AppImage has no install step at all. The first launch is the only moment this process
- * runs on the user's own machine, so it is where the command is created — once, and only when running from
+ * runs on the user's own machine, so it is where the command is created, once, and only when running from
  * a package.
  *
  * Nothing here is fatal. A PATH the user cannot write to, a read-only home, a shell that is not there:
@@ -1458,8 +1458,8 @@ function installLaunchCommand() {
   // ON LINUX, ONLY THE AppImage ITSELF CAN BE POINTED AT.
   //
   // The runtime sets `$APPIMAGE` when a user launches the file directly, and that is the one path that
-  // outlives the process. Launched any other way — through this very command on a later run, or from a
-  // file manager that copies rather than runs — the variable is absent and `process.execPath` names a
+  // outlives the process. Launched any other way, through this very command on a later run, or from a
+  // file manager that copies rather than runs, the variable is absent and `process.execPath` names a
   // mount point that is deleted on exit. Writing that would leave a command that works once.
   if (process.platform === 'linux' && !process.env.APPIMAGE) {
     rendererLog('[launch] no $APPIMAGE; the command is written when the AppImage runs directly');
@@ -1531,7 +1531,7 @@ function installLaunchCommand() {
  *
  * TWO JOBS, AND BOTH HAVE TO HAPPEN BEFORE THE WINDOW EXISTS. The scheme has to be registered with the OS while
  * this process is not yet running as a server for anything else, and a link that arrives must reach THIS window
- * rather than start a second copy of the app — which is what a scheme handler does by default. The single
+ * rather than start a second copy of the app, which is what a scheme handler does by default. The single
  * instance lock is what makes the second half true, and it has to be taken before `requestSingleInstanceLock`
  * can deliver anything.
  */
@@ -1579,7 +1579,7 @@ function deliverLink(raw) {
 }
 
 // A SECOND LAUNCH IS A LINK, NOT A WINDOW. Without the lock, clicking `hncode://…` starts another copy that has
-// no idea what the running one is doing — and the conversation the link points at is in the first one.
+// no idea what the running one is doing, and the conversation the link points at is in the first one.
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 else {
@@ -1615,20 +1615,20 @@ function registeredProtocolCommand() {
  * Make sure this machine opens `hncode://` links with this window.
  *
  * ASK THE OPERATING SYSTEM, DO NOT ASSUME. `setAsDefaultProtocolClient` returns whether it wrote the
- * registration, but calling it unconditionally on every launch also re-writes it every launch — and a user who
+ * registration, but calling it unconditionally on every launch also re-writes it every launch, and a user who
  * deliberately pointed the scheme at this install's own executable gets it replaced by whatever this build
  * resolves to. The check reads what the system actually has.
  */
 function ensureProtocol() {
   // A DEVELOPMENT RUN REGISTERS TOO, at the electron binary. The old guard skipped it so the registry would not
-  // hold a path to a program that only exists inside a checkout — but a reader who runs from a checkout cannot
+  // hold a path to a program that only exists inside a checkout, but a reader who runs from a checkout cannot
   // open their own links, which is worse than a registry entry that stops working if the checkout moves.
   try {
     const have = registeredProtocolCommand();
     // WHAT THIS INSTALL WOULD REGISTER.
     //
     // A PACKAGED APP is its own executable and `%1` is where the URL lands. A DEVELOPMENT RUN points at the
-    // electron binary, which loads an app DIRECTORY before anything else — without naming `.` the whole link
+    // electron binary, which loads an app DIRECTORY before anything else, without naming `.` the whole link
     // became the app path and Electron tried to open `hncode://…?invite=…` as a folder. The registration is
     // spelled the way the registry stores it, because the comparison reads back what is already there.
     const want = app.isPackaged
@@ -1671,8 +1671,8 @@ app.whenReady().then(async () => {
   configRead.setTomlModule(await import(pathToFileURL(path.join(hncodeRoot(), "src", "toml.js")).href));
   sweepPromptFiles();
   loadLang();
-  // PLUGINS LOAD IN THIS PROCESS, declared as the window surface. Their install() runs here — the
-  // same code the terminal runs — and anything they register for the window is collected by
+  // PLUGINS LOAD IN THIS PROCESS, declared as the window surface. Their install() runs here, the
+  // same code the terminal runs, and anything they register for the window is collected by
   // `guiRegistry` below, which the renderer asks for once it is up. A plugin that touches only
   // `api.both` installs identically on both surfaces, which is the point of the split.
   await loadPluginsForWindow();
@@ -1709,7 +1709,7 @@ app.on('window-all-closed', () => {
  * Stop the resident server, and wait for it to go.
  *
  * A GRACEFUL STOP FIRST, A KILL AS THE FLOOR. The server is running turns; taking it down with
- * a kill mid-turn is exactly the failure the resident process exists to avoid — the turn is lost
+ * a kill mid-turn is exactly the failure the resident process exists to avoid, the turn is lost
  * and the session file may be half written. So it is asked to stop, given a moment, and only
  * then killed if it is still there.
  */
@@ -1740,14 +1740,14 @@ function stopResident() {
   });
 }
 
-// A QUIT THAT DOES NOT GO THROUGH window-all-closed — a menu Quit, an OS shutdown, an updater
-// restart — left every turn's process tree alive: the child keeps running, holding the session
+// A QUIT THAT DOES NOT GO THROUGH window-all-closed, a menu Quit, an OS shutdown, an updater
+// restart, left every turn's process tree alive: the child keeps running, holding the session
 // file, and the next start finds it locked. `before-quit` fires on all of them.
 app.on('before-quit', (e) => {
   for (const id of [...running.keys()]) stopTurn(id, false);
   // ANY SERVER ON THIS MACHINE, not just one this process spawned. A window that attaches to an
   // already-listening server has `resident.proc === null`, and testing only that left the old
-  // process alive across every restart — running the code it loaded when it started.
+  // process alive across every restart, running the code it loaded when it started.
   const owned = !!resident.proc;
   const other = owned ? 0 : residentPid();
   if (!owned && !other) return;
@@ -1763,7 +1763,7 @@ app.on('before-quit', (e) => {
   });
 });
 // The last resort: an uncaught throw still has to take its children with it. `spawn` cannot be
-// used here — the event loop has stopped — so this is the synchronous form, and it is the plain
+// used here, the event loop has stopped, so this is the synchronous form, and it is the plain
 // kill rather than taskkill: the tree walk needs a process that is still running.
 process.on('exit', () => {
   for (const id of [...running.keys()]) {
@@ -1780,7 +1780,7 @@ process.on('exit', () => {
  * Watch the session store, and tell the window when it changed on disk.
  *
  * THE TERMINAL WRITES THE SAME FILES THIS WINDOW READS. A conversation started with `hncode` in a
- * terminal is a record in this directory, saved every couple of seconds while a turn runs — but
+ * terminal is a record in this directory, saved every couple of seconds while a turn runs, but
  * nothing looked at the directory, so the rail only refreshed when this window did something of its
  * own. Watching it is the whole mechanism: no child process, no pipe to parse, no second protocol.
  *
@@ -1824,11 +1824,11 @@ ipcMain.handle('sessions:list', async () => {
     //
     // HAS-MESSAGES IS THE RELIABLE TEST, and it is what `--continue` already uses to skip empty
     // records. `rounds` is missing on 1799 conversations recorded before that field existed, and
-    // `createdAt === updatedAt` holds for any record written in one go — this directory has a real
+    // `createdAt === updatedAt` holds for any record written in one go, this directory has a real
     // four-message transcript with both timestamps equal. A record that never held a message has
     // nothing to open.
 // NOTHING TO OPEN. The metadata head carries `archivedAt` once a session is archived, and the rail's
-    // default view is the UN-archived ones — the same view `listSessions` returns by default. An archived
+    // default view is the UN-archived ones, the same view `listSessions` returns by default. An archived
     // conversation stays openable by id and comes back through its own menu action.
     const usable = items.filter((s) => s && s.id && (s.hasMessages !== false) && !s.archived);
     return usable.map((s) => ({
@@ -1867,8 +1867,8 @@ ipcMain.handle('sessions:list', async () => {
 /**
  * The ARCHIVED sessions, for the rail's archive view.
  *
- * SAME SHAPE AS `sessions:list`. The renderer's rows and menu are identical in both views — the
- * only difference is which side of the flag the list came from — so this returns the same fields
+ * SAME SHAPE AS `sessions:list`. The renderer's rows and menu are identical in both views, the
+ * only difference is which side of the flag the list came from, so this returns the same fields
  * with `archived: true`, and `setArchived(id, false)` is all restore needs.
  */
 ipcMain.handle('sessions:listArchived', async () => {
@@ -1899,7 +1899,7 @@ ipcMain.handle('sessions:delete', (_e, id) => deleteSession(id));
  *
  * THE MAIN PROCESS OWNS THE SPAWN: the renderer has no child_process, and the rail caches per
  * workspace, so this runs at most once a minute per folder. A folder without git, or without a
- * repo, answers '' — which the row simply does not show.
+ * repo, answers '', which the row simply does not show.
  */
 ipcMain.handle('git:branch', (_e, cwd) => {
   const ws = String(cwd || '');
@@ -1914,17 +1914,17 @@ ipcMain.handle('git:branch', (_e, cwd) => {
 });
 
 /**
- * The +N/-N of the current branch against ITS UPSTREAM — the codex
+ * The +N/-N of the current branch against ITS UPSTREAM, the codex
  * branch_summary.rs GitBranchDiffStats, adapted to sync exec.
  *
  * THE COMPARISON BASE IS THE BRANCH'S OWN UPSTREAM (@{u} → origin/dev), not a "default
  * branch". For a repo checked out on `dev` while origin/HEAD still points at `main`, comparing
- * against main counted the WHOLE dev history — +222k lines where the meaningful answer was
+ * against main counted the WHOLE dev history, +222k lines where the meaningful answer was
  * "how far ahead of where I push to am I", which is what @{u} is. The remote-tracking defaults
  * stay as the fallback for a branch with no upstream set.
  *
  * THE RANGE IS THE MERGE BASE: `diff --numstat <base>..HEAD` counts what THIS branch changed.
- * Committed changes only — the dirty worktree is being worked on right now, not a fact about
+ * Committed changes only, the dirty worktree is being worked on right now, not a fact about
  * the branch. No upstream, no git, no repo → null, and the row simply shows less.
  */
 ipcMain.handle('git:branchStats', (_e, cwd) => {
@@ -1980,7 +1980,7 @@ ipcMain.handle('sessions:setArchived', async (_e, id, archived) => {
  * A session's small metadata, for state the window cannot see any other way.
  *
  * The objective is the one that matters today: the CLI stores it with the session, and the
- * desktop only learns about it from a `goal` EVENT — which arrives when the agent changes it,
+ * desktop only learns about it from a `goal` EVENT, which arrives when the agent changes it
  * not on resume. Reading the record back is the only way a resumed session can show the goal
  * it is still working towards.
  */
@@ -1999,12 +1999,12 @@ ipcMain.handle('sessions:read', (_e, id) => {
     plan: !!doc.plan,
     focus: !!doc.focus,
     swarm: !!doc.swarm,
-    // THE TODO PANEL READS THIS. `sessions:list` takes only the header of each file — that is
-    // what keeps the rail instant — so the rail cannot carry it and the full record must.
+    // THE TODO PANEL READS THIS. `sessions:list` takes only the header of each file, that is
+    // what keeps the rail instant, so the rail cannot carry it and the full record must.
     // THE CONTEXT RING DRAWS FROM THESE before a turn produces its first `context` event.
     ctxTokens: Number(doc.ctxTokens) || 0,
     ctxMax: Number(doc.ctxMax) || 0,
-    // THIS PROJECTION IS A WHITELIST, so a field it omits never reaches the window at all — the
+    // THIS PROJECTION IS A WHITELIST, so a field it omits never reaches the window at all, the
     // breakdown sat in the file and was dropped here, which is why the panel had nothing to draw
     // for any conversation that was not mid-turn.
     ctxBreakdown: doc.ctxBreakdown && typeof doc.ctxBreakdown === 'object' ? doc.ctxBreakdown : null,
@@ -2014,7 +2014,7 @@ ipcMain.handle('sessions:read', (_e, id) => {
   };
 });
 /**
- * Set, pause, resume or clear the objective — the terminal's /goal, over the window.
+ * Set, pause, resume or clear the objective, the terminal's /goal, over the window.
  *
  * The goal lives in the session record and the CLI reads it back on resume, so for a session at
  * rest the record is the whole operation.
@@ -2044,11 +2044,11 @@ ipcMain.handle('turn:goal', async (_e, sessionId, patch) => {
   if (!sessionId || !patch) return false;
   // A CHILD PROCESS HOLDS ITS OWN COPY during a turn started the old way.
   const sent = writeToChild(sessionId, { type: 'goal', ...patch });
-  // AND THE RESIDENT SERVER HOLDS ONE for a session it has open — which is every session the desktop runs now.
+  // AND THE RESIDENT SERVER HOLDS ONE for a session it has open, which is every session the desktop runs now.
   // `writeToChild` was the whole of this handler, so a goal change during a resident turn was written to the FILE
   // only, and the next save from the server put its remembered value back.
   try {
-    // And the goal belongs to a conversation too — the same reason the other two name it.
+    // And the goal belongs to a conversation too, the same reason the other two name it.
     await openResident(sessionId);
     await residentRequest('set_goal', {
       goal: typeof patch.goal === 'string' ? patch.goal : undefined,
@@ -2062,7 +2062,7 @@ ipcMain.handle('turn:goal', async (_e, sessionId, patch) => {
 /**
  * A slash command, run by the server's own command runner.
  *
- * THE TERMINAL IMPLEMENTS THESE, and the server calls that implementation — so `/init` sends the prompt the
+ * THE TERMINAL IMPLEMENTS THESE, and the server calls that implementation, so `/init` sends the prompt the
  * terminal would send and `/version` prints the string it prints. Re-implementing them in the window would mean
  * two copies of every command that drift the first time either one changes.
  *
@@ -2088,7 +2088,7 @@ ipcMain.handle('turn:dispatch', async (_e, sessionId, cmd, arg) => {
 });
 
 /**
- * `/search` — a project-wide grep whose hits the window lists.
+ * `/search`, a project-wide grep whose hits the window lists.
  *
  * THE TERMINAL'S OWN GREP TOOL, imported rather than re-implemented: it already honours the ignore files, the
  * workspace boundary and the output cap, and a second search would answer a different question than the agent's
@@ -2123,7 +2123,7 @@ ipcMain.handle('search:grep', async (_e, root, query) => {
 });
 
 /**
- * `/files` — the workspace as a flat list of paths, for the window's own tree.
+ * `/files`, the workspace as a flat list of paths, for the window's own tree.
  *
  * The walker is the CLI's: the same one Grep and Glob use, so the browser cannot show a file the tools would refuse
  * to search. How deep a node is open is a view fact, so the tree itself is built in the renderer.
@@ -2153,7 +2153,7 @@ ipcMain.handle('turn:askAnswer', async (_e, sessionId, op, target, payload) => {
  * /memory-profile for ONE session: bytes by what they are.
  *
  * `profileMemory` buckets assistant text, tool results and tool arguments, and
- * `renderMemoryProfile` formats the percentages — the same two functions the terminal uses, so
+ * `renderMemoryProfile` formats the percentages, the same two functions the terminal uses, so
  * the window cannot disagree with it about where the context went. Read-only: this is a
  * measurement, not a control.
  */
@@ -2176,7 +2176,7 @@ ipcMain.handle('sessions:memoryProfile', async (_e, id) => {
 /**
  * Fork a session: a full copy with its own id, so the two can diverge.
  *
- * `forkOf` is the CLI's own module and owns the guarantees — a copy per message, the lineage
+ * `forkOf` is the CLI's own module and owns the guarantees, a copy per message, the lineage
  * recorded, the per-conversation counters reset. Re-implementing it here would fork shallowly
  * and drift from what the terminal produces. The GUI returns the new id so the rail can open it.
  */
@@ -2198,7 +2198,7 @@ ipcMain.handle('sessions:fork', async (_e, id) => {
   }
 });
 
-// A permission change belongs in the session, as it does in the TUI — localStorage alone
+// A permission change belongs in the session, as it does in the TUI, localStorage alone
 // would leave the next TUI session in the old mode. The GUI is CommonJS and hncode is ESM,
 // so load its session module on demand rather than reimplementing the write path.
 let hncodeSessionMod = null;
@@ -2232,7 +2232,7 @@ function patchSessionFields(id, patch) {
     }
     if (missing.length) {
       // A TRAILING COMMA IS NOT JSON. An empty document would get `{"k": v,}` and fail to
-      // parse on the next read — a session no longer openable, caused by a rename.
+      // parse on the next read, a session no longer openable, caused by a rename.
       const hasMember = /^\s*\{\s*[^}\s]/.test(text);
       const body = missing.join(',\n  ');
       text = text.replace('{', '{\n  ' + body + (hasMember ? ',' : ''));
@@ -2287,7 +2287,7 @@ ipcMain.handle('sessions:setFlag', async (_e, id, flag, value) => {
   // turn reads `live.record`, so writing only the file meant the next turn put its remembered value back and the
   // toggle in the window undid itself a few seconds later.
   //
-  // THE REQUEST LANDS ON THE SESSION THE SERVER HAS OPEN, which is the one the window is showing — the same one
+  // THE REQUEST LANDS ON THE SESSION THE SERVER HAS OPEN, which is the one the window is showing, the same one
   // whose file was just patched. Sending the id would be ignored by the protocol, and opening a different session
   // to set a flag would move the resident conversation as a side effect.
   try { await residentRequest('set_flag', { flag, value: !!value }, 8000); }
@@ -2368,7 +2368,7 @@ ipcMain.handle('turn:approve', async (_e, sessionId, id, approved) => {
   //
   // `answerApproval` writes to a child's stdin, which is the shape a per-turn `hncode` process uses. Under
   // the resident server there is no such child in this process: the turn runs inside the server, and the
-  // only way to settle a prompt is the socket. Without this branch a denial went nowhere — the request
+  // only way to settle a prompt is the socket. Without this branch a denial went nowhere, the request
   // stayed pending in the server and the turn sat until its five-minute timer expired.
   if (resident.ready) {
     try {
@@ -2401,9 +2401,9 @@ ipcMain.handle('turn:answer', async (_e, sessionId, id, answers) => {
 // Steering injects a line into the turn that is already running.
 ipcMain.handle('turn:steer', (_e, sessionId, text) => writeToChild(sessionId, { type: 'steer', text: String(text || '') }));
 // Stdin to a foreground command. The CLI looks the process up on its agent's ctx and writes it,
-// so the window does not need to know which child is running — only that a line was typed.
+// so the window does not need to know which child is running, only that a line was typed.
 ipcMain.handle('turn:stdin', (_e, sessionId, text) => writeToChild(sessionId, { type: 'stdin', text: String(text || '') }));
-// Move a foreground command to the background — the terminal's Ctrl+B. Registered further down, where the
+// Move a foreground command to the background, the terminal's Ctrl+B. Registered further down, where the
 // resident-server call it needs is in scope; the per-turn `writeToChild` shape has no child to write to when the
 // turn runs inside the resident server, which is every turn this window starts.
 // The composer's `!` escape runs through the same shell a terminal would use.
@@ -2435,7 +2435,7 @@ ipcMain.handle('shell:reveal', (_e, dir) => {
  *
  * THE MAIN PROCESS OWNS THE SPAWN, because only it can run a console program and wait: an editor like
  * vim or notepad needs a real process lifecycle, and the renderer has no terminal to give one. A temp
- * file is the contract — the editor creates or fills it on save, which is the save signal itself.
+ * file is the contract, the editor creates or fills it on save, which is the save signal itself.
  *
  * `editor` may be named by HNCODE_EDITOR / VISUAL / EDITOR; without any, a short list of common ones
  * is probed with `where`. A GUI editor (notepad) answers when its window closes, which IS the save;
@@ -2479,7 +2479,7 @@ ipcMain.handle('editor:compose', async (_e, initial) => {
  *
  * `src/highlight.js` returns ANSI-coloured text; the renderer turns the escapes into spans. The
  * desktop used to carry a second, simplified tokenizer, so the same file was coloured differently
- * in the two front ends — and that copy had no idea which languages the CLI knew.
+ * in the two front ends, and that copy had no idea which languages the CLI knew.
  */
 /**
  * Split ANSI-coloured text into `[{ text, color }]`.
@@ -2529,7 +2529,7 @@ ipcMain.handle('highlight:lines', async (_e, lines, lang, theme) => {
   try {
     const url = require('node:url').pathToFileURL(path.join(hncodeRoot(), 'src', 'highlight.js')).href;
     const mod = await import(url);
-    // THE CODE SURFACE IS DARK IN EVERY THEME, so the palette is the terminal's dark one — always.
+    // THE CODE SURFACE IS DARK IN EVERY THEME, so the palette is the terminal's dark one, always.
     //
     // The window's own theme decides what the page looks like; code is a plane of its own, and it does not
     // follow. Applying the light palette put its deep cyan and dark orange on a dark block, which is the
@@ -2569,18 +2569,18 @@ ipcMain.handle('highlight:lines', async (_e, lines, lang, theme) => {
 //
 // `src/mermaid/` is a complete layout engine that turns a fence into box-drawing art, and the
 // terminal has used it since long before this window existed. Adding mermaid.js to the window
-// would be a second renderer with a different look for the same source — and the point of the two
+// would be a second renderer with a different look for the same source, and the point of the two
 // front ends is that they show the same thing.
 //
 // The renderer answers `{ plain, styled, width }`: `plain` is the art as text (what a copy button
 // wants), `styled` is the same rows as runs carrying a ROLE that the renderer maps to theme
-// colours. `null` means there is nothing to draw — an unsupported diagram type, or a source where
-// no statement parsed — and the caller shows the source instead.
+// colours. `null` means there is nothing to draw, an unsupported diagram type, or a source where
+// no statement parsed, and the caller shows the source instead.
 /**
  * A TeX formula, as an SVG document.
  *
  * THE CLI ALREADY TYPESETS TEX, and its SVG exporter draws every glyph as a path from the bundled STIX
- * Two Math outlines — no font references, nothing that depends on what the machine has installed. That is
+ * Two Math outlines, no font references, nothing that depends on what the machine has installed. That is
  * the same output MathJax produces, and it is already in the repository: a second TeX engine in the
  * window would be a second set of rendering bugs for the same source.
  *
@@ -2647,8 +2647,8 @@ ipcMain.handle('media:save', async (_e, dataUrl, name, workspace) => {
 /**
  * Long-capture the conversation as an image.
  *
- * The desktop can do something the terminal cannot: screenshot the transcript AS RENDERED —
- * the same bubbles, the same markdown, the same tool cards — rather than redrawing a simplified
+ * The desktop can do something the terminal cannot: screenshot the transcript AS RENDERED
+ * the same bubbles, the same markdown, the same tool cards, rather than redrawing a simplified
  * version, which is what the old canvas path produced. A hidden window loads the real page,
  * receives only the chosen rows, and is sized to its own content before `capturePage`, so the
  * picture is the full scroll height and not just what fits on screen.
@@ -2691,7 +2691,7 @@ ipcMain.handle('session:exportMd', async (_e, payload) => {
 /**
  * Pick a Markdown file and hand back its text, for `/import-session`.
  *
- * THE CONTENT TRAVELS WITH THE MESSAGE, so the model needs no Read call to see it — which is the whole point of
+ * THE CONTENT TRAVELS WITH THE MESSAGE, so the model needs no Read call to see it, which is the whole point of
  * importing rather than naming a path. Markdown only: the text is injected into the prompt, and a binary or
  * arbitrary file would spend the budget or corrupt the request.
  */
@@ -2804,7 +2804,7 @@ ipcMain.handle('lang:set', (_e, lang) => { setLang(lang); return uiLang; });
 // folderOf needs it; the renderer has no Node of its own.
 ipcMain.handle('app:home', () => os.homedir());
 // THE CLI'S OWN VERSION TOO. The window ships separately from the package it drives, so
-// "which hncode is this actually running" is a question the About panel could not answer — the
+// "which hncode is this actually running" is a question the About panel could not answer, the
 // two numbers disagree after an upgrade on one side only, and that is the first thing to check.
 ipcMain.handle('app:info', async () => {
   const bin = hncodePath();
@@ -2818,7 +2818,7 @@ ipcMain.handle('app:info', async () => {
   return { version: app.getVersion(), cli, platform: process.platform, bin };
 });
 // alwaysOnTop is a window property, not a page one, so it has to be toggled here. The renderer
-// gets the resulting state back rather than assuming the call worked — Windows occasionally
+// gets the resulting state back rather than assuming the call worked, Windows occasionally
 // refuses the flag for a window that is already full-screen.
 ipcMain.handle('win:pin', (_e, on) => {
   if (!mainWindow) return false;
@@ -2829,7 +2829,7 @@ ipcMain.handle('win:pin', (_e, on) => {
     return mainWindow.isAlwaysOnTop();
   } catch { return false; }
 });
-// Open a URL in the user's default browser — the shell handles the handler, the window stays.
+// Open a URL in the user's default browser, the shell handles the handler, the window stays.
 ipcMain.handle('app:openExternal', (_e, url) => {
   const u = String(url || '');
   // ONLY http(s): a renderer compromise must not be able to open file:// or a custom scheme.
@@ -2841,7 +2841,7 @@ ipcMain.handle('dialog:error', (_e, message) => dialog.showErrorBox('HNCode', St
 // THE CLIPBOARD, THROUGH THE MAIN PROCESS.
 //
 // The renderer could have used `navigator.clipboard`, and did. That API is the DOM one, and the DOM
-// one refuses to work unless the DOCUMENT has focus — so a copy button in a window that had lost
+// one refuses to work unless the DOCUMENT has focus, so a copy button in a window that had lost
 // focus failed with "Document is not focused", and the failure was swallowed into a quiet
 // exclamation mark on the button. It read as a button that did nothing.
 //
@@ -2863,11 +2863,11 @@ ipcMain.handle('clipboard:read', () => {
  * WHY BOTHER. A reply pasted into Word, an email or a chat window reads as a wall of `**` and
  * backticks when it goes as plain text; the same reply pasted as HTML keeps its headings, its
  * bold, its code blocks and its links. Electron's `clipboard.write` takes both flavours at once,
- * and the receiving application picks the one it understands — the plain text stays the fallback.
+ * and the receiving application picks the one it understands, the plain text stays the fallback.
  *
  * THE CONVERTER IS THE RENDERER'S OWN MARKDOWN PIPE, not a second parser here: the window already
  * renders these replies, so the HTML it shows and the HTML it copies cannot disagree about what a
- * table or a fence means. Images are dropped — a paste that fetches remote pictures is not a gift.
+ * table or a fence means. Images are dropped, a paste that fetches remote pictures is not a gift.
  */
 ipcMain.handle('clipboard:writeHtml', (_e, text, html) => {
   try {
@@ -2876,14 +2876,14 @@ ipcMain.handle('clipboard:writeHtml', (_e, text, html) => {
   } catch { return false; }
 });
 
-// Model and provider configuration. The renderer sees only these three calls — it never
+// Model and provider configuration. The renderer sees only these three calls, it never
 // reads config.toml itself.
 ipcMain.handle('models:read', () => readModels());
 /**
  * One model's stored entry, for the editor.
  *
- * The terminal edits exactly three fields with Ctrl+E — display name, context window and output
- * limit — because those are the ones an endpoint does not always report. Everything else on the
+ * The terminal edits exactly three fields with Ctrl+E, display name, context window and output
+ * limit, because those are the ones an endpoint does not always report. Everything else on the
  * entry is a property of the model itself (provider, model id, whether it reasons, which
  * thinking levels, price) and is shown read-only so the preview says what is actually in force.
  */
@@ -2959,7 +2959,7 @@ ipcMain.handle('models:saveModelEntry', async (_e, provider, modelId) => {
 ipcMain.handle('models:save', async (_e, choice) => {
   const ok = saveModelChoice(choice || {});
   // READ IT BACK. `saveModelChoice` reports whether the write went through, not whether the file now says
-  // what was asked — and "the choice did not survive a restart" is exactly the failure this has to catch,
+  // what was asked, and "the choice did not survive a restart" is exactly the failure this has to catch
   // because the window would otherwise show the new model while config.toml still held the old one.
   let kept = false;
   try {
@@ -3001,13 +3001,13 @@ ipcMain.handle('app:reload', () => {
 });
 
 // The CLI already has `hncode doctor`. Running it from the desktop is the same capability
-// with a native button — no second diagnosis implementation.
+// with a native button, no second diagnosis implementation.
 ipcMain.handle('app:doctor', () => new Promise((resolve) => {
   const bin = hncodePath();
   if (!bin) return Promise.resolve('no CLI binary: doctor unavailable');
   // A `.cmd` IS A BATCH FILE, NOT A SCRIPT. Feeding it to a Node interpreter as an argument
   // fails with `ERR_UNKNOWN_FILE_EXTENSION` before any diagnosis runs, which is exactly what the
-  // button reported. On Windows the shim is run the way a person runs it — through cmd.exe — and
+  // button reported. On Windows the shim is run the way a person runs it, through cmd.exe, and
   // the interpreter is the system `node` the shim itself picks, not electron under
   // ELECTRON_RUN_AS_NODE. Elsewhere the file IS the script and the old path is right.
   const isCmd = process.platform === 'win32' && /\.cmd$/i.test(bin);
@@ -3037,7 +3037,7 @@ ipcMain.handle('app:doctor', () => new Promise((resolve) => {
 // A session's workspace is its cwd, so it cannot be invented by the renderer.
 //
 // THE RECENT LIST IS DERIVED, NOT REMEMBERED. An own list of "folders the GUI has opened" starts
-// empty on a machine that has used hncode for months — every existing project was invisible
+// empty on a machine that has used hncode for months, every existing project was invisible
 // until it had been picked once. The authority already exists: every session records its
 // `workspace`, so the recent folders are the distinct workspaces of the newest sessions, most
 // recent first. The local file stays only for folders picked here that have no session yet.
@@ -3097,8 +3097,8 @@ async function readRecent() {
  * The folder a new session should start in without being told.
  *
  * A launch that shows "choose a folder" on a machine where every session has a folder is asking
- * a question it already knows the answer to. The newest session's workspace is the best guess —
- * it is where the person was working — and the process's own cwd is the fallback.
+ * a question it already knows the answer to. The newest session's workspace is the best guess
+ * it is where the person was working, and the process's own cwd is the fallback.
  */
 async function defaultWorkspace() {
   const recent = await readRecent();
@@ -3123,7 +3123,7 @@ ipcMain.handle('ws:pick', async () => {
   return res.filePaths[0];
 });
 /**
- * Pick an EXTRA working directory — the window's /add-dir.
+ * Pick an EXTRA working directory, the window's /add-dir.
  *
  * Deliberately not `ws:pick`: that one is "which folder does this session run in", and adding a
  * second reachable folder must not repoint the first or reshuffle the recent list.
@@ -3142,7 +3142,7 @@ ipcMain.handle('ws:pickExtra', async () => {
  *
  * A `.ttf` on disk is not a font-family name, so the window cannot put the path in `--font`.
  * What comes back is the PATH plus the family the window should declare it under: the renderer
- * builds the `@font-face` from a `file://` URL, and the config keeps the path — readable, and
+ * builds the `@font-face` from a `file://` URL, and the config keeps the path, readable, and
  * nothing to keep in sync with a copy of the bytes.
  */
 ipcMain.handle('ui:pickFont', async () => {
@@ -3156,7 +3156,7 @@ ipcMain.handle('ui:pickFont', async () => {
   const file = res.filePaths[0];
   try {
     // THE FILE HAS TO BE THERE. A path is the whole setting now, so a missing file is an
-    // interface that falls back to nothing — say so here instead of in the window.
+    // interface that falls back to nothing, say so here instead of in the window.
     const size = fs.statSync(file).size;
     if (!size) return { ok: false, error: 'empty' };
     return { ok: true, path: file };
@@ -3197,7 +3197,7 @@ ipcMain.handle('providers:save', (_e, p) => saveProvider(hncodeRoot(), p || {}))
  *
  * `/cost` in the terminal prints this; the window showed tokens and stopped. The price list lives
  * in the catalog, and the arithmetic (cache reads billed at the plain input rate, cache writes at
- * their own) is `usageCost` — repeating either here would drift.
+ * their own) is `usageCost`, repeating either here would drift.
  */
 /**
  * The cost of one session, priced AND formatted the way the terminal does it.
@@ -3205,8 +3205,8 @@ ipcMain.handle('providers:save', (_e, p) => saveProvider(hncodeRoot(), p || {}))
  * This used to return `{ usd }` and let the window convert, with a hardcoded 7.2 rate and four
  * decimals. Three things were wrong with that: the rate ignored `cny_per_usd` and
  * `HNCODE_COST_CURRENCY`, it guessed when it could not know (exactly what the terminal refuses to
- * do), and `$0.00` printed as `$0.0000`. The CLI owns all of it now — `formatCost` for the
- * number, `usdRate` for the rate — so the two readouts cannot disagree.
+ * do), and `$0.00` printed as `$0.0000`. The CLI owns all of it now, `formatCost` for the
+ * number, `usdRate` for the rate, so the two readouts cannot disagree.
  */
 ipcMain.handle('usage:cost', async (_e, modelId, usage) => {
   if (!modelId || !usage) return null;
@@ -3240,7 +3240,7 @@ ipcMain.handle('usage:cost', async (_e, modelId, usage) => {
  *
  * The terminal does this the moment a provider is added, so the model picker is populated without
  * anyone typing an id. The desktop wrote the provider table and stopped, which left the picker
- * empty until a model name was entered by hand — the provider existed but could not be used.
+ * empty until a model name was entered by hand, the provider existed but could not be used.
  *
  *
  * Replaces rather than merges: a model the endpoint no longer reports should disappear, and the
@@ -3252,7 +3252,7 @@ ipcMain.handle('usage:cost', async (_e, modelId, usage) => {
  * `/v1/models` gives ids; models.dev gives each model's context window, output limit, whether
  * it reasons, which thinking levels it offers and its price. The CLI merges both in
  * `importProviderModels`, so doing anything else here would produce models with a generic
- * context bar, no thinking levels and no cost — the desktop did exactly that until now.
+ * context bar, no thinking levels and no cost, the desktop did exactly that until now.
  */
 ipcMain.handle('providers:discover', async (_e, name, baseUrl, apiKey, protocol, catalogModels) => {
   if (!name || !baseUrl) return { ok: false, count: 0 };
@@ -3280,7 +3280,7 @@ ipcMain.handle('providers:remove', async (_e, name) => {
     const cfg = await import(url);
     cfg.removeProvider(name);
     // `replaceProviderModels(name, [])` deletes every `[models."<name>/…"]` block, which is the
-    // same writer used when the list is refreshed — one code path, no second TOML editor.
+    // same writer used when the list is refreshed, one code path, no second TOML editor.
     try { cfg.replaceProviderModels(name, []); } catch { /* older config module */ }
     return true;
   } catch (e) {
@@ -3293,7 +3293,7 @@ ipcMain.handle('providers:remove', async (_e, name) => {
 // The settings screen: the same config.toml keys the CLI reads, in groups.
 //
 // DEFAULTS ARE FILLED IN FROM THE SCHEMA. `readSettings` returns only the keys the file happens to
-// contain, so a fresh config left every control blank — the currency segment showed neither USD nor CNY
+// contain, so a fresh config left every control blank, the currency segment showed neither USD nor CNY
 // selected, and the window displayed nothing where the terminal would have printed the default. The schema
 // is the CLI's own, and `effectiveValue` is the function it uses to answer "what is this set to", so the
 // two front ends cannot disagree about a default.
@@ -3311,7 +3311,7 @@ ipcMain.handle('settings:read', async () => {
       if (def !== undefined) out[key] = def;
     }
     // WHICH OF THESE THE READER ACTUALLY CHOSE. A filled-in default is the terminal's opinion, and the
-    // window does not share all of them — `show_tool_details` is `true` there because its transcript is one
+    // window does not share all of them, `show_tool_details` is `true` there because its transcript is one
     // line per call, while an expanded card here is a wall of text. Without this the window cannot tell "the
     // file says false" from "nobody said anything".
     return { ...out, __set: Object.keys(raw) };
@@ -3446,7 +3446,7 @@ ipcMain.handle('permissions:write', async (_e, rules) => {
     ].join('\n');
     // ATOMIC, like every other writer here. This is the file that holds the providers and the
     // models; a crash between open and close leaves a truncated config that the next start reads
-    // as "no config at all" — and the permission rules this handler was saving are the least of
+    // as "no config at all", and the permission rules this handler was saving are the least of
     // what goes missing with it.
     const file = configPath();
     const tmp = file + '.tmp' + process.pid;
@@ -3465,7 +3465,7 @@ ipcMain.handle('permissions:write', async (_e, rules) => {
   } catch { return false; }
 });
 
-// The TUI's /personal edits these two files (global and per-project). Same writer, so a note
+// The TUI's /personal edits these two files, global and per-project. Same writer, so a note
 // typed here is exactly the note the terminal injects.
 ipcMain.handle('personal:read', async (_e, scope, workspace) => {
   try {
@@ -3483,7 +3483,7 @@ ipcMain.handle('personal:write', async (_e, scope, workspace, text) => {
   } catch { return false; }
 });
 
-// /memory in the terminal edits MEMORY.md — the notes that outlive a session. Two scopes, the
+// /memory in the terminal edits MEMORY.md, the notes that outlive a session. Two scopes, the
 // same pair as the personal files, and the same writers, so a note added in the window is the
 // note the CLI reads back on the next start.
 ipcMain.handle('memory:read', async (_e, scope, workspace) => {
@@ -3507,13 +3507,13 @@ ipcMain.handle('memory:write', async (_e, scope, workspace, text) => {
  *
  * A hook is a shell command the CLI runs around an event (before a tool, after a prompt, …),
  * stored in config.toml's `[hooks]` table as one list per event. The editor is one textarea per
- * event, one command per line — the same flat shape the file holds, so nothing is invented.
+ * event, one command per line, the same flat shape the file holds, so nothing is invented.
  */
 /**
- * /hooks, as the terminal prints it — via the CLI's own describer.
+ * /hooks, as the terminal prints it, via the CLI's own describer.
  *
  * READ-ONLY on purpose. A hook list lives in config.toml as an array per event, and the CLI
- * has no array writer (only string and boolean setters). Emitting that TOML by hand here would
+ * has no array writer, only string and boolean setters. Emitting that TOML by hand here would
  * produce blocks the terminal misreads, so editing stays where the terminal puts it: the file.
  */
 ipcMain.handle('hooks:read', async () => {
@@ -3537,7 +3537,7 @@ ipcMain.handle('settings:save', async (_e, key, value) => {
     ok = saveSetting(key, r.value);
   } catch { ok = saveSetting(key, value); }
   // THE SERVER RE-READS ITS CONFIG. It resolved one at startup and keeps it, so a setting written here changed
-  // what the NEXT launch would use and nothing about the turn the reader runs now — `shell` being the clearest
+  // what the NEXT launch would use and nothing about the turn the reader runs now, `shell` being the clearest
   // case: the picker said cmd while the resident server still ran PowerShell. `models:save` already did this;
   // every setting goes through the same file, so every setting needs it.
   if (ok) {
@@ -3619,7 +3619,7 @@ ipcMain.handle('schedule:entries', async () => {
  *
  * A WHOLE-REGION REWRITE, not per-key edits: removing a schedule means removing its section,
  * and a per-key editor has nothing to delete a section with. Everything outside `[schedule.*]`
- * is copied byte for byte — this file holds the user's providers, models and permissions.
+ * is copied byte for byte, this file holds the user's providers, models and permissions.
  */
 ipcMain.handle('schedule:save', async (_e, entries) => {
   try {
@@ -3678,7 +3678,7 @@ ipcMain.handle('schedule:save', async (_e, entries) => {
  * What a cron expression means, in words.
  *
  * The form composes an expression from the fields the reader filled in and then has to say what
- * it will do. The CLI already owns that sentence — `describeCron`, which `/schedule` prints —
+ * it will do. The CLI already owns that sentence, `describeCron`, which `/schedule` prints
  * so it is asked rather than reimplemented: two phrasings of one rule is how a preview ends up
  * promising something the scheduler will not do.
  */
@@ -3703,7 +3703,7 @@ ipcMain.handle('schedule:describe', async (_e, expr) => {
  *
  * `/mcp-config` in the terminal reads and writes `~/.hncode/mcp.json`, whose shape is
  * `{ mcpServers: { name: { command, args } | { url, type } } }`. The window reads THAT FILE and
- * writes it back, so the two front ends cannot disagree — and the transport rule (`url` means
+ * writes it back, so the two front ends cannot disagree, and the transport rule (`url` means
  * http, everything else stdio) is not re-derived here, it is whatever the file already says.
  */
 ipcMain.handle('mcp:servers', async (_e, workspace) => {
@@ -3782,7 +3782,7 @@ ipcMain.handle('mcp:saveServer', async (_e, scope, workspace, name, def) => {
 
 // The CLI updates itself with npm; a packaged GUI has no npm in front of it. The feed is
 // the same release the installer came from, and the switch is the SAME `auto_update` key the
-// CLI reads — a user who turned updates off there has turned them off here.
+// CLI reads, a user who turned updates off there has turned them off here.
 function startAutoUpdate() {
   if (!app.isPackaged) return;                 // a dev run has no feed and nothing to replace
   let enabled = true;
@@ -3824,7 +3824,7 @@ ipcMain.handle("update:install", () => {
 /**
  * Move a running foreground command to the background.
  *
- * THE TERMINAL'S Ctrl+B. There is no child process here to signal — the turn runs inside the resident server —
+ * THE TERMINAL'S Ctrl+B. There is no child process here to signal, the turn runs inside the resident server
  * so this has to ask it. The command keeps running and becomes a task whose output TaskList / TaskOutput read.
  */
 ipcMain.handle('turn:background', async (_e, sessionId) => {
@@ -3864,7 +3864,7 @@ ipcMain.handle('update:check', async () => {
 //
 // Two windows, one conversation. The server owns the turn; the peer follows it. Everything a peer sees arrives
 // through the same `turn-event` channel the local window uses, so the transcript, the tool cards and the model
-// chip are the same code — this process is only the transport.
+// chip are the same code, this process is only the transport.
 //
 // WHAT CROSSES THE NETWORK IS ENCRYPTED AND INVITED. See `src/collab-crypto.js`: the token is never sent, both
 // sides derive a key from it over a fresh nonce, and every frame is sealed with the sequence number as AAD.
@@ -3900,7 +3900,7 @@ async function collabModules() {
  * Start sharing this window's conversation.
  *
  * The port is picked by the OS, so two windows on one machine never fight over one. `listenNetwork` runs inside
- * the resident server, which is where the conversation actually is — this window only asks it to.
+ * the resident server, which is where the conversation actually is, this window only asks it to.
  */
 ipcMain.handle('collab:share', async (_e, opts = {}) => {
   try {
@@ -3934,7 +3934,7 @@ ipcMain.handle('collab:stopSharing', async () => {
 /**
  * Ask the server what the share looks like NOW.
  *
- * `share_start` answers before the UPnP call finishes — asking a router takes seconds, and a dialog that waited
+ * `share_start` answers before the UPnP call finishes, asking a router takes seconds, and a dialog that waited
  * for it would look frozen. The window polls this once to learn whether the router opened a port, so the address
  * it shows is the one that actually works.
  */
@@ -3953,7 +3953,7 @@ ipcMain.handle('collab:shareInfo', async () => {
  *
  * THE HOST ASKS ITS OWN SERVER, which is where the room lives: it broadcasts the line to every attached peer and
  * answers this call with it, so the sender's window sees its own line through the same event path as everyone
- * else's. A joined window does not come here — it asks the host through `collab:request`.
+ * else's. A joined window does not come here, it asks the host through `collab:request`.
  */
 ipcMain.handle('collab:chat', async (_e, { text, from } = {}) => {
   try {
@@ -3986,7 +3986,7 @@ ipcMain.handle('turn:undo', async (_e, sessionId, count) => {
  * The reader's name, told to whoever is keeping the roster.
  *
  * A HOST HAS A SERVER TO TELL, and a JOINED WINDOW HAS A PEER. Both keep the same list, so the name goes to
- * whichever one this window is attached to — and the peer forwards it to the server on the far side, because the
+ * whichever one this window is attached to, and the peer forwards it to the server on the far side, because the
  * roster belongs to the conversation, not to the connection.
  */
 ipcMain.handle('collab:setName', async (_e, name) => {
@@ -4013,7 +4013,7 @@ ipcMain.handle('collab:setName', async (_e, name) => {
 ipcMain.handle('collab:join', async (_e, { host, port, token } = {}) => {
   if (peerConn) { try { peerConn.close(); } catch { /* gone */ } peerConn = null; }
   // JOINING YOUR OWN ROOM IS NOT A JOIN. The link this window handed out, pasted back into the same window,
-  // would connect to its own listener and put a second copy of the conversation beside the first — every line
+  // would connect to its own listener and put a second copy of the conversation beside the first, every line
   // arriving twice, every chat echoing. The token and the port identify this machine's own share; the address is
   // deliberately NOT compared, because a machine reaches itself by several names and only some of them are
   // `127.0.0.1`.
@@ -4063,7 +4063,7 @@ ipcMain.handle('collab:leave', () => {
  * Ask the peer to do something, the same ops the local window sends to its own server.
  *
  * A PEER IS NOT A VIEWER. `op` is forwarded as it stands, so submit, interrupt, approve and background work the
- * same way they do locally — which is what "everybody can act" means.
+ * same way they do locally, which is what "everybody can act" means.
  */
 ipcMain.handle('collab:request', async (_e, op, payload) => {
   if (!peerConn) return { ok: false, error: 'not joined' };
@@ -4092,7 +4092,7 @@ ipcMain.handle('collab:shareDefaults', async () => {
  * The link a peer can be sent: the address, the port and the token, packed.
  *
  * NOTHING ELSE. The token authenticates both ends during the TLS handshake, so the link carries no certificate
- * and there is no fingerprint for anyone to compare — it is short enough to read out if it has to be.
+ * and there is no fingerprint for anyone to compare, it is short enough to read out if it has to be.
  */
 ipcMain.handle('collab:link', (_e, invite) => {
   try {

@@ -1,4 +1,4 @@
-// Bash tool — mirrors the kimi-code Bash tool schema & behavior.
+// Bash tool: mirrors the kimi-code Bash tool schema & behavior.
 // Runs commands via PowerShell (pwsh). Supports
 // timeout/cwd/run_in_background/disable_timeout. Background tasks are tracked so
 // TaskList/TaskOutput can inspect them.
@@ -64,7 +64,7 @@ function decodeBuffer(buf) {
  * Byte budget for a RUNNING command's captured output.
  *
  * `truncateBuf` only runs when the command FINISHES, so the whole run's output
- * sits in memory until then — and a build or a full test suite emits hundreds of
+ * sits in memory until then: and a build or a full test suite emits hundreds of
  * megabytes. The ring below keeps only a bounded TAIL while the command runs,
  * which is also the part a reader wants.
  *
@@ -94,7 +94,7 @@ function decodeChunks(chunks) {
   // Tolerant of a restored task: after a session round-trip the chunks are
   // `{type:'Buffer',data:[…]}` objects (JSON has no Buffer) or absent entirely.
   // `Buffer.concat` would throw on either, and this getter runs while the output
-  // panel is being drawn — i.e. a throw here takes the TUI down too.
+  // panel is being drawn: i.e. a throw here takes the TUI down too.
   if (chunks == null) return '';
   const list = Array.isArray(chunks) ? chunks : [chunks];
   if (!list.length) return '';
@@ -112,7 +112,7 @@ function decodeChunks(chunks) {
  * Kill a child.
  *
  * `tree` is OFF for an interactive run, and that is not a style choice: a non-detached interactive child
- * lives INSIDE our process tree, so `taskkill /t` walks up and kills the parent too — the TUI would die
+ * lives INSIDE our process tree, so `taskkill /t` walks up and kills the parent too: the TUI would die
  * while stopping a background command. Both halves are pinned by `test/task-input.test.mjs`.
  *
  * A detached background job has no such risk: it was started as its own tree root, so `/t` reaches its
@@ -182,7 +182,7 @@ see the output of individually — a chained failure hides which step failed.`;
     // A foreground command is given five minutes before it is moved to the background.
     //
     // It used to be killed at 60 seconds. That is wrong for anything with real work in it: a
-    // build, a migration, a long install — the user is waiting, but destroying the job at the
+    // build, a migration, a long install: the user is waiting, but destroying the job at the
     // one-minute mark throws away everything it did. Five minutes is long enough that a
     // command still running is plainly a long job, and it is then DETACHED, not killed (see
     // the timer below). `disable_timeout` keeps its long-standing meaning: never touch it.
@@ -195,8 +195,8 @@ see the output of individually — a chained failure hides which step failed.`;
     let shell;
     // THE READER'S CHOICE OF SHELL, WHEN THE HOST HAS ONE.
     //
-    // Windows PowerShell 2 never reports a child as finished (a known Node defect on that combination), so a
-    // machine that cannot upgrade needs cmd.exe — and that has to be a setting, not a guess. The host passes it
+    // Windows PowerShell 2 never reports a child as finished, a known Node defect on that combination, so a
+    // machine that cannot upgrade needs cmd.exe: and that has to be a setting, not a guess. The host passes it
     // down; absent, the search finds the best available shell as before.
     try { shell = shellSpawnArgs(command, { shell: ctx && ctx.shell }); } catch (e) { return `Error: ${e.message}`; }
     // Check the turn's signal BEFORE spawning. The check below ran only after the
@@ -209,11 +209,11 @@ see the output of individually — a chained failure hides which step failed.`;
       // STDIN IS CLOSED UNLESS A CALLER ASKED FOR IT, AND THAT IS A WINDOWS FIX RATHER THAN A STYLE ONE.
       //
       // Windows PowerShell 5.1 given `-Command` and a pipe on stdin waits for that pipe to close before it
-      // runs anything — measured on such a machine: every call hung, `echo hi` included, and adding
+      // runs anything: measured on such a machine: every call hung, `echo hi` included, and adding
       // `exit 0` did not help. PowerShell 7 has no such behaviour, which is why this only appeared where
       // pwsh is not installed. `interactive` is the one caller that wants a pipe; nothing else pays for one.
       // A FOREGROUND RUN GETS A PIPE. `interactive` is a background-only option, so keying the
-      // pipe on it left every foreground command with `ignore` — the hook below then had no stdin
+      // pipe on it left every foreground command with `ignore`: the hook below then had no stdin
       // and the composer's answer was refused. Background non-interactive keeps `ignore`.
       stdio: [args.interactive || !args.run_in_background ? 'pipe' : 'ignore', 'pipe', 'pipe'],
       env: { ...process.env },
@@ -229,16 +229,16 @@ see the output of individually — a chained failure hides which step failed.`;
     let chunksDropped = 0;
     // Live stream sink: hand decoded output to the agent (ctx.onOutput) so the UI
     // can show a running command's output in real time, exactly like the
-    // finished "Used Bash" row does. Foreground runs only — a background task's
+    // finished "Used Bash" row does. Foreground runs only: a background task's
     // output is read through TaskOutput.
     //
 
     //
-    // Decoding is STREAMING (a multi-byte char can be split across chunks), and
+    // Decoding is STREAMING, a multi-byte char can be split across chunks, and
     // sanitizing runs over complete LINES rather than the whole accumulated text.
     // The old form re-ran the escape regexes over everything received so far on
-    // EVERY chunk — O(n²) over the run, plus a fresh full-length string per chunk
-    // — which is what made a chatty command slow the process down and double its
+    // EVERY chunk: O(n²) over the run, plus a fresh full-length string per chunk
+    //: which is what made a chatty command slow the process down and double its
     // peak memory.
     //
     // Line-by-line is also what keeps an escape sequence from being cut in half:
@@ -247,8 +247,8 @@ see the output of individually — a chained failure hides which step failed.`;
     // THE LIVE STREAM MUST DECODE EXACTLY THE WAY THE FINAL RESULT DOES.
     //
     // The finished output goes through `decodeBuffer`, which tries strict UTF-8 and FALLS BACK TO GBK. The
-    // live sink used a plain non-fatal UTF-8 decoder, so a command whose output is not UTF-8 — PowerShell on a
-    // Chinese Windows writes GBK for native tools — streamed as replacement characters while it ran and then
+    // live sink used a plain non-fatal UTF-8 decoder, so a command whose output is not UTF-8: PowerShell on a
+    // Chinese Windows writes GBK for native tools: streamed as replacement characters while it ran and then
     // turned correct the moment it finished. That is the "garbled while running, fine afterwards" report.
     //
     // The live path cannot buffer the whole run, so it decides from the first chunk that proves itself: valid
@@ -360,7 +360,7 @@ if (child.stdout) child.stdout.on('data', push);
             // Esc after detaching does not kill the now-background task.
             if (signal) signal.removeEventListener('abort', onAbort);
             // AND DROP THE HOOK. `child.on('close')` clears it for a command that finishes on its own, but a
-            // detached one resolves HERE and never reaches that path — so the hook stayed set, and a second Ctrl+B
+            // detached one resolves HERE and never reaches that path: so the hook stayed set, and a second Ctrl+B
             // called `detach` again, got null, and did nothing at all.
             if (ctx && ctx._foreground && ctx._foreground.child === child) ctx._foreground = null;
             const id = registerBackgroundTask(args, child, ctx, chunks);
@@ -376,7 +376,7 @@ if (child.stdout) child.stdout.on('data', push);
       // A CHILD THAT EXITS IS FINISHED, even if a handle it left behind is still open.
       //
       // `close` waits for every stdio stream to shut, which is the right signal for a well-behaved command
-      // and the wrong one for a program that starts something which inherits those pipes — a launcher, a
+      // and the wrong one for a program that starts something which inherits those pipes: a launcher, a
       // GUI, a daemon. There the process is long gone, the output is all in, and `close` may never come: the
       // call sat until the five-minute timer moved it to the background, or until the reader interrupted.
       //
@@ -470,7 +470,7 @@ function spawnBackground(args, cwd, ctx) {
   const child = cp.spawn(shell.bin, shell.args, {
     cwd, detached: canDetach, stdio: [args.interactive ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env },
     // NO CONSOLE WINDOW. The foreground spawn hides it and this one did not, so a background
-    // command — and any shell it starts — flashed a black box over the TUI on Windows.
+    // command: and any shell it starts: flashed a black box over the TUI on Windows.
     windowsHide: true,
   });
   const task = createTask(ctx, 'process', {
@@ -480,7 +480,7 @@ function spawnBackground(args, cwd, ctx) {
     detached: canDetach,
   });
   // The stdin pipe, when the caller asked for one. Kept on the TASK so `TaskInput` can reach it from a
-  // task id alone — a tool receives an id, not a handle. Only `interactive` gets here, so a plain
+  // task id alone: a tool receives an id, not a handle. Only `interactive` gets here, so a plain
   // background job is unaffected and cannot be fed input by accident.
   if (args.interactive && child.stdin) {
     task.stdin = child.stdin;

@@ -2,7 +2,7 @@
 //
 // WHY THIS FILE EXISTS
 // --------------------
-// The answer used to be one sentence — "Wrote a.txt." — which told the model what it had asked for and nothing about
+// The answer used to be one sentence, "Wrote a.txt.", which told the model what it had asked for and nothing about
 // what the file says. Every follow-up edit therefore began with a Read of the same file: a round trip whose only
 // purpose was to learn something the write already knew. Edit already returns its region this way; Write now does
 // the same and registers the snapshot, so the "no second Read" path is real for it too.
@@ -10,7 +10,7 @@
 // The three properties that matter, each of which was wrong in an earlier shape:
 //   1. the answer is the FILE, numbered the way Read numbers it
 //   2. a long file is capped in the ANSWER but registered WHOLE, so an edit anywhere is still authorised
-//   3. the answer is never EMPTY — some providers reject a tool message with no content at all
+//   3. the answer is never EMPTY, some providers reject a tool message with no content at all
 
 import test from 'node:test';
 import assert from 'node:assert/strict';

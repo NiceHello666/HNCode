@@ -1,14 +1,14 @@
-// Plan review helpers — turning a model's plan block into something the user
+// Plan review helpers: turning a model's plan block into something the user
 // can actually review before any file is touched.
 //
 // Plan mode already asks the model for a <|plan|>…</|plan|> block and prompts to
 // approve it. What this module adds is the review material and the persistence:
 // approve it. What this module adds is the review material and the persistence:
 //
-//   * filesReferenced(plan)  — which paths the plan says it will touch, so the
+//   * filesReferenced(plan): which paths the plan says it will touch, so the
 //                              user sees the blast radius instead of prose.
-//   * planStats(plan)        — step/line counts for a compact summary line.
-//   * savePlan()             — write the approved plan to
+//   * planStats(plan): step/line counts for a compact summary line.
+//   * savePlan(): write the approved plan to
 //                              <workspace>/.hncode/plans/<timestamp>.md so it
 //                              survives the session and can be handed to a
 //                              subagent or pasted into an issue.
@@ -50,9 +50,9 @@ export function filesReferenced(plan) {
     found.push(p);
   };
 
-  // 1. backticked spans (the prompt asks for files in backticks)
+  // 1. backticked spans, the prompt asks for files in backticks
   for (const m of text.matchAll(/`([^`\n]+)`/g)) push(m[1]);
-  // 2. bare tokens that look like paths (covers un-backticked mentions)
+  // 2. bare tokens that look like paths, covers un-backticked mentions
   for (const m of text.matchAll(/(?:^|[\s(])((?:[\w.@-]+\/)+[\w.@-]+|\b[\w.-]+\.[a-z0-9]{1,8}\b)/gi)) push(m[1]);
   return found;
 }

@@ -2,10 +2,10 @@
 //
 // Shared by both front ends: the terminal colours the row from it, and the CLI puts the answer on
 // the stream as `failed` so a window does not have to re-guess with its own regex. The desktop
-// used to do exactly that, and its short list missed "Edit rejected:" — a refused edit showed a
+// used to do exactly that, and its short list missed "Edit rejected:": a refused edit showed a
 // green dot over text that said it had been refused.
 
-// Failure prefixes that the built-in tools actually return (verified against src/tools/*.js).
+// Failure prefixes that the built-in tools actually return, verified against src/tools/*.js.
 //   "Error: old_string not found in …"      (Edit)
 //   "Error reading/writing <path>: …"       (Read/Write/Edit)
 //   "Cannot read: <path> appears to be …"   (Read)

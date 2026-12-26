@@ -1,7 +1,7 @@
 // Tests for the raw-byte key/mouse tokenizer.
 //
 // Why this file exists: tokenize() is the most frequently changed and least
-// directly observable part of the TUI — its bugs surface as "Ctrl+E does nothing"
+// directly observable part of the TUI, its bugs surface as "Ctrl+E does nothing"
 // or "the arrow keys leak as [A". Several of those shipped. Every test here
 // corresponds to a bug that was actually introduced, so a regression is caught
 // rather than rediscovered by hand.
@@ -9,7 +9,7 @@
 // Testing principle: the input is a byte stream, so the useful equivalence classes
 // are the ENCODINGS a terminal may use for one logical key, plus the split-across-
 // chunks case (a sequence arriving in pieces) and the incomplete case (waiting for
-// more bytes — must stay in `rest`, never be consumed).
+// more bytes, must stay in `rest`, never be consumed).
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -61,7 +61,7 @@ test('CSI arrow keys parse, with and without a leading parameter', () => {
 test('modified CSI arrows parse (the `;` parameter used to abort the sequence)', () => {
   // Regression: the parameter scan only accepted DIGITS, so it stopped at the ':'
   // in `1;5A`, `fin` became ';', the guard rejected it, and Ctrl+Up was DROPPED
-  // entirely — the `;`-parameter code below was unreachable.
+  // entirely, the `;`-parameter code below was unreachable.
   assert.deepEqual(tok(`${ESC}[1;2A`).keys, ['shift-up']);
   assert.deepEqual(tok(`${ESC}[1;5A`).keys, ['c-up']);
   assert.deepEqual(tok(`${ESC}[1;5B`).keys, ['c-down']);
@@ -91,7 +91,7 @@ test('a complete paste followed by a keystroke keeps both, in order', () => {
 test('an INCOMPLETE sequence stays in rest and is never consumed', () => {
   // The parser must not swallow a prefix: the caller re-feeds the buffer when the
   // rest of the bytes arrive. Consuming here would lose the key.
-  // NOTE: a bare ESC is NOT "incomplete" — it is the Escape key and is emitted as
+  // NOTE: a bare ESC is NOT "incomplete", it is the Escape key and is emitted as
   // such; only a partial CSI/paste/mouse sequence is held back.
   for (const partial of [`${ESC}[`, `${ESC}[1`, `${ESC}[200~hi`, `${ESC}[<0;1`]) {
     const r = tok(partial);
@@ -143,7 +143,7 @@ test('ctrlLetter lowercases a code point; csiName is total', () => {
   assert.equal(ctrlLetter(32), ' ');
   assert.equal(ctrlLetter(49), null);   // '1' is not a letter
   assert.equal(ctrlLetter(1), null);
-  // csiName must ALWAYS name a key — an unknown final byte still yields a string,
+  // csiName must ALWAYS name a key, an unknown final byte still yields a string
   // so an unrecognised sequence consumes cleanly instead of stalling the loop.
   for (const fin of ['A', 'B', 'H', 'F', 'Z', '~']) {
     assert.equal(typeof csiName('1;5', fin), 'string');

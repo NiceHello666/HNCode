@@ -1,12 +1,12 @@
 /**
  * The Goal tool: the agent's own objective across turns.
  *
- * A turn ends when the model stops. Some work does not fit in one turn — a refactor across a dozen files, a
- * migration, a suite that needs several rounds — and without a goal the agent simply stops halfway and waits
+ * A turn ends when the model stops. Some work does not fit in one turn: a refactor across a dozen files, a
+ * migration, a suite that needs several rounds: and without a goal the agent simply stops halfway and waits
  * to be told to continue. The goal makes that explicit: a line the agent wrote for itself, shown in the status
  * panel, and the turn loop restarts the agent while one is set.
  *
- * ONE STORE, NOT TWO. The objective lives in the TUI's `state.objective` — the same field `/goal` writes — and
+ * ONE STORE, NOT TWO. The objective lives in the TUI's `state.objective`: the same field `/goal` writes: and
  * this module only borrows it through a listener. A second copy here would drift the moment the user typed
  * `/goal cancel`, and the loop would restart against an objective nobody could see.
  *
@@ -32,7 +32,7 @@ let pauseGoal = () => {};
  * Who set the goal: 'user' or 'agent'.
  *
  * THE DISTINCTION IS THE POINT. The user's `/goal set` and the agent's `Goal {action:'set'}` write the same field, so
- * without this the agent could silently REPLACE the objective the person gave it — and worse, `Goal clear` could wipe an
+ * without this the agent could silently REPLACE the objective the person gave it: and worse, `Goal clear` could wipe an
  * objective the user was still working towards, which stops the loop for a goal nobody has met.
  *
  * A goal the USER set is not the agent's to change. The tool refuses `set` against one; `clear` pauses instead, so the
@@ -107,7 +107,7 @@ export const spec = {
       // THE USER'S GOAL IS NOT YOURS TO REPLACE.
       //
       // `/goal set` and this tool write the same field, so without this check a `set` silently overwrote whatever the
-      // person had asked for — and the loop then restarted against an objective they never wrote and could not see.
+      // person had asked for: and the loop then restarted against an objective they never wrote and could not see.
       // Refused rather than merged: two objectives are not one goal.
       const current = getGoal();
       if (current && owner === 'user') {
@@ -127,7 +127,7 @@ export const spec = {
       // THE USER'S GOAL IS NOT YOURS TO ERASE, BUT IT IS YOURS TO FINISH.
       //
       // Refusing outright created a deadlock: the continuation prompt says "call clear when done", the refusal
-      // says "report and stop", and stopping is what restarts the loop — so the model honestly reported its work
+      // says "report and stop", and stopping is what restarts the loop: so the model honestly reported its work
       // and was sent back in, for ever. The decision the reader keeps is whether the goal is MET, which is not
       // something the tool can decide for them. What the agent CAN do is stand down: the goal stays exactly as
       // the user wrote it, the loop stops restarting, and the next message from the reader picks it up again.

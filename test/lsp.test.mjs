@@ -114,7 +114,7 @@ test('a malformed JSON body is skipped, not thrown', () => {
 
 test('server discovery maps extensions to a server', () => {
   // Asserted through the table, so the mapping is pinned even on a machine with nothing
-  // installed (which is the common case).
+  // installed, which is the common case.
   const byExt = {};
   for (const s of SERVERS) for (const e of s.extensions) byExt[e] = s.id;
   assert.equal(byExt['.rs'], 'rust-analyzer');

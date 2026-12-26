@@ -55,7 +55,7 @@ const cases = [
   // The palette lists what the window can actually run: its own commands and the ones the server runs.
   ['command palette is filtered', app, 'KNOWN_COMMANDS.has(c.name)'],
   // THE TRANSCRIPT IS NOT RE-READ WHEN A TURN ENDS. It was built from the events, and under a
-  // resident server the write happens on the server's schedule — reading the file back here could
+  // resident server the write happens on the server's schedule, reading the file back here could
   // put the pre-turn transcript on screen and erase the answer that had just streamed.
   ['a finished turn keeps its transcript', app, 'const doneId = finalId || sessionId;'],
   ['turn-error carries the real id', app, 'function onTurnError({ sessionId, finalId, error })'],
@@ -68,15 +68,15 @@ const cases = [
   // and is decided by the same module the terminal uses.
   ['auto mode skips approval', cli, "decideApproval({ mode: permissionMode"],
   ['the window passes the mode it chose', main, "args.push('--auto')"],
-  // THE SNAPSHOT REPORTS WHAT WAS RECORDED. It used to be assembled from `running` — the map of
-  // per-turn child processes, which the resident server replaced — and every entry missing there
+  // THE SNAPSHOT REPORTS WHAT WAS RECORDED. It used to be assembled from `running`, the map of
+  // per-turn child processes, which the resident server replaced, and every entry missing there
   // was rewritten as `active: false`. So each push said "nothing is running": the working marker
   // lit and went out in the same second, and the stop button never appeared.
   ['the runtime snapshot is the recorded state', main, 'active: !!st.active,'],
   ['the snapshot does not consult the child map', main, 'function runtimeSnapshot() {'],
   // THE TERMINAL WRITES THE SAME FILES. Nothing in the window looked at the session directory, so a
   // conversation started with `hncode` in a terminal stayed invisible until this window saved
-  // something of its own. A directory watch is the whole mechanism — no child process to spawn and
+  // something of its own. A directory watch is the whole mechanism, no child process to spawn and
   // no second protocol.
   ['the session store is watched', main, 'fs.watch(dir, { persistent: false }'],
   ['a change reaches the window', main, "send('sessions:changed')"],
@@ -151,7 +151,7 @@ const cases = [
   ['image paste handler exists', main, 'media:save'],
   ['long-capture handler exists', main, 'session:capture'],
   // PLUGINS REACH THE WINDOW. install() runs in the main process and the drawing happens here, so
-  // the registrations are collected there, listed over IPC, and a click is reported back by id —
+  // the registrations are collected there, listed over IPC, and a click is reported back by id
   // the plugin's own function never leaves the process that owns it.
   ['plugins load with the window surface', main, 'await loadPluginsForWindow()'],
   ['the window declares its surface', main, "boot.bootstrap({ surface: 'gui' })"],
@@ -205,7 +205,7 @@ test('no dead tex bridge in the preload', () => assert.ok(!pre.includes('tex:svg
 // THE DIAGRAM BRIDGE IS LIVE, and this used to assert the opposite. `main.cjs` handles the
 // channel by reusing the terminal's own layout engine, so a fence renders identically in both
 // front ends; the test was written when the handler was missing and stayed behind when it was
-// added. What is worth pinning is the PAIRING — a bridge with no handler is silent `undefined`.
+// added. What is worth pinning is the PAIRING, a bridge with no handler is silent `undefined`.
 test('the diagram bridge has a handler behind it', () => {
   assert.ok(pre.includes("mermaid:render"), 'the renderer can call it');
   assert.ok(main.includes("ipcMain.handle('mermaid:render'"), 'and the main process answers');
@@ -265,7 +265,7 @@ cases.push(['media bridge passes workspace', pre, 'dataUrl, name, workspace']);
 cases.push(['file drop handled', app, 'async function handleDrop(']);
 cases.push(['all mode labels translated', read('hncode-gui/src/i18n.js'), "'mode.ptc'"]);
 
-// The stop helper must call the bridge, not itself — a recursive stop overflows on the first
+// The stop helper must call the bridge, not itself, a recursive stop overflows on the first
 // click of the stop button.
 {
   const m = app.match(/function stopTurnAndCloseDialogs\(\) \{([\s\S]{0,160})/);
@@ -341,7 +341,7 @@ for (const [name, src, needle] of cases) {
 }
 
 // THE CALLS ARE APPENDED ONCE. They were appended before the prose and again inside the text-less
-// branch, so a step without prose drew two cards for one call — the duplicate that appeared during a
+// branch, so a step without prose drew two cards for one call, the duplicate that appeared during a
 // turn and vanished when the transcript was rebuilt from the record.
 test('tool cards are appended by one line', () => {
   const src2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
@@ -402,7 +402,7 @@ test('the rail can be walked from the keyboard', () => {
 
 test('a multi-line value is replaced whole', () => {
   // The bug this pins: setRootKey replaced only line one of a value and left the rest behind as
-  // bare text, which is not valid TOML — the next start read "no config" and every setting was
+  // bare text, which is not valid TOML, the next start read "no config" and every setting was
   // effectively gone.
   const src = fs.readFileSync(path.join(root, 'hncode-gui/src/config-read.cjs'), 'utf8');
   const from = src.indexOf('function setRootKey(');
@@ -440,7 +440,7 @@ test('a repaint re-applies the search marks', () => {
 test('a half-written message is parked with its session', () => {
   // The composer belonged to the window: switching conversations threw the draft away, which is
   // the one piece of work the window can never reconstruct. The park is ON DISK now, so a draft
-  // also survives a window restart — parkDraft writes localStorage under the session id and
+  // also survives a window restart, parkDraft writes localStorage under the session id and
   // loadDraft reads it back, with the in-memory map still the live copy for this window.
   const app2 = fs.readFileSync(path.join(root, 'hncode-gui/src/app.js'), 'utf8');
   assert.match(app2, /draftsBySession: new Map\(\)/, 'drafts are parked per session');

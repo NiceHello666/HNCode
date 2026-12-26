@@ -1,10 +1,10 @@
-// `/team` — the team features a user drives from the keyboard.
+// `/team`, the team features a user drives from the keyboard.
 //
 // WHY THESE ASSERTIONS
 // --------------------
 // Creating a team is a decision about how work will be done, and it belongs to the user. The model
 // has the same operations as tools; this command is what keeps the choice from having to go through
-// a model turn — which would mean the model picking its own teammates' models.
+// a model turn, which would mean the model picking its own teammates' models.
 //
 // Two things are worth pinning, and both have silent failure modes:
 //
@@ -17,7 +17,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-// The alias the USER's own sends carry — the lead is the person typing, not a rostered member.
+// The alias the USER's own sends carry, the lead is the person typing, not a rostered member.
 const { TEAM_LEAD_NAME } = await import('../src/team/constants.js');
 
 /** Run `fn` with HNCODE_HOME pointed at a throwaway directory. */
@@ -45,7 +45,7 @@ const coreMod = await import('../src/session-core.js');
 function harness() {
   const said = [];
   const host = {
-    // addChat takes a message OBJECT — that is how the TUI calls it, and a (role, text) signature
+    // addChat takes a message OBJECT, that is how the TUI calls it, and a (role, text) signature
     // records nothing usable.
     addChat: (msg) => said.push(String((msg && (msg.text != null ? msg.text : msg.content)) || '')),
     notice: (t) => said.push(String(t)),
@@ -85,7 +85,7 @@ test('create makes a team and records it as the lead\'s', async () => {
     assert.equal(coreMod.leadTeam(), 'demo', 'the lead knows which team it is on');
 
     // A member added with `/team add` is a MEMBER, never the lead. `leadOf` keeps answering with the
-    // user's own alias, because the person typing is the one in charge — that is what makes "report to
+    // user's own alias, because the person typing is the one in charge, that is what makes "report to
     // the lead" resolve to a real recipient instead of to the member itself.
     await h.run('add alice model-a');
     assert.match(teamMod.readRoster('demo'), /alice/);

@@ -5,13 +5,13 @@
 // Two absent gestures, both of which an editor is expected to have.
 //
 // Ctrl+A: Ctrl+X, Ctrl+C and Ctrl+V all operated on a composer selection that no keyboard gesture could
-// create — the only way to select text was to drag with the mouse. `c-a` was already taken INSIDE an
+// create, the only way to select text was to drag with the mouse. `c-a` was already taken INSIDE an
 // approval dialog ("approve for the rest of the session"), so the new binding has to stand down while a
 // dialog is open.
 //
 // Ctrl+click on a paste chip: a `[paste #1 +12 lines]` marker stands in for content the user cannot see,
-// and the only way to read it back was to delete the chip. The expansion is a DISPLAY change —
-// `expandPastes` runs at submit either way — so what is sent is identical, which is the property that
+// and the only way to read it back was to delete the chip. The expansion is a DISPLAY change
+// `expandPastes` runs at submit either way, so what is sent is identical, which is the property that
 // makes the gesture safe to add.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -103,7 +103,7 @@ test('what is SENT is identical before and after expanding', () => {
 });
 
 test('a click on a marker with no stored paste is refused', () => {
-  // The map and the text can disagree — a session restored from disk, say. Refusing beats replacing the
+  // The map and the text can disagree, a session restored from disk, say. Refusing beats replacing the
   // chip with nothing.
   const s = { input: INPUT, caret: 0, pastes: new Map(), pasteCounter: 1 };
   assert.equal(expandPasteMarkerAt(s, CHIP_AT), false);
@@ -141,7 +141,7 @@ test('the mouse token carries Ctrl from the SGR button bits', () => {
 // ---------------------------------------------------------------------------
 
 test('the chip under the pointer is drawn differently', () => {
-  // Without this the chip looks like ordinary text and the gesture is undiscoverable — nothing says it
+  // Without this the chip looks like ordinary text and the gesture is undiscoverable, nothing says it
   // can be clicked at all, let alone with Ctrl.
   const chip = pasteMarker(1, 4);
   const row = `> please look at ${chip} then`;
@@ -156,13 +156,13 @@ test('the chip under the pointer is drawn differently', () => {
 });
 
 test('the hovered chip keeps its background', () => {
-  // `C.hover` is a FOREGROUND (bold + bright), not a background, so it goes alongside the chip's own
-  // `selBg` rather than replacing it — the two would otherwise fight and the chip would lose its chip-ness.
+  // `C.hover` is a FOREGROUND, bold + bright, not a background, so it goes alongside the chip's own
+  // `selBg` rather than replacing it, the two would otherwise fight and the chip would lose its chip-ness.
   const chip = pasteMarker(1, 4);
   const hover = highlightPasteMarkers(`> ${chip}`, 1);
   // The colour may be 256-colour (`48;5;n`) or truecolor (`48;2;r;g;b`) depending on the theme, so the pattern
   // takes either form. Pinning it to 256 colours made this fail on every truecolor theme while the behaviour was
-  // correct — the chip kept its background exactly as intended.
+  // correct, the chip kept its background exactly as intended.
   assert.match(hover, /48;(?:5;\d+|2;\d+;\d+;\d+)m/, 'the selection background is still there');
   assert.match(hover, /\[49m/, 'and closed with a background reset, not a full reset');
 });

@@ -8,7 +8,7 @@
 // stream kept arriving into a transcript the UI had already settled.
 //
 // The behaviour lives in a closure (`runShellCommand`), so the invariant is asserted at the source level, on the
-// exact statements this function makes — their indentation included, because that is what tells a guarded raise
+// exact statements this function makes, their indentation included, because that is what tells a guarded raise
 // from an unconditional one.
 import assert from 'node:assert/strict';
 import test from 'node:test';

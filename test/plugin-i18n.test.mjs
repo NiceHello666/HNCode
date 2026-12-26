@@ -3,7 +3,7 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // A plugin writes its own command descriptions, panel titles and notices, so hncode cannot
-// translate them — it has never seen the strings. Without a way to hand over the translations, a
+// translate them, it has never seen the strings. Without a way to hand over the translations, a
 // plugin's UI reads in whatever language its author wrote and stays there.
 //
 // Two properties matter and both fail quietly:

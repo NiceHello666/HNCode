@@ -4,7 +4,7 @@
 // TUI was dropping the head of every streamed delta: the buffer was right, the wiring
 // was not. `pushText` / `pushReasoning` return the characters the pacing controller says
 // are due at that instant and take them off the queue as they hand them over, so a caller
-// that ignores the return value loses them — measurably the first 32 characters of a
+// that ignores the return value loses them, measurably the first 32 characters of a
 // coalesced reply, prose and `<|plan|>` tag included, which left Plan mode with no plan.
 //
 // Only a run of the real TUI can catch that, so the check lives in

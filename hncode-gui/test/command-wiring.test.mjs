@@ -1,7 +1,7 @@
 // Every command the palette offers must actually have a branch, and every branch must be
 // offered. Half-landed commits broke this once already: `notice` was wired into the runner's
 // signature while the `case 'compact':` body that used it was never written, so the command was
-// listed and did nothing — and the commit message claimed otherwise.
+// listed and did nothing, and the commit message claimed otherwise.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -42,7 +42,7 @@ test('every branch is listed', () => {
 test('every name the runner destructures resolves in the renderer', () => {
   // `notice` was passed as a bare identifier that did not exist: the runner called it and
   // threw a ReferenceError the moment /compact ran. Passing a name is not the same as having
-  // one — and an alias (`notice: showContextNotice`) is satisfied by the VALUE it names.
+  // one, and an alias (`notice: showContextNotice`) is satisfied by the VALUE it names.
   //
   // Plain substring searches rather than a RegExp: `$` is special in a pattern AND in a
   // replacement string, and a guard that silently matches nothing is worse than none.

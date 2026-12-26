@@ -105,7 +105,7 @@ export function parseClass(src) {
             const open = rest.endsWith('{');
             let name = open ? rest.slice(0, -1).trim() : rest;
             // `class A["Label"]` (mermaid ≥10.1): the label titles the box, the id
-            // keys relations. Peel it before the space test — labels carry spaces.
+            // keys relations. Peel it before the space test: labels carry spaces.
             let label = null;
             const labeled = /^(\S+?)\[(.+)\](:::\S+)?$/.exec(name);
             if (labeled) {
@@ -133,7 +133,7 @@ export function parseClass(src) {
                 if (idx !== null && label !== null) {
                     const node = graph.nodes[idx];
                     node.label = label;
-                    // The name is the last title line (an annotation may precede it).
+                    // The name is the last title line, an annotation may precede it.
                     const title = node.sections?.[0];
                     if (title)
                         title[title.length - 1] = label;
@@ -264,7 +264,7 @@ function parseClassRelation(st) {
         cardTo: cardTo === '' ? undefined : cardTo,
     };
 }
-/** `Class "1"` — a quoted cardinality trailing the left-hand name. */
+/** `Class "1"`, a quoted cardinality trailing the left-hand name. */
 function stripCardinalitySuffix(s) {
     const t = s.trimEnd();
     if (t.endsWith('"')) {
@@ -275,7 +275,7 @@ function stripCardinalitySuffix(s) {
     }
     return [t, ''];
 }
-/** `"0..*" Class` — a quoted cardinality leading the right-hand name. */
+/** `"0..*" Class`, a quoted cardinality leading the right-hand name. */
 function stripCardinalityPrefix(s) {
     const t = s.trimStart();
     if (t.startsWith('"')) {

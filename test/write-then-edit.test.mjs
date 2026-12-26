@@ -3,7 +3,7 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // Write now returns the file it wrote and records a read-pool snapshot, so the model does not have to Read a file
-// it just produced. Edit checks that snapshot for staleness — it compares its own hash of the file against the one
+// it just produced. Edit checks that snapshot for staleness, it compares its own hash of the file against the one
 // recorded. The first version of this used a different digest (sha256 hex) than the Read tool (FNV-1a, base36), so
 // every snapshot written here looked like a DIFFERENT file and the follow-up edit was refused as stale against
 // content it had itself just written. That is a failure mode which only shows up when the two are used in sequence,

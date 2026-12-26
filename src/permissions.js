@@ -1,4 +1,4 @@
-// Permission rules — standing allow / ask / deny decisions, mirroring Claude Code's
+// Permission rules: standing allow / ask / deny decisions, mirroring Claude Code's
 // `permissions` block in settings.
 //
 // Why this exists: without it, "always allow npm test" has no home. The user answers
@@ -11,13 +11,13 @@
 import { splitSegments } from './shell-safety.js';
 
 // Rule syntax (a subset of Claude Code's, chosen to stay readable):
-//   Bash                 — every Bash call
-//   Bash(npm run test)   — that exact command
-//   Bash(npm run test *) — a command starting with `npm run test `
-//   Bash(git push *)     — same idea, for a command with arguments
-//   Read(./src/**)       — a tool whose `path` / `file_path` argument matches the glob
-//   Write(./dist/**)     — same, for the path-taking tools
-//   Edit                 — the tool, whatever its arguments
+//   Bash: every Bash call
+//   Bash(npm run test): that exact command
+//   Bash(npm run test *): a command starting with `npm run test `
+//   Bash(git push *): same idea, for a command with arguments
+//   Read(./src/**): a tool whose `path` / `file_path` argument matches the glob
+//   Write(./dist/**): same, for the path-taking tools
+//   Edit: the tool, whatever its arguments
 // An empty argument list means "any call of this tool".
 //
 // Precedence is deny > ask > allow, and it is checked before every other mode rule:
@@ -35,7 +35,7 @@ const PATH_ARGS = {
 };
 
 /** Strip a trailing `# …` comment. ` #` (whitespace before the hash) is the
- *  delimiter, so a `#` inside an argument — `Bash(echo a#b)` — is left alone. */
+ *  delimiter, so a `#` inside an argument: `Bash(echo a#b)`: is left alone. */
 export function stripRuleComment(text) {
   const m = /(^|\s)#/.exec(String(text == null ? '' : text));
   return m ? String(text).slice(0, m.index + m[1].length).trim() : String(text == null ? '' : text).trim();
@@ -45,7 +45,7 @@ export function stripRuleComment(text) {
 export function parseRule(rule) {
   // The comment is stripped FIRST. Without this a rule carrying `# match: …`
   // examples parsed as null (the text no longer ends with `)`) and the rule
-  // silently stopped matching anything — so annotating a rule broke it.
+  // silently stopped matching anything: so annotating a rule broke it.
   const text = stripRuleComment(rule);
   if (!text) return null;
   const open = text.indexOf('(');
@@ -83,13 +83,13 @@ export function ruleMatches(parsed, toolName, args) {
   //
   // A prefix rule applies to EVERY segment, not just the line as a whole. Comparing
   // the whole string made `Bash(npm test *)` allow `npm test && rm -rf /build`,
-  // because the line does start with the prefix — the second command was never
+  // because the line does start with the prefix: the second command was never
   // looked at. `splitSegments` is the same splitter the destructive-command check
   // uses, so `;`, `|`, `&`, `&&` and `||` all separate here too.
   if (toolName === 'Bash') {
     // A rule compares WORDS, so runs of whitespace collapse before comparing. Shell words are
     // separated by one or more blanks and the count means nothing, so `git  status` and
-    // `git status` are the same command — but a raw string comparison treated them as different
+    // `git status` are the same command: but a raw string comparison treated them as different
     // and silently skipped a rule the user had written, which is the "it still prompts even
     // though I allowed it" report.
     const squash = (s) => String(s).replace(/\s+/g, ' ').trim();
@@ -121,7 +121,7 @@ export function ruleMatches(parsed, toolName, args) {
   return false;
 }
 
-// The decision for one call: 'deny' | 'ask' | 'allow' | null (no rule matched).
+// The decision for one call: 'deny' | 'ask' | 'allow' | null, no rule matched.
 export function decideFromRules(rules, toolName, args) {
   const list = rules || {};
   const test = (key) => {
@@ -169,7 +169,7 @@ export function describeRules(rules) {
 // line-based config format does not have to change.
 //
 // Several examples are separated by `|`. An example is the ARGUMENT the rule
-// describes — the command for Bash, the path for a file tool — so no quoting is
+// describes: the command for Bash, the path for a file tool: so no quoting is
 // needed for the common case.
 
 /** Split one rule line into `{ rule, match, not_match }`. */

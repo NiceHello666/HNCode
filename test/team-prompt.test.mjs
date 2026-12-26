@@ -5,12 +5,12 @@
 // Three faults in the same place, all of which showed up as "the team doesn't work".
 //
 //   1. THE LEAD WAS TOLD TO ASK ITSELF FOR WORK. The first message ended with
-//      `ask the lead for work: SendMessage with to="team-lead"` — sent to the lead itself, whose
+//      `ask the lead for work: SendMessage with to="team-lead"`, sent to the lead itself, whose
 //      roster name is its own. It complied, got no assignment, and stayed idle. The user saw a
 //      lead that never replies.
 //
 //   2. THE ROSTER WAS PASTED INTO THE CONVERSATION. It cost tokens every round, went stale when a
-//      member joined or left, and — worst — the lead read its own name in that list and concluded
+//      member joined or left, and, worst, the lead read its own name in that list and concluded
 //      it was not the lead, then reported the contradiction back to the user.
 //
 //   3. A MEMBER WAS TOLD "You are X, a teammate on the team Y" as a fact, with the member list
@@ -18,7 +18,7 @@
 //      belong in the system prompt, which is rebuilt each request.
 //
 //   4. THE USER'S OWN MESSAGE GOT NO ANSWER. The rules covered finishing, being blocked and
-//      asking for work — none of which is "the person said hello to you". A teammate that answered
+//      asking for work, none of which is "the person said hello to you". A teammate that answered
 //      only under those conditions treated a direct message as nothing to reply to, so a lead
 //      that was perfectly alive looked dead. Answering `team-lead` is now stated as its own case.
 import assert from 'node:assert/strict';
@@ -132,7 +132,7 @@ test('a member is told who its lead is, by name', () => {
 
 test('the roster in the system prompt is recomputed, not frozen', () => {
   // A member that leaves must disappear from the next request. The system prompt is built per
-  // call, so this holds by construction — asserted so a future cache cannot break it silently.
+  // call, so this holds by construction, asserted so a future cache cannot break it silently.
   const before = teammateSystemPrompt(team, lead);
   assert.match(before, /2 — general/);
 
@@ -167,7 +167,7 @@ test('the runner builds the system prompt from the live roster', () => {
 // ---------------------------------------------------------------------------
 
 test('a teammate is told to answer the person, by the name their messages carry', () => {
-  // The report was "the lead never replies". The lead WAS alive and DID read the message — its
+  // The report was "the lead never replies". The lead WAS alive and DID read the message, its
   // rules covered finishing, being blocked and asking for work, none of which is "the user said
   // hello". So it treated a direct message as nothing to answer.
   const sys = teammateSystemPrompt(team, lead);

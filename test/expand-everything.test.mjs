@@ -2,13 +2,13 @@
 //
 // WHY THIS FILE EXISTS
 // --------------------
-// Every collapsible block in `messageLines` keeps a preview and a "… ctrl+o to expand" hint — except one
+// Every collapsible block in `messageLines` keeps a preview and a "… ctrl+o to expand" hint, except one
 // did not honour the key at all. The Write block hard-coded `MAX = 20` and never read `expanded`, so a
 // 500-line file could only ever show its first twenty lines: the summary said "… 480 more lines" and
 // there was no key that would reveal them. The hint pointed at a gesture that did nothing for that block.
 //
-// The test is written as a TABLE over block kinds and asserts one property — expanded renders strictly
-// more rows than collapsed — because that is the property that was missing. A per-block test written only
+// The test is written as a TABLE over block kinds and asserts one property, expanded renders strictly
+// more rows than collapsed, because that is the property that was missing. A per-block test written only
 // for the blocks that already worked would have passed while Write stayed broken.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -70,7 +70,7 @@ test('a Write preview is a preview, not the whole file', () => {
 
 test('an expanded block says nothing about pressing Ctrl+O', () => {
   // The hint is only meaningful while collapsed. Leaving it up tells the user to press a key that
-  // changes nothing — which is how the Write block's silent cap stayed invisible.
+  // changes nothing, which is how the Write block's silent cap stayed invisible.
   const strip = (s) => String(s).replace(/\x1b\[[0-9;]*m/g, '');
   const render = (msg, expanded) => renderChatLines({
     chat: [msg], cwd: 'D:/x', cfg: { shimmerEdge: 'cosine' },

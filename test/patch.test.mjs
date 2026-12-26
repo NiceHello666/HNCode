@@ -2,12 +2,12 @@
 //
 // patch.js lets a plugin wrap any function or class method in hncode's own source
 // by rewriting that module as it loads. Two things must hold:
-//   * the RUNTIME contract — before/after/around compose in a well-defined order,
+//   * the RUNTIME contract, before/after/around compose in a well-defined order
 //     async results are awaited, and `this` is preserved for methods;
-//   * the REWRITE contract — a patched module still runs, the original body is
+//   * the REWRITE contract, a patched module still runs, the original body is
 //     untouched, and only targeted files are rewritten.
 //
-// The rewrite is deliberately source-level (a footer that reassigns the symbol)
+// The rewrite is deliberately source-level, a footer that reassigns the symbol
 // rather than an AST transform, so the tests assert on that shape: the declaration
 // is left byte-identical and the footer does the work.
 
@@ -171,7 +171,7 @@ test('only files with a registered target are rewritten', () => {
 
 test('a target on a file whose source has no such symbol still yields a footer', () => {
   // The footer's try/catch means a missing symbol is a load-time warning, not a
-  // crash — the plugin loaded, its target just did not exist.
+  // crash, the plugin loaded, its target just did not exist.
   addPatch('demo.js#missing', { before: () => {} });
   const out = rewriteSource('demo.js', 'export function present() {}\n');
   assert.ok(out.includes('hncode:patch-footer'));

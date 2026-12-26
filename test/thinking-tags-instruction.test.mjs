@@ -2,8 +2,8 @@
 //
 // WHY THIS MATTERS
 // ----------------
-// A model with its OWN reasoning channel — Anthropic's `thinking`, OpenAI's and DeepSeek's
-// `reasoning_content` — reports its reasoning through the API, and hncode renders that as
+// A model with its OWN reasoning channel, Anthropic's `thinking`, OpenAI's and DeepSeek's
+// `reasoning_content`, reports its reasoning through the API, and hncode renders that as
 // the thinking block. Telling such a model to ALSO wrap its reasoning in
 // `<|thinking|>…<|/thinking|>` asks for the same reasoning twice: once in the channel, and
 // once as literal text in the answer, which then shows up duplicated on screen or left in

@@ -2,7 +2,7 @@
 //
 // WHY THESE ASSERTIONS
 // --------------------
-// Almost every file in this repo is CRLF, and a `\r` is a REAL CHARACTER to a regex — so a
+// Almost every file in this repo is CRLF, and a `\r` is a REAL CHARACTER to a regex, so a
 // tool that splits on '\n' alone treats the line as ending "\r" and every end-anchored
 // pattern silently stops matching. That is not cosmetic: it is a search reporting "No
 // matches found" for a line the user can see on screen.
@@ -15,13 +15,13 @@
 //     pattern "^const beta"  -> matched        (the start is fine)
 //     every returned row     -> carried a stray "\r"
 //
-// A second, larger bug was found while writing this file: `truncateBuf` — which caps a tool
-// RESULT at 128 KB — was applied to the HAYSTACK. On this repo it cut src/tui.js (878 KB)
+// A second, larger bug was found while writing this file: `truncateBuf`, which caps a tool
+// RESULT at 128 KB, was applied to the HAYSTACK. On this repo it cut src/tui.js (878 KB)
 // to its first 15%, so anything later in the file reported "No matches found". Both are
 // covered below.
 //
 // The Edit tool's line-range mode is tested here too, because the same `\r` could make it
-// count or splice lines wrongly — a tool that damages a CRLF file would be far worse than
+// count or splice lines wrongly, a tool that damages a CRLF file would be far worse than
 // one that merely finds nothing.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -182,7 +182,7 @@ test('line-range edit replaces exactly the range and keeps CRLF', async () => {
 
   const res = await edit.execute({ path: 'x.js', start_line: 3, end_line: 4, new_string: 'REPLACED' }, ctx(dir, 'crlf-range'));
   // The result IS the post-edit excerpt (read-after-edit, the no-second-Read path), not a sentence
-  // about it — so the assertion reads the file's own lines off the returned text.
+  // about it, so the assertion reads the file's own lines off the returned text.
   const out = String(res);
   assert.match(out, /\b3\tREPLACED\b/, `the replaced line appears at its number: ${JSON.stringify(out.slice(0, 120))}`);
   assert.ok(!out.includes('line3') && !out.includes('line4'), 'the old lines are gone from the excerpt');
@@ -207,7 +207,7 @@ test('an edit replacing a range with several lines keeps CRLF on every new line'
 
 test('a string-replace edit works on a CRLF file', async () => {
   // Read normalises CRLF to LF, so a model builds its old_string with LF while the bytes on
-  // disk are CRLF — the tool has to match across that difference.
+  // disk are CRLF, the tool has to match across that difference.
   const dir = path.join(tmp, 'edit-string');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, 'x.js');
@@ -225,7 +225,7 @@ test('read normalises CRLF, and line numbers match the raw file', async () => {
   const dir = twinDir('read');
   const out = String(await read.execute({ path: 'crlf.js', start_line: 1, end_line: 3 }, ctx(dir)));
   assert.ok(!out.includes('\r'), 'the read output has no carriage returns');
-  // The format is `N\tcontent` with a REAL tab — that is what the model is shown.
+  // The format is `N\tcontent` with a REAL tab, that is what the model is shown.
   assert.match(out, /1\tconst alpha = 1;/);
   assert.match(out, /2\tconst beta = 2;/);
   assert.match(out, /3\tconst gamma = 3;/);

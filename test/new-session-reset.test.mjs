@@ -1,12 +1,12 @@
 // `/new` reuses the session OBJECT instead of allocating a fresh one, so every field it
-// forgets to clear is carried into the new conversation — and persisted, because
+// forgets to clear is carried into the new conversation, and persisted, because
 // saveSession writes the whole object. `shellHistory` was one of those: the `!command`
 // rows of the PREVIOUS session reappeared in a session the user had just started, and
 // again after the next `--continue`.
 //
 // The first test pins WHY it is visible at all (a message-less session still renders an
 // inherited shell entry); the second pins the fix. `case 'new'` builds its handlers
-// inside a closure, so the field reset is asserted at the source level — the same
+// inside a closure, so the field reset is asserted at the source level, the same
 // technique `picker-hints.test.mjs` and `stream-wiring.test.mjs` use.
 
 import test from 'node:test';
@@ -20,7 +20,7 @@ const src = fs.readFileSync(TUI, 'utf8');
 
 test('a message-less session still renders an inherited shell entry', () => {
   // This is what made the leak visible. `shellHistory` lives outside `messages`, and an
-  // entry anchored at 0 — a `!command` run before the first message — is emitted even
+  // entry anchored at 0, a `!command` run before the first message, is emitted even
   // when the session has said nothing, because the tail emit is `emitShells(0)`.
   const leaked = {
     messages: [],

@@ -5,7 +5,7 @@
 // A tree view fails in ways a flat list cannot, and all of them look fine in a screenshot:
 //
 //   * the gutter (`│  ` vs `   `) is what tells the eye WHICH parent a row belongs to, and
-//     getting it wrong reparents rows visually — a file appears to be inside the directory
+//     getting it wrong reparents rows visually, a file appears to be inside the directory
 //     above it;
 //   * "directories first" is what makes the structure readable at all; a mixed sort buries
 //     them and the tree reads as a flat list with indentation;
@@ -120,7 +120,7 @@ test('depth increases with nesting', () => {
 
 test('the gutter keeps a row attached to its own parent', () => {
   // The failure this pins: `src` is followed by `test`, so every row under `src` must be
-  // prefixed with a vertical bar — that is what the eye follows back up. A row under the
+  // prefixed with a vertical bar, that is what the eye follows back up. A row under the
   // LAST root entry gets spaces instead, because there is nothing below it to connect to.
   const root = tree();
   const rows = visibleRows(root, new Set(['src']));
@@ -138,7 +138,7 @@ test('the gutter keeps a row attached to its own parent', () => {
 test('the gutters of the LAST root directory are spaces', () => {
   // Directories sort first, so a directory is the final root entry only when EVERY root
   // child is a directory. Then nothing follows it, and a row under it gets spaces rather
-  // than a bar — there is no sibling below to connect to.
+  // than a bar, there is no sibling below to connect to.
   const root = buildTree(['/w/alpha/a.js', '/w/test/x.js'], '/w');
   const rows = visibleRows(root, new Set(['test']));
   const x = rows.find((r) => r.node.name === 'x.js');

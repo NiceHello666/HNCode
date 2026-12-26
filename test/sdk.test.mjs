@@ -6,7 +6,7 @@
 // separate drifts were found by hand while writing this file:
 //
 //   * `api.log` / `info` / `warn` / `error` were declared as four members, while the host
-//     exposes ONE callable object — so `api.info(...)` was `undefined` and a plugin
+//     exposes ONE callable object, so `api.info(...)` was `undefined` and a plugin
 //     following the docs crashed on its first log line;
 //   * six introspection getters (`tools`, `commands`, `hooks`, `config`, `plugins`) were
 //     on the host and absent from the types, so `api.tools` did not complete;
@@ -163,7 +163,7 @@ test('the generated target list is non-empty and names real files', () => {
 
 test('every target is one the patch loader can address', () => {
   // The loader rewrites src/<file>.js only, so a target naming a nested path
-  // (src/tools/x.js) or a bad shape could never be applied — it would be advertised and
+  // (src/tools/x.js) or a bad shape could never be applied, it would be advertised and
   // then silently skipped.
   assert.ok(isPatchTarget(PATCH_TARGETS[0]), 'membership works for a real target');
   assert.equal(isPatchTarget('nope.js#nope'), false);
@@ -219,7 +219,7 @@ test('parsePatchTarget splits both target shapes and rejects the rest', () => {
     { file: 'llm.js', base: 'LLM', method: 'requestText', id: 'llm.js#LLM.requestText' });
   assert.deepEqual(SDK.parsePatchTarget('git.js#commit'),
     { file: 'git.js', base: 'commit', method: null, id: 'git.js#commit' });
-  // The parser is PERMISSIVE about the file part — it is the LOADER that only reaches
+  // The parser is PERMISSIVE about the file part, it is the LOADER that only reaches
   // src/*.js (see src/patch.js). Asserting a rejection here would be asserting something
   // the function never did; the nesting rule is checked above, on the generated list.
   assert.deepEqual(SDK.parsePatchTarget('a/b.js#x'),

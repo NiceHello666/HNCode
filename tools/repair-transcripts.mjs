@@ -6,7 +6,7 @@
 //     S = C[:L1] + C[:L2] + ... + C[:Ln],      L1 < L2 < ... < Ln = |C|
 //
 // where C is the real reasoning and the LAST block is C itself. One session reached
-// 533 MB this way — past the point where `JSON.stringify` throws, so it could no longer
+// 533 MB this way, past the point where `JSON.stringify` throws, so it could no longer
 // be saved at all.
 //
 // The tower is invertible. At a block boundary `o` the next block begins with the same
@@ -41,8 +41,8 @@ const AMBIGUITY_WINDOW = 64;
 
 // THE GUARD THAT SEPARATES THE BUG FROM MERE REPETITION.
 //
-// A tower is not proof of the amplifier. Any PERIODIC text is also a tower — every prefix
-// of it is a prefix of its tail — so the walk tiles it, the rebuild succeeds, and a naive
+// A tower is not proof of the amplifier. Any PERIODIC text is also a tower, every prefix
+// of it is a prefix of its tail, so the walk tiles it, the rebuild succeeds, and a naive
 // recovery hands back one period as "the reasoning", deleting the rest of a real answer
 // from a model that repeated itself. That is not hypothetical: a stuck model emits long
 // repeated runs, and measurement shows repetition alone reaches a 216x factor, past any
@@ -50,7 +50,7 @@ const AMBIGUITY_WINDOW = 64;
 //
 // The SHAPE of the growth can. The bug appends the running total once per streamed chunk,
 // and chunks are irregular, so successive block lengths differ by a stream of SMALL,
-// VARYING increments — 14 to 35 distinct step sizes in the entries measured. Periodic text
+// VARYING increments, 14 to 35 distinct step sizes in the entries measured. Periodic text
 // steps by exactly one period every time, giving 1 or 2 distinct values however long it
 // gets. Requiring both a real growth rate and several distinct steps accepts every genuine
 // entry (the smallest worthwhile one had 4) and rejects every repetitive one.

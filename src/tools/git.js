@@ -1,4 +1,4 @@
-// Git tool — structured access to the operations a coding agent performs
+// Git tool: structured access to the operations a coding agent performs
 // constantly, so it does not have to hand-write shell pipelines for status,
 // staging, committing, branching and worktrees.
 //
@@ -72,7 +72,7 @@ Use this instead of writing \`git\` shell pipelines. Destructive resets are not 
         // paths after --
         const paths = Array.isArray(args.paths) ? args.paths.filter(Boolean) : [];
         // ASYNC, with the turn's signal: a `git diff` on a large repository is slow enough that a
-        // synchronous call would freeze the TUI — and with the event loop held, Esc could not even
+        // synchronous call would freeze the TUI: and with the event loop held, Esc could not even
         // be read, let alone interrupt it.
         const statR = await git.runGitAsync(a.concat(paths.length ? ['--', ...paths] : []), cwd, { signal: ctx && ctx.signal });
         if (!statR.ok) return `Error: ${statR.stderr.trim() || statR.error}`;
@@ -106,7 +106,7 @@ Use this instead of writing \`git\` shell pipelines. Destructive resets are not 
       case 'commit': {
         const message = String(args.message || '').trim();
         if (!message) return 'Error: `message` is required for a commit.';
-        // Stage everything when the index is empty — "commit my changes" is the
+        // Stage everything when the index is empty: "commit my changes" is the
         // common request and an empty-index commit is almost never intended.
         let autoStaged = false;
         if (!git.hasStagedChanges(cwd)) {

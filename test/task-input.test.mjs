@@ -2,7 +2,7 @@
 //
 // WHY THIS FILE EXISTS
 // --------------------
-// A background command's stdin is /dev/null by design — leaving it as an open pipe made `cat` and
+// A background command's stdin is /dev/null by design, leaving it as an open pipe made `cat` and
 // `npm init` block until the timeout. That decision also meant a command that WANTS input could never be
 // given any: a REPL, a prompt-driven generator, a server reading commands.
 //
@@ -10,7 +10,7 @@
 //
 //   1. `Bash {interactive: true}` must open a stdin pipe (it was `ignore`).
 //   2. The tool must be able to reach that pipe from a task id alone.
-//   3. The task must NOT be detached — measured on Windows, `detached: true` with piped stdout returns
+//   3. The task must NOT be detached, measured on Windows, `detached: true` with piped stdout returns
 //      exit 0 and NO output at all, so an interactive run would be deaf and mute.
 //
 // The tests below drive a real child process. Nothing is mocked: the pipe is the process's own stdin.
@@ -32,7 +32,7 @@ const ctx = { tasks: {}, cwd: process.cwd(), workspace: process.cwd() };
  * Start a child that echoes each stdin line, and exits on "quit".
  *
  * Plain `data` handlers rather than `readline`: the child runs inside PowerShell, and a throw there
- * (a missing module, a path quirk) means it exits with no output at all — which looks exactly like the
+ * (a missing module, a path quirk) means it exits with no output at all, which looks exactly like the
  * pipe being broken. Fewer moving parts keeps a failure pointing at the tool.
  */
 function startEcho() {
@@ -149,7 +149,7 @@ test('a finished task is refused rather than silently accepted', async () => {
 
 test('an interactive task is NOT detached', () => {
   // Measured: `detached: true` with piped stdout returns exit 0 and no output on Windows, so an
-  // interactive run would be deaf and mute. The source is pinned because the failure is invisible —
+  // interactive run would be deaf and mute. The source is pinned because the failure is invisible
   // the command "succeeds" and prints nothing.
   const src = fs.readFileSync(path.resolve('src/agent.js'), 'utf8') && fs.readFileSync(path.resolve('src/tools/bash.js'), 'utf8');
   // The guard got STRONGER: Windows never detaches now, because a detached process there returns exit 0 and no
@@ -171,7 +171,7 @@ test.after(async () => {
   // Let each child go before removing the directory.
   //
   // The write is PROBED, not attempted blind: a task whose process has already exited has a closed
-  // stream, and writing to it emits an 'error' event — an unhandled one fails the whole run even though
+  // stream, and writing to it emits an 'error' event, an unhandled one fails the whole run even though
   // every test passed. `writableEnded`/`destroyed` answer that without producing an event at all.
   for (const t of Object.values(ctx.tasks)) {
     const s = t.stdin;

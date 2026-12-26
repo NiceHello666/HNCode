@@ -29,7 +29,7 @@ test('the window handles every event the agent emits', () => {
   // tolerated, so a second such declaration is still caught.
   const ignore = new Set(['tool_stdin_waiting']);
   // `paused` / `resumed` / `pause_wait` are AGENT states the TUI draws; the window has no pause control
-  // yet, and an event that only names a state the window cannot show is tolerated here — the same rule
+  // yet, and an event that only names a state the window cannot show is tolerated here, the same rule
   // as the declaration above. `advisor_note` and `model_fallback` are the same shape: they name a
   // transcript row the window will gain when the feature lands there.
   const tolerate = new Set(['tool_stdin_waiting', 'paused', 'resumed', 'pause_wait', 'advisor_note', 'model_fallback']);

@@ -7,8 +7,8 @@
 // ---------------
 // `src/term-caps.js` has unit tests for the parser and the protocol, and they pass
 // whether or not the TUI does anything with the result. The whole value of asking the
-// terminal is in the WIRING — the synchronized-output wrapper, the Kitty keyboard
-// sequence, and the theme — so this runs the real startup against a SCRIPTED terminal
+// terminal is in the WIRING, the synchronized-output wrapper, the Kitty keyboard
+// sequence, and the theme, so this runs the real startup against a SCRIPTED terminal
 // and reads back what it wrote to stdout.
 //
 // ONE SCENARIO PER PROCESS, on purpose: `term-caps.js` holds the detected capabilities
@@ -17,7 +17,7 @@
 // once per scenario.
 //
 // A fake TTY here has to do one thing an ordinary fake does not: REPLY. The probe
-// writes `ESC]11;?` … `ESC[c` to stdout, and this answers on stdin — which is also how
+// writes `ESC]11;?` … `ESC[c` to stdout, and this answers on stdin, which is also how
 // the real replies arrive, on the same stream as keystrokes.
 
 import fs from 'node:fs';
@@ -34,7 +34,7 @@ const DARK_BG = '\x1b]11;rgb:0000/0a0a/1212\x07';
 const LIGHT_BG = '\x1b]11;rgb:ffff/ffff/ffff\x07';
 
 /** The byte sequence a theme uses for one colour role. Read AFTER the TUI has painted,
- *  by which point re-theming only affects this process's own reading — and it makes the
+ *  by which point re-theming only affects this process's own reading, and it makes the
  *  assertion independent of the colour depth the harness happens to run at (a non-TTY
  *  pipe negotiates 256 colours, where a truecolor literal never appears). */
 async function themeBytes(theme, role) {
@@ -87,7 +87,7 @@ const SCENARIOS = {
   },
   // The theme had to come from the background: the frame paints no background of its
   // own, so the dark theme's WHITE normal text would be invisible here. The BORDER is
-  // the observable — it is drawn on every frame, ordinary prose is not.
+  // the observable, it is drawn on every frame, ordinary prose is not.
   light: {
     replies: [LIGHT_BG, '\x1b[?3u', '\x1b[?2026;1$y', '\x1b[?62;22c'],
     expect(all, caps) {
@@ -145,7 +145,7 @@ let answered = false;
 const stdin = process.stdin;
 
 // A terminal faithful enough to read the final screen back: the frame painter addresses
-// single cells (a typed character is painted at its own column), so a flat strip of the
+// single cells, a typed character is painted at its own column, so a flat strip of the
 // ANSI stream separates `h` `e` `l` `l` `o` by cursor moves and misses the echo entirely.
 class Screen {
   constructor() {
@@ -248,7 +248,7 @@ if (process.env.HNCODE_CAPS_DUMP) {
 }
 // The composer echoes what was typed; the prompt glyph plus the text is the readback.
 // The cell painter addresses every changed cell at its own column, so the raw stream
-// separates the letters with cursor moves — read the reconstructed FINAL SCREEN instead.
+// separates the letters with cursor moves, read the reconstructed FINAL SCREEN instead.
 const typed = /h\s*e\s*l\s*l\s*o/.test(screen.text());
 
 let failures = 0;

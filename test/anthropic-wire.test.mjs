@@ -3,7 +3,7 @@
 // WHAT THESE GUARD
 // ----------------
 // Each of these produced a request the API rejects, so a session with thinking on could
-// not complete a single tool round-trip — and the failures looked like "the model refused"
+// not complete a single tool round-trip, and the failures looked like "the model refused"
 // rather than like a bug on this side.
 //
 //   1. `stream_options` is OpenAI-only. Sending it to Anthropic cost one 400 and one retry

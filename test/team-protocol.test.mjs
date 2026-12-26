@@ -4,8 +4,8 @@
 // --------------------
 // A team's traffic is not all prose. A task assignment names a task ID, a shutdown request carries a
 // correlation ID the reply must echo, and a permission request has to BLOCK the sender until a matching
-// answer arrives. None of that fits in free text, so every consumer was reduced to matching substrings —
-// "does this look like a shutdown?" — which works until someone writes the word in a sentence.
+// answer arrives. None of that fits in free text, so every consumer was reduced to matching substrings
+// "does this look like a shutdown?", which works until someone writes the word in a sentence.
 //
 // The permission chain is the one with teeth. Before it existed a teammate had two options: be allowed to
 // touch anything, or be unable to ask. Nothing carried "may I run this?" to the person who could answer.
@@ -111,7 +111,7 @@ test('a refusal reaches the member WITH its reason', async () => {
 });
 
 test('the response is CONSUMED, so the next request is not auto-approved', async () => {
-  // The defect this guards: a response left in the box answers every later request too — authorising a
+  // The defect this guards: a response left in the box answers every later request too, authorising a
   // call the person never saw.
   const first = perm.requestPermission({
     teamName: T, memberName: 'w1', leadName: 'team-lead',
@@ -128,7 +128,7 @@ test('the response is CONSUMED, so the next request is not auto-approved', async
 });
 
 test('a timeout says NOBODY ANSWERED, not "denied"', async () => {
-  // The model must be able to tell "the person said no" from "nobody was there" — they call for different
+  // The model must be able to tell "the person said no" from "nobody was there", they call for different
   // next steps.
   const res = await perm.requestPermission({
     teamName: T, memberName: 'w1', leadName: 'team-lead',
@@ -197,7 +197,7 @@ test('a tool preview prefers a result over the bare tool name', () => {
 // ---------------------------------------------------------------------------
 
 test('a view closes for a dead member but STAYS for a finished one', () => {
-  // Exiting on completion would slam the transcript shut at the moment it became worth reading — that is
+  // Exiting on completion would slam the transcript shut at the moment it became worth reading, that is
   // exactly when a person wants to see what the member did.
   assert.equal(panel.shouldAutoExit('killed'), true);
   assert.equal(panel.shouldAutoExit('failed'), true);
@@ -233,7 +233,7 @@ test('k / s / p / m are bound, and each carries what the caller needs', () => {
 
 test('p names every IDLE member and skips the lead', () => {
   // Pruning is the five-idle-teammates case: killing them one at a time is five round trips. The lead
-  // is never included — it is the roster entry that represents the person running the team.
+  // is never included, it is the roster entry that represents the person running the team.
   const T2 = 'prune';
   team.createTeam({ teamName: T2, leadSessionId: 's1', cwd: process.cwd() });
   team.addMember(T2, { name: 'idle1', agentType: 'general' });
@@ -262,7 +262,7 @@ test("a member's permission mode is stored on the roster", () => {
 
 test('Enter drills into a member, left goes back', () => {
   // Claude Code's TeamsDialog is two levels (`teammateList` → `teammateDetail`): the roster is for
-  // scanning many members, the detail is for one. A single flat screen cannot do both — the roster
+  // scanning many members, the detail is for one. A single flat screen cannot do both, the roster
   // wants its rows, the detail wants the space.
   const T2 = 'levels';
   team.createTeam({ teamName: T2, leadSessionId: 's1', cwd: process.cwd() });
@@ -299,7 +299,7 @@ test('Enter in the detail view starts a message instead of drilling again', () =
 });
 
 test('the detail view names the member, its mode and what it is doing', () => {
-  // What matters when looking at ONE member is what it runs as and what it has been saying — not the
+  // What matters when looking at ONE member is what it runs as and what it has been saying, not the
   // roster row it came from.
   const T2 = 'detailview';
   team.createTeam({ teamName: T2, leadSessionId: 's1', cwd: process.cwd() });

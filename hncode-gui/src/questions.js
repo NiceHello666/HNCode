@@ -2,7 +2,7 @@
 //
 // The tool blocks until `cfg.askQuestion` resolves with `{ [questionText]: label }`. This module
 // owns that dialog: one question at a time, its options as rows, and always a free-text field
-// because the tool's contract says the user gets one for free — it must not be one of the
+// because the tool's contract says the user gets one for free, it must not be one of the
 // model's option slots.
 //
 // A dismissal is an EMPTY MAP, never a vote for the first option: the tool's documentation is
@@ -131,7 +131,7 @@ export function createQuestionDialog({ t, $, onWaiting }) {
   }
 
   function dismiss() {
-    // An empty map, not a vote for the recommendation — see the header.
+    // An empty map, not a vote for the recommendation, see the header.
     session = session ? { ...session, answers: {} } : null;
     finish();
   }
@@ -153,7 +153,7 @@ export function createQuestionDialog({ t, $, onWaiting }) {
 
   /**
    * DISMISS WITHOUT ANSWERING. close (finish) submits whatever answers were picked, which is
-   * right for the Next button and wrong for a session switch — half an answer is still an
+   * right for the Next button and wrong for a session switch, half an answer is still an
    * answer the model never asked for. This drops the state and tells the CLI nothing.
    */
   function cancel() {

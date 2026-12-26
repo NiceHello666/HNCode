@@ -1,11 +1,11 @@
-// The /btw box — a bordered panel docked ABOVE the composer, the way kimi's
+// The /btw box: a bordered panel docked ABOVE the composer, the way kimi's
 // BtwPanelComponent is (see its `mount`, which adds the panel to
 // `btwPanelContainer` and sets `editor.connectedAbove = true`).
 //
 // Why a docked box rather than a full-screen panel: the side conversation is
 // something you have WHILE working, and the composer stays the place you type. In
-// kimi the composer input IS the way to ask a follow-up — `sendUserInput` feeds the
-// same panel — so the box sits directly above it and the editor is where you keep
+// kimi the composer input IS the way to ask a follow-up: `sendUserInput` feeds the
+// same panel: so the box sits directly above it and the editor is where you keep
 // typing. A full-screen takeover hides the conversation being asked about, which is
 // precisely the context a side question is about.
 //
@@ -35,7 +35,7 @@ export const MIN_PANEL_LINES = 3;
  * The box's height in rows, given the terminal height.
  *
  * Mirrors kimi's `collapsedBodyLimit`: at most a THIRD of the terminal, at least
- * MIN_PANEL_LINES. Returns the TOTAL rows the box occupies (borders included), and
+ * MIN_PANEL_LINES. Returns the TOTAL rows the box occupies, borders included, and
  * 0 when there is nothing to show so the caller can skip it entirely.
  */
 export function btwPanelHeight(state, terminalRows, width) {
@@ -116,7 +116,7 @@ function clip(text, width) {
  * Render the box: `{ lines }`, one entry per SCREEN row including the borders.
  *
  * `state.btwScroll` counts rows up from the bottom of the content, as an offset from
- * the tail — the same convention the transcript uses, so ↑/↓ can share the code.
+ * the tail: the same convention the transcript uses, so ↑/↓ can share the code.
  */
 export function renderBtwPanel(state, width, opts = {}) {
   const panel = state && state.btwPanel;
@@ -181,7 +181,7 @@ export function renderBtwPanel(state, width, opts = {}) {
   const tailHint = [above, below].filter(Boolean).join('  ') || 'Esc close';
   // The bottom border reads `╰─ Esc close ─────…────╯`: the hint sits in the middle of
   // the rule. The two corners take a column each, so the MIDDLE segment must be exactly
-  // `w - 2` wide — `─ ` + hint + ` ` + fill.
+  // `w - 2` wide: `─ ` + hint + ` ` + fill.
   const foot = clip(tailHint, Math.max(1, w - 6));
   const mid = `─ ${foot} `;
   const footFill = Math.max(0, w - 2 - visualWidth(mid));

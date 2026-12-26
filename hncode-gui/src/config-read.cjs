@@ -1,6 +1,6 @@
 // THE PARSER IS THE CLI's OWN. `toml.cjs` was a hand copy that never received the fix for the
 // triple-quote lookahead, so `model = ""` followed by a [table] made the whole config unreadable
-// here while the CLI read it fine — settings wrote what the terminal could not load.
+// here while the CLI read it fine, settings wrote what the terminal could not load.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -10,7 +10,7 @@ let cliToml = null;
 /**
  * Hand the CLI's TOML parser to this module.
  *
- * The window runs Electron 22, whose Node is 16 — `require()` of an ES module does not exist
+ * The window runs Electron 22, whose Node is 16, `require()` of an ES module does not exist
  * there, and a hand-written copy of the parser is what drifted from the CLI in the first place.
  * So the one module is loaded once at startup with `import()` and injected here; every helper
  * below stays synchronous.
@@ -31,7 +31,7 @@ function tomlMod() {
 /** Swallow only "the file is not there"; rethrow everything else. */
 function readConfigDocCatch(e) {
   const code = e && e.code;
-  // ENOENT/EACCES: no config, or one this process cannot read — an empty document is the right
+  // ENOENT/EACCES: no config, or one this process cannot read, an empty document is the right
   // answer and the caller decides what to do about it.
   if (code === 'ENOENT' || code === 'EACCES' || code === 'EISDIR') return;
   if (e && /toml module not preloaded/.test(String(e.message))) throw e;
@@ -101,7 +101,7 @@ function configPath() {
 }
 
 /**
- * Persist one root-level key. Root keys only — a provider's settings live under a [table]
+ * Persist one root-level key. Root keys only, a provider's settings live under a [table]
  * and a bare `key =` appended at the end would be attached to that table by TOML.
  */
 function setRootKey(text, key, value) {
@@ -109,7 +109,7 @@ function setRootKey(text, key, value) {
   // ROOT KEYS START AT COLUMN 0.
   //
   // `^\s*model\s*=` matched the `model = "…"` INSIDE a `[models."…"]` table as well, so writing the chosen
-  // model rewrote that provider's entry and left the file with no root `model` at all — the picker looked
+  // model rewrote that provider's entry and left the file with no root `model` at all, the picker looked
   // saved, and the next launch had no model. A root key is the one that is not indented, and a table header
   // ends the root section.
   const atRoot = (l) => !/^\s/.test(l);
@@ -143,7 +143,7 @@ function setRootKey(text, key, value) {
  * Write config.toml atomically.
  *
  * The CLI writes this file too, and a process that dies between open and close leaves a
- * truncated file — which the next start reads as "no config" and silently loses every
+ * truncated file, which the next start reads as "no config" and silently loses every
  * provider. A temp file plus a rename is the standard answer: rename is atomic on both
  * platforms this ships on, so a reader sees either the old file or the new one.
  */
@@ -278,7 +278,7 @@ async function saveProvider(root, { name, baseUrl, apiKey, protocol, renameFrom,
     // Remove first: on a rename the old table has to go, and on a plain edit addProvider
     // replaces the block in place anyway.
     if (renameFrom && renameFrom !== name) cfg.removeProvider(renameFrom);
-    // AN ERASE IS ITS OWN OPERATION. `addProvider` reads the EXISTING key back whenever it is not given one —
+    // AN ERASE IS ITS OWN OPERATION. `addProvider` reads the EXISTING key back whenever it is not given one
     // deliberately, because the window only ever sees a masked hint and an untouched field must not wipe a working
     // credential. So `api_key: ''` is treated as "not given". `removeProvider` would erase it and ALSO drop every
     // model entry the provider had, which is a much larger loss than the one asked for; `clearProviderKey` deletes
@@ -301,7 +301,7 @@ async function saveProvider(root, { name, baseUrl, apiKey, protocol, renameFrom,
       api_key: apiKey || undefined,
       protocol: protocol || undefined,
       // THE SOURCE IS PART OF THE ENTRY. `known` marks a provider that came from models.dev and
-      // `catalog` keeps the catalog id, so a renamed provider still maps back to its row — which
+      // `catalog` keeps the catalog id, so a renamed provider still maps back to its row, which
       // is what lets a later refresh re-pull that provider's models, limits and prices.
       known: known || undefined,
       catalog: catalog || undefined,

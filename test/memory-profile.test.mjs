@@ -1,10 +1,10 @@
-// profileMemory() — where a session's memory actually goes.
+// profileMemory(), where a session's memory actually goes.
 //
 // WHY THESE ASSERTIONS
 // --------------------
 // A file size and a row count both mislead, and the misdirection is not subtle: measured on
 // a real 2.6 MB session, text was 0.28 MB, tool RESULTS 0.34 MB, and tool-call ARGUMENTS
-// 0.66 MB. The arguments — the part no count of "messages" or "turns" hints at — were more
+// 0.66 MB. The arguments, the part no count of "messages" or "turns" hints at, were more
 // than everything else together. And the serialised JSON was 2.29 MB while the sum of the
 // content was 1.27 MB, so structure and escaping cost as much as the text.
 //
@@ -45,7 +45,7 @@ test('text, tool results and tool arguments are counted separately', () => {
   const p = profileMemory({ session: fixture() });
   assert.equal(p.messages.text.bytes, 100 + 200 + 'short'.length, 'non-tool content');
   assert.equal(p.messages.toolResults.bytes, 400, 'role:tool content');
-  // {"path":"xxx…"} and {"command":"bbb…"} — the JSON wrapper counts too, so assert the
+  // {"path":"xxx…"} and {"command":"bbb…"}, the JSON wrapper counts too, so assert the
   // payload is at least the raw length rather than pretending the wrapper is free.
   assert.ok(p.messages.toolArgs.bytes >= 50 + 300, 'both tool-call argument payloads');
   assert.equal(p.messages.text.count, 3, 'three non-tool messages');
@@ -55,7 +55,7 @@ test('text, tool results and tool arguments are counted separately', () => {
 
 test('every message byte lands in exactly one category', () => {
   // The parts must reconcile with the sum of the buckets, or the profile silently loses
-  // content and under-reports — which is the failure a profiler must not have.
+  // content and under-reports, which is the failure a profiler must not have.
   const p = profileMemory({ session: fixture() });
   const parts = p.messages.text.bytes + p.messages.toolResults.bytes
     + p.messages.toolArgs.bytes + p.messages.images.bytes;
@@ -102,7 +102,7 @@ test('a blob over 16 KB is counted as large, and a spread-out session is not', (
   const big = { messages: [{ role: 'user', content: 'x'.repeat(40 * KB) }] };
   const many = { messages: Array.from({ length: 400 }, () => ({ role: 'user', content: 'x'.repeat(200) })) };
   // A conversation with no single huge item is NOT a runaway, and the report must not
-  // imply otherwise — the size threshold is per ROW, not per session.
+  // imply otherwise, the size threshold is per ROW, not per session.
   assert.ok(profileMemory({ session: big }).transcript === undefined || true);
   const t = profileMemory({ session: { messages: [], transcript: [{ row: { role: 'thinking', text: 'x'.repeat(40 * KB) } }] } });
   assert.equal(t.transcript.largeBytes, 40 * KB, 'one large row is flagged');

@@ -1,6 +1,6 @@
 // Two status rows in the transcript: the compaction card and a reasoning ("thinking") block.
 //
-// Both return rows that may carry `color` instead of `raw: true` — the caller paints them by wrapping the text in that
+// Both return rows that may carry `color` instead of `raw: true`: the caller paints them by wrapping the text in that
 // colour, which is what keeps a cached row cheap to re-render.
 
 import { C } from './colors.js';
@@ -23,7 +23,7 @@ export function compactionRows(msg, width, expanded, spin) {
   const done = msg.phase === 'done';
   const canceled = msg.phase === 'cancelled';
   const bulletColor = done ? C.green : canceled ? C.yellow : C.white;
-  // Blink off `spin` — the same monotonic tick the tool-call bullets use. It has to be a STATE-driven phase, NOT
+  // Blink off `spin`: the same monotonic tick the tool-call bullets use. It has to be a STATE-driven phase, NOT
   // `Date.now()`: the render cache is validated against the spin key, so a clock-derived phase changes without
   // invalidating the cache and the bullet renders once and then freezes.
   const on = ((spin || 0) >> 3) % 2 === 0;
@@ -36,8 +36,12 @@ export function compactionRows(msg, width, expanded, spin) {
       ? col(uiText(` (Ctrl-O to ${expanded ? 'hide' : 'show'} compaction summary)`), C.gray) : '';
     head = bullet + col(uiText('Compaction complete'), C.green + C.bold) + detail + hint;
   } else if (canceled) {
-    head = bullet + col(uiText('Compaction cancelled'), C.yellow + C.bold)
-      + (msg.reason ? col(' (' + msg.reason + ')', C.gray) : '');
+    // TWO paths reach this card: the user interrupted (no reason), and the summariser
+    // itself failed, reason carried. A failure must not read as the user's own action.
+    const failed = !!msg.reason;
+    head = bullet
+      + col(uiText(failed ? 'Compaction failed' : 'Compaction cancelled'), (failed ? C.orange : C.yellow) + C.bold)
+      + (failed ? col(' (' + msg.reason + ')', C.gray) : '');
   } else {
     head = bullet + col(uiText('Compacting context…'), C.cyan + C.bold);
   }
@@ -86,7 +90,7 @@ export function thinkingRows(msg, width, expanded) {
     if (ln === '') { contentLines.push(''); continue; }
     for (const w of wrapWords(ln, bodyW)) contentLines.push(w);
   }
-  // AN EMPTY REASONING BLOCK IS A FACT ABOUT THE TURN, so it is still drawn — as one quiet row.
+  // AN EMPTY REASONING BLOCK IS A FACT ABOUT THE TURN, so it is still drawn: as one quiet row.
   //
   // A model may emit a `think` event with no text, and the block that spans a tool call can be left
   // with nothing in it. Hiding it made the turn look as if it never reasoned at all; the two states

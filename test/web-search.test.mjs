@@ -3,7 +3,7 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // This tool used to scrape Bing's HTML for `<li class="b_algo">` blocks. It did not fail loudly
-// when that stopped working — the request still returned 200 and the page still echoed the query
+// when that stopped working, the request still returned 200 and the page still echoed the query
 // in its `<title>`, so the parser happily returned the two or three unrelated entries it found
 // (`translate.google.cn`, `baike.baidu.com`). Five identical requests for one query produced five
 // different first results, none of them related to the query, and the model used them as facts.
@@ -54,7 +54,7 @@ test('results are read from the API payload', () => {
 });
 
 test('a result the model cannot open is dropped', () => {
-  // A result with no URL is not usable — it cannot be fetched or cited — so it must not be shown.
+  // A result with no URL is not usable, it cannot be fetched or cited, so it must not be shown.
   const out = parseSearchResults({
     results: [
       { title: 'no url', description: 'x' },

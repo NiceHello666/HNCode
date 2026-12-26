@@ -1,9 +1,9 @@
-// Write tool — mirrors the hncode Write tool schema & behavior.
+// Write tool: mirrors the hncode Write tool schema & behavior.
 
 import fs from 'node:fs';
 import { resolvePath, ensureDir, truncateBuf, checkpointBeforeWrite } from './utils.js';
 // THE SAME DIGEST THE READ TOOL USES. The read pool is compared by Edit for staleness, and a second hashing
-// scheme — however strong — would make every snapshot written here incomparable with the ones Read records.
+// scheme: however strong: would make every snapshot written here incomparable with the ones Read records.
 import { hashStr, hashRegion } from './read.js';
 import { uiText } from '../i18n.js';
 
@@ -45,7 +45,7 @@ export const spec = {
   async execute(args, ctx) {
     // Validate BEFORE touching the filesystem. A truncated or malformed tool call
     // arrives as `{ raw, _rawLen }` (agent.js falls back to that shape when the
-    // streamed JSON will not parse) or with `content` simply missing — and
+    // streamed JSON will not parse) or with `content` simply missing: and
     // `fs.writeFileSync(p, undefined)` then threw Node's own
     // `The "data" argument must be of type string…`, which told the model nothing
     // about what to do or why. An unvalidated path is worse: `resolvePath(undefined)`
@@ -81,7 +81,7 @@ export const spec = {
     } catch (e) { return `Error writing ${path_}: ${e.message}`; }
     // THE FILE AS IT NOW STANDS, so the next edit needs no Read.
     //
-    // The result used to be one sentence — "Wrote a.txt." — which told the model what it asked for and nothing
+    // The result used to be one sentence: "Wrote a.txt.": which told the model what it asked for and nothing
     // about what the file says. Every follow-up edit therefore began with a Read of the same file: a whole round
     // trip whose only purpose was to learn something the write already knew. Edit has returned its region this way
     // for a while; Write now does the same, and registers the snapshot so a follow-up Edit inside these lines is
@@ -115,8 +115,8 @@ function writtenExcerpt(filePath, ctx) {
   const shown = Math.min(total, WRITE_PREVIEW_LINES);
   if (ctx) {
     const pool = (ctx.readPool = ctx.readPool || new Map());
-    // THE SAME DIGEST THE READ TOOL RECORDS, because Edit compares against it. Anything else — a stronger hash
-    // included — makes every snapshot written here look like a different file, and the follow-up edit is refused
+    // THE SAME DIGEST THE READ TOOL RECORDS, because Edit compares against it. Anything else: a stronger hash
+    // included: makes every snapshot written here look like a different file, and the follow-up edit is refused
     // as stale against content it just wrote.
     pool.set(filePath, {
       fileHash: hashStr(text),

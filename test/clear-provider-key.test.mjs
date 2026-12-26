@@ -1,10 +1,10 @@
-// clearProviderKey removes the key line and nothing else — models and other fields must survive.
+// clearProviderKey removes the key line and nothing else, models and other fields must survive.
 //
 // WHY THIS FILE EXISTS
 // --------------------
 // There was no way to delete a stored credential from the window: a blank key field means "leave it alone", and
 // `addProvider` deliberately reads the existing value back so an untouched field cannot wipe a working key. The
-// obvious fix — remove the provider and add it back — is worse: `removeProvider` also deletes every
+// obvious fix, remove the provider and add it back, is worse: `removeProvider` also deletes every
 // `[models."name/…"]` entry for that provider, so "clear my key" silently threw away the model list too.
 //
 // `HNCODE_HOME` is read once when the config module loads, so each case imports a FRESH copy of the module with

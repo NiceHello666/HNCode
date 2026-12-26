@@ -1,11 +1,11 @@
 /**
  * The ActivateSkill tool: the model loads a skill by name.
  *
- * A skill is a stored procedure — a body of instructions for one kind of job (review a diff, debug a failure,
+ * A skill is a stored procedure: a body of instructions for one kind of job (review a diff, debug a failure,
  * design a UI). Until now the only way to run one was for the USER to type `/skill:<name>`, which means the model
  * could not use a skill at all: it had no idea the directory existed.
  *
- * The system prompt now lists the names and descriptions, and this tool is the other half — the way to act on
+ * The system prompt now lists the names and descriptions, and this tool is the other half: the way to act on
  * that list. It returns the BODY, which the model then follows in its own turn.
  *
  * WHY A TOOL AND NOT A SLASH COMMAND: a slash command is handled by the TUI before the model sees anything. This

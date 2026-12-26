@@ -2,7 +2,7 @@
 //
 // The terminal's -p path does not run slash commands: it sends the text to the model. A GUI
 // command palette that merely inserted '/name ' silently did nothing for commands that change
-// local state — those have GUI controls, and those controls are the real implementation.
+// local state, those have GUI controls, and those controls are the real implementation.
 //
 // Everything else stays typed: the model understands a request to compact or recap, and those
 // commands belong to the agent, not to a button in a window.
@@ -31,7 +31,7 @@ export const NATIVE_COMMANDS = new Set([
   // A file written from the conversation. The action bar under the last reply does the same thing.
   'export-md',
   // FORWARDED TO THE TERMINAL'S OWN COMMAND RUNNER. `/init` writes an AGENTS.md through the same prompt the
-  // terminal sends, and `/version` prints the same string — a second implementation here would drift.
+  // terminal sends, and `/version` prints the same string, a second implementation here would drift.
   'init', 'version',
   // A file read INTO the conversation. The content travels with the message, so no Read call is needed.
   'import-session',
@@ -39,7 +39,7 @@ export const NATIVE_COMMANDS = new Set([
   'memory', 'logout', 'permissions', 'statusline',
   // Destroys work, so it answers through a sheet with a confirm step, never straight from a typed Enter.
   'undo',
-  // A SEARCH IS THE WINDOW'S OWN. The terminal's `/search` writes into `state.picker`, which does not exist here —
+  // A SEARCH IS THE WINDOW'S OWN. The terminal's `/search` writes into `state.picker`, which does not exist here
   // so the same Grep tool runs in the main process and the hits land in a sheet that inserts `path:line` into the
   // composer.
   'search',
@@ -51,7 +51,7 @@ export const NATIVE_COMMANDS = new Set([
 //
 // The window sends the name and the argument; the terminal's own `dispatch` does the rest. What comes back is a
 // `panel` event for anything that printed a block, a `notice` for a line, or a `picker-request` when the command
-// needs an answer — and the three sheets in index.html are what draw those.
+// needs an answer, and the three sheets in index.html are what draw those.
 //
 // WHY NOT IMPLEMENT THEM HERE. `/commit` stages, drafts a message and commits; `/worktree new` moves the session into
 // a new checkout. Both are already written against the terminal's state, and a second copy in the renderer would be
@@ -88,7 +88,7 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
     //
     // `commands.js` declares them for the terminal, and the composer menu lists them because it
     // reads that same table. Typing one reached this switch under a name it did not know, so
-    // `/objective` or `/h` was sent to the MODEL as a prompt — a command that existed, was
+    // `/objective` or `/h` was sent to the MODEL as a prompt, a command that existed, was
     // offered, and did nothing.
     const ALIASES = {
       yes: 'yolo', config: 'settings', manual: 'ask', thinking: 'effort',
@@ -104,7 +104,7 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
       case 'ptc': {
         // A SESSION FLAG the terminal owns, written through the same record patch the mode and
         // the goal use. `plan` changes which tools the model is offered, so it is saved with the
-        // session and travels with a resume — the same guarantee the terminal gives.
+        // session and travels with a resume, the same guarantee the terminal gives.
         //
         // `ptc` is stored as `ptcMode`, which is the key the record and the CLI use.
         const recordKey = name === 'ptc' ? 'ptcMode' : name;
@@ -238,7 +238,7 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
         // The terminal's /goal, over the window.
         //
         // TWO PLACES HOLD IT. The session record is what a resume reads, and the running turn
-        // holds its own copy that would overwrite the file at its next save — so a change goes
+        // holds its own copy that would overwrite the file at its next save, so a change goes
         // to both, through one helper, or a /goal typed mid-turn survives the window and
         // vanishes from the run.
         const sub = String(arg || '').trim();
@@ -251,7 +251,7 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
           // NOT ONLY WHILE A TURN IS RUNNING. The record is what a RESUME reads; the server keeps its own copy of
           // that record for the session it has open, and it is that copy a turn actually uses. A goal set while
           // the session sat idle therefore reached the file and nothing else, and the next save from the server
-          // put its remembered value back — the change looked like it had been ignored.
+          // put its remembered value back, the change looked like it had been ignored.
           window.hncode.turn.goal(id, patch).catch(() => { /* no live session: the file is the whole story */ });
         };
         if (!sub || lower === 'status') {
@@ -289,8 +289,8 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
       }
 
       case 'theme': {
-        // THE TERMINAL APPLIES THE ARGUMENT; so does this. A bare /theme opens the page — the
-        // same behaviour as /settings — because eleven palettes are a list to browse, not one to
+        // THE TERMINAL APPLIES THE ARGUMENT; so does this. A bare /theme opens the page, the
+        // same behaviour as /settings, because eleven palettes are a list to browse, not one to
         // guess.
         const wanted = String(arg || '').trim().toLowerCase();
         if (!wanted) {
@@ -322,8 +322,8 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
 
       case 'compact':
         // THE SERVER COMPACTS. This used to say "do it in the terminal": the summarising round lived inside that
-        // process and the window had no channel to ask for it. It has one now — `dispatch` runs the terminal's own
-        // command against the live session — so the button does what it says instead of telling the reader to go
+        // process and the window had no channel to ask for it. It has one now, `dispatch` runs the terminal's own
+        // command against the live session, so the button does what it says instead of telling the reader to go
         // somewhere else.
         if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
         window.hncode.turn.dispatch(state.currentId, 'compact', arg || '')
@@ -409,7 +409,7 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
 
       case 'fork':
       case 'add-dir': {
-        // BOTH ARE ENTRIES IN THE RAIL'S CONTEXT MENU, and the menu's handlers know the rules — a running turn
+        // BOTH ARE ENTRIES IN THE RAIL'S CONTEXT MENU, and the menu's handlers know the rules, a running turn
         // cannot be forked, because the fork copies the FILE and a turn in flight is not on disk yet. Opening the
         // menu on the session row runs those handlers, so a command cannot do what the menu would refuse.
         if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
@@ -421,7 +421,7 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
 
       case 'external':
       case 'personal': {
-        // THESE ARE SETTINGS, so the command opens the pane that holds the control rather than toggling it blind —
+        // THESE ARE SETTINGS, so the command opens the pane that holds the control rather than toggling it blind
         // a switch that flips without being seen is a switch nobody can undo with confidence.
         if (typeof openSettings === 'function') openSettings(name === 'external' ? 'behaviour' : 'prompt');
         return true;
@@ -436,7 +436,7 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
       case 'init':
       case 'version': {
         // THE TERMINAL RUNS IT. The server has `dispatch` wired to the terminal's own function, so `/init` sends
-        // the same prompt it always did and `/version` prints the same string — and a command the terminal gains
+        // the same prompt it always did and `/version` prints the same string, and a command the terminal gains
         // later works here the moment the server is restarted, with nothing to port.
         if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
         window.hncode.turn.dispatch(state.currentId, name, arg || '')
@@ -445,7 +445,7 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
       }
 
       case 'import-session': {
-        // THE FILE'S TEXT TRAVELS WITH THE MESSAGE, so the model does not need a Read call to see it — that is
+        // THE FILE'S TEXT TRAVELS WITH THE MESSAGE, so the model does not need a Read call to see it, that is
         // what makes this an import rather than a path to name. The terminal does the same thing.
         if (!state.currentId) { notice(t('sessions.renameNeedsSession')); return true; }
         (async () => {
@@ -467,7 +467,7 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
 
       case 'memory': {
         // THE SETTINGS PANE IS THE EDITOR. The memory fields live there and their save button writes both scopes,
-        // so the command opens the pane at them rather than building a second editor — two editors for one file is
+        // so the command opens the pane at them rather than building a second editor, two editors for one file is
         // how the two ends up disagreeing about what was saved.
         if (typeof openSettings === 'function') openSettings('prompt');
         return true;
@@ -489,12 +489,12 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
 
       case 'undo':
         // A SHEET, NOT AN IMMEDIATE REWIND. This destroys the transcript and the files of the turns it drops, and
-        // there is no redo — a picker with a confirm step is the same guard the terminal puts in front of it.
+        // there is no redo, a picker with a confirm step is the same guard the terminal puts in front of it.
         if (typeof openUndoSheet === 'function') openUndoSheet();
         return true;
 
       case 'search': {
-        // A GREP, THEN A LIST. The terminal's `/search` writes into `state.picker`, which this side does not have —
+        // A GREP, THEN A LIST. The terminal's `/search` writes into `state.picker`, which this side does not have
         // so the same Grep tool runs in the main process and the hits open in a picker. Choosing one puts
         // `path:line` in the composer, which is exactly what the terminal inserts.
         const root = state.workspace || '';
@@ -560,7 +560,7 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
       }
 
       case 'statusline': {
-        // THE STATUS ROW IS ALWAYS ON SCREEN here — there is no terminal to toggle it in, and the figures it
+        // THE STATUS ROW IS ALWAYS ON SCREEN here, there is no terminal to toggle it in, and the figures it
         // shows (rounds, steps, rate, spend) are on the footer and the stats panel already. Saying so beats a
         // command that opens a dialog to manage a bar that does not exist.
         notice(t('cmd.statuslineHint'));
@@ -569,7 +569,7 @@ export function createCommandRunner({ $, el, t, state, notice, paintGoalLine, op
 
       default:
         // THE SERVER RUNS IT. Everything in FORWARDED is a command the terminal already implements, and the server
-        // calls that same function — so `/log` prints the same commits, `/commit` drafts the same message, and
+        // calls that same function, so `/log` prints the same commits, `/commit` drafts the same message, and
         // `/output-style` opens the same list. What comes back is a panel, a notice or a picker the window draws.
         //
         // A COMMAND THAT IS NOT IN EITHER SET is left as a prompt: the model understands "review this" and "summarise

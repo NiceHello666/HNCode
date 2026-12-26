@@ -1,5 +1,5 @@
 // What does the shimmer look like frame by frame on a SHORT row?
-// The reader says a short tool name lights up one CELL at a time — a crawl of squares, not a sheen.
+// The reader says a short tool name lights up one CELL at a time, a crawl of squares, not a sheen.
 // This prints the brightness of each character per frame for a 4-char name, so the steps are countable.
 import { lightAt } from '../src/animate.js';
 
@@ -8,7 +8,7 @@ const n = name.length;
 const STEP_MS = 150;          // TOOL_STEP_MS
 const SWEEP_TICKS = 20;
 
-// crossMs replica (module-private there)
+// crossMs replica, module-private there
 const ENTRY_EXIT = 10;
 const totalHalf = (n) => {
   const want = Math.max(2, Math.floor(n / 4)) + 2 * Math.max(2, Math.min(8, Math.round(n / 4)));

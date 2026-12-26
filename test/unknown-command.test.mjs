@@ -5,7 +5,7 @@
 // An unrecognised `/name` used to be REFUSED with "Unknown command" and dropped. The composer strips the
 // slash on the command path, so the user's text never reached the model: typing `/why is this slow`
 // produced an error instead of an answer. A leading slash is also how a slash-heavy message happens to
-// start — a path, a sed script, a regex — so a message that merely LOOKED like a command was the most
+// start, a path, a sed script, a regex, so a message that merely LOOKED like a command was the most
 // likely casualty, and it was lost silently from the conversation.
 //
 // The tests go through `dispatch()`, because that is the only layer where the routing is observable: a
@@ -32,12 +32,12 @@ function harness() {
       notice: (text, kind) => notices.push({ text, kind }),
       sendPrompt: (text) => { sent.push(text); },
       // THE MESSAGE PATH THAT SKIPS COMMAND PARSING. `sendPrompt` above is the terminal's `submit`, which
-      // routes a leading slash back into dispatch — using it here is what made an unknown command recurse
+      // routes a leading slash back into dispatch, using it here is what made an unknown command recurse
       // into the stack limit. A host is expected to provide this one.
       sendAsMessage: (text) => { sent.push(text); },
       quit: () => {}, saveSession: () => {},
       // `/help` and friends open a panel. Without it the command THREW, which the test then read as
-      // "not a known command" — the harness was missing a dependency, not the router a branch.
+      // "not a known command", the harness was missing a dependency, not the router a branch.
       openPanel: () => {},
     },
     stdout: { getWindowSize: () => [120, 40], write: () => true, isTTY: true, columns: 120, rows: 40 },
@@ -86,7 +86,7 @@ test('the leading slash is preserved exactly once', () => {
 });
 
 test('the user is NOT told anything — the message just goes', () => {
-  // A MESSAGE THAT WENT OUT IS NOT AN ERROR TO REPORT. The notice used to say "No such command: /hlep —
+  // A MESSAGE THAT WENT OUT IS NOT AN ERROR TO REPORT. The notice used to say "No such command: /hlep
   // sent as a message instead", which is a complaint about something that worked. The model answers `/hlep`
   // by asking what was meant, and that answer is more useful than a line the reader can do nothing about.
   return run('/hlep', '').then((t) => {

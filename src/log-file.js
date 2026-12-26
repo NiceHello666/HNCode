@@ -5,7 +5,7 @@
 // Every log in this program appended forever: `paint.log` reached 174 MB, `keys.log`
 // 7 MB, and `session-errors.log` grows by a line per failed save. On a machine with a
 // small disk that is the difference between working and not, and none of it is ever
-// read — a diagnostic log is consulted after a problem, not during one.
+// read: a diagnostic log is consulted after a problem, not during one.
 //
 // ROTATION IS BY SIZE, CHECKED ON THE FILE'S OWN LENGTH.
 //
@@ -20,7 +20,7 @@
 // A CONCURRENT WRITER LOSES NOTHING. The append is a single `appendFileSync`, which is
 // O_APPEND and therefore atomic per record, so two hncode instances sharing one log
 // interleave records rather than overwrite each other. Only the ROTATION can race, and
-// the loser's rename fails harmlessly — that record is still appended, one rotation late.
+// the loser's rename fails harmlessly: that record is still appended, one rotation late.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,7 +30,7 @@ export const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 
 // The size is remembered between writes so a burst costs one `statSync` instead of one
 // per record. Another process growing the same file makes the value stale, which delays
-// a rotation by that growth — for a shared file the ceiling is best-effort, never a
+// a rotation by that growth: for a shared file the ceiling is best-effort, never a
 // correctness rule.
 const sizeCache = new Map(); // file -> bytes
 

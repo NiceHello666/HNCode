@@ -1,10 +1,10 @@
-// Tests for the /btw box renderer — the panel docked above the composer.
+// Tests for the /btw box renderer, the panel docked above the composer.
 //
 // Why this file exists: the box is drawn by its own code path rather than going
 // through the transcript, so a mistake in it is not caught by any transcript test.
 // Three failures are silent and each is guarded here:
 //
-//   * a row that is not exactly the frame width BREAKS THE BORDER — the right `│`
+//   * a row that is not exactly the frame width BREAKS THE BORDER, the right `│`
 //     drifts, and every row after it on screen is shifted;
 //   * a height that does not match the rows actually produced makes `composeFrame`
 //     reserve the wrong number of rows, so the box either overlaps the composer or
@@ -134,7 +134,7 @@ test('content taller than the box scrolls, and says how much is hidden', () => {
   const state = panelWith(many);
   const rows = renderBtwPanel(state, 60, { terminalRows: 24 }).map(plain);
   const text = rows.join('\n');
-  // The tail is what is shown by default (following the newest), so the LAST turn
+  // The tail is what is shown by default, following the newest, so the LAST turn
   // is visible and the first is not.
   assert.match(text, /q29/, 'the newest question is visible');
   assert.ok(!text.includes('q0\n'), 'the oldest is scrolled out');
@@ -168,7 +168,7 @@ test('a very narrow terminal does not crash or overflow', () => {
 
 test('wrapping splits on display width, not character count', () => {
   // A CJK character is two columns wide, so wrapping by `.length` would overflow the
-  // border — the same class of bug the width invariant above guards.
+  // border, the same class of bug the width invariant above guards.
   const rows = wrapLine('中文中文中文', 4);
   assert.equal(rows.length, 3, 'each row holds two CJK chars');
   assert.deepEqual(rows, ['中文', '中文', '中文']);

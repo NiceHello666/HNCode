@@ -2,13 +2,13 @@
 //
 // Why this is its own module with its own tests: the picker used to be painted by
 // assigning a finished ANSI string over a whole frame row, which is a REPLACEMENT,
-// not an overlay — every column the card occupied was erased, so the transcript beside
+// not an overlay, every column the card occupied was erased, so the transcript beside
 // it disappeared. The fix was to adopt OpenTUI's model, where a dialog is its own
 // cell buffer drawn onto the scene with `drawFrameBuffer` and `blendCells` keeps the
 // destination under a blank overlay cell.
 //
 // Testing principle: these are pure string→cells→string transforms, so they are driven
-// directly. The rules that matter are the ones that are invisible when broken — a
+// directly. The rules that matter are the ones that are invisible when broken, a
 // dropped escape changes a colour, a lost cell shifts a row sideways.
 
 import test from 'node:test';
@@ -33,7 +33,7 @@ test('renderCells is idempotent: re-rendering does not grow the escape codes', (
   // This is the property that keeps the render path cheap AND correct. Without a reset
   // between style runs, every parse → render round-trip appended another copy of each
   // code, so a row that had been dimmed and composited a few times carried a "style"
-  // of hundreds of repeated escapes — invisible in a stripped-text check, and a real
+  // of hundreds of repeated escapes, invisible in a stripped-text check, and a real
   // cost on every frame.
   const once = renderCells(parseCells(`${ESC}[38;5;74mhi${ESC}[0mthere`));
   const twice = renderCells(parseCells(once));
@@ -53,7 +53,7 @@ test('a style change is recorded on the cell that carries it, and the next one',
 
 test('a reset ends the style instead of being carried into the next cell', () => {
   // If `\x1b[0m` were kept in the accumulated style, every cell after the first reset
-  // would re-emit it — harmless visually but it grows the string without bound.
+  // would re-emit it, harmless visually but it grows the string without bound.
   const cells = parseCells(`${ESC}[31ma${ESC}[0mb`);
   assert.equal(cells[1].style, '', 'the style is cleared at the reset');
 });
@@ -63,7 +63,7 @@ test('a wide glyph is ONE cell plus its continuation, so it never gets split', (
   // this reason: splitting a double-width character produces two broken halves.
   //
   // `parseCells` is indexed by DISPLAY COLUMN, not by character: `中文` is two
-  // characters but FOUR columns, so it becomes four cells — the glyph, its
+  // characters but FOUR columns, so it becomes four cells, the glyph, its
   // continuation, the glyph, its continuation. The character itself is still never
   // divided; what changed is that the array index now means the same thing it means
   // on screen. Indexing by character left the layer shorter than the columns it had
@@ -80,7 +80,7 @@ test('a wide glyph is ONE cell plus its continuation, so it never gets split', (
 
 test('a surrogate pair survives the round trip as one cell', () => {
   // `😀` is ONE character spanning TWO columns, so it is one glyph cell plus one
-  // continuation — and it must not be torn into two lone surrogates on the way.
+  // continuation, and it must not be torn into two lone surrogates on the way.
   const cells = parseCells('😀x');
   assert.equal(cells.length, 3);
   assert.equal(cells[0].ch, '\u{1F600}');
@@ -98,7 +98,7 @@ test('a row with wide text yields exactly as many cells as columns', () => {
 });
 
 // ---------------------------------------------------------------------------
-// blendCell — OpenTUI's rule
+// blendCell, OpenTUI's rule
 // ---------------------------------------------------------------------------
 
 test('an opaque overlay cell wins over whatever is underneath', () => {
@@ -108,7 +108,7 @@ test('an opaque overlay cell wins over whatever is underneath', () => {
 
 test('a BLANK overlay cell keeps the destination character', () => {
   // The whole point of the overlay. `1111111111111` under a blank card cell must stay
-  // `1111111111111` — this is the rule that turns a replacement into a layer.
+  // `1111111111111`, this is the rule that turns a replacement into a layer.
   const merged = blendCell(BLANK, cell('7'));
   assert.equal(merged.ch, '7');
 });
@@ -127,11 +127,11 @@ test('a preserved cell keeps the destination style, so its colour survives', () 
 });
 
 // ---------------------------------------------------------------------------
-// drawFrameBuffer — the composite
+// drawFrameBuffer, the composite
 // ---------------------------------------------------------------------------
 
 test('an overlay replaces only its own span and leaves both flanks intact', () => {
-  // The overlay is exactly as wide as it is — it does not pad itself out to the base.
+  // The overlay is exactly as wide as it is, it does not pad itself out to the base.
   // Both flanks must survive verbatim: this is the assertion that a whole-row
   // replacement would fail, which is the bug the layer model exists to fix.
   // 12-char base, 2-cell overlay at column 3 → 3 kept, 2 drawn, 7 kept.

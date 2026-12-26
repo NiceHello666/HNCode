@@ -4,7 +4,7 @@
 // --------------------
 // Three behaviours copied from Claude Code's spinner, each because the local version misbehaved:
 //
-// 1. THE GLINT WAS A DIFFERENT COLOUR. `[255,240,120]` against orange `[255,140,0]` is a hue change — the
+// 1. THE GLINT WAS A DIFFERENT COLOUR. `[255,240,120]` against orange `[255,140,0]` is a hue change, the
 //    eye reads "this text is yellow now", a state change, rather than a ripple passing over it. Claude
 //    Code keeps its pair a shade apart and lets the MOTION carry the effect. The same applied to the
 //    Using row's `[150,255,255]` against `[0,215,255]`.
@@ -13,7 +13,7 @@
 //    turn. Claude Code's `SHOW_TOKENS_AFTER_MS = 30000` is why its row is bare at first.
 //
 // 3. A QUIET TURN LOOKED IDENTICAL TO A HUNG ONE. `useStalledAnimation` fades toward a warning colour
-//    after three seconds of no output — and never while a tool runs, because an `npm install` that takes
+//    after three seconds of no output, and never while a tool runs, because an `npm install` that takes
 //    a minute is working, not stuck.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +39,7 @@ function distance(a, b) {
 }
 
 /**
- * The xterm-256 index a truecolor triple paints as — the same quantisation `src/colors.js` applies.
+ * The xterm-256 index a truecolor triple paints as, the same quantisation `src/colors.js` applies.
  *
  * Reproduced rather than imported because `ansi256` is not exported, and the point of the assertion is
  * precisely what the PALETTE does to the colour, which RGB distance cannot answer.
@@ -59,11 +59,11 @@ function ansi256(r, g, b) {
  * Every `const NAME = [r, g, b]` in the source, in order of appearance.
  *
  * PLURAL, because two rows declare a glint: the Using row's cyan and the Working row's orange. Taking the first
- * match compared a cyan glint against orange and reported a distance of 310 — a failing test about the wrong
+ * match compared a cyan glint against orange and reported a distance of 310, a failing test about the wrong
  * value, which is worse than no test at all.
  *
  * THE NAME IS A PREFIX. The Using row's pair is `TOOL_NAME_BASE` / `TOOL_NAME_GLINT` in tool-line.js, so asking
- * for `GLINT` alone found only the Working row's — and once that one became a `glintFor(...)` call rather than a
+ * for `GLINT` alone found only the Working row's, and once that one became a `glintFor(...)` call rather than a
  * literal, it found nothing and the reduce below threw on an empty array.
  */
 function coloursOf(name) {
@@ -83,12 +83,12 @@ const ORANGE = [255, 140, 0];
 
 test('the Working glint is a visible step in 256 colours', () => {
   // MEASURED IN THE PAINTED INDEX, not in RGB distance. A 0-255 separation can vanish entirely once the
-  // colour is quantised to the xterm palette — `[255,140,0]` and `[255,172,60]` differ by 68 in RGB and
+  // colour is quantised to the xterm palette, `[255,140,0]` and `[255,172,60]` differ by 68 in RGB and
   // still land on the same two or three indices. What a reader sees is the index gap, so that is what this
   // asserts: Claude Code's own pair (`rgb(215,119,87)` / `rgb(245,149,117)`) differs by 7.
   //
-  // The glint is DERIVED from the base now — a fixed one stayed yellow when the row turned blue for a
-  // compaction — so it is computed with the same helper the row uses rather than scraped from the source.
+  // The glint is DERIVED from the base now, a fixed one stayed yellow when the row turned blue for a
+  // compaction, so it is computed with the same helper the row uses rather than scraped from the source.
   const glint = glintFor(ORANGE);
   const baseIdx = ansi256(...ORANGE);
   const glintIdx = ansi256(...glint);
@@ -112,7 +112,7 @@ test('the Using glint is in the same hue as its base', () => {
   // between them: the highlight has to be a shade of the name's own colour, not a jump toward white.
   //
   // A reduce WITH A SEED. The glint used to be declared as a literal; when it became a `glintFor(...)` call the
-  // list came back empty and an unseeded reduce threw — a test failing for a reason unrelated to its subject.
+  // list came back empty and an unseeded reduce threw, a test failing for a reason unrelated to its subject.
   const all = coloursOf('GLINT');
   assert.ok(all.length > 0, 'a glint colour is declared');
   const base = coloursOf('BASE')[0] || [0, 150, 185];
@@ -161,7 +161,7 @@ test('the intensity is interpolated, not switched', () => {
 });
 
 test('both stamps are written where the events arrive', () => {
-  // `lastTokenAt` and `hasActiveTools` are read on the paint path, which cannot tell "slow" from "quiet" —
+  // `lastTokenAt` and `hasActiveTools` are read on the paint path, which cannot tell "slow" from "quiet"
   // only the event stream can, so the stamps have to be there.
   assert.match(tuiSrc, /if \(e\.type === 'data'\) \{[\s\S]{0,1400}state\.lastTokenAt = Date\.now\(\)/);
   assert.match(tuiSrc, /if \(e\.type === 'tool_start'\) \{[\s\S]{0,300}state\.hasActiveTools = true/);

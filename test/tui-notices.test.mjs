@@ -4,8 +4,8 @@
 // --------------
 // Notices are composed at the call site (`app(...)`, `appErr(...)`, `notice(...)`) from a
 // mix of fixed sentences and templates. Rewriting two hundred call sites would put a key
-// between every message and the code that builds it, so `notice()` — the single point where
-// any notice reaches the user — translates the FINAL string by exact match.
+// between every message and the code that builds it, so `notice()`, the single point where
+// any notice reaches the user, translates the FINAL string by exact match.
 //
 // Two consequences are asserted here:
 //   * a fixed sentence IS translated, so the command feedback a person reads most is in

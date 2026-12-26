@@ -11,7 +11,7 @@
 //
 // Testing principle: the whole lookup is driven by a fake catalog injected through
 // the module's own cache, so the rules are tested in isolation from the live
-// models.dev payload — which changes daily and would make a failing test
+// models.dev payload, which changes daily and would make a failing test
 // unreadable.
 
 import test from 'node:test';
@@ -118,7 +118,7 @@ test('a FREE catalog entry prices at exactly zero, not "unknown"', { skip: !hasL
 
 test('an entry the user priced at ZERO does not fall through to the catalog', () => {
   // A stored `cost_input = 0` is a decision. Treating it as "unset" would charge the
-  // model the catalog rate — the same class of bug as the free-model one.
+  // model the catalog rate, the same class of bug as the free-model one.
   const cfg = {
     model: 'p/m',
     raw: {

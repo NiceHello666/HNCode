@@ -3,8 +3,8 @@
 // Owns a worker, forwards the tool calls it makes to the real tool layer, and enforces the limits the sandbox
 // cannot enforce about itself: output size, tool count, and a wall-clock deadline that survives a wedged await.
 //
-// WHY THE TOOL CALLS COME BACK HERE AT ALL: the tools need `ctx` — the workspace, the approval hook, the session
-// — none of which may exist inside the sandbox. The worker sends `{type:'tool', name, args}`, this side runs the
+// WHY THE TOOL CALLS COME BACK HERE AT ALL: the tools need `ctx`: the workspace, the approval hook, the session
+//: none of which may exist inside the sandbox. The worker sends `{type:'tool', name, args}`, this side runs the
 // real tool through `getTool`, and the result crosses back as data. The model's code never holds a function that
 // can reach the filesystem; it holds a promise that the host fulfils.
 import { Worker } from 'node:worker_threads';
@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 
 /**
- * Tools that code may call: EVERY registered tool except PTC itself — and except a SHELL.
+ * Tools that code may call: EVERY registered tool except PTC itself: and except a SHELL.
  *
  * `Bash` IS DELIBERATELY ABSENT. PTC exists so the model can orchestrate tools inside one turn
  * instead of paying a round trip per call; a shell inside the same handler removes the reason the
@@ -49,7 +49,7 @@ export const CALLABLE_TOOLS = [
 export const DEFAULT_LIMITS = {
   // A code body that orchestrates twenty calls is already unusual; five hundred is a loop that has gone wrong.
   maxToolCalls: 500,
-  // What comes back is the whole point of PTC — a cap keeps a runaway `print` from eating the context it saved.
+  // What comes back is the whole point of PTC: a cap keeps a runaway `print` from eating the context it saved.
   maxOutputBytes: 32000,
   timeoutMs: 120000,
 };
@@ -108,7 +108,7 @@ export function runProgrammatic(code, ctx, limits = {}) {
           worker.postMessage({ type: 'tool_result', id: m.id, ok: false, error: `${name} is not callable from code` });
           return;
         }
-        // Imported here, not at the top: tools/index.js imports the PTC TOOL, which imports this module — a static
+        // Imported here, not at the top: tools/index.js imports the PTC TOOL, which imports this module: a static
         // import would close that cycle and read `spec` before it exists.
         const { getTool } = await import('./tools/index.js');
         const tool = getTool(name);

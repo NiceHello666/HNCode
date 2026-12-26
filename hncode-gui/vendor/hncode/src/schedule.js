@@ -1,9 +1,9 @@
-// Scheduled prompts (/schedule) — a cron-like entry that queues a prompt on a
+// Scheduled prompts (/schedule): a cron-like entry that queues a prompt on a
 // running session. Mirrors cline's `schedule` command: a recurring prompt for work
 // that happens on a clock rather than because the user asked.
 //
 // The cron parser is written here rather than pulled in as a dependency, because the
-// whole point of the feature is one line of config and a timer — five fields of
+// whole point of the feature is one line of config and a timer: five fields of
 // numbers and ranges do not justify a package. It supports exactly the cron subset
 // that is useful for a coding session and REJECTS anything it does not understand
 // instead of guessing: a schedule that silently never fires is worse than one that
@@ -21,7 +21,7 @@
 //   minute 0-59, hour 0-23, day-of-month 1-31, month 1-12, day-of-week 0-6 (0 = Sun)
 //
 // Day-of-month and day-of-week are combined with OR when BOTH are restricted, which
-// is what cron does (and is the standard source of confusion — a `0 9 1 * 1` entry
+// is what cron does (and is the standard source of confusion: a `0 9 1 * 1` entry
 // fires on the 1st OR on Mondays, not only on Mondays that are the 1st). That
 // behaviour is implemented, and stated in the help text rather than left as folklore.
 
@@ -42,7 +42,7 @@ function parseField(spec, field) {
   for (const part of String(spec).split(',')) {
     const piece = part.trim();
     if (!piece) throw new Error(`empty ${field.name} entry`);
-    // `base/step` — the base may be `*`, a single value or a range.
+    // `base/step`: the base may be `*`, a single value or a range.
     const [base, stepRaw] = piece.split('/');
     let step = 1;
     if (stepRaw !== undefined) {
@@ -78,7 +78,7 @@ function parseField(spec, field) {
     }
     if (hi < lo) throw new Error(`${field.name} range "${base}" runs backwards`);
     // A range ENDING at 7 covers Sunday, so the fold cannot just remap both ends to
-    // 0 — `0-7` would become `0-0` and lose six days. Iterate the original range and
+    // 0: `0-7` would become `0-0` and lose six days. Iterate the original range and
     // fold each VALUE instead.
     for (let v = lo; v <= hi; v += step) out.add(foldDow(v));
   }
@@ -144,7 +144,7 @@ function stepOf(list, span) {
   for (let i = 2; i < list.length; i++) if (list[i] - list[i - 1] !== step) return 0;
   // THE COUNT TIMES THE STEP EQUALS THE SPAN WHEN THE SET LITERALLY TILES IT, and that is a real
   // step, not the wildcard: `*/30` over minutes is `{0,30}`, 2 × 30 = 60 = the span. Requiring
-  // `>` made every such expression fall through to "hourly at :00, :30" — correct but not what the
+  // `>` made every such expression fall through to "hourly at :00, :30": correct but not what the
   // reader wrote, and the same defect turned `*/2` over minutes into a list of thirty clock values.
   // The wildcard itself cannot reach here: its step is 1, which the guard above rejects.
   return list.length * step >= span ? step : 0;
@@ -154,7 +154,7 @@ function stepOf(list, span) {
  * Say what a cron expression does, in either language.
  *
  * The old version knew five expressions and echoed everything else, so a schedule written by
- * hand read back as its own syntax — which is exactly the thing a reader wanted translated.
+ * hand read back as its own syntax: which is exactly the thing a reader wanted translated.
  * This describes the SETS the parser produced, so every shape gets an answer and the answer
  * cannot disagree with what the scheduler will do.
  */
@@ -183,7 +183,7 @@ function contiguous(list) {
  * Say what a cron expression does, in either language.
  *
  * The old version knew five expressions and echoed everything else, so a schedule written by
- * hand read back as its own syntax — the one thing a reader wanted translated. This describes
+ * hand read back as its own syntax: the one thing a reader wanted translated. This describes
  * the SETS the parser produced, so every shape gets an answer and the answer cannot disagree
  * with what the scheduler will do.
  */
@@ -312,7 +312,7 @@ export function listSchedules(schedule) {
  * minute". Both halves matter: a timer that ticks twice within one minute (which
  * happens when the process was busy, or when the tick lands on a minute boundary)
  * must not fire the same entry twice, and a session that was closed over the due
- * minute must not fire a burst of catch-up prompts on the next launch — a schedule
+ * minute must not fire a burst of catch-up prompts on the next launch: a schedule
  * is not a queue of missed work.
  */
 export function dueSchedules(schedule, now) {
@@ -358,7 +358,7 @@ export function markRun(schedule, ids, minuteKey) {
 // disk, a session closed and reopened within the same minute would fire the entry a
 // second time.
 
-/** Where the run history lives — beside the config, so a test HOME gets its own. */
+/** Where the run history lives, beside the config, so a test HOME gets its own. */
 export function historyFile(configFile) {
   return path.join(path.dirname(String(configFile)), 'schedule-state.json');
 }
@@ -380,7 +380,7 @@ export function writeHistory(configFile, history) {
   } catch { return false; }
 }
 
-/** `2026-9-30T9:5` — LOCAL time, since a cron expression is local by definition. */
+/** `2026-9-30T9:5`, LOCAL time, since a cron expression is local by definition. */
 export function minuteKeyOf(d) {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}T${d.getHours()}:${d.getMinutes()}`;
 }
@@ -407,7 +407,7 @@ export function dueWithHistory(schedule, history, now) {
   return out;
 }
 
-/** Panel lines for /schedule — history included when it is available. */
+/** Panel lines for /schedule, history included when it is available. */
 export function describeSchedules(schedule, history) {
   const rows = listSchedules(schedule);
   if (!rows.length) {

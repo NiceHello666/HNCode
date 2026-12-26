@@ -1,4 +1,4 @@
-// Which inline reasoning-tag spellings the parser accepts — and, just as importantly,
+// Which inline reasoning-tag spellings the parser accepts, and, just as importantly
 // which PROSE it does not mistake for one.
 //
 // WHY THIS EXISTS
@@ -7,7 +7,7 @@
 // `reasoning_content` field, but some put it INLINE in `content` wrapped in a tag.
 // `feedContent` (src/llm.js) finds such a tag with `indexOf` over the whole buffer and
 // then TOGGLES: everything before the tag is emitted one way, everything after the other.
-// So a tag that also occurs in ordinary writing does not merely fail to match — it
+// So a tag that also occurs in ordinary writing does not merely fail to match, it
 // reclassifies the rest of the reply.
 //
 // That is what `' thinking'` did. It matches "I am thinking about this", and because a
@@ -16,8 +16,8 @@
 // gone for that reason; this file pins their absence, because they are the kind of thing
 // a well-meaning compatibility patch would add back.
 //
-// The tags come in pairs by convention — `<|thinking|>`/`<|/thinking|>` is what our own
-// prompt asks for — but the parser is a single flag, so any opening tag closes on any
+// The tags come in pairs by convention, `<|thinking|>`/`<|/thinking|>` is what our own
+// prompt asks for, but the parser is a single flag, so any opening tag closes on any
 // closing one. Mixing is asserted here rather than left implicit.
 
 import test from 'node:test';
@@ -65,7 +65,7 @@ test('the slash-first spelling of both pairs', () => {
 test('DeepSeek-R1’s own markers, which are not ours to change', () => {
   // U+FF5C bars and U+2581 separators: no prose can be mistaken for these. The OPENING
   // marker used to be missing while the closing one was present, which left the format
-  // inside-out — the begin marker was emitted as the ANSWER and the end marker then
+  // inside-out, the begin marker was emitted as the ANSWER and the end marker then
   // flipped everything after it into reasoning.
   const BEGIN = '<\uFF5Cbegin\u2581of\u2581thinking\uFF5C>';
   const END = '<\uFF5Cend\u2581of\u2581thinking\uFF5C>';
@@ -94,7 +94,7 @@ test('mixing the spellings closes correctly', () => {
 
 test('a sentence containing “thinking” is not a reasoning block', () => {
   // The regression. Each of these matched `' thinking'`, and the reply then had no closing
-  // tag — so the rest of it was emitted as reasoning and the answer vanished.
+  // tag, so the rest of it was emitted as reasoning and the answer vanished.
   const sentences = [
     'I am thinking about this: the answer is B',
     'Stop thinking and answer: it is B',
@@ -129,7 +129,7 @@ test('literal angle-bracket forms in prose are not reasoning blocks either', () 
 
 test('an unterminated block stays reasoning to the end', () => {
   // The model opened a block and never closed it. Everything after the opening tag is
-  // reasoning, and the empty answer is the honest result — the alternative is showing the
+  // reasoning, and the empty answer is the honest result, the alternative is showing the
   // chain of thought as the answer.
   const r = classify('<|thinking|>never closed');
   assert.equal(r.reasoning, 'never closed');

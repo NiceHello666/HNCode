@@ -1,57 +1,37 @@
 // The input line: its prompt, its collapsed pastes, and its selection.
-//
-// Nothing here paints a screen or reads a session. A caller hands in the state object and gets back the prefix, the
-// marker text, or a row with a span recoloured — which is what lets the same rules serve the TUI's composer and any
-// other front end that wants them.
 
 import { C } from './colors.js';
+import { mixEsc } from './animate.js';
 
-/**
- * What the composer shows for this state: the buffer, the caret, and the prompt prefix.
- *
- * SHELL MODE (`!`) is modelled on kimi-code's editor. Typing `!` on an EMPTY composer flips a mode flag instead of
- * inserting the character; the `!` is rendered as the PREFIX. That is what keeps it from appearing twice: the buffer
- * holds only the command, the caret never has to step over a marker it is not editing, and submit never has to strip
- * anything.
- *
- * STDIN MODE takes `▸`, the same glyph the hint row under a running command uses, so one idea has one symbol.
- */
+/** What the composer shows for this state: the buffer, the caret, and the prompt prefix. */
 export function composerInput(state) {
   const shell = state.inputMode === 'bash';
   const prefix = state.stdinMode ? '▸ ' : (shell ? '! ' : '> ');
   return { text: state.input || '', caret: state.caret || 0, prefix };
 }
 
-/**
- * Marker text for a collapsed paste.
- *
- * Only a multi-line TEXT paste collapses; an IMAGE always collapses, because its payload is a temp file path that
- * should never be shown as if the user typed it.
- *
- *   text, multi-line : [paste #1 +12 lines]
- *   text, one line   : [paste #1 1 lines]
- *   image            : [paste #1 image]
- *
- * The `image` form keeps the same `paste #N` prefix on purpose: expansion, chipping and caret movement all key off
- * it, so images get the styling and atomic behaviour for free.
- */
-export function pasteMarker(id, lineCount, kind = 'paste') {
+/** Marker text for a collapsed paste. `chars` shows on single-line pastes, where
+ *  "1 lines" reads as noise and the SIZE is the only useful fact. */
+export function pasteMarker(id, lineCount, kind = 'paste', chars = 0) {
   if (kind === 'image') return `[paste #${id} image]`;
-  return lineCount > 1 ? `[paste #${id} +${lineCount} lines]` : `[paste #${id} ${lineCount} lines]`;
+  if (lineCount > 1) return `[paste #${id} +${lineCount} lines]`;
+  return chars ? `[paste #${id} ${chars} chars]` : `[paste #${id} 1 line]`;
 }
 
-/** The tail of any collapsed-paste marker: `+L lines`, `L lines`, or `image`. */
-export const PASTE_MARKER_RE = /\[paste #(\d+) (?:\+\d+ lines|\d+ lines|image)\]/g;
+/** The tail of any collapsed-paste marker: `+L lines`, `L lines`, `N chars`, `1 line`, or `image`. */
+export const PASTE_MARKER_RE = /\[paste #(\d+) (?:\+\d+ lines|\d+ lines|\d+ chars|1 line|image)\]/g;
 
-const MARKER_LEFT_RE = /\[paste #(\d+) (?:\+\d+ lines|\d+ lines|image)\]$/;
-const MARKER_RIGHT_RE = /^\[paste #(\d+) (?:\+\d+ lines|\d+ lines|image)\]/;
+const MARKER_LEFT_RE = /\[paste #(\d+) (?:\+\d+ lines|\d+ lines|\d+ chars|1 line|image)\]$|\[paste #\d+ [^\]]*$/;
+const MARKER_RIGHT_RE = /^\[paste #(\d+) (?:\+\d+ lines|\d+ lines|\d+ chars|1 line|image)\]|^\[paste #\d+ [^\]]*/;
+/** tail, a missing `]`. Deleting through the middle of a chip leaves one behind, and */
+const DAMAGED_MARKER_RE = /\[paste #[^\]]*\]?|\[paste #$/g;
 
 /** Expand every `[paste #N …]` marker in `text` back to its real content. */
 export function expandPastes(text, pastes) {
   if (!pastes || !text || !text.includes('[paste #')) return text;
   return text.replace(PASTE_MARKER_RE, (whole, id) => {
     const entry = pastes.get(Number(id));
-    if (!entry) return whole;
+    if (!entry) return '';
     // A PASTED FILE IS A QUOTED PATH. The window put it there; the user did not type it. Unquoted, a
     // path with a space splits into two words and a Windows path with a parenthesis breaks a command.
     if (entry.kind === 'image' || looksLikePath(entry.text)) return quotePath(entry.text);
@@ -59,13 +39,14 @@ export function expandPastes(text, pastes) {
   });
 }
 
-/**
- * Is this payload a single path, rather than prose somebody typed?
- *
- * A pasted file is one line, has no sentence in it, and either carries a path separator or ends in an
- * extension. Prose can contain a slash — "and/or" — so a separator alone is not enough; the absence of
- * spaces is what separates a path from a sentence.
- */
+/** Strip DAMAGED markers, `[paste #N …` fragments a mid-chip edit left behind, and any */
+export function stripDamagedMarkers(text) {
+  const s = String(text == null ? '' : text);
+  if (!s.includes('[paste #')) return s;
+  return s.replace(DAMAGED_MARKER_RE, '').replace(/ {2,}/g, ' ').trim();
+}
+
+/** Is this payload a single path, rather than prose somebody typed? */
 function looksLikePath(text) {
   const s = String(text == null ? '' : text).trim();
   if (!s || s.includes('\n')) return false;
@@ -85,35 +66,22 @@ function quotePath(p) {
   return `"${s}"`;
 }
 
-/**
- * Chip each collapsed-paste marker with a selection background, leaving non-marker text untouched.
- *
- * The chip ends with `C.bgReset` and then the caller's SURFACE, not with a bare reset: `ESC[0m` clears EVERY style, so
- * it also wiped the foreground the caller had applied to the text after the chip — the rest of the line came out in
- * the terminal's default grey instead of the prompt's colour. `ESC[49m` gives the background back to the terminal
- * rather than to the theme, so the caller's own surface has to follow it immediately or the rest of the row shows
- * whatever background the user's terminal happens to have.
- *
- * `hoverId` is the paste number the pointer is over, when it is over one; that chip keeps the hover accent.
- * `surface` is the background the caller is about to paint under this row, or '' when the row has none.
- */
-export function highlightPasteMarkers(row, hoverId = null, surface = C.bg) {
+/** Chip each collapsed-paste marker with a selection background, leaving non-marker text untouched. */
+export function highlightPasteMarkers(row, hoverId = null, surface = C.bg, hoverAmt = 1) {
   const s = String(row);
   if (!s.includes('[paste #')) return s;
+  // The hovered chip fades its foreground from the chip colour toward the hover accent
+  // (a number 0..1 from the frame composer; a plain hoverId still means fully lit).
+  const amt = typeof hoverAmt === 'number' ? Math.max(0, Math.min(1, hoverAmt)) : 1;
+  const lit = amt <= 0 ? C.white : amt >= 1 ? C.hover : mixEsc(C.white, C.hover, amt);
   return s.replace(PASTE_MARKER_RE, (m, id) => {
     const after = C.bgReset + surface;
-    if (Number(id) === hoverId) return C.hover + C.selBg + m + after;
+    if (Number(id) === hoverId && amt > 0) return lit + C.selBg + m + after;
     return C.selBg + m + after;
   });
 }
 
-/**
- * Which paste number, if any, occupies this input index. Returns null when none does.
- *
- * The companion to `expandPasteMarkerAt`: that one acts on the chip under the pointer, this one merely names it so the
- * row can be drawn differently. Both need the same bounds, and a chip is inclusive of its end because the caret index
- * rounds to the position after the last character.
- */
+/** Which paste number, if any, occupies this input index. Returns null when none does. */
 export function pasteMarkerIdAt(input, idx) {
   const cur = String(input == null ? '' : input);
   if (!cur.includes('[paste #')) return null;
@@ -124,19 +92,7 @@ export function pasteMarkerIdAt(input, idx) {
   return null;
 }
 
-/**
- * Expand the collapsed paste the caret index lands on, in place. Returns true when one was expanded.
- *
- * `onChanged` is called after a successful expansion so the host can re-run whatever menu or completion refresh it
- * owns — this module does not know about menus.
- *
- * Takes the ALREADY-CONVERTED index. An earlier version took the row and column and converted itself, which
- * double-subtracted the row's prefix width — every click landed two columns left of the pointer and a click on the
- * chip's first character expanded nothing.
- *
- * `state.pastes` keeps its entry: expansion is a no-op for text with no marker, so leaving it costs nothing, and
- * dropping it would break a later marker that still refers to the same paste.
- */
+/** Expand the collapsed paste the caret index lands on, in place. Returns true when one was expanded. */
 export function expandPasteMarkerAt(state, idx, onChanged) {
   const cur = state.input || '';
   if (!cur.includes('[paste #')) return false;
@@ -144,7 +100,7 @@ export function expandPasteMarkerAt(state, idx, onChanged) {
   for (const m of cur.matchAll(PASTE_MARKER_RE)) {
     const at = m.index;
     const end = at + m[0].length;
-    // Clicking any character of the chip targets it — including the character after the last one, which is where a
+    // Clicking any character of the chip targets it: including the character after the last one, which is where a
     // click on the closing bracket rounds to.
     if (idx < at || idx > end) continue;
     const entry = state.pastes && state.pastes.get(Number(m[1]));
@@ -160,16 +116,7 @@ export function expandPasteMarkerAt(state, idx, onChanged) {
   return false;
 }
 
-/**
- * Apply a selection background to the text portion of a composer row.
- *
- * `text` is the visible text on this row (after the prefix), `textStart` is the character offset of `text[0]` in the
- * full input string, and `[selAnchor, selHead]` is the selection range in the full input.
- *
- * Selection changes only the BACKGROUND; the foreground keeps its own colour. Leaving the selection restores the
- * PAGE instead of emitting a full reset, for two reasons: a bare reset also kills the foreground, and `ESC[49m` hands
- * the background back to the TERMINAL — which showed its own colour for the rest of the line.
- */
+/** Apply a selection background to the text portion of a composer row. */
 export function highlightSelection(text, textStart, selAnchor, selHead) {
   if (!text) return text;
   const a = Math.min(selAnchor, selHead);
@@ -187,26 +134,16 @@ export function highlightSelection(text, textStart, selAnchor, selHead) {
   return out;
 }
 
-/**
- * The collapsed-paste marker adjacent to the caret, in the given direction.
- *
- * The composer treats a marker as ONE atomic unit: moving the caret across it jumps over the whole thing, and
- * deleting it removes the entire marker.
- *
- * @param {string} text  the buffer
- * @param {number} caret character index
- * @param {number} dir   -1 looks left of the caret, +1 looks right
- * @returns {{start:number, end:number, id:number}|null}
- */
+/** The collapsed-paste marker adjacent to the caret, in the given direction. */
 export function adjacentPasteMarker(text, caret, dir) {
   const s = String(text || '');
   const c = Math.max(0, Math.min(s.length, caret));
   if (dir < 0) {
     const m = MARKER_LEFT_RE.exec(s.slice(0, c));
-    if (m) return { start: c - m[0].length, end: c, id: Number(m[1]) };
+    if (m) return { start: c - m[0].length, end: c, id: m[1] ? Number(m[1]) : null };
   } else {
     const m = MARKER_RIGHT_RE.exec(s.slice(c));
-    if (m) return { start: c, end: c + m[0].length, id: Number(m[1]) };
+    if (m) return { start: c, end: c + m[0].length, id: m[1] ? Number(m[1]) : null };
   }
   return null;
 }

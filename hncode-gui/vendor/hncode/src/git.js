@@ -1,4 +1,4 @@
-// Git workflow helpers — structured access to the operations a coding agent
+// Git workflow helpers: structured access to the operations a coding agent
 // performs constantly, so the model (and the /git, /commit, /branch commands)
 // do not have to hand-write shell pipelines for them.
 //
@@ -14,11 +14,12 @@
 import cp from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
+import { stripAnsi } from './text.js';
 
 // Force UTF-8 for git's OWN output regardless of the console codepage, and stop
 // it octal-escaping non-ASCII filenames. Without these, on a Windows console
 // using a non-UTF-8 codepage (GBK/CP936, etc.) git prints paths and messages in
-// that codepage and Node's utf8 decode mangles them — and even in UTF-8 locales
+// that codepage and Node's utf8 decode mangles them: and even in UTF-8 locales
 // `git status` quotes any non-ASCII path as `"\350\257\264\346\230\216.md"`,
 // which the model then cannot match to a real file.
 //   i18n.logOutputEncoding=utf-8 : commit messages on stdout
@@ -35,7 +36,7 @@ const GIT_ENV = [
 // Never throws: a missing git binary or a non-repo is data, not an exception.
 //
 // SYNCHRONOUS, and therefore only for the queries made at STARTUP (the status bar's branch and
-// sha). It blocks the event loop, so an AbortSignal cannot fire during it — use `runGitAsync` for
+// sha). It blocks the event loop, so an AbortSignal cannot fire during it: use `runGitAsync` for
 // anything a tool call reaches.
 export function runGit(args, cwd, opts = {}) {
   const timeout = opts.timeoutMs || 30_000;
@@ -79,8 +80,8 @@ export function headSha(cwd, short = true) {
 }
 
 // Parsed `git status --porcelain=v1`. Each entry:
-//   { x, y, path, origPath }  — x = index status, y = worktree status
-// `??` is untracked, `!!` is ignored (not reported by default here).
+//   { x, y, path, origPath }: x = index status, y = worktree status
+// `??` is untracked, `!!` is ignored, not reported by default here.
 export function status(cwd) {
   const r = runGit(['status', '--porcelain=v1', '-z', '--untracked-files=all'], cwd);
   if (!r.ok) return { ok: false, error: r.error || r.stderr.trim() || 'git status failed', entries: [] };
@@ -248,7 +249,7 @@ export function listWorktrees(cwd) {
 //   * git reports worktree paths with FORWARD slashes even on Windows, while
 //     path.resolve() yields backslashes;
 //   * on Windows a path can be spelled with an 8.3 short name (`ADMINI~1`) or
-//     the long name (`Administrator`) — they are the same directory.
+//     the long name (`Administrator`): they are the same directory.
 // realpathSync resolves both; it also lower-cases via lowercasing after resolve.
 function samePath(a, b) {
   const norm = (p) => {
@@ -302,10 +303,10 @@ export function summary(cwd) {
 }
 
 // Compact statusline info: the branch plus the working-tree diff totals.
-// Returns null when not a repo (the caller then renders nothing).
+// Returns null when not a repo, the caller then renders nothing.
 //
 // The counts come from `git diff --shortstat` run twice (unstaged + staged) so
-// the numbers describe the UNCOMMITTED work — which is what a "+12 -3" badge on
+// the numbers describe the UNCOMMITTED work: which is what a "+12 -3" badge on
 // the status line is for.
 export function statuslineInfo(cwd) {
   if (!isRepo(cwd)) return null;
@@ -444,7 +445,7 @@ export function rebase(cwd, onto) {
  *
  * `opts.signal` makes the command interruptible, which is the whole reason a tool call must use this
  * rather than `runGit`: a synchronous `spawnSync` holds the event loop, so an AbortSignal can never
- * fire during it — measured, `spawnSync` accepts a `signal` option and ignores it, waiting out the
+ * fire during it: measured, `spawnSync` accepts a `signal` option and ignores it, waiting out the
  * full timeout. With Esc interrupting a turn, `git status` or `git log` on a large repository would
  * otherwise freeze the TUI for up to the timeout with no key able to reach it.
  */
@@ -492,11 +493,16 @@ export function runGitAsync(args, cwd, opts = {}) {
     if (child.stdout) child.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
     if (child.stderr) child.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
     child.on('error', (e) => finish({ ok: false, stdout: '', stderr: '', code: null, error: e.message }));
-    child.on('close', (code) => finish({ ok: code === 0, stdout, stderr, code, error: null }));
+    // THE OUTPUT IS SANITISED BEFORE IT LEAVES. A git wrapper or pager can emit ANSI even when
+    // the caller passed `--no-color`; the transcript paints it verbatim, where an escape sequence
+    // fights the frame painter. One strip here covers every caller of this helper.
+    child.on('close', (code) => finish({
+      ok: code === 0, stdout: stripAnsi(stdout), stderr: stripAnsi(stderr), code, error: null,
+    }));
   });
 }
 
-// Async twin of statuslineInfo(). Same shape, same parser — only the four git
+// Async twin of statuslineInfo(). Same shape, same parser: only the four git
 // invocations are concurrent instead of blocking. Each sub-call fails soft, so a
 // non-repo (or a missing git) yields null exactly like the sync version.
 export async function statuslineInfoAsync(cwd) {

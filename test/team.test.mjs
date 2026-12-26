@@ -49,7 +49,7 @@ test('a team starts empty, and the first member becomes its lead', async () => {
     assert.equal(r.team.members.length, 0, 'no placeholder member');
     assert.equal(r.team.leadAgentId, '', 'and no leader until one joins');
 
-    // The rule: every recruit is a MEMBER. Promoting the first was tried and reversed — `/team add`
+    // The rule: every recruit is a MEMBER. Promoting the first was tried and reversed, `/team add`
     // recruits someone to do the work, and labelling it a lead made it believe nothing had been assigned.
     const m = team.addMember('demo', { name: 'alice', model: 'm-a' });
     assert.equal(m.ok, true);
@@ -86,7 +86,7 @@ test('members get distinct colours and one name is one member', async () => {
   await withHome(() => {
     team.createTeam({ teamName: 'demo' });
     // The FIRST member is the lead; the pair below are peers, which is what this test is
-    // about (colours and re-adding).
+    // about, colours and re-adding.
     team.addMember('demo', { name: 'lead-one' });
     const a = team.addMember('demo', { name: 'alice' });
     const b = team.addMember('demo', { name: 'bob' });
@@ -313,7 +313,7 @@ test('a teammate is told when its team is dissolved', async () => {
 test('the panel labels a lead as the lead, not as a member yet to start', async () => {
   // EVERY ROW IS A MEMBER, and its label comes from its own phase.
   //
-  // The panel once tried to mark the lead by comparing a name to the wire alias — a branch that never fired,
+  // The panel once tried to mark the lead by comparing a name to the wire alias, a branch that never fired
   // because the lead was a promoted member under its OWN name. Neither half survives: the lead is the alias and
   // no member holds it, so a row is labelled by the phase the member reports.
   await withHome(async () => {
@@ -339,7 +339,7 @@ test('the panel labels a lead as the lead, not as a member yet to start', async 
 test('the roster does not count the user\'s OWN send as unread mail', async () => {
   // The badge that would not clear: the user typed 你好 to the lead, and the panel showed
   // `1 new` for it. The message sits in the recipient's box until the recipient reads it, so
-  // counting every unread entry made the roster announce a message the user had just written —
+  // counting every unread entry made the roster announce a message the user had just written
   // and nothing was ever delivered, because `readLeadInbox` correctly skips the user's own sends.
   // A badge no action can clear is worse than no badge.
   await withHome(async () => {
@@ -357,7 +357,7 @@ test('the roster does not count the user\'s OWN send as unread mail', async () =
     assert.ok(!/unread/.test(team.readRoster('demo')),
       `and the roster text agrees:\n${team.readRoster('demo')}`);
 
-    // Mail from a teammate IS counted — the fix must not silence real traffic.
+    // Mail from a teammate IS counted, the fix must not silence real traffic.
     mailbox.writeToMailbox('demo', 'alice', { from: 'bob', text: 'what should I work on?' });
     const after = teamRows({ teamName: 'demo' });
     assert.equal(after.find((r) => r.name === 'alice').unread, 1, 'a teammate\'s message shows');

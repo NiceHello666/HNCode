@@ -11,7 +11,7 @@
 // the client half cannot be relied on either.
 //
 // This is deliberately the smallest subset a local front end needs: text messages in, text
-// messages out, ping/pong, close. No fragmentation (the peer never fragments), no binary,
+// messages out, ping/pong, close. No fragmentation, the peer never fragments, no binary,
 // no compression. Compression is NOT negotiated, so the peer sends plain frames.
 //
 // WHAT IS NOT HERE, AND WHY
@@ -82,7 +82,7 @@ export class WsConn {
    * Parse one WS frame from the front of `buf`.
    *
    * Returns null when the frame is incomplete; otherwise `{ consumed, data }` with `data` the
-   * UTF-8 string. `fatal` marks a frame that cannot be parsed at all — the connection is then
+   * UTF-8 string. `fatal` marks a frame that cannot be parsed at all: the connection is then
    * dropped rather than the parser guessing a length, which could swallow the frames after it.
    */
   _parseFrame(buf) {
@@ -189,8 +189,8 @@ export class WsConn {
  * Attach a WebSocket upgrade handler to an http.Server.
  *
  *   opts.path        the URL path to accept (default '/api/ws')
- *   opts.onConnection(conn) — called for each accepted connection
- *   opts.onUpgrade(req)     — optional; return a string to reject (sent as the HTTP status
+ *   opts.onConnection(conn): called for each accepted connection
+ *   opts.onUpgrade(req): optional; return a string to reject (sent as the HTTP status
  *                              for the upgrade), or null/undefined to accept.
  */
 export function attachWebSocket(server, opts = {}) {
@@ -232,7 +232,7 @@ export function attachWebSocket(server, opts = {}) {
 
 /**
  * Is the incoming request a WebSocket upgrade for our path? Lets an http server's normal request
- * handler skip it (the upgrade event is handled separately).
+ * handler skip it, the upgrade event is handled separately.
  */
 export function isUpgradeRequest(req) {
   const up = String(req.headers.upgrade || '').toLowerCase();

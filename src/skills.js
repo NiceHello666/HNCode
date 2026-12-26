@@ -1,4 +1,4 @@
-// Skills — user-supplied reusable prompt packages.
+// Skills: user-supplied reusable prompt packages.
 //
 // A skill is a Markdown file under ~/.hncode/skills/<name>.md. Its body is
 // text that gets injected into the conversation when the user activates it, so
@@ -6,7 +6,7 @@
 // issues", "write tests in this project's style", …).
 //
 // Two ways a skill comes into being:
-//   * /import-skill <file.md>  — copies (or overwrites) an external .md into the
+//   * /import-skill <file.md>: copies (or overwrites) an external .md into the
 //     skills directory. A duplicate name is REPLACED, not rejected.
 //   * hand-authoring a file in the skills directory.
 //
@@ -49,7 +49,7 @@ export function parseFrontMatter(text) {
   //
   // `---\nname: x` is what a skill looks like when something wrote the block with the newlines escaped: the
   // first and last delimiters carry a literal backslash-n while the fields between them use real newlines. The
-  // block then matched nothing and the skill listed as "(no description)" — the file reads correctly in an
+  // block then matched nothing and the skill listed as "(no description)": the file reads correctly in an
   // editor, so there was nothing to see. Only the two delimiters are unescaped; a body that contains `\n` on
   // purpose is untouched, because the replacement stops at the first field.
   const norm = src.replace(/^\uFEFF?---\\n(?=[A-Za-z0-9_-])/, '---\n')
@@ -93,7 +93,7 @@ export function listSkills() {
   return out;
 }
 
-// Read a skill's body (front-matter stripped). Returns null when not found.
+// Read a skill's body, front-matter stripped. Returns null when not found.
 export function readSkill(name) {
   const n = normalizeSkillName(name);
   if (!n) return null;
@@ -184,7 +184,7 @@ export function skillCompletions(prefix = '') {
 
 // A registry entry is `owner/repo`, optionally with a subdirectory: `owner/repo/skills`, or
 // `owner/repo@ref`. Skills are FOUND, not assumed: every `SKILL.md` below the given path is one,
-// because that is the layout the ecosystem uses — a folder per skill, each with its own file.
+// because that is the layout the ecosystem uses: a folder per skill, each with its own file.
 //
 // The listing comes from the GitHub API, which needs no authentication for a public repository and
 // is rate limited per IP without a token. Fetching goes through the same transport as FetchURL so a
@@ -239,10 +239,10 @@ async function findSkillFiles(owner, repo, dirPath, ref, insecure, depth = 0) {
 }
 
 /**
- * Install every skill in a GitHub repository (or a subdirectory of one).
+ * Install every skill in a GitHub repository, or a subdirectory of one.
  *
  * Returns { ok: true, installed: [{ name, path, replaced }], skipped: [name] } or { ok: false, error }.
- * A name that is already present is REPLACED — the same rule `/import-skill` uses.
+ * A name that is already present is REPLACED: the same rule `/import-skill` uses.
  */
 export async function installSkillFromGitHub(specText, { insecure = true } = {}) {
   const spec = parseRepoSpec(specText);
@@ -259,7 +259,7 @@ export async function installSkillFromGitHub(specText, { insecure = true } = {})
   const installed = [];
   const skipped = [];
   for (const f of files) {
-    // The DIRECTORY name is the skill name — `skills/ds-explain/SKILL.md` is `ds-explain`. The front matter
+    // The DIRECTORY name is the skill name: `skills/ds-explain/SKILL.md` is `ds-explain`. The front matter
     // may say something else, but the folder is what the repository is organised by and what the user expects
     // to type after `/skill:`.
     const folder = f.path.split('/').slice(-2)[0] || repo;

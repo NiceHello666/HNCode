@@ -2,7 +2,7 @@
 //
 // WHY THIS FILE EXISTS
 // --------------------
-// `ESC[0m` clears EVERY style. When a chip — a `[paste #N …]` marker, a `**bold**` run — ends with
+// `ESC[0m` clears EVERY style. When a chip, a `[paste #N …]` marker, a `**bold**` run, ends with
 // one and more text follows, that text loses the foreground its caller had set and falls back to the
 // terminal default. The comment above `inlineMarkdown` records the bold case happening for real:
 // "plain text after a **bold** run used to lose its colour and fall back to the terminal default".

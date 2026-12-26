@@ -1,8 +1,8 @@
 // Syntax highlighting for the code a session shows: a diff, a Read result, a fenced block.
 //
 // NO DEPENDENCY, ONE TOKENIZER. A highlighter per language would be fifty parsers to keep correct; what makes a
-// listing readable is not its grammar but five things every language has — strings, comments, numbers, keywords
-// and calls — and those can be found with one scanner plus a per-language WORD LIST. Where a language has a shape
+// listing readable is not its grammar but five things every language has: strings, comments, numbers, keywords
+// and calls: and those can be found with one scanner plus a per-language WORD LIST. Where a language has a shape
 // the scanner cannot know (a template literal spanning lines, a regex literal) it is handled by a small flag on
 // its entry rather than by code of its own.
 //
@@ -185,7 +185,7 @@ const JULIA_LITERALS = ['true', 'false', 'nothing', 'missing'];
 // ---------------------------------------------------------------------------
 // FAMILY KEYWORD SETS
 // ---------------------------------------------------------------------------
-// A listing is readable because of five things every language has — strings, comments, numbers, keywords, calls.
+// A listing is readable because of five things every language has: strings, comments, numbers, keywords, calls.
 // Those are what the scanner finds, and what differs between languages is mainly the WORD LIST. Sharing one list
 // across a family is what keeps this file a highlighter rather than two hundred parsers.
 
@@ -931,8 +931,8 @@ export function langForPath(p) {
  * theme that happened to be active when the file was first imported, so `/theme` changed every other colour on
  * screen and left code tinted like the old one.
  *
- * Every value must be a key `C` actually EXPORTS. `C.blue` did not exist — the theme tables carry a `blue` entry
- * but `C` never surfaces it — so `func` was `undefined` and every call to a function, and every YAML key, silently
+ * Every value must be a key `C` actually EXPORTS. `C.blue` did not exist: the theme tables carry a `blue` entry
+ * but `C` never surfaces it: so `func` was `undefined` and every call to a function, and every YAML key, silently
  * rendered uncoloured.
  */
 function colorFor(kind) {
@@ -940,7 +940,7 @@ function colorFor(kind) {
     case 'keyword': return C.cyan;
     // NUMBERS ARE NOT LITERALS, and they are not comments either.
     //
-    // This used to return `C.heading`, the same colour `literal` gets — so `42` and `true` were one family when one is
+    // This used to return `C.heading`, the same colour `literal` gets: so `42` and `true` were one family when one is
     // a value you scan for and the other is a word. Worse, on the dark theme `heading` (200,210,220) sits within about
     // 30 of `comment` (184,189,191) in every channel, so a number read as dim as a comment.
     //
@@ -952,7 +952,7 @@ function colorFor(kind) {
     // COMMENTS ARE DERIVED FROM THE FOREGROUND, not from the theme's grey.
     //
     // `C.gray` is tuned to sit quiet against the PAGE background, and in several themes it lands almost exactly on the
-    // diff wash — dracula and tokyo came out at a brightness difference of 3 to 5, which is invisible. A comment is the
+    // diff wash: dracula and tokyo came out at a brightness difference of 3 to 5, which is invisible. A comment is the
     // one token that has to stay readable ON the wash, so it comes from `C.comment`: quiet, but always far enough from
     // whatever is behind it.
     case 'comment': return C.comment;
@@ -960,7 +960,7 @@ function colorFor(kind) {
     //
     // Both were `C.cyan`, which made `function` and the name after it one undifferentiated run: the reader could not
     // tell the syntax from the thing being called, and a call site (`foo(x)`) read as if `foo` were built in.
-    // `C.spring` is the palette's second cool accent — same family as the keyword colour, so the line still reads as
+    // `C.spring` is the palette's second cool accent: same family as the keyword colour, so the line still reads as
     // code, and far enough from it to separate the two roles.
     case 'func': return C.spring;
     case 'attr': return C.orange;
@@ -974,7 +974,7 @@ function colorFor(kind) {
  * A LINE AT A TIME, deliberately: the caller renders rows and tracks its own wrapping, and a tokenizer that
  * needed to see the whole file could not run on a diff (which is two fragments of a file, not a file).
  *
- * A multi-line string or block comment is not tracked across calls — the row would need state threaded through
+ * A multi-line string or block comment is not tracked across calls: the row would need state threaded through
  * every renderer. In practice a diff's rows are short and the mismatch shows as one line of a block comment drawn
  * as ordinary text, which is a small price for a highlighter that cannot get out of step.
  *
@@ -1012,7 +1012,7 @@ export function highlightLine(text, lang, inComment = false) {
   }
 
 
-  // A line that is a preprocessor directive or a decorator is coloured whole — its own grammar is not worth
+  // A line that is a preprocessor directive or a decorator is coloured whole: its own grammar is not worth
   // parsing and the visual cue is the point.
   if (L.attr && src.trimStart().startsWith(L.attr)) {
     const lead = src.slice(0, src.length - src.trimStart().length);
@@ -1060,7 +1060,7 @@ export function highlightLine(text, lang, inComment = false) {
     }
 
     // String. A raw prefix (`r"` in Python, `` ` `` in Go) is handled by treating the prefix as part of the quote
-    // run — the whole literal is one colour either way.
+    // run: the whole literal is one colour either way.
     if (quotes.includes(ch)) {
       const triple = L.triple && rest.startsWith(ch + ch + ch);
       const delim = triple ? ch + ch + ch : ch;
@@ -1088,7 +1088,7 @@ export function highlightLine(text, lang, inComment = false) {
       const word = m[0];
       const key = upper ? word.toUpperCase() : word;
       // A name followed directly by `(` is a call, which reads as a function even when the language also uses it
-      // as a keyword (`if (`, `for (`) — so keywords win, and everything else before `(` is a call.
+      // as a keyword (`if (`, `for (`): so keywords win, and everything else before `(` is a call.
       const after = src[i + word.length];
       if (words.has(key)) out += paint(word, 'keyword');
       else if (literals.has(key) || literals.has(word)) out += paint(word, 'literal');

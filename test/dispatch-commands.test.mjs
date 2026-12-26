@@ -3,13 +3,13 @@
 // WHY THIS EXISTS
 // ----------------
 // `/doctor` shipped broken: it threw `dims is not defined` for every user who ran it. The
-// cause was a SCOPE mistake — the `case 'doctor':` body sits in the module-level
+// cause was a SCOPE mistake, the `case 'doctor':` body sits in the module-level
 // `dispatch()` function, but it referenced `dims()`, which is a closure inside
 // `startTUI`. Neither `dispatch` nor `doctor.js` was at fault; the command worked in every
 // unit test and failed the moment a real user pressed the key.
 //
 // So the tests below go through `dispatch()` with the same argument shape the TUI passes.
-// That is the only layer where a scope error is observable — a helper-level test cannot
+// That is the only layer where a scope error is observable, a helper-level test cannot
 // see it, because the helper is not what the switch calls.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -38,7 +38,7 @@ function harness() {
       openPanel: (title, lines) => panels.push({ title, lines }),
     },
     // A TTY-shaped stdout, so a command that asks for the window size gets real numbers
-    // rather than the fallback — which is exactly what the /doctor crash was about.
+    // rather than the fallback, which is exactly what the /doctor crash was about.
     stdout: { getWindowSize: () => [120, 40], write: () => true, isTTY: true, columns: 120, rows: 40 },
     state: {
       input: '', caret: 0, chat: [], tasks: {}, todos: [],
@@ -129,7 +129,7 @@ test('a command referencing an out-of-scope name is caught by this harness', asy
   const dispatchStart = src.indexOf('export async function dispatch(');
   assert.ok(dispatchStart > 0, 'dispatch is a module-level function');
   // Every identifier `case 'doctor'` references must be a dispatch parameter, a local,
-  // or a module import — never a name declared inside startTUI.
+  // or a module import, never a name declared inside startTUI.
 const caseStart = src.indexOf("case 'doctor': {", dispatchStart);
   const caseEnd = src.indexOf("case 'memory-profile':", caseStart);
   // Strip comments before looking for a CALL: the block's own comment explains this very

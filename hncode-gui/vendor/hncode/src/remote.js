@@ -1,4 +1,4 @@
-// Remote skills and plugins — pull them from the hncode GitHub repo.
+// Remote skills and plugins: pull them from the hncode GitHub repo.
 //
 // Both live in the repo under a folder per item:
 //
@@ -9,7 +9,7 @@
 // is FLATTENED to `<name>.md`: that is what `skills.js` already reads (and what makes
 // `/skill:<name>` work without teaching the loader about directories). A PLUGIN is an
 // ESM module that may sit beside helper files, so it is copied as a directory or, when
-// it is a single file, as that file — see installPlugin.
+// it is a single file, as that file: see installPlugin.
 //
 // Discovery uses the GitHub Contents API and downloads use raw.githubusercontent.com.
 // No git, no dependencies: a user who has never installed git can still pull a skill,
@@ -23,7 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { skillsDir, normalizeSkillName } from './skills.js';
 
-// TLS verification is ON by default — and that must include every OTHER connection
+// TLS verification is ON by default: and that must include every OTHER connection
 // the process makes (the LLM API carrying the key, MCP HTTP transports). If a local
 // proxy / AV breaks the cert chain, HNCODE_DISABLE_TLS_VERIFY skips verification for
 // THESE GitHub fetches ONLY: the flag is scoped per request in tlsFetch below, never
@@ -46,7 +46,7 @@ if (INSECURE_TLS) {
 
 // undici reads NODE_TLS_REJECT_UNAUTHORIZED when EACH TLS connection is made
 // (verified: setting it at runtime changes the very next fetch), so the flag can be
-// held only for the duration of one request and restored after — the LLM and MCP
+// held only for the duration of one request and restored after: the LLM and MCP
 // connections elsewhere in the process keep full verification.
 async function tlsFetch(url, opts = {}) {
   if (!INSECURE_TLS) return fetch(url, opts);
@@ -122,7 +122,7 @@ function rawUrl(repo, ref, file) {
  * One file's text, through the CONTENTS API.
  *
  * `raw.githubusercontent.com` is a separate host, and on some networks it is unreachable while
- * `api.github.com` answers fine — which is the state this was found in: the plugin list loaded and every
+ * `api.github.com` answers fine: which is the state this was found in: the plugin list loaded and every
  * row came back without a description, because the description needs the file and the file needed the
  * blocked host. The contents API returns the same bytes as base64 from the host that already works.
  *
@@ -170,7 +170,7 @@ function describePlugin(text) {
   const src = String(text || '');
   // THE FIRST COMMENT, WHICHEVER FORM IT TAKES.
   //
-  //   // alias plugin — user-defined command aliases   ← this repository
+  //   // alias plugin: user-defined command aliases   ← this repository
   //   /** Echo back the given text. */                  ← a library-style file
   //
   // Reading only the block form found nothing for most plugins, and a catalogue of blank rows is the
@@ -200,7 +200,7 @@ function describePlugin(text) {
   // THE FIRST PARAGRAPH, JOINED: a description wrapped over three lines is still one sentence.
   const para = [];
   for (const line of body) {
-    // A blank line ends it, and so does a tag or a heading — those start something else.
+    // A blank line ends it, and so does a tag or a heading: those start something else.
     if (!line) break;
     if (/^[@#]/.test(line) || /^[A-Z][A-Za-z ]+:$/.test(line)) break;
     para.push(line);
@@ -284,7 +284,7 @@ export async function listRemoteSkillsDetailed({ repo = DEFAULT_REPO, ref = DEFA
 export async function installRemoteSkill(name, { repo = DEFAULT_REPO, ref = DEFAULT_REF, overwrite = true } = {}) {
   const clean = normalizeSkillName(name);
   // A name is a path SEGMENT in the repo URL. Reject anything that could escape it or
-  // name a hidden directory, before the request is even made — `.hidden` used to slip
+  // name a hidden directory, before the request is even made: `.hidden` used to slip
   // through and only fail later as a confusing "no SKILL.md" 404.
   if (!clean || /[\\/]/.test(clean) || clean.startsWith('.') || /[\u0000-\u001f]/.test(clean)) {
     return { ok: false, error: `Invalid skill name: ${name}` };
@@ -312,7 +312,7 @@ export async function installRemoteSkill(name, { repo = DEFAULT_REPO, ref = DEFA
   return { ok: true, name: clean, path: dest, replaced, description: describeSkill(r.text) };
 }
 
-/** Remove an installed skill by name (thin alias so the command reads uniformly). */
+/** Remove an installed skill by name, thin alias so the command reads uniformly. */
 export function removeLocalSkill(name) {
   const clean = normalizeSkillName(name);
   if (!clean) return false;

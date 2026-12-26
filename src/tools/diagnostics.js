@@ -1,4 +1,4 @@
-// LSP tool — real compiler diagnostics and symbol lookup, from the project's own language
+// LSP tool: real compiler diagnostics and symbol lookup, from the project's own language
 // server.
 //
 // WHY THIS IS WORTH A TOOL
@@ -12,7 +12,7 @@
 // ----------------------------------
 // LSP has no "give me the problems in this file" request. A server sends
 // `publishDiagnostics` when it has computed them, which for a cold server is after it has
-// indexed the project — seconds, not milliseconds. So `diagnostics` waits for that
+// indexed the project: seconds, not milliseconds. So `diagnostics` waits for that
 // notification, and reports whether it ARRIVED. An empty list from a settled server means
 // the file is clean; an empty list from a timeout means "not known yet", and the two must
 // not be reported the same way, or the tool becomes a source of false confidence.
@@ -20,7 +20,7 @@
 // NO SERVER IS NOT A FAILURE
 // --------------------------
 // Most machines have no server for most languages. The tool says which one it wanted and
-// what to install, and the turn carries on — a missing language server must never fail an
+// what to install, and the turn carries on: a missing language server must never fail an
 // edit.
 
 import fs from 'node:fs';
@@ -60,7 +60,7 @@ export async function stopLspClients() {
 /**
  * Synchronous best-effort kill for the `exit` handler, which cannot await: a
  * polite shutdown needs a round-trip the process no longer has time for, so the
- * child is killed outright. rust-analyzer/pyright each hold hundreds of MB —
+ * child is killed outright. rust-analyzer/pyright each hold hundreds of MB: 
  * leaving them running after hncode quits is the leak this closes.
  */
 export function killLspClientsSync() {
@@ -77,13 +77,15 @@ export function liveLspClients() {
 
 export const spec = {
   name: 'Diagnostics',
-  description: `Ask the project's language server for the REAL compiler errors in a file — the answer a build would give, without running one.
+  description: `Ask the project's language server for the REAL compiler errors in a file,
+the answer a build would give without running one.
 
-Use it after a change that could break the build (a rename, a signature change, a new import), instead of guessing from reading the code. The file is opened in the server, so results include errors the server only knows about AFTER indexing, which can take a moment on a cold project.
-
-Supported when the matching server is installed: rust-analyzer (.rs), typescript-language-server (.ts/.js), pyright-langserver (.py), gopls (.go), clangd (.c/.cpp). If none is installed the tool says which one it wanted.
-
-The result distinguishes "no problems" from "the server did not answer in time" — never treat the second as clean.`,
+Use it after a change that could break the build, instead of guessing from the code.
+A cold server indexes first, so results can take a moment.
+Servers: rust-analyzer (.rs), typescript-language-server (.ts/.js), pyright-langserver
+(.py), gopls (.go), clangd (.c/.cpp); without one the tool names what it wanted.
+The result distinguishes "no problems" from "no answer in time" — never treat the
+second as clean.`,
   parameters: {
     type: 'object',
     properties: {
@@ -120,7 +122,7 @@ The result distinguishes "no problems" from "the server did not answer in time" 
 
     // Clear the previous answer for THIS file first, so a fresh didOpen result cannot be
     // confused with a stale one from the same server. The URI comes from `fileUri`, the
-    // same function `openDocument` uses — building it by hand here drifted on Windows,
+    // same function `openDocument` uses: building it by hand here drifted on Windows,
     // where a backslash path and a `file://` URI are not interchangeable.
     const uri = fileUri(abs);
     for (let i = client.notifications.length - 1; i >= 0; i--) {

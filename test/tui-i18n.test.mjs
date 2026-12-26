@@ -2,7 +2,7 @@
 //
 // WHAT THIS GUARDS
 // ----------------
-// Every string in the TUI was English, including the command list and the help panel —
+// Every string in the TUI was English, including the command list and the help panel
 // the two screens a person reads to find out what the tool can do. The web UI was
 // translated and the terminal was not, which is the wrong way round: the terminal is
 // where the work happens.
@@ -11,7 +11,7 @@
 //
 //   * a translated string is returned in the selected language;
 //   * a string with no translation falls back to the ENGLISH TEXT AT THE CALL SITE, not
-//     to a key name — that is what lets the table hold only translations;
+//     to a key name, that is what lets the table hold only translations;
 //   * every command the user can type has a description in the translated language, or
 //     the menu shows English beside Chinese and reads like a half-finished translation.
 

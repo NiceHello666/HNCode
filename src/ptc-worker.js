@@ -1,11 +1,11 @@
-// The PTC executor's WORKER SIDE — what actually runs the model's code.
+// The PTC executor's WORKER SIDE: what actually runs the model's code.
 //
 // This file is loaded as a `worker_threads` entry, never imported by the main process. Everything it can reach is
 // what `parentPort` hands it and the globals below: no `require`, no `process` access beyond what is passed in,
 // and no filesystem. The model's code is compiled inside a `vm` context whose only interesting binding is
 // `callTool`, which messages the main thread and waits.
 //
-// WHY A WORKER AND NOT vm ALONE: `vm` is not a security boundary — code in a context can still reach the host
+// WHY A WORKER AND NOT vm ALONE: `vm` is not a security boundary: code in a context can still reach the host
 // through a prototype it was handed. The thread is what makes a runaway loop killable: `worker.terminate()` stops
 // it without the main process ever yielding, which a `while(true)` in `vm.runInContext` would not.
 //
@@ -80,7 +80,7 @@ const sandbox = {
 
 const context = vm.createContext(sandbox, {
   // No `codeGeneration` from strings inside the sandbox: a `new Function` there would be a second, unreviewed way
-  // in — and the body the model writes is already compiled below.
+  // in: and the body the model writes is already compiled below.
   codeGeneration: { strings: false, wasm: false },
 });
 

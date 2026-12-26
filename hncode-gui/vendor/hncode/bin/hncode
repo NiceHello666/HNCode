@@ -10,48 +10,40 @@
 // to "no patches/plugins"), and we swallow even that here: nothing in the plugin
 // subsystem may stop hncode itself from launching.
 //
-// THE COMPILE CACHE NEEDS A RE-EXEC, BECAUSE NODE READS IT AT STARTUP.
+// THE COMPILE CACHE, ENABLED IN-PROCESS.
 //
 // The TUI pulls in about ninety modules, and reusing their compiled bytecode measured
-// 393ms -> 298ms on a warm start. The variable is read before this file runs, so the only
-// way to enable it is to start a child with it set and let the child do the work. That
-// happens ONCE per launch, guarded by the variable being absent, so the child (which has
-// it) never repeats it.
+// 393ms -> 298ms on a warm start. This used to be switched on by RE-EXECUTING the whole
+// command with NODE_COMPILE_CACHE set, because Node read the variable before this file ran —
+// but that spawns a second Node process on every single launch, measured at 400ms on Windows
+// for a `--version` that takes 446ms without it. `module.enableCompileCache(dir)` does the
+// same job in the running process, so the cache is on from the first import and nothing is
+// respawned.
 //
 // It is skipped when the environment already names a cache (the user configured one), and
-// when HNCODE_NO_COMPILE_CACHE is set (a sandbox, or a read-only home).
+// when HNCODE_NO_COMPILE_CACHE is set (a sandbox, or a read-only home). A runtime without the
+// API simply runs without a cache — it is an optimisation, never a requirement.
 import path from 'node:path';
 import os from 'node:os';
-import cp from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import module from 'node:module';
 
 function cacheDir() {
   try { return path.join(os.homedir(), '.hncode', 'compile-cache'); } catch { return null; }
 }
 
-/** Start the real CLI with the compile cache on, and return true when that happened. */
-function reexecWithCache() {
-  if (process.env.NODE_COMPILE_CACHE) return false;
-  if (process.env.HNCODE_NO_COMPILE_CACHE) return false;
+/** Turn the compile cache on for THIS process. Never throws. */
+function enableCompileCache() {
+  if (process.env.HNCODE_NO_COMPILE_CACHE) return;
   const dir = cacheDir();
-  if (!dir) return false;
-  const self = fileURLToPath(import.meta.url);
-  const child = cp.spawn(process.execPath, [self, ...process.argv.slice(2)], {
-    stdio: 'inherit',
-    env: { ...process.env, NODE_COMPILE_CACHE: dir },
-  });
-  child.on('error', () => {
-    // The spawn itself failed: fall through to running in this process, uncached.
-    run();
-  });
-  child.on('exit', (code, signal) => {
-    if (signal) process.kill(process.pid, signal);
-    else process.exit(code ?? 0);
-  });
-  return true;
+  if (!dir) return;
+  try {
+    if (typeof module.enableCompileCache === 'function') module.enableCompileCache(dir);
+    else if (typeof module.setSourceMapsSupport === 'function') { /* older runtime: no cache */ }
+  } catch { /* read-only home, older Node: run uncached */ }
 }
 
 async function run() {
+  enableCompileCache();
   await import('../src/bootstrap.js')
     .then((b) => b.bootstrap())
     .catch((err) => { console.error('[hncode] bootstrap failed, starting without plugins:', err); });
@@ -60,9 +52,7 @@ async function run() {
   process.exit(code ?? 0);
 }
 
-if (!reexecWithCache()) {
-  run().catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
-}
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

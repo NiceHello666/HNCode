@@ -5,7 +5,7 @@
 // ---------------------------
 // The gate is `!session.title`, and THREE surfaces can write that field: `/title`, the title band, and the namer
 // itself. Reading the gate alone does not prove any of them is honoured, and the in-flight case cannot be seen in
-// the gate at all — the check happens before a request that takes seconds, so the answer can arrive after the name
+// the gate at all, the check happens before a request that takes seconds, so the answer can arrive after the name
 // has been set by hand.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -33,7 +33,7 @@ test('the namer re-checks the name before writing, so an in-flight rename wins',
   const body = lines.slice(fn, to).join('\n');
   const write = body.indexOf('session.title = title');
   assert.ok(write > 0, 'the assignment is in this function');
-  // The guard has to sit between the request and the write — anywhere earlier is before the answer exists, and
+  // The guard has to sit between the request and the write, anywhere earlier is before the answer exists, and
   // anywhere later is after the name is already gone.
   const before = body.slice(0, write);
   const guard = before.lastIndexOf('if (session.title) return;');

@@ -3,7 +3,7 @@
 // WHAT THIS PINS
 // --------------
 // A running compaction is the one moment the session is doing something expensive, and the
-// row used to keep the Working orange and only change its words — so it looked identical
+// row used to keep the Working orange and only change its words, so it looked identical
 // to ordinary work. Blue separates it, and it is the same blue the context bar uses for
 // the segments a compaction is about to rewrite.
 //
@@ -85,7 +85,7 @@ test('the return to orange fades too, rather than snapping', () => {
 test('a compaction is not painted as a stalled model', () => {
   // THE STALL WARNING IS FOR A MODEL THAT WENT QUIET. A manual /compact runs its summariser
   // as a separate one-shot request, so `lastTokenAt` is never stamped and the row looked
-  // stalled for the whole round trip — the spinner glyph turned the warning red while the
+  // stalled for the whole round trip, the spinner glyph turned the warning red while the
   // one thing that was actually happening was working normally.
   const row = workingRow((s) => {
     s.compacting = true;

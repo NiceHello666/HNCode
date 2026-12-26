@@ -6,11 +6,11 @@
 // and a replacement STRING expands `$&`, `` $` ``, `$'` and `$$`. A conversation that
 // mentioned `sed s/x/$&/g` spliced a copy of the session's own metadata head into its own
 // JSON. The file then failed to parse, `latestSession` fell back to the metadata head, and
-// the next save wrote `messages: []` over the history — the conversation was gone, while
+// the next save wrote `messages: []` over the history, the conversation was gone, while
 // rounds/steps/usage still looked healthy.
 //
 // What is tested here fails independently:
-//   * the WRITE no longer damages the file — a `$` form in a message round-trips;
+//   * the WRITE no longer damages the file, a `$` form in a message round-trips;
 //   * a file damaged that way LOADS, with its messages, and keeps a `.bak`;
 //   * a file damaged across many saves yields every message object that still parses.
 
@@ -41,7 +41,7 @@ const base = {
 
 // Splice a copy of the metadata head into the middle of a message body, which is the shape
 // `` $` `` produced. The bytes are inserted verbatim, so undoing the insertion restores the
-// file exactly — an unrecoverable file is built by the salvage test below instead.
+// file exactly, an unrecoverable file is built by the salvage test below instead.
 function spliceHeadCopy(session, id) {
   saveSession({ ...session, id });
   const file = path.join(store, `${id}.json`);

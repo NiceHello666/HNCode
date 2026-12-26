@@ -7,7 +7,7 @@
 // WHY NOT A FRESH PROCESS PER TURN
 // --------------------------------
 // Starting `hncode -p` per message re-reads the config, re-loads every plugin and re-parses the
-// session file for every line typed, and then exits — so nothing survives, a turn cannot be
+// session file for every line typed, and then exits: so nothing survives, a turn cannot be
 // talked to while it runs, and stopping means killing a process that may not have finished
 // writing. This connects once and stays.
 
@@ -117,14 +117,14 @@ export class SessionClient {
   /**
    * Watch one conversation.
    *
-   * The answer is the session's CURRENT state — its messages, its mode, whether a turn is
-   * running — so a window that opens an existing conversation draws it instead of waiting for
+   * The answer is the session's CURRENT state: its messages, its mode, whether a turn is
+   * running: so a window that opens an existing conversation draws it instead of waiting for
    * the next event.
    */
   async open(sessionId, workspace) {
     const payload = { sessionId: sessionId || '' };
     // THE FOLDER THE CALLER WANTS THIS CONVERSATION TO WORK IN. Omitted means "whatever the record
-    // already says" — a caller reopening a conversation is not asking to move it.
+    // already says": a caller reopening a conversation is not asking to move it.
     if (workspace) payload.workspace = String(workspace);
     const state = await this.request('open', payload);
     if (state && state.id) this.sessionId = state.id;

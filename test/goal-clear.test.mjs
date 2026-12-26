@@ -3,7 +3,7 @@
 // TWO DEADLOCKS, BOTH REAL
 // ------------------------
 // 1. `clear` against a user-set goal refused outright, while the continuation prompt told the model to call it
-//    when the work was done. The model reported honestly, stopped, and the loop restarted it — for ever. The
+//    when the work was done. The model reported honestly, stopped, and the loop restarted it, for ever. The
 //    tool now stands the loop DOWN (paused) without erasing the user's words.
 // 2. A failed turn paused the goal, so after fixing the cause (no credit, dead endpoint) the reader had to run
 //    /goal resume before the work they had already asked for would continue. The goal now stays active and only

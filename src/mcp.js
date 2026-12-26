@@ -1,4 +1,4 @@
-// MCP client — connect to Model Context Protocol servers and expose their tools.
+// MCP client: connect to Model Context Protocol servers and expose their tools.
 //
 // The Model Context Protocol is an open JSON-RPC 2.0 standard. A server speaks it
 // over stdio (a child process) or HTTP. This module implements the CLIENT side so
@@ -33,7 +33,7 @@ import cp from 'node:child_process';
 // The version used to be pinned to '2024-11-05'. That is still understood by most
 // servers, but a server that only speaks a newer revision rejects the handshake outright,
 // and the client had no way to try the next one. The handshake now OFFERS this list and
-// the server picks — or names the one it wants, which is then used for the rest of the
+// the server picks: or names the one it wants, which is then used for the rest of the
 // session.
 export const SUPPORTED_PROTOCOL_VERSIONS = [
   '2025-06-18',
@@ -61,7 +61,7 @@ let liveConnections = [];
 
 // ---- elicitation ------------------------------------------------------------
 //
-// A server may ask the READER a question — one form: text, boolean, or a pick from an enum.
+// A server may ask the READER a question: one form: text, boolean, or a pick from an enum.
 // The MCP spec calls this elicitation. The form is handed to the front end through a hook, and
 // the answer comes back the same way; the hook is a property, not an import, because the TUI,
 // the resident server and a headless run each have a different thing to show a form with.
@@ -70,7 +70,7 @@ let liveConnections = [];
  * The active elicitation hook: `async (req) => result`.
  *
  * `req` is `{ server, message, requestedSchema }` exactly as the spec frames it. The hook returns
- * `{ action: 'accept', content } | { action: 'decline' } | { action: 'cancel' }` — or null, which
+ * `{ action: 'accept', content } | { action: 'decline' } | { action: 'cancel' }`: or null, which
  * answers the server with `cancel` too. A hook that throws is a cancelled form, never a crash.
  */
 export let elicitationHook = null;
@@ -121,7 +121,7 @@ export function projectMcpFile(workspace) {
   return path.join(workspace || process.cwd(), '.hncode', 'mcp.json');
 }
 
-// Merge global + project server definitions (project wins on a name clash).
+// Merge global + project server definitions, project wins on a name clash.
 // Returns { servers: {name: def}, errors: [string] }. Never throws.
 //
 // Project-scope defs are tagged `_project: true`. They spawn whatever command the
@@ -177,7 +177,7 @@ export function loadMcpConfig(workspace) {
 
 // The transport a server definition names, normalised to one of three words.
 //
-// "http" and "streamable-http" are the same thing (the newer transport). "sse" is the
+// "http" and "streamable-http" are the same thing, the newer transport. "sse" is the
 // older one: the client opens a GET stream and POSTs its messages to a separate
 // endpoint the server hands back. A definition with a `url` and no `type` is
 // streamable-HTTP, which is what every current client writes.
@@ -212,7 +212,7 @@ export function normaliseServerDef(def) {
 // ---- JSON-RPC framing -------------------------------------------------------
 
 // A stdio connection: newline-delimited JSON-RPC over the child's stdin/stdout.
-// MCP's stdio transport is line-delimited (NOT Content-Length framed — that is
+// MCP's stdio transport is line-delimited (NOT Content-Length framed: that is
 // the LSP convention, and mixing them up is the usual way this breaks).
 // Quote one argument for cmd.exe. With `shell: true` the words are re-parsed by
 // cmd, so an argument holding `&`/`|`/`<`/`>`/`^` would run a SECOND command of
@@ -273,12 +273,12 @@ function handleMessage(state, msg) {
   }
   // A server-initiated REQUEST. Two of them are answered, one is refused:
   //
-  //   elicitation/create — the MCP server asking the READER a question (a form: text, boolean,
+  //   elicitation/create: the MCP server asking the READER a question (a form: text, boolean,
   //   enum pick). codex renders it as a real form; refusing it made a server that wanted one
   //   piece of information hang or degrade for nothing. The form travels to the front end,
   //   which answers through the same pending slot it already drives for pickers and approvals.
   //
-  //   everything else (sampling/createMessage, roots/list) — refused as before. Sampling asks
+  //   everything else (sampling/createMessage, roots/list): refused as before. Sampling asks
   //   THIS program to run a model call on the server's behalf, which is a capability we have
   //   deliberately not exposed; a polite "not supported" lets the server fall back.
   if (msg.method && msg.id != null) {
@@ -341,7 +341,7 @@ export function createHttpTransport(url, headers) {
 // The shape is different and the difference is the whole point of supporting it:
 // the client opens a GET and the server keeps THAT connection open, streaming
 // server-initiated messages down it. The first event carries the endpoint the client
-// must POST its own messages to — a separate URL, usually ending in /messages/.
+// must POST its own messages to: a separate URL, usually ending in /messages/.
 //
 // So a request here is: POST to the endpoint, and WAIT for the reply to come back
 // down the open stream. The reply is matched by its JSON-RPC id, which is why the
@@ -507,7 +507,7 @@ export function parseSseForId(body, id) {
 // ---- connection + tool discovery -------------------------------------------
 
 // Connect to one server, handshake, and list its tools.
-// Returns { ok, tools, error, serverInfo, transport, isHttp } — never throws.
+// Returns { ok, tools, error, serverInfo, transport, isHttp }: never throws.
 export async function connectServer(name, def, opts = {}) {
   // CONNECT_TIMEOUT (not the 30s tool-call timeout): this runs during startup, so
   // a wedged server must not hold the session hostage. 8s is generous for a
@@ -517,7 +517,7 @@ export async function connectServer(name, def, opts = {}) {
   // The transport comes from the definition, not from "does it have a url".
   //
   // A definition may say `type: "sse"`, and an SSE server is reached by a URL just
-  // like a streamable-HTTP one — so the presence of a url says nothing about which
+  // like a streamable-HTTP one: so the presence of a url says nothing about which
   // protocol is spoken. `transportOf` reads the type, defaulting to streamable-HTTP
   // for a url and stdio for a command, which is what every current client writes.
   const kind = transportOf(def);
@@ -543,7 +543,7 @@ export async function connectServer(name, def, opts = {}) {
     // THE VERSION IS NEGOTIATED, NOT ASSUMED.
     //
     // A server that speaks only a revision this client did not offer rejects the
-    // handshake, and the client used to have no way to try the next one — one version
+    // handshake, and the client used to have no way to try the next one: one version
     // was hard-coded. Each attempt is a fresh handshake, because a server that has
     // already answered `initialize` will not answer it again on the same connection.
     let init = null;
@@ -569,7 +569,7 @@ export async function connectServer(name, def, opts = {}) {
     //
     // A server with more tools than it wants to send at once returns a page and a
     // `nextCursor`; the client is expected to ask for the rest. Not following it meant
-    // that only the first page was ever registered — the bug Claude Code and Cursor both
+    // that only the first page was ever registered: the bug Claude Code and Cursor both
     // have. The loop stops on a missing cursor, an empty page, or a cursor that
     // repeats, so a server that always returns one cannot spin forever.
     const tools = [];
@@ -659,7 +659,7 @@ export async function connectAll(config, registerTool, opts = {}) {
   const only = opts.only;
   const entries = Object.entries((config && config.servers) || {}).filter(([name]) => !only || only.includes(name));
   // Connect in PARALLEL. This runs on the startup path, before the TUI opens, so
-  // a serial loop meant one slow/wedged server delayed every later one — N dead
+  // a serial loop meant one slow/wedged server delayed every later one: N dead
   // servers cost N × timeout before the user saw anything. Runs concurrently, the
   // whole set costs the SLOWEST single server instead of their sum.
   const results = await Promise.all(entries.map(async ([name, def]) => {
@@ -698,9 +698,9 @@ export async function connectAll(config, registerTool, opts = {}) {
   const toolCount = results.reduce((n, r) => n + (r.toolCount || 0), 0);
   return { servers: results, toolCount };
 }
-// Disconnect every connected server (kills stdio children). HTTP needs nothing.
+// Disconnect every connected server, kills stdio children. HTTP needs nothing.
 
-// Disconnect every connected server (kills stdio children). HTTP needs nothing.
+// Disconnect every connected server, kills stdio children. HTTP needs nothing.
 export function disconnectAll(connections) {
   for (const c of connections || []) {
     if (c && c.transport && c.transport.child) {

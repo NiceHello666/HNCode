@@ -4,8 +4,8 @@
 // --------------------
 // Two separate faults, reported together.
 //
-// 1. Esc was bound ONLY inside overlays (picker/form/approval/plan review). During ordinary tool
-//    execution it reached nothing: only Ctrl+C interrupted, and Ctrl+C also arms the exit prompt — so the
+// 1. Esc was bound ONLY inside overlays, picker/form/approval/plan review. During ordinary tool
+//    execution it reached nothing: only Ctrl+C interrupted, and Ctrl+C also arms the exit prompt, so the
 //    key a person presses when a command is taking too long was the one that could quit the app.
 //
 // 2. Even after that was fixed, a PLUGIN tool still ignored Esc. `ctx.signal` is handed to every tool but
@@ -14,7 +14,7 @@
 //    happened to finish.
 //
 // The second fault cannot be fixed by asking plugins to behave, so the wait is RACED against the signal.
-// The plugin keeps running — that is stated plainly in the source — but the turn is no longer held by it.
+// The plugin keeps running, that is stated plainly in the source, but the turn is no longer held by it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -35,7 +35,7 @@ test('Esc interrupts a running turn', () => {
 });
 
 test('Esc never arms the exit prompt', () => {
-  // A key meaning "stop this command" must not also be able to quit the app — that is exactly what made
+  // A key meaning "stop this command" must not also be able to quit the app, that is exactly what made
   // Ctrl+C a poor substitute.
   const at = tuiSrc.indexOf("t.key === 'escape' && state.running");
   const block = tuiSrc.slice(at, tuiSrc.indexOf('\n    }', at));
@@ -105,7 +105,7 @@ test('an already-aborted signal refuses without waiting', async () => {
 
 test('a tool resolving after the abort does not become an unhandled rejection', async () => {
   // The abandoned promise is left to settle detached. If nothing catches it, Node reports an unhandled
-  // rejection — which this application turns into process.exit(1).
+  // rejection, which this application turns into process.exit(1).
   const race = loadRaceWithAbort();
   const ctrl = new AbortController();
   let rejected = false;

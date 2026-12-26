@@ -4,7 +4,7 @@
 // ----------
 // The category strip is stored in the body as ONE sentinel object and expanded into rows by
 // the overlay; a wrapped strip becomes several. Every body index recorded before that
-// expansion — the item rows, the footer, a form's fields — pointed at the pre-expansion
+// expansion, the item rows, the footer, a form's fields, pointed at the pre-expansion
 // numbering, so each control below the strip was off by the number of extra rows.
 //
 // On /model that is one row per wrapped strip, and the symptom is exactly a click offset:

@@ -9,10 +9,10 @@
 // resolver in the queue first, so the SENTINEL consumed the READ's slot and resolved
 // it with its own empty output: the paste said "Clipboard empty or unavailable", the
 // real answer arrived afterwards with nobody left to receive it, and `helperBusy` was
-// cleared while the probe was still running. Reproduced before the fix — the read got
+// cleared while the probe was still running. Reproduced before the fix, the read got
 // "", and the payload was dropped.
 //
-// The failure needs a REAL PowerShell (it is about sentinel ordering on a live pipe),
+// The failure needs a REAL PowerShell, it is about sentinel ordering on a live pipe,
 // so this test builds the same protocol against the same shell. It SKIPS when the
 // shell cannot be started, rather than reporting a pass it did not earn.
 
@@ -59,8 +59,8 @@ test('a read that races the warm sentinel is answered by its OWN command', { ski
   });
 
   try {
-    // The warm sequence, with its sentinel QUEUED — the fix. The warm command is slow
-    // on purpose here (a short sleep), so the race window is wide enough to be real.
+    // The warm sequence, with its sentinel QUEUED, the fix. The warm command is slow
+    // on purpose here, a short sleep, so the race window is wide enough to be real.
     const warmSentinel = run("$x=0;1..20|ForEach-Object{$x+=1};Start-Sleep -Milliseconds 600;''", 30000)
       .then(() => { ready = true; });
 
@@ -78,7 +78,7 @@ test('a read that races the warm sentinel is answered by its OWN command', { ski
 
 test('clipboard.js gives the warm sentinel its own queue slot', async () => {
   // The behavioural test above builds the protocol by hand; this one pins that the
-  // shipped module is the version that does it — a revert to the unqueued sentinel
+  // shipped module is the version that does it, a revert to the unqueued sentinel
   // would leave the hand-built test passing and the real code broken. The warming
   // code is inside a closure, so the assertion is at the source level (the same
   // technique stream-wiring.test.mjs uses).
@@ -87,7 +87,7 @@ test('clipboard.js gives the warm sentinel its own queue slot', async () => {
   const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'clipboard.js'), 'utf8');
   const start = src.indexOf('helperQueue.push(() => { helperReady = true; });');
   assert.ok(start > 0, 'the warm sentinel must have a queued resolver, or it eats a read\'s answer');
-  // The write may be a multi-line call (the warm script grew a second statement), so the assertion is on the
+  // The write may be a multi-line call, the warm script grew a second statement, so the assertion is on the
   // FIRST `helper.stdin.write` after the queued resolver rather than on one exact line of source.
   const write = src.indexOf('helper.stdin.write(', start);
   assert.ok(write > start, 'the queued resolver must be pushed BEFORE the sentinel is written');

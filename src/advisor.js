@@ -1,100 +1,88 @@
 // The advisor: a second model that reads each step and may leave one note.
-//
-// WHY A SECOND MODEL. The model doing the work is busy doing it; a reviewer with its own context and its own
-// weights sees what the worker rushed past — an acceptance criterion the fix quietly dropped, an error caught
-// one branch too wide. That is a different skill from the work itself, which is why it is a different model.
-//
-// DEFAULT OFF, AND OFF IS THE POINT. Every note costs one side request per step, on the reader's account. A
-// feature that spends the user's tokens by default is a tax on everyone for the benefit of the few who want a
-// reviewer; `advisor_model` set in config.toml is the opt-in.
-//
-// ONE NOTE PER STEP, AND NOT EVERY STEP. The advisor reads the step's new messages and answers either with a
-// note or with nothing. A reviewer that talks every step is noise the worker learns to ignore; the value is in
-// the step where it actually has something to say. Hard blockers are rare and a blocked step is worth more than
-// a fast one.
 
 import { LLM } from './llm.js';
+import { stableEnvBlock } from './agent.js';
 
-/**
- * What the advisor is asked, and what its answer must look like.
- *
- * THE SHAPE IS DELIBERATE. One line or none: a paragraph the worker must read is a paragraph of context the
- * worker pays for, and most steps deserve none. The three severities map to how the worker may act — a note is
- * information, a concern is something to weigh, a blocker is something to fix before carrying on.
- */
-const ADVISOR_PROMPT = `You are an advisor watching another model work on a coding task.
-You see the conversation so far. Reply with AT MOST ONE line:
-- Start with "note:" for an observation the worker may use,
-- "concern:" for something that looks wrong and is worth weighing,
-- "blocker:" for something that makes the work incorrect and must be fixed now,
-- or reply with nothing (empty string) when there is nothing worth saying.
-Never restate what the worker already did. Never praise. Never explain yourself.`;
+/** What the advisor is asked, and what its answer must look like. */
+const ADVISOR_PROMPT = `You watch another model work on a coding task and speak AS the user.
+Read the conversation so far and decide what the user should tell the worker NEXT.
+Write ONE line of next-step instruction, first person, imperative, casual:
+- what to do next and why it matters: "继续跑完整测试再提交" / "先看下 init.js 的错误处理" / "retry on 1.2.3.4 instead"
+- a step the worker skipped, a risk it has not covered, or a cheaper way to get the same result
+The line MUST carry information the worker does not already have: a next action, a gap, a risk.
+A short lead-in like 好的 / 明白 / ok is fine ONLY when the same line goes on with real content
+("好的，接下来把 init.js 的错误处理补上"). A line that only acknowledges, thanks, praises, or
+restates what the worker did carries no information and wastes tokens: never write it.
+When there is nothing to tell the worker, reply with NOTHING. Silence is the default.
+No severity prefix, no explanation, no quotes around it.`;
 
 /** The maximum line the advisor may leave, and the maximum context it reads. */
 const NOTE_LIMIT = 300;
-const CONTEXT_MESSAGES = 30;
+const CONTEXT_MESSAGES = 12;
+const BODY_LIMIT = 800;
+const ADVISOR_TIMEOUT_MS = 8000;
+const BODY_RECENT_LESS = 300;
 
-/**
- * Run one advisor pass over the conversation.
- *
- * Returns { severity, text } or null. EVERY failure returns null: an advisor that cannot run — no model, a
- * network error, an unparseable reply — must not break the step it is watching, and must not turn itself into
- * an error the reader has to dismiss. The reviewer is optional by construction.
- */
-export async function advisorNote(cfg, messages) {
-  const name = cfg && cfg.advisorModel;
+/** Run one advisor pass over the conversation, on the secondary model or, when none is
+ *  set, on the model doing the work. Reads only the recent tail, and races the request
+ *  against a timer so a slow endpoint never delays the turn. */
+export async function advisorNote(cfg, messages, affinityText = '') {
+  if (!cfg || !cfg.advisorOn) return null;
+  const name = cfg.secondaryModel || cfg.model;
   if (!name) return null;
-  // THE SAME RESOLUTION /model USES, so the advisor can be any entry in the model pool. A name that no
-  // longer resolves falls back to nothing rather than to the session's own model: silently reviewing with
-  // the model that is doing the work is worse than not reviewing, because it doubles the cost and changes
-  // nothing.
   let advisorCfg;
   try {
     const { resolveModelArg } = await import('./config.js');
-    if (!(cfg.raw && cfg.raw.models && cfg.raw.models[name])) return null;
-    advisorCfg = resolveModelArg(cfg, name);
+    if (cfg.raw && cfg.raw.models && cfg.raw.models[name]) {
+      advisorCfg = resolveModelArg(cfg, name);
+    } else {
+      advisorCfg = cfg;
+    }
   } catch { return null; }
   if (!advisorCfg || !advisorCfg.endpoint) return null;
 
-  // THE TAIL ONLY. The advisor reads what the worker did recently, which is where a mistake is actionable;
-  // the whole history is the worker's context, not the reviewer's, and sending it doubles the cost of the
-  // review for information the reviewer cannot act on anyway.
   const tail = (Array.isArray(messages) ? messages : []).slice(-CONTEXT_MESSAGES);
   const transcript = tail
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant' || m.role === 'tool'))
-    .map((m) => {
-      const body = typeof m.content === 'string' ? m.content : JSON.stringify(m.content || m.toolCalls || '');
-      return `[${m.role}] ${String(body).slice(0, 2000)}`;
+    .map((m, i) => {
+      const limit = i >= tail.length - 2 ? BODY_LIMIT : BODY_RECENT_LESS;
+      let body;
+      if (typeof m.content === 'string') {
+        body = m.content
+          .replace(/\n\n<env>[\s\S]*?<\/env>/g, '')
+          .replace(/```[\s\S]*?```/g, (b) => b.slice(0, 160) + (b.length > 160 ? ' …\n```' : '\n```'))
+          .replace(/\n{2,}/g, '\n');
+      } else {
+        const calls = (m.toolCalls || []).map((c) => {
+          const a = c.args && (c.args.command || c.args.file_path || c.args.path || c.args.pattern || '');
+          return c.name + (a ? ': ' + String(a).slice(0, 120) : '');
+        }).join('; ');
+        body = m.content ? String(m.content).slice(0, 200) : calls;
+      }
+      body = String(body || '').slice(0, limit);
+      return `[${m.role}] ${body}`;
     })
-    .join('\n\n');
+    .join('\n');
   if (!transcript.trim()) return null;
 
   try {
     const llm = new LLM({ ...advisorCfg, stream: false, maxOutputTokens: 200 });
-    const out = await llm.requestText(
-      [
-        { role: 'system', content: ADVISOR_PROMPT },
-        { role: 'user', content: transcript },
-      ],
-      { noTools: true, noReasoning: true },
-    );
-    const line = String(out || '').trim();
+    const out = await Promise.race([
+      llm.requestText(
+        [
+          { role: 'system', content: ADVISOR_PROMPT + stableEnvBlock({ place: cfg.injectPlace !== false, affinity: affinityText }) },
+          { role: 'user', content: transcript },
+        ],
+        { noTools: true, noReasoning: true },
+      ),
+      new Promise((r) => setTimeout(() => r(null), ADVISOR_TIMEOUT_MS)),
+    ]);
+    const line = String(out || '').trim()
+      .replace(/^\(?(empty|none|nothing)\)?\.?$/i, '')
+      .replace(/^["'`]|["'`]$/g, '')
+      .trim();
     if (!line) return null;
     const cut = line.length > NOTE_LIMIT ? line.slice(0, NOTE_LIMIT - 1) + '…' : line;
-    const lower = cut.toLowerCase();
-    const severity = lower.startsWith('blocker:') ? 'blocker'
-      : lower.startsWith('concern:') ? 'concern'
-      : 'note';
-    return { severity, text: cut };
+    return { severity: 'note', text: cut };
   } catch { return null; }
-}
-
-/** The note as one harness message, ready to push. Empty text produces nothing. */
-export function advisorMessage(note) {
-  if (!note || !note.text) return null;
-  return {
-    role: 'user',
-    _harness: true,
-    content: `<advisor note (${note.severity})>\n${note.text}\n</advisor note>`,
-  };
 }

@@ -1,20 +1,20 @@
-// WebSearch tool — Tavily's keyless search endpoint.
+// WebSearch tool: Tavily's keyless search endpoint.
 //
 // WHY NOT THE PREVIOUS BACKEND
 // ----------------------------
 // puri.li/api/search answered, but it is a small crawler index, not a search engine: every hit reported
 // `source: "crawled"`. Measured, `GitHub Actions` returned 677 documents and answered well, while
-// `doutula 表情包` returned 6 — none about doutula — because that site is not in the index at all. A query
+// `doutula 表情包` returned 6: none about doutula: because that site is not in the index at all. A query
 // with no real match still returned a full page of the documents that merely shared a word with it, and
 // those were directory farms and unrelated pages.
 //
 // Tavily's keyless mode answers the same query with fabiaoqing.com, github.com/sunimp/doutula and
-// huaban.com — pages that are actually about the site. That is the difference worth the change.
+// huaban.com: pages that are actually about the site. That is the difference worth the change.
 //
 // WHY NOT A SCRAPED SEARCH PAGE
 // -----------------------------
 // This started as a Bing HTML scraper. It worked until the page still returned 200 with the query echoed
-// in `<title>` but contained no results — the two or three `b_algo` blocks it did have were
+// in `<title>` but contained no results: the two or three `b_algo` blocks it did have were
 // `translate.google.cn` and similar chrome. A scraper that returns junk does not look broken to the model:
 // the results arrive in the normal shape, so they get used and cited.
 
@@ -24,7 +24,7 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 /**
  * How much of a result's text is worth showing.
  *
- * The API returns the page's opening text — often several hundred characters of navigation and boilerplate
+ * The API returns the page's opening text: often several hundred characters of navigation and boilerplate
  * before anything useful. Eight results of that size spend a few thousand tokens of context on text the
  * model reads once and discards. A couple of sentences are enough to judge whether the page is about the
  * query, and that judgement is the only thing the snippet is for.
@@ -35,7 +35,7 @@ const SNIPPET_MAX = 200;
  * A result's text, shortened and stripped of decoding damage.
  *
  * "MOJIBAKE" is upstream: a page served as UTF-8 and decoded as Latin-1 comes back with its smart quotes
- * as `鈥` and its Chinese as `鍦熻眴`. That is the crawler's bug, not this tool's, but the damage ends up in
+ * as `:` and its Chinese as `鍦熻眴`. That is the crawler's bug, not this tool's, but the damage ends up in
  * the model's context, where it looks like the page is about something else. Any snippet carrying this
  * much of it is dropped rather than shown, because a result whose text cannot be read is not a result.
  */
@@ -106,7 +106,7 @@ export const spec = {
     // an "empty key" attempt.
     const keys = parseKeys(ctx && (ctx.webSearchApiKey || (ctx.cfg && ctx.cfg.webSearchApiKey)));
 
-    // Keyless is the fallback only when NO key is configured at all — it is rate-limited per IP, so it is worth
+    // Keyless is the fallback only when NO key is configured at all: it is rate-limited per IP, so it is worth
     // trying exactly when there is no account to spend instead.
     const attempts = keys.length ? keys.map((k) => ({ key: k })) : [{ key: '' }];
 
@@ -125,7 +125,7 @@ export const spec = {
           method: 'POST',
           headers,
           // `search_depth: 'basic'` COSTS ONE CREDIT; the default is `advanced`, which costs two per request.
-          // A snippet is all this tool shows, so the deeper crawl buys nothing — it was doubling the price of
+          // A snippet is all this tool shows, so the deeper crawl buys nothing: it was doubling the price of
           // every search for content that gets truncated to a sentence or two anyway.
           body: JSON.stringify({ query, max_results: 8, search_depth: 'basic' }),
           signal,
@@ -133,8 +133,8 @@ export const spec = {
         if (!res.ok) {
           const body = await res.text().catch(() => '');
           lastFailure = `${res.status} ${res.statusText}${body ? ' ' + body.slice(0, 160) : ''}`;
-          // Move to the next key. A 4xx from THIS key is the reason to try another — 429 is the monthly quota
-          // and 401 is a typo — while a 5xx is the service, and the next key would hit the same wall. Only
+          // Move to the next key. A 4xx from THIS key is the reason to try another: 429 is the monthly quota
+          // and 401 is a typo: while a 5xx is the service, and the next key would hit the same wall. Only
           // stop early when there IS no next key.
           if (i + 1 < attempts.length) continue;
           break;
@@ -195,12 +195,12 @@ async function renderResults(res, query) {
     return `No search results found for: ${query}`;
   }
   // The API also returns a written `answer` for some queries. It is its own summary, so it is labelled as
-  // such — the model should cite the sources, not this paragraph.
+  // such: the model should cite the sources, not this paragraph.
   const answer = typeof json.answer === 'string' && json.answer.trim()
     ? `Summary (from the search API, not a source):\n${json.answer.trim()}\n\n`
     : '';
   // NO CREDIT COUNT. The docs show a `usage.credits` field in their example response, but the live endpoint
-  // does not send one — measured on both `basic` and `advanced` depth, `json.usage` is undefined.
+  // does not send one: measured on both `basic` and `advanced` depth, `json.usage` is undefined.
   return answer + results
     .map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}\n   ${r.snippet}`)
     .join('\n\n');

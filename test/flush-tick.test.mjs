@@ -3,8 +3,8 @@
 // WHY THIS EXISTS
 // ---------------
 // `renderSoon()` only SCHEDULES a paint. Several places then read geometry that
-// `composeFrame` produced — `_bodyScreenTop` for mouse→transcript mapping, the hitbox
-// list for what a click hit, `_anchorPin` for the scroll anchor — as if the paint had
+// `composeFrame` produced, `_bodyScreenTop` for mouse→transcript mapping, the hitbox
+// list for what a click hit, `_anchorPin` for the scroll anchor, as if the paint had
 // already happened. It usually has been, and the values agree because the pending paint
 // renders the same state again. The fragile part is ORDERING: a resize or a re-entrant
 // render can make that pending paint a different frame, and the value acted upon then
@@ -30,7 +30,7 @@ test('the tick is monotonic and starts where the process is', () => {
 });
 
 test('the tick never wraps or resets', () => {
-  // The comparison is `!==`, not `>`, so a wrap would be invisible — but a wrap would
+  // The comparison is `!==`, not `>`, so a wrap would be invisible, but a wrap would
   // also make `frameWrittenSince` wrong for any caller holding an old value, which is
   // the whole point of a monotonic counter.
   const first = getTerminalFlushTick();
@@ -46,7 +46,7 @@ test('"written since" is false until a flush actually happens', () => {
 });
 
 test('a stale capture keeps reporting true, however many flushes follow', () => {
-  // The usage is "I widened this at tick N; has a frame landed since?" — an old capture
+  // The usage is "I widened this at tick N; has a frame landed since?", an old capture
   // must not flip back to false, or the caller would keep waiting for a frame that has
   // long since arrived.
   const taken = getTerminalFlushTick();
