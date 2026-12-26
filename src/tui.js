@@ -16029,6 +16029,18 @@ export async function startTUI(opts) {
       }
       if (t.key === 'left') { setText(ed.text, ed.caretRow, ed.caretCol - 1); return; }
       if (t.key === 'right') { setText(ed.text, ed.caretRow, ed.caretCol + 1); return; }
+    if (t.key === 'tab') {
+      // Accept the advisor-note ghost: it becomes an editable draft. Only when the
+      // composer is empty and the note is showing; otherwise tab keeps its no-op.
+      if (!(state.input || '') && state._lastAdvisorNote && !state.menuOpen && !state.mentionOpen
+        && !state.running && !(state.queued || []).length
+        && !(String(state.objective || '').trim() && !state.goalPaused)) {
+        state.input = state._lastAdvisorNote.text;
+        state.caret = state.input.length;
+        state._lastAdvisorNote = null;
+        refreshMenu(state); renderFrame(); return;
+      }
+    }
       if (t.key === 'home') { setText(ed.text, ed.caretRow, 0); return; }
       if (t.key === 'end') { setText(ed.text, ed.caretRow, (curLines()[ed.caretRow] || '').length); return; }
       if (t.key === 'pageup') { setText(ed.text, ed.caretRow - 10, ed.caretCol); return; }
@@ -16577,6 +16589,17 @@ export async function startTUI(opts) {
     }
 
     if (t.key === 'enter') {
+      // Enter on a visible advisor ghost accepts it into the composer instead of
+      // sending an empty message; the next Enter sends. Clears the note so the
+      // ghost does not resurface after the draft is sent.
+      if (!(state.input || '') && state._lastAdvisorNote && !state.menuOpen && !state.mentionOpen
+        && !state.running && !(state.queued || []).length
+        && !(String(state.objective || '').trim() && !state.goalPaused)) {
+        state.input = state._lastAdvisorNote.text;
+        state.caret = state.input.length;
+        state._lastAdvisorNote = null;
+        refreshMenu(state); renderFrame(); return;
+      }
 // Enter commits whatever is in the composer. When the `/` MENU is open it
       const fromMenu = state.menuOpen && state.menuList.length;
       const selItem = fromMenu ? state.menuList[state.menuSel] : null;
