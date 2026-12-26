@@ -4257,8 +4257,14 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     if (!(state.input || '') && !state.menuOpen && !state.mentionOpen) {
       let hint = '';
       if (state._lastAdvisorNote && !state.running && !(state.queued || []).length
-        && !(String(state.objective || '').trim() && !state.goalPaused)) {
+        && !(String(state.objective || '').trim() && !state.goalPaused)
+        // Codex turn_tips frequency rules: the completion tip shows at most twice per
+        // session and at least every third turn. The advisor ghost is the same kind of
+        // scarce resource — an every-turn suggestion trains the eye to ignore it.
+        && (state._advisorGhostShown || 0) < 2
+        && (state._turnsCompleted || 0) >= (state._advisorGhostNextTurn || 0)) {
         // advisor note: the only thing the placeholder ever shows
+        state._advisorGhostShown = (state._advisorGhostShown || 0) + 1;
         hint = tr('tui.placeholder.advisor', '{text}', {
           text: String(state._lastAdvisorNote.text || '').slice(0, 120),
         });
@@ -11782,6 +11788,14 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
     // works, and the user set it deliberately.
     session.ptcMode = !!state.ptcMode;
     session.swarm = !!state.swarm;
+    // Advisor ghost frequency counters (codex turn_tips rules): track turns and
+    // schedule the next allowed showing, so the suggestion stays a scarce resource.
+    state._turnsCompleted = (state._turnsCompleted || 0) + 1;
+    if (state._advisorGhostShown && state._advisorGhostShownFor !== state._turnsCompleted) {
+      state._advisorGhostNextTurn = state._turnsCompleted + 3;   // at least every third turn
+      state._advisorGhostShown = 0;                               // window consumed
+    }
+    if (state._advisorGhostShown) state._advisorGhostShownFor = state._turnsCompleted;
 // The turn's token totals, so a resumed session keeps the running cost rather
     session.usage = state.usage || {};
     sess.saveSessionSoon(session);
