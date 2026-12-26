@@ -64,6 +64,8 @@ export {
 
 import * as md from './markdown.js';
 import { PasteBurst } from './paste-burst.js';
+import { KillRing } from './kill-ring.js';
+import { UndoStack } from './undo-stack.js';
 
 const {
   MD_RENDER_VERSION, renderMdIncremental, splitBlocks, renderMdText, renderTable,
@@ -5176,6 +5178,9 @@ export function makeState({ cfg, session, opts }) {
     draftBySession: new Map(),
     draftOwner: (session && session.id) || '',
     pasteBurst: new PasteBurst(),
+    killRing: new KillRing(),
+    undoStack: new UndoStack(),
+    lastAction: null,
     _tipIndex: 0,
 // Provider-reported token totals for the whole session (see the `usage`
     usage: (session && session.usage) || {},
@@ -15911,6 +15916,58 @@ export async function startTUI(opts) {
       renderFrame();
       return;
     }
+    if (t.key === 'c-k') {
+      // Kill to end of line (composer only): killed text joins the kill ring,
+      // consecutive kills accumulate into one entry.
+      if (!state.editor && !state.form && !state.panel) {
+        const tail = (state.input || '').slice(state.caret || 0);
+        if (tail) {
+          state.killRing.push(tail, { accumulate: state.lastAction === 'kill' });
+          state.input = (state.input || '').slice(0, state.caret || 0);
+          state.lastAction = 'kill';
+          refreshMenu(state); renderFrame(); return;
+        }
+      }
+    }
+    if (t.key === 'c-w') {
+      // Kill the word before the caret: same ring, same accumulation rule.
+      if (!state.editor && !state.form && !state.panel) {
+        const before = (state.input || '').slice(0, state.caret || 0);
+        const cut = before.replace(/\S+\s*$|\s+$/, '').length;
+        const killed = before.slice(cut);
+        if (killed) {
+          state.killRing.push(killed, { accumulate: state.lastAction === 'kill' });
+          state.input = before.slice(0, cut) + (state.input || '').slice(state.caret || 0);
+          state.caret = cut;
+          state.lastAction = 'kill';
+          refreshMenu(state); renderFrame(); return;
+        }
+      }
+    }
+    if (t.key === 'c-y') {
+      // Yank replaces a previous yank of the same gesture: cycle the ring.
+      if (!state.editor && !state.form && !state.panel) {
+        const entry = state.lastAction === 'yank' ? state.killRing.yankPop() : state.killRing.yank();
+        if (entry != null) {
+          state.input = (state.input || '').slice(0, state.caret || 0) + entry + (state.input || '').slice(state.caret || 0);
+          state.caret = (state.caret || 0) + entry.length;
+          state.lastAction = 'yank';
+          refreshMenu(state); renderFrame(); return;
+        }
+      }
+    }
+    if (t.key === 'c-z') {
+      // Undo the last composer edit: restore the snapshot taken before it.
+      if (!state.editor && !state.form && !state.panel) {
+        const snap = state.undoStack.pop();
+        if (snap) {
+          state.input = snap.input;
+          state.caret = snap.caret;
+          state.composerSel = snap.sel || null;
+          refreshMenu(state); renderFrame(); return;
+        }
+      }
+    }
     if (t.key === 'c-y' && !state.editor && !overlayForKey) {
       const target = findLastIn(state.chat, (m) => m
         && (m.role === 'tool_result' || m.role === 'assistant')
@@ -16698,6 +16755,10 @@ export async function startTUI(opts) {
     if (t.key === 'c-d') {
       if ((state.input || '') === '') { quit(); return; }
       return;
+    }
+    // Snapshot before any mutating composer edit, so Ctrl+Z can restore it.
+    if (t.ch || t.key === 'backspace' || t.key === 'delete' || t.key === 'newline' || t.paste !== undefined) {
+      state.undoStack.push({ input: state.input || '', caret: state.caret || 0, sel: state.composerSel });
     }
     if (t.key === 'backspace') {
 // In shell mode with an empty buffer there is nothing to delete, so the
