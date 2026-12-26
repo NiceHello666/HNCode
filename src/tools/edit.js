@@ -34,16 +34,12 @@ export const spec = {
 - SUBSTRING: path + old_string + new_string (unique unless replace_all)
 - RANGED SUBSTRING: the same plus start_line + end_line, which narrows the search
 
-Read the file first. An edit against a version you remember rather than read this turn fails, or lands in
-the wrong place.
-
-BOTH BOUNDS ARE INCLUSIVE, so new_string must have exactly end_line - start_line + 1 lines: a line outside
-the range is not deleted, and restating one here leaves a duplicate. In SUBSTRING mode new_string holds
-ONLY the replacement — including a neighbouring line writes it twice. To delete a line, make old_string
-that line and new_string "".
-
-ONE EDIT AT A TIME. Every edit shifts the lines below it, so read again before the next one rather than
-trusting numbers from a moment ago. CRLF endings need those in a multi-line match.`,
+Read the file first: an edit against a remembered version fails or lands wrong.
+BOTH BOUNDS ARE INCLUSIVE, so new_string has exactly end_line - start_line + 1 lines; in
+SUBSTRING mode it holds ONLY the replacement, since a neighbouring line writes twice.
+To delete a line, make old_string that line and new_string "".
+ONE EDIT AT A TIME: each edit shifts the lines below it, so read again before the next.
+CRLF endings need those in a multi-line match.`,
   parameters: {
     type: 'object',
     properties: {

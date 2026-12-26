@@ -20,9 +20,10 @@ import { listRuns, sendToRun, interruptRun, interruptAll, closeRun, describeRuns
 
 export const AgentListSpec = {
   name: 'AgentList',
-  description: `List the subagents that are running RIGHT NOW, with the id to address each one.
+  description: `List the subagents running RIGHT NOW, with the id to address each one.
 
-Use this before AgentMessage / AgentInterrupt / AgentClose when you do not already hold the id. A subagent that has finished is not listed — it is no longer controllable, and its result is already in this conversation (or in TaskOutput for a background run).`,
+Use this before AgentMessage / AgentInterrupt / AgentClose when you do not hold the id.
+A finished subagent is not listed; its result is already in this conversation.`,
   parameters: { type: 'object', properties: {} },
   async execute() {
     const runs = listRuns();
@@ -35,9 +36,11 @@ export const AgentMessageSpec = {
   name: 'AgentMessage',
   description: `Send a message to a RUNNING subagent without stopping it.
 
-The text is injected when the subagent's in-flight tool calls finish — the same point the user's own steering messages land — so it changes the run's instructions rather than interrupting them. Use it to redirect work ("skip the tests for now"), to add a constraint, or to correct a wrong assumption you can see in its stream.
+The text is injected when the subagent's in-flight tool calls finish, the same point the
+user's steering messages land, so it changes the run's instructions. Use it to redirect
+work, add a constraint, or correct a wrong assumption.
 
-Identify the subagent by its agent_id (what \`Agent\` returned, or what AgentSwarm reported), its run id, or its task id. Use AgentList if you have none of them.`,
+Identify the subagent by its agent_id, run id or task id; AgentList if you have none.`,
   parameters: {
     type: 'object',
     properties: {
@@ -56,9 +59,11 @@ export const AgentInterruptSpec = {
   name: 'AgentInterrupt',
   description: `Stop ONE running subagent, leaving everything else alone.
 
-Prefer this over TaskStop for a subagent: TaskStop works on a background task id and cancels the whole run, while this reaches the subagent directly and needs only the agent id. Omit \`agent_id\` to stop EVERY running subagent, which is the way out when a swarm has gone wrong.
+Prefer this over TaskStop for a subagent: TaskStop cancels the whole run, while this
+reaches the subagent directly. Omit \`agent_id\` to stop EVERY running subagent.
 
-Brief the model on what the agent had established before stopping it: a subagent's partial work is not written anywhere you can read afterwards.`,
+Brief the model on what the agent had established before stopping it: a subagent's
+partial work is not written anywhere you can read afterwards.`,
   parameters: {
     type: 'object',
     properties: {
@@ -83,7 +88,9 @@ export const AgentCloseSpec = {
   name: 'AgentClose',
   description: `Interrupt a subagent AND remove it from the running list immediately.
 
-Use this when you stopped a subagent and no longer want it in AgentList. An interrupted run is removed when its await unwinds, which is asynchronous, so a listing right afterwards can still show it; close removes it at once. The subagent's CONVERSATION is kept, so a later \`Agent\` call can still \`resume\` it.`,
+Use this when you stopped a subagent and no longer want it in AgentList. An interrupted
+run is removed only when its await unwinds, so close removes it at once.
+The subagent's CONVERSATION is kept, so a later \`Agent\` call can still \`resume\` it.`,
   parameters: {
     type: 'object',
     properties: {

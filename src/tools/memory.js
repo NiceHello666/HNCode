@@ -10,19 +10,15 @@ import { appendMemory, removeMemory, readMemoryRaw, memoryFile } from '../config
 
 export const spec = {
   name: 'Memory',
-  description: `Save a durable note for FUTURE sessions, list what is stored, or remove one that is no longer true.
+  description: `Save a durable note for FUTURE sessions, list what is stored, or remove a
+note that is no longer true.
 
-For something still true next week that you would otherwise rediscover: a build command that works here, a
-layout quirk, a convention the user asked for, a decision already made, a gotcha that cost a debugging cycle.
-
-Not for: what AGENTS.md or the code already says (read it — that is the source); the current task or its
-progress (TodoList; this file outlives the task); secrets or anything the user asked you to keep quiet;
-one-off details.
-
-Remove a note whose rule has stopped being true — a stale rule keeps steering later sessions and is worse than
-no rule at all. Any text that identifies it will do; every note containing that text is dropped.
-
-One short note per call, in the user's language. Several small notes beat one long entry.`,
+For something still true next week that you would otherwise rediscover: a working build
+command, a layout quirk, a convention, a decision made, a gotcha that cost a cycle.
+Not for: what AGENTS.md or the code already says; the current task or its progress
+(TodoList outlives it); secrets; one-off details.
+Remove a stale rule: it keeps steering later sessions and is worse than no rule.
+One short note per call, in the user's language.`,
   parameters: {
     type: 'object',
     properties: {

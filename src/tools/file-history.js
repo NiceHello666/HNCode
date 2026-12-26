@@ -34,16 +34,19 @@ function relTo(workspace, p) {
 
 export const spec = {
   name: 'FileHistory',
-  description: `Recover a file from the checkpoints this program already keeps. Every file the agent edits or writes is copied first, so the version before a change is still on disk under ~/.hncode/file-history/<session-id>/.
+  description: `Recover a file from the checkpoints this program already keeps: every file
+the agent edits or writes is copied first, on disk under ~/.hncode/file-history/.
 
-Use it when a file was damaged — overwritten, truncated, emptied, deleted by a bad edit or command — and the user wants the content back. Reach for this BEFORE telling anyone the content is lost.
+Use it when a file was damaged by a bad edit or command and the user wants it back.
+Reach for this BEFORE telling anyone the content is lost.
 
 Actions:
-  list     the checkpoints for a file (or for the whole session when no path is given), newest turn first
-  sessions every session id that has checkpoints, newest activity first — for a file damaged in an earlier session
-  restore  put one checkpoint back on disk, by the \`index\` that \`list\` printed
+  list     checkpoints for a file, or the whole session without a path, newest first
+  sessions session ids that have checkpoints, for a file damaged earlier
+  restore  put one checkpoint back, by the \`index\` that \`list\` printed
 
-A checkpoint marked "created here" means the file did not exist at that point, so restoring it DELETES the file. Files over the per-file size limit are listed with no copy and cannot be restored.`,
+A checkpoint marked "created here" means the file did not exist then, so restoring it
+DELETES the file. Files over the size limit are listed with no copy and cannot be restored.`,
   parameters: {
     type: 'object',
     properties: {
