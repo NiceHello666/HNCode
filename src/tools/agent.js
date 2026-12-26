@@ -20,6 +20,7 @@ import { createTask, appendTaskOutput, settleTask } from '../agent-task.js';
 import { registerRun, endRun } from '../subagent-control.js';
 import { SUBAGENT_TYPES, DEFAULT_SUBAGENT_TYPE, availableTypes, toolsForSubagent } from '../subagent-types.js';
 import { runShellHooks } from '../hooks.js';
+import { readMemory, readPersonalPrompt } from '../config.js';
 
 // Live subagent registry, keyed by agent id. A resumed agent keeps its own
 // message list here, which is what makes `resume` work.
@@ -53,17 +54,18 @@ export function listSubagents() {
   return [...subagents.values()];
 }
 
-// Build the system prompt for a subagent: its profile prompt plus the shared
-// rules, so a subagent behaves like the main agent within its remit.
+/** Build a subagent's system prompt: profile, shared rules, personal notes and memory. */
 function systemPromptFor(type, cfg, systemPrompt) {
   const profile = SUBAGENT_TYPES[type] || SUBAGENT_TYPES[DEFAULT_SUBAGENT_TYPE];
   const base = (cfg.systemPrompt && String(cfg.systemPrompt).trim()) || systemPrompt;
-  // The inline-reasoning instruction, for a model with no reasoning channel of its own: 
-  // the same rule the main agent applies (see needsThinkingTags).
   const tags = needsThinkingTags(cfg)
     ? `\n\n${THINKING_TAGS_INSTRUCTION}`
     : '';
-  return `${profile.prompt}\n\n${base}${tags}`;
+  const personal = readPersonalPrompt(cfg.workspace);
+  const memory = readMemory(cfg.workspace);
+  return `${profile.prompt}\n\n${base}${tags}`
+    + (personal ? `\n\n${personal}` : '')
+    + (memory ? `\n\n${memory}` : '');
 }
 
 // Run a subagent to completion. `history` seeds its messages (fork). Returns

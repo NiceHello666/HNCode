@@ -3,7 +3,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { resolveConfig, effectiveSnapshot, saveConfig, resolveModelArg, readPersonalPrompt } from './config.js';
+import { resolveConfig, effectiveSnapshot, saveConfig, resolveModelArg, readPersonalPrompt, readMemory } from './config.js';
 import * as sess from './session.js';
 import { Agent, SYSTEM_PROMPT, THINKING_TAGS_INSTRUCTION, PLAN_MODE_INSTRUCTION, needsThinkingTags } from './agent.js';
 import { installGoalStore } from './tools/goal.js';
@@ -635,6 +635,8 @@ async function runPrompt({ cfg, prompt, format, session, modelArg, timeoutSecond
   }
   const personal = readPersonalPrompt(cfg.workspace);
   if (personal) sysText += '\n\n' + personal;
+  const memory = readMemory(cfg.workspace);
+  if (memory) sysText += '\n\n' + memory;
   messages.push({ role: 'system', content: sysText });
   if (session && session.messages) {
     // THE WHOLE HISTORY, the same one the terminal hands its Agent.
