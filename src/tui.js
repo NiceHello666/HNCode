@@ -5170,6 +5170,11 @@ export function makeState({ cfg, session, opts }) {
     // Per session: ↑ must offer what was typed in THIS conversation, not in another one.
     history: loadHistory(session && session.id),
     historyIdx: -1,
+    // dsh-TUI draft-ownership rule: a composer draft belongs to ONE session. Switching
+    // sessions parks it under the old id and restores the target session's own draft,
+    // so text never crosses a /new or /resume boundary.
+    draftBySession: new Map(),
+    draftOwner: (session && session.id) || '',
     pasteBurst: new PasteBurst(),
     _tipIndex: 0,
 // Provider-reported token totals for the whole session (see the `usage`
@@ -6388,12 +6393,15 @@ export async function dispatch(cmdRaw, arg, state, cfg, session, h, submit, stdo
       
       // A NEW SESSION OPENS THE SAME WAY STARTUP DOES: with the mark, first.
       state.chat = startupChat(undefined, { cfg, workspace: state.workspace || cfg.workspace });
+      if (state.draftOwner !== session.id) state.draftOwner = session.id;
+      state.draftBySession.set(state.draftOwner, state.draftInput || '');
       Object.assign(session, { id: sess.newId(), title: '', messages: [], createdAt: Date.now(), rounds: 0, steps: 0, lastTurnMs: 0 });
       // A NEW SESSION HAS NO HISTORY. The list is per session now, so leaving the previous one in place would
       // offer prompts from the conversation that was just abandoned.
       state.history = loadHistory(session.id);
       state.historyIdx = -1;
-      state.draftInput = '';
+      state.draftOwner = session.id;
+      state.draftInput = state.draftBySession.get(session.id) || '';
       state.objective = '';
       state.rounds = 0; state.steps = 0; state.lastTurnMs = 0;
       // New session starts with empty TODO list
