@@ -1424,6 +1424,8 @@ export const NOTICE_ZH = {
   "No speech engine was found.": "没有找到语音识别引擎",
 
   "↑ ↑ walks through your input history": "↑ ↑ 翻阅你的输入历史",
+  "History search": "历史搜索",
+  "Ctrl+R next older · ↓ newer · Enter keep · Esc cancel": "Ctrl+R 更早 · ↓ 更近 · Enter 保留 · Esc 取消",
   "Find: ": "查找： ",
   "no matches": "无匹配",
   "Enter next · ↑ prev · Esc close": "Enter 下一个 · ↑ 上一个 · Esc 关闭",

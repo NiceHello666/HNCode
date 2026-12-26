@@ -4479,7 +4479,10 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     : (segCaption
       ? col(segCaption, C.white)
       : noticeText);
-  if (state.transcriptFind) {
+  if (state.historySearch) {
+    const hs = state.historySearch;
+    lines.push(fitAnsi(col('  ' + uiText('History search') + ': ', C.cyan) + col(hs.query, C.white) + col('  ' + uiText('Ctrl+R next older · ↓ newer · Enter keep · Esc cancel'), C.gray), w));
+  } else if (state.transcriptFind) {
     const tf = state.transcriptFind;
     const label = `${uiText('Find: ')}${tf.query}  `;
     const countText = tf.query
@@ -15840,6 +15843,22 @@ export async function startTUI(opts) {
 
     if (t.key === 'c-f' && !state.editor) {
       openTranscriptFind(state, '');
+      return;
+    }
+    if (t.key === 'c-r' && !state.editor && !state.historySearch) {
+      openHistorySearch(state);
+      renderFrame();
+      return;
+    }
+    if (state.historySearch) {
+      const hs = state.historySearch;
+      if (t.key === 'escape') { closeHistorySearch(state, false); renderFrame(); return; }
+      if (t.key === 'enter') { closeHistorySearch(state, true); renderFrame(); return; }
+      if (t.key === 'c-r' || t.key === 'up') { stepHistorySearch(state, 1); renderFrame(); return; }
+      if (t.key === 's-tab' || t.key === 'down') { stepHistorySearch(state, -1); renderFrame(); return; }
+      // Typing refines the query and restarts from the newest entry.
+      if (t.key === 'backspace') { hs.query = hs.query.slice(0, -1); hs.cursor = (state.history || []).length; hs.tried.clear(); stepHistorySearch(state, 0); renderFrame(); return; }
+      if (t.ch) { hs.query += t.ch; hs.cursor = (state.history || []).length; hs.tried.clear(); stepHistorySearch(state, 0); renderFrame(); return; }
       return;
     }
     if (state.transcriptFind) {
