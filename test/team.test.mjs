@@ -337,7 +337,7 @@ test('the panel labels a lead as the lead, not as a member yet to start', async 
 });
 
 test('the roster does not count the user\'s OWN send as unread mail', async () => {
-  // The badge that would not clear: the user typed 你好 to the lead, and the panel showed
+  // The badge that would not clear: the user typed "你好" to the lead, and the panel showed
   // `1 new` for it. The message sits in the recipient's box until the recipient reads it, so
   // counting every unread entry made the roster announce a message the user had just written
   // and nothing was ever delivered, because `readLeadInbox` correctly skips the user's own sends.

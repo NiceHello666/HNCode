@@ -4261,18 +4261,21 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
 // A placeholder drawn INSIDE the empty composer row would overlap the caret, which sits
     if (!(state.input || '') && !state.menuOpen && !state.mentionOpen) {
       let hint = '';
-      if (state._lastAdvisorNote && !state.running && !(state.queued || []).length
-        && !(String(state.objective || '').trim() && !state.goalPaused)
-        // Codex turn_tips frequency rules: the completion tip shows at most twice per
-        // session and at least every third turn. The advisor ghost is the same kind of
-        // scarce resource, an every-turn suggestion trains the eye to ignore it.
-        && (state._advisorGhostShown || 0) < 2
-        && (state._turnsCompleted || 0) >= (state._advisorGhostNextTurn || 0)) {
-        // advisor note: the only thing the placeholder ever shows
-        state._advisorGhostShown = (state._advisorGhostShown || 0) + 1;
-        hint = tr('tui.placeholder.advisor', '{text}', {
-          text: String(state._lastAdvisorNote.text || '').slice(0, 120),
-        });
+      const note = state._lastAdvisorNote;
+      if (note && !state.running && !(state.queued || []).length
+        && !(String(state.objective || '').trim() && !state.goalPaused)) {
+        if (!note.shown) {
+          if ((state._advisorGhostShown || 0) < 2
+            && (state._turnsCompleted || 0) >= (state._advisorGhostNextTurn || 0)) {
+            note.shown = true;
+            state._advisorGhostShown = (state._advisorGhostShown || 0) + 1;
+          }
+        }
+        if (note.shown) {
+          hint = tr('tui.placeholder.advisor', '{text}', {
+            text: String(note.text || '').slice(0, 120),
+          });
+        }
       }
       if (hint) {
         const idx = lines.length - 1;
@@ -11623,9 +11626,6 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
           });
         }
         else if (e.type === 'advisor_note') {
-          // The note is a suggestion for the composer's ghost text, not a transcript
-          // row: it only becomes visible when the turn ends and the composer is empty.
-          // Per-step events overwrite the pending note here; nothing is printed.
           const noteText = String(e.text || '').replace(/^(note|concern|blocker):\s*/i, '').trim();
           if (noteText) state._lastAdvisorNote = { severity: e.severity, text: noteText };
         } else if (e.type === 'results_trimmed') {
@@ -14043,12 +14043,8 @@ export async function startTUI(opts) {
   }, STREAM_TICK_MS);
   if (streamTimer.unref) streamTimer.unref();
 
-// Pasted-burst flush tick: a burst whose stream went silent flushes into one
-// paste (or releases a held char) on the next idle check. Runs only while the
-// composer can be edited, during a turn the composer is idle and a flush
-// tick's renderSoon competed with the stream drain tick.
+// Pasted-burst flush tick: a silent burst flushes into one paste, during a turn too.
   const burstTimer = setInterval(() => {
-    if (state.running) return;
     const r = state.pasteBurst && state.pasteBurst.flushIfDue(Date.now());
     if (!r) return;
     if (r.pasted !== undefined) {
