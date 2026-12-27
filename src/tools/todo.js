@@ -121,7 +121,6 @@ Group related steps under one category instead of listing them flat.
     },
     required: [],
   },
-  /** Replace the whole tree, or move todos by status-keyed id groups. */
   async execute(args, ctx) {
     const action = String((args && args.action) || 'replace').toLowerCase();
     if (action === 'update') return updateTodos(args, ctx);
@@ -142,7 +141,7 @@ Group related steps under one category instead of listing them flat.
     let seq = nextSeq(args.todos);
     const used = new Set();
     const clean = (t) => {
-      const node = { id: '', title: String(t.title).trim(), status: t.status || 'pending' };
+      const node = { id: '', title: String(t.title).trim(), status: t.status || 'pending', _action: 'replace' };
       const given = typeof t.id === 'string' && t.id && !used.has(t.id) ? t.id : '';
       node.id = given || `t${seq++}`;
       used.add(node.id);
@@ -185,7 +184,7 @@ function updateTodos(args, ctx) {
   }
   for (const it of items) {
     const node = findById(list, it.id);
-    if (node) node.status = it.status;
+    if (node) { node.status = it.status; node._action = 'update'; }
   }
   refreshDerived(list);
   return render(list);
@@ -196,7 +195,8 @@ export function render(list, indent = '') {
   for (const t of list || []) {
     if (!t) continue;
     const id = t.id ? `${t.id} ` : '';
-    lines.push(`${indent}- [${t.status}] ${id}${t.title}`);
+    const action = t._action ? ` (${t._action})` : '';
+    lines.push(`${indent}- [${t.status}] ${id}${t.title}${action}`);
     if (Array.isArray(t.children) && t.children.length) lines.push(render(t.children, indent + '  '));
   }
   return indent ? lines.join('\n') : 'Todo list:\n' + lines.join('\n');

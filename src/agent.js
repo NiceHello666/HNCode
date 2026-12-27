@@ -976,15 +976,6 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
 
 // Plugin hooks around the model round-trip. `onBeforeRequest` sees the exact
       await runHooks('onBeforeRequest', this.messages, this.cfg);
-// THE ADVISOR, BEFORE THE WORKER'S REQUEST. The note is FOR THE USER: it shows in the
-      // transcript and lands in the composer as a ghost draft. It never enters the model's
-      // context; the user decides whether to adopt it by sending the draft.
-      if (this.cfg.advisorOn && step > 0 && !this.stopRequested) {
-        const note = await advisorNote(this.cfg, this.messages, this.cfg._affinityText || '');
-        if (note) {
-          this.onEvent({ type: 'advisor_note', severity: note.severity, text: note.text });
-        }
-      }
       await this.llm.request(this.messages, handle, cacheEnd);
       await runHooks('onAfterRequest', this.messages, this.cfg);
 
@@ -1112,6 +1103,7 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
         : undefined;
 
 // Gate + execute + hooks for ONE call, with no message bookkeeping: the
+      // PostToolUse hooks run detached, they cannot change a result that already exists.
       const prepareToolCall = async (tc) => {
         // Tag output produced by THIS tool call so onOutput can route it to the
         // right "Using …" row, a turn can run several tools in sequence.
@@ -1196,14 +1188,11 @@ const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
 // Plugin hook: onToolResult fires with the tool's output. A hook may return a
         const hookOut = await runHooks('onToolResult', tc.name, result, this.ctx);
         if (typeof hookOut === 'string') result = hookOut;
-        // SHELL HOOK: PostToolUse. Never blocks, the tool already ran; a
-        // failure is logged. This is where "format after every edit" lives.
-        await runShellHooks(this.hookConfig, 'PostToolUse',
+        void runShellHooks(this.hookConfig, 'PostToolUse',
           { toolName: tc.name, toolArgs: tc.args, toolResult: result }, this.ctx.cwd || this.cfg.workspace);
-// SHELL HOOK: PostToolUseFailure. Fires only when the tool failed (an
         if (typeof result === 'string' && /^(Error\b|\[error:)/.test(result.trim())) {
           ok = false;
-          await runShellHooks(this.hookConfig, 'PostToolUseFailure',
+          void runShellHooks(this.hookConfig, 'PostToolUseFailure',
             { toolName: tc.name, toolArgs: tc.args, toolResult: result }, this.ctx.cwd || this.cfg.workspace);
         }
         // Surface the live TODO list so the TUI can render its panel.
