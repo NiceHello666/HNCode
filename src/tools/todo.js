@@ -152,7 +152,7 @@ Group related steps under one category instead of listing them flat.
     const empty = nodes.find((t) => typeof t.title !== 'string' || !t.title.trim());
     if (empty) return 'Error: every todo needs a non-empty `title`.';
 
-    let seq = nextSeq([...(ctx.todoState || []), ...args.todos]);
+    let seq = nextSeq(args.todos);
     const used = new Set();
     const clean = (t) => {
       const node = { id: '', title: String(t.title).trim(), status: t.status || 'pending' };
