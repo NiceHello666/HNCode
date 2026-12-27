@@ -109,14 +109,9 @@ function decodeChunks(chunks) {
 
 
 /**
- * Kill a child.
- *
- * `tree` is OFF for an interactive run, and that is not a style choice: a non-detached interactive child
- * lives INSIDE our process tree, so `taskkill /t` walks up and kills the parent too: the TUI would die
- * while stopping a background command. Both halves are pinned by `test/task-input.test.mjs`.
- *
- * A detached background job has no such risk: it was started as its own tree root, so `/t` reaches its
- * children and nothing above it.
+ * Kill a child. Interactive runs skip `/t`, an interactive child lives INSIDE our tree and
+ * taskkill /t would kill the TUI itself; a detached job is its own root so /t is safe. Both
+ * halves pinned by test/task-input.test.mjs. taskkill is detached, spawnSync froze the loop.
  */
 function killTree(child, opts = {}) {
   try {
@@ -125,7 +120,7 @@ function killTree(child, opts = {}) {
     if (process.platform === 'win32') {
       const args = ['/pid', String(child.pid), '/f'];
       if (opts.tree !== false) args.splice(2, 0, '/t');
-      try { cp.spawnSync('taskkill', args, { stdio: 'ignore' }); } catch {}
+      try { cp.spawn('taskkill', args, { stdio: 'ignore', windowsHide: true }); } catch {}
     } else {
       child.kill('SIGTERM');
     }

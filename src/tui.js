@@ -128,7 +128,7 @@ import { parseCells, renderCells, drawFrameBuffer } from './cell-buffer.js';
 import { StreamBuffer, StreamOp } from './stream-buffer.js';
 // What the terminal can actually do, ASKED rather than guessed (synchronized output,
 // the Kitty keyboard protocol, a readable theme for the detected background).
-import { probeTerminal, terminalCaps, syncOutputUsable, kittyKeysUsable, isLightBg, stripProbeReplies } from './term-caps.js';
+import { probeTerminal, terminalCaps, syncOutputUsable, kittyKeysUsable, kittyKeysOff, isLightBg, stripProbeReplies } from './term-caps.js';
 // Makes "the terminal has that frame" observable, so the geometry consumers stop assuming
 // it. See src/flush-tick.js.
 import { noteTerminalFlush, getTerminalFlushTick } from './flush-tick.js';
@@ -1129,6 +1129,14 @@ export function highlightMatches(text, query, selected) {
   }
   if (at < src.length) out += col(src.slice(at), base);
   return out;
+}
+
+/** Wrap the advisor note into one or two ghost lines for the empty composer: the note is
+ *  short by construction, so the whole text must stay visible instead of being cut at 120. */
+function advisorGhostLines(noteText, textW) {
+  const note = String(noteText || '');
+  const lines = wrapWords(note, Math.max(8, textW - 2));
+  return lines.slice(0, 2).map((l, i) => (i === 0 ? l : '  ' + l));
 }
 
 
@@ -4260,10 +4268,10 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     }
 // A placeholder drawn INSIDE the empty composer row would overlap the caret, which sits
     if (!(state.input || '') && !state.menuOpen && !state.mentionOpen) {
-      let hint = '';
       const note = state._lastAdvisorNote;
-      if (note && !state.running && !(state.queued || []).length
-        && !(String(state.objective || '').trim() && !state.goalPaused)) {
+      const ghostOk = note && !state.running && !(state.queued || []).length
+        && !(String(state.objective || '').trim() && !state.goalPaused);
+      if (ghostOk) {
         if (!note.shown) {
           if ((state._advisorGhostShown || 0) < 2
             && (state._turnsCompleted || 0) >= (state._advisorGhostNextTurn || 0)) {
@@ -4272,15 +4280,15 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
           }
         }
         if (note.shown) {
-          hint = tr('tui.placeholder.advisor', '{text}', {
-            text: String(note.text || '').slice(0, 120),
-          });
+          const textW = Math.max(1, insideW - 4);
+          const ghostLines = advisorGhostLines(note.text, textW);
+          const pre = composerInput(state).prefix;
+          const baseIdx = lines.length - 1;
+          for (let gi = 0; gi < ghostLines.length; gi++) {
+            const rowIdx = baseIdx + gi;
+            lines[rowIdx] = fitAnsi(' ' + col(gi === 0 ? pre : '  ', C.cyan) + ' ' + col(ghostLines[gi], C.gray), insideW + 2);
+          }
         }
-      }
-      if (hint) {
-        const idx = lines.length - 1;
-// One space past the caret cell (the caret is the cell right after the prefix):
-        lines[idx] = fitAnsi(' ' + col(composerInput(state).prefix, C.cyan) + ' ' + col(hint, C.gray), insideW + 2);
       }
     }
     // AND THE RULE UNDER IT, mirroring the one above: the input is bounded by two faint rules, so it reads as a
@@ -10981,31 +10989,29 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
 
     if (cfg.injectTime !== false || cfg.injectPlace !== false || cfg.affinity !== 'off') {
       cfg._affinityText = cfg.affinity === 'off' ? '' : (AFFINITY_INSTRUCTIONS[cfg.affinity] || AFFINITY_INSTRUCTIONS.friendly);
-      const { stableEnvBlock, timeEnvBlock } = await import('./agent.js');
-      // The place+affinity part is stable for the whole session, so it goes ON the first
-      // user message and stays byte-identical across turns: inside the prompt cache.
-      // The time part changes every request, so it goes on the LAST user message, after
-      // the cache boundary. Splitting them is what keeps the cached prefix intact.
-      const hasStable = cfg.injectPlace !== false || (cfg.affinity && cfg.affinity !== 'off');
-      if (hasStable && !messages.some((m) => m && m._stableEnv)) {
+      const { timeEnvBlock } = await import('./agent.js');
+      // The affinity part is stable for the whole session, so it goes ON the first user
+      // message and stays byte-identical across turns: inside the prompt cache. The time
+      // and place parts ride on the LAST user message, after the cache boundary.
+      if (cfg.affinity && cfg.affinity !== 'off' && !messages.some((m) => m && m._stableEnv)) {
         const firstUser = messages.findIndex((m) => m && m.role === 'user');
         if (firstUser >= 0) {
           messages[firstUser] = {
             ...messages[firstUser],
             _stableEnv: true,
-            content: `${messages[firstUser].content}${stableEnvBlock({
-              place: cfg.injectPlace !== false,
-              affinity: AFFINITY_INSTRUCTIONS[cfg.affinity] || AFFINITY_INSTRUCTIONS.friendly,
-            })}`,
+            content: `${messages[firstUser].content}\n\n<env>Affinity — ${AFFINITY_INSTRUCTIONS[cfg.affinity] || AFFINITY_INSTRUCTIONS.friendly}</env>`,
           };
         }
       }
-      if (cfg.injectTime !== false) {
+      if (cfg.injectTime !== false || cfg.injectPlace !== false) {
         for (let i = messages.length - 1; i >= 0; i--) {
           if (messages[i] && messages[i].role === 'user' && !messages[i]._stableEnv) {
             messages[i] = {
               ...messages[i],
-              content: `${messages[i].content}${timeEnvBlock({ time: true })}`,
+              content: `${messages[i].content}${timeEnvBlock({
+                time: cfg.injectTime !== false,
+                place: cfg.injectPlace !== false,
+              })}`,
             };
             break;
           }
@@ -15298,7 +15304,8 @@ export async function startTUI(opts) {
       if (t.key === 'c-c') return;   // do not exit while a plan is under review
 // The wheel and the page keys SCROLL. They do not change the review's state, so
       if (t.key === 'wheelup' || t.key === 'wheeldown') {
-        scrollChat(state, t.key === 'wheelup' ? wheelStep(state, 'wheel') : -wheelStep(state, 'wheel'));
+        const dir = t.key === 'wheelup' ? 1 : -1;
+        scrollChat(state, dir * wheelStep(state, 'wheel', dir));
         renderFrame();
         return;
       }
@@ -15542,7 +15549,8 @@ export async function startTUI(opts) {
       }
 // The wheel and the page keys SCROLL the transcript behind the dialog. They carry no
       if (t.key === 'wheelup' || t.key === 'wheeldown') {
-        scrollChat(state, t.key === 'wheelup' ? wheelStep(state, 'wheel') : -wheelStep(state, 'wheel'));
+        const dir = t.key === 'wheelup' ? 1 : -1;
+        scrollChat(state, dir * wheelStep(state, 'wheel', dir));
         renderFrame();
         return;
       }
@@ -15560,7 +15568,8 @@ export async function startTUI(opts) {
 // Ctrl+Up / Ctrl+Down: scroll the AI output area, ALWAYS (independent of the
     if (t.key === 'c-up' || t.key === 'c-down') {
       if (!(state.picker || state.form || state.panel || state.editor || state.question || state.menuOpen)) {
-        scrollChat(state, t.key === 'c-up' ? wheelStep(state, "c") : -wheelStep(state, "c"));
+        const dir = t.key === 'c-up' ? 1 : -1;
+        scrollChat(state, dir * wheelStep(state, 'c', dir));
         renderFrame();
         return;
       }
@@ -16024,7 +16033,8 @@ export async function startTUI(opts) {
         renderFrame(); return;
       }
       if (t.key === 'wheelup' || t.key === 'wheeldown') {
-        scrollChat(state, t.key === 'wheelup' ? wheelStep(state, 'wheel') : -wheelStep(state, 'wheel'));
+        const dir = t.key === 'wheelup' ? 1 : -1;
+        scrollChat(state, dir * wheelStep(state, 'wheel', dir));
         renderFrame(); return;
       }
       if (t.key === 'up' || t.key === 'down') {
@@ -16569,9 +16579,9 @@ export async function startTUI(opts) {
       return;
     }
     if (t.key === 'wheelup' || t.key === 'wheeldown') {
-// HOW HARD THE USER IS TURNING, from the interval between key events.
-      const step = wheelStep(state, "wheel");
-      const d = t.key === 'wheelup' ? step : -step;
+      const dir = t.key === 'wheelup' ? 1 : -1;
+      const step = wheelStep(state, 'wheel', dir);
+      const d = dir * step;
       if (state.panel) {
         const p = state.panel;
         p.top = Math.max(0, (p.top || 0) + (t.key === 'wheelup' ? -3 : 3));
@@ -16977,13 +16987,16 @@ export async function startTUI(opts) {
 // Whether tools may touch paths OUTSIDE the workspace. Its own switch (/external)
   function externalAllowed() { return sessHost.externalAllowed(); }
 
-/** How many rows one notch or keypress should move, from how fast they are arriving. */
-function wheelStep(state, family) {
+/** How many rows one notch or keypress moves: 1 for a deliberate press, ramping to 8
+ *  while notches repeat in the same direction. A direction change starts fresh at 1. */
+function wheelStep(state, family, dir = 0) {
   const now = Date.now();
   const at = state._stepAt || (state._stepAt = {});
-  const since = at[family] ? now - at[family] : Infinity;
+  const prevDir = state._stepDir || (state._stepDir = '');
+  const key = dir < 0 ? '-' : dir > 0 ? '+' : '';
+  const since = at[family] && (!key || prevDir === key) ? now - at[family] : Infinity;
   at[family] = now;
-  // 140ms is about the gap between deliberate notches; under 55ms they are arriving in a burst.
+  if (key) state._stepDir = key;
   return since > 140 ? 1 : since > 90 ? 2 : since > 55 ? 4 : 8;
 }
 
@@ -17352,10 +17365,10 @@ function wheelStep(state, family) {
     if (start < 0) { row._heldFrom = 0; return; }
     const tailText = text.slice(start);
     const tail = tailText.split('\n');
-// A CONFIRMED table needs the delimiter pair. Without one, the run might be a single stray
+// A CONFIRMED table renders live: its delimiter row is present, so the renderer knows it is
     const isTableSep = (l) => /^\s*\|?\s*:?-{2,}.*\|/.test(l) || /^\s*\|[-: ]+\|/.test(l);
     const confirmed = tail.some(isTableSep);
-    if (!confirmed && tail.length > 1) { row._heldFrom = 0; return; }
+    if (confirmed) { row._heldFrom = 0; return; }
 // THE HOLD IS AN OFFSET, NOT A MOVED STRING. The old implementation cut the tail off
     row._heldFrom = start;
   }
@@ -17469,7 +17482,10 @@ function titleFromPrompt(text) {
     // alive until it fires after exit.
     if (state.tasksPanel && state.tasksPanel.flashTimer) clearTimeout(state.tasksPanel.flashTimer);
     try { sess.saveSession(session); } catch {}
-    stdout.write('\x1b[<u\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l');
+    // The Kitty keyboard disable (\x1b[<u) is NOT written here. The exit transition still
+    // runs after this function, and a key pressed during it must keep arriving under the
+    // protocol we enabled; the pop goes out as the LAST teardown step, in quit().
+    stdout.write('\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l');
     stdout.write(alternateScreen(false));
     stdout.write(showCursor());
 // THE WINDOW TITLE COMES BACK DOWN. We wrote `HNCode: <session>` over whatever the shell had,
@@ -17495,7 +17511,15 @@ function quit() {
   // Let plugins clean up (close files, flush logs, cancel timers) before we exit.
   try { runHooks('onShutdown'); } catch (e) {}
   let done = false;
-  const bye = () => { if (!done) { done = true; process.exit(0); } };
+  // THE LAST TEARDOWN STEP. The Kitty keyboard pop goes out HERE, after stop(), the
+  // SessionEnd hook and the exit transition have all run, so a key pressed during any of
+  // them still arrives under the protocol we enabled at startup.
+  const bye = () => {
+    if (done) return;
+    done = true;
+    try { stdout.write(kittyKeysOff()); } catch {}
+    process.exit(0);
+  };
   const finish = () => {
     stop();
     try {
@@ -17579,7 +17603,7 @@ function quit() {
     } catch { /* never block the exit */ }
     noteExit(`exit code=${code}`);
     if (stopped) return;
-    try { stdout.write('\x1b[<u\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l' + alternateScreen(false) + showCursor()); } catch {}
+    try { stdout.write(kittyKeysOff() + '\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l' + alternateScreen(false) + showCursor()); } catch {}
   });
 // stdin reaching EOF is the one exit that is COMPLETELY silent: Node has no more
   try {

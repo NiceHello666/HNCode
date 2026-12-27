@@ -41,9 +41,9 @@ export const PATCH_TARGETS = [
   "agent.js#needsThinkingTags",
   "agent.js#placeOf",
   "agent.js#PLAN_MODE_INSTRUCTION",
-  "agent.js#stableEnvBlock",
   "agent.js#stripEnvBlock",
   "agent.js#SYSTEM_PROMPT",
+  "agent.js#SYSTEM_PROMPT_RULES",
   "agent.js#THINKING_TAGS_INSTRUCTION",
   "agent.js#timeEnvBlock",
   "agent.js#timeStamp",
@@ -993,6 +993,7 @@ export const PATCH_TARGETS = [
   "teleport.js#teleportFileName",
   "teleport.js#unpackInto",
   "term-caps.js#isLightBg",
+  "term-caps.js#kittyKeysOff",
   "term-caps.js#kittyKeysUsable",
   "term-caps.js#MOUSE_MODES",
   "term-caps.js#parseProbeReplies",
@@ -1229,4 +1230,4 @@ export const PATCH_TARGET_SET = new Set(PATCH_TARGETS);
 /** True when `target` names a real, patchable symbol. */
 export function isPatchTarget(target) { return PATCH_TARGET_SET.has(String(target)); }
 
-export const GENERATED_FROM = "hncode src/ (122 files, 1216 symbols)";
+export const GENERATED_FROM = "hncode src/ (122 files, 1217 symbols)";

@@ -1,15 +1,16 @@
 // The advisor: a second model that reads each step and may leave one note.
 
 import { LLM } from './llm.js';
-import { stableEnvBlock } from './agent.js';
 
 /** What the advisor is asked, and what its answer must look like. */
 const ADVISOR_PROMPT = `You watch another model work on a coding task and speak AS the user.
 Read the conversation so far and decide what the user should tell the worker NEXT.
-Write ONE line of next-step instruction, first person, imperative, casual:
+Write ONE short line of next-step instruction, first person, imperative, casual, at most about
+20 words:
 - what to do next and why it matters: "继续跑完整测试再提交" / "先看下 init.js 的错误处理" / "retry on 1.2.3.4 instead"
 - a step the worker skipped, a risk it has not covered, or a cheaper way to get the same result
 The line MUST carry information the worker does not already have: a next action, a gap, a risk.
+Keep it to one sentence. No lists, no preamble, no explanation of why the advice is good.
 A short lead-in like 好的 / 明白 / ok is fine ONLY when the same line goes on with real content
 ("好的，接下来把 init.js 的错误处理补上"). A line that only acknowledges, thanks, praises, or
 restates what the worker did carries no information and wastes tokens: never write it.
@@ -67,10 +68,23 @@ export async function advisorNote(cfg, messages, affinityText = '') {
 
   try {
     const llm = new LLM({ ...advisorCfg, stream: false, maxOutputTokens: 200 });
+    // The advisor needs the place and affinity facts; they are stable, so they ride on the
+    // system prompt rather than the transcript tail.
+    const env = [];
+    if (cfg.injectPlace !== false) {
+      const zone = (() => {
+        try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
+      })();
+      const { placeOf } = await import('./agent.js');
+      const here = placeOf(zone);
+      if (here) env.push(`Location: ${here.country} — answer in ${here.language} unless the user writes in another language`);
+    }
+    if (affinityText) env.push(`Affinity — ${affinityText}`);
+    const envBlock = env.length ? `\n\n<env>${env.join('\n')}</env>` : '';
     const out = await Promise.race([
       llm.requestText(
         [
-          { role: 'system', content: ADVISOR_PROMPT + stableEnvBlock({ place: cfg.injectPlace !== false, affinity: affinityText }) },
+          { role: 'system', content: ADVISOR_PROMPT + envBlock },
           { role: 'user', content: transcript },
         ],
         { noTools: true, noReasoning: true },

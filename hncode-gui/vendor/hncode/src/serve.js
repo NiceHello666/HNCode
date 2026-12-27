@@ -156,9 +156,10 @@ class LiveSession {
     this.host.addBackgroundCard = (card) => {
       if (!card) return;
       this.publish('notice', {
-        text: [card.headline, card.detail].filter(Boolean).join(' · '),
+        text: [card.id, card.headline, card.detail].filter(Boolean).join(' · '),
         role: 'bg_task',
         phase: String(card.phase || ''),
+        id: String(card.id || ''),
       });
     };
     this.host.notice = (text, level) => {

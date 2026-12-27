@@ -67,14 +67,13 @@ function findById(list, id) {
 export const spec = {
   name: 'TodoList',
   description: `Track multi-step work. Two modes:
-- action "replace" (default): pass the COMPLETE tree in todos; it replaces the current list.
+- action "replace" (default): pass the COMPLETE tree in todos; it replaces the current list and
+  restarts numbering at t1.
 - action "update": move todos by id, grouped by the status they land in:
-  done: ["t1"], in_progress: ["t2"] — one call does both halves of a handoff, so
-  the list never sits with no item in progress.
+  done: ["t1"], in_progress: ["t2"]. One call does both halves of a handoff.
 
-Every todo is created with an id (t1, t2 ...) that the reply shows; use those in update.
-A parent with children is a CATEGORY, not a task: its status is derived from its children
-and update refuses it. The UI lights a category while a child is in_progress.
+Every todo gets an id (t1, t2 ...) that the reply shows; use those in update. A parent with
+children is a CATEGORY, not a task: its status derives from its children and update refuses it.
 Group related steps under one category instead of listing them flat.
 
 - Exactly ONE leaf in_progress at a time.
@@ -95,9 +94,9 @@ Group related steps under one category instead of listing them flat.
         items: {
           type: 'object',
           properties: {
-            id: { type: 'string', description: 'Assigned on creation; leave it out on replace.' },
+            id: { type: 'string', description: 'Assigned on creation; omit on replace.' },
             title: { type: 'string', description: 'Short, actionable task title.' },
-            status: { type: 'string', enum: VALID, description: 'Current status; a category derives it from its children.' },
+            status: { type: 'string', enum: VALID, description: 'Current status; a category derives it.' },
             children: {
               type: 'array',
               description: 'Sub-steps of this category, same { title, status } shape.',
@@ -116,25 +115,12 @@ Group related steps under one category instead of listing them flat.
         },
         description: 'The full todo tree (replace mode).',
       },
-      pending: {
-        type: 'array',
-        items: { type: 'string' },
-        description: 'Ids that move to pending (update mode).',
-      },
-      in_progress: {
-        type: 'array',
-        items: { type: 'string' },
-        description: 'Ids that move to in_progress (update mode).',
-      },
-      done: {
-        type: 'array',
-        items: { type: 'string' },
-        description: 'Ids that move to done (update mode).',
-      },
+      pending: { type: 'array', items: { type: 'string' }, description: 'Ids that move to pending.' },
+      in_progress: { type: 'array', items: { type: 'string' }, description: 'Ids that move to in_progress.' },
+      done: { type: 'array', items: { type: 'string' }, description: 'Ids that move to done.' },
     },
     required: [],
   },
-  /** Replace the whole tree, or move todos by status-keyed id groups. */
   async execute(args, ctx) {
     const action = String((args && args.action) || 'replace').toLowerCase();
     if (action === 'update') return updateTodos(args, ctx);
@@ -152,10 +138,10 @@ Group related steps under one category instead of listing them flat.
     const empty = nodes.find((t) => typeof t.title !== 'string' || !t.title.trim());
     if (empty) return 'Error: every todo needs a non-empty `title`.';
 
-    let seq = nextSeq([...(ctx.todoState || []), ...args.todos]);
+    let seq = nextSeq(args.todos);
     const used = new Set();
     const clean = (t) => {
-      const node = { id: '', title: String(t.title).trim(), status: t.status || 'pending' };
+      const node = { id: '', title: String(t.title).trim(), status: t.status || 'pending', _action: 'replace' };
       const given = typeof t.id === 'string' && t.id && !used.has(t.id) ? t.id : '';
       node.id = given || `t${seq++}`;
       used.add(node.id);
@@ -198,7 +184,7 @@ function updateTodos(args, ctx) {
   }
   for (const it of items) {
     const node = findById(list, it.id);
-    if (node) node.status = it.status;
+    if (node) { node.status = it.status; node._action = 'update'; }
   }
   refreshDerived(list);
   return render(list);
@@ -209,7 +195,8 @@ export function render(list, indent = '') {
   for (const t of list || []) {
     if (!t) continue;
     const id = t.id ? `${t.id} ` : '';
-    lines.push(`${indent}- [${t.status}] ${id}${t.title}`);
+    const action = t._action ? ` (${t._action})` : '';
+    lines.push(`${indent}- [${t.status}] ${id}${t.title}${action}`);
     if (Array.isArray(t.children) && t.children.length) lines.push(render(t.children, indent + '  '));
   }
   return indent ? lines.join('\n') : 'Todo list:\n' + lines.join('\n');

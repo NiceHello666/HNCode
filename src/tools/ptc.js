@@ -16,17 +16,15 @@ import { runProgrammatic, callableTools } from '../ptc.js';
 const DESCRIPTION = [
   'Orchestrate tools with JavaScript instead of calling them one at a time.',
   '',
-  'WHEN TO USE IT: work that is a LOOP over tool results, or that needs intermediate data the model should not',
-  'have to read. Reading twenty files to find the three that mention a symbol; checking every changed file for a',
-  'pattern; collecting values from many calls and printing only the ones that matter. The intermediate results',
-  'stay inside the sandbox and never enter the conversation — that is the point.',
+  'WHEN: work that is a LOOP over tool results, or needs intermediate data the model should not',
+  'read. Twenty files to find the three that mention a symbol; every changed file checked for a',
+  'pattern. Intermediate results stay in the sandbox and never enter the conversation.',
   '',
-  'WHEN NOT TO USE IT: one or two calls, or when you need to READ a result and decide what to do next. Then an',
-  'ordinary tool call is shorter and clearer.',
+  'WHEN NOT: one or two calls, or when you need to READ a result and decide the next step.',
   '',
-  'HOW TO WRITE IT: the body of an async function. `await callTool(name, args)` runs a tool and resolves to its',
-  'text result. `print(...)` writes a line to the output; `console.log` is the same. Whatever you `return` is',
-  'appended. Nothing reaches the conversation except what you print or return.',
+  'HOW: the body of an async function. `await callTool(name, args)` runs a tool and resolves to',
+  'its text. `print(...)` writes a line; `console.log` is the same. Whatever you `return` is',
+  'appended. Only what you print or return reaches the conversation.',
   '',
   'Example:',
   '```',
@@ -38,15 +36,11 @@ const DESCRIPTION = [
   'print(`${hits.length} files still reference it`);',
   'print(hits.join(\'\\n\'));',
   '```',
-  '',
-  // NOT a fixed list: a plugin can contribute tools at any time, and a description built once at import would
-  // name a set the model cannot call. `description` is a getter for that reason.
 ];
 const BASE_DESCRIPTION = DESCRIPTION.join('\n');
 
 export const spec = {
   name: 'PTC',
-  // Built per read so tools loaded after this module are named in the list the model is given.
   get description() {
     return BASE_DESCRIPTION + '\n\nCALLABLE TOOLS: ' + callableTools().join(', ') + '.'
       + '\nCalls use the same tool layer and workspace rules as direct calls.';
@@ -56,10 +50,7 @@ export const spec = {
     properties: {
       code: {
         type: 'string',
-        description: [
-          'The body of an async function. `await callTool(name, args)` calls a tool; `print(x)` emits a line.',
-          'Only what is printed or returned reaches the conversation.',
-        ].join(' '),
+        description: 'Body of an async function: `await callTool(name, args)`, `print(x)`.',
       },
       purpose: {
         type: 'string',

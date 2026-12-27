@@ -63,6 +63,14 @@ test('ids survive a replace that echoes them, new ones never collide', async () 
   assert.equal(c.todoState[1].id, 't2');
 });
 
+test('a fresh replace restarts numbering at t1 instead of continuing past the old list', async () => {
+  const c = ctx();
+  await spec.execute({ todos: [{ title: 'a' }, { title: 'b' }, { title: 'c' }] }, c);
+  assert.deepEqual(c.todoState.map((t) => t.id), ['t1', 't2', 't3']);
+  await spec.execute({ todos: [{ title: 'x' }, { title: 'y' }] }, c);
+  assert.deepEqual(c.todoState.map((t) => t.id), ['t1', 't2']);
+});
+
 test('deriveStatus reads a subtree', () => {
   assert.equal(deriveStatus({ title: 'x', status: 'done' }), 'done');
   assert.equal(deriveStatus({ title: 'g', status: 'x', children: [{ status: 'pending' }] }), 'pending');

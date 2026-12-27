@@ -228,7 +228,7 @@ export function install(api) {
 
   tool(api, {
     name: 'BrowserClick',
-    description: 'Click an element by CSS selector. It is scrolled into view first, so something below the fold is reachable.',
+    description: 'Click an element by CSS selector; scrolled into view first, so below-the-fold is reachable.',
     parameters: {
       type: 'object',
       properties: {

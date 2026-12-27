@@ -17,27 +17,27 @@ export const spec = {
 - diff: show changes. \`staged: true\` shows the index; \`path\` limits to one file.
 - stage: add files to the index (omit \`paths\` to stage everything).
 - unstage: remove files from the index.
-- commit: commit the staged index with \`message\` (multi-line allowed). Stages everything first if nothing is staged.
-- log: recent commits (use \`count\`, default 10).
-- branch: list branches, or create one with \`create: "<name>"\`.
-- switch: check out an existing branch named \`branch\`.
+- commit: commit the staged index with \`message\`; stages everything first if nothing is staged.
+- log: recent commits (\`count\`, default 10).
+- branch: list branches, or create one with \`create\`.
+- switch: check out branch \`branch\`.
 - worktree: list worktrees, or add/remove one for parallel work.
 
-Use this instead of writing \`git\` shell pipelines. Destructive resets are not exposed; run those with Bash only if the user asked for it.`,
+Use this instead of \`git\` shell pipelines. Destructive resets are not exposed; run those with Bash only if the user asked for it.`,
   parameters: {
     type: 'object',
     properties: {
       action: { type: 'string', enum: ACTIONS, description: 'Which git operation to run.' },
       paths: { type: 'array', items: { type: 'string' }, description: 'File paths (stage/unstage/diff).' },
-      message: { type: 'string', description: 'Commit message (commit). May be multi-line.' },
+      message: { type: 'string', description: 'Commit message (commit); multi-line allowed.' },
       branch: { type: 'string', description: 'Branch name (switch/branch/worktree).' },
-      create: { type: 'string', description: 'Create a branch with this name (branch action).' },
-      from: { type: 'string', description: 'Base ref for a new branch (branch action).' },
-      staged: { type: 'boolean', default: false, description: 'Show the staged diff (diff action).' },
-      count: { type: 'integer', minimum: 1, description: 'Number of commits to show (log action; default 10).' },
+      create: { type: 'string', description: 'New branch name (branch action).' },
+      from: { type: 'string', description: 'Base ref (branch action).' },
+      staged: { type: 'boolean', default: false, description: 'Staged diff (diff action).' },
+      count: { type: 'integer', minimum: 1, description: 'Commits to show (log action; default 10).' },
       dir: { type: 'string', description: 'Worktree directory (worktree action).' },
-      remove: { type: 'boolean', default: false, description: 'Remove the worktree instead of adding it (worktree action).' },
-      force: { type: 'boolean', default: false, description: 'Force worktree removal (worktree action).' },
+      remove: { type: 'boolean', default: false, description: 'Remove the worktree (worktree action).' },
+      force: { type: 'boolean', default: false, description: 'Force removal (worktree action).' },
     },
     required: ['action'],
   },

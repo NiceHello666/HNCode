@@ -276,13 +276,12 @@ export function statusColor(status) {
 // ---- background-task transcript card (mirrors kimi-code) --------------------
 // A background task reports its lifecycle as a one-line card in the transcript:
 //
-//     ● agent task completed in background, review the diff
-//     ✗ bash task failed in background, npm test · exit 1
+//     ● agent task completed in background · agent-abc123, review the diff
+//     ✗ bash task failed in background · bash-xyz789, npm test · exit 1
 //
 // `phase` drives the bullet colour, started / completed / failed; `headline`
-// and the dim `detail` carry the rest. Ported from kimi-code's
-// formatBackgroundTaskTranscript (apps/kimi-code/src/tui/utils/background-task-status.ts)
-// so the two tools read the same way.
+// carries the subject and status, `id` the handle TaskOutput takes, and the dim
+// `detail` the rest.
 
 const BG_DETAIL_MAX = 240;
 
@@ -320,9 +319,6 @@ function bgHeadline(status, kind) {
 
 function bgDetail(task) {
   const parts = [];
-// The id leads the detail: it is the handle the TaskOutput tool and the task list both use.
-  const id = String(task.taskId || '');
-  if (id) parts.push(id);
   const description = bgTruncate(task.description);
   if (description !== undefined) parts.push(description);
 
@@ -349,6 +345,7 @@ function bgDetail(task) {
 export function backgroundTaskCard(task) {
   return {
     phase: backgroundTaskPhase(task.status),
+    id: String(task.taskId || ''),
     headline: bgHeadline(task.status, task.kind),
     detail: bgDetail(task),
   };
