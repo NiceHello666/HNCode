@@ -47,9 +47,12 @@ export const spec = {
 // otherwise, which broke the zero-runtime-dependency promise and gave two different answers for the same query
 // depending on the machine. The walker below covers every option the schema advertises, so it is the only path.
 
+/** Search files under `base` for a regex, yielding to the event loop between files and
+ *  stopping early when the turn's abort signal fires. */
 async function grepJs(args, base, ctx) {
   const flags = 'g' + (args['-i'] ? 'i' : '') + (args.multiline ? 's' : '');
   const re = new RegExp(args.pattern, flags);
+  const signal = ctx && ctx.signal;
   // A FILE PATH IS NOT A DIRECTORY. `walkFilesAsync` starts with `readdir`, which throws on a file and whose
   // failure is swallowed: so `Grep { path: 'src/app.js' }` searched nothing and reported "No matches found" for
   // text that was plainly there. The file is handed straight to the search when the path names one.
@@ -73,10 +76,15 @@ async function grepJs(args, base, ctx) {
   });
 
   const out = [];
+  let seen = 0;
   for (const abs of filtered) {
+    if (seen++ % 16 === 0) {
+      await new Promise((r) => setImmediate(r));
+      if (signal && signal.aborted) return 'Interrupted by user';
+    }
     let txt;
     try {
-      const buf = fs.readFileSync(abs);
+      const buf = await fs.promises.readFile(abs, { signal });
       if (!isProbablyTextFile(buf)) continue;
       // The WHOLE file, not `truncateBuf(buf)`. That helper caps a tool RESULT at
       // 128 KB, which is right for what is handed back to the model and wrong as the
@@ -86,7 +94,10 @@ async function grepJs(args, base, ctx) {
       // searches everything and caps only its OUTPUT, which is what happens here now:
       // the rows are collected in full and `paginate` + `head_limit` bound the result.
       txt = buf.toString('utf8');
-    } catch { continue; }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return 'Interrupted by user';
+      continue;
+    }
     const mode = args.output_mode;
 
     // Normalise CRLF -> LF BEFORE anything else. Splitting on '\n' alone left a

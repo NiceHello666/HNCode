@@ -15298,7 +15298,8 @@ export async function startTUI(opts) {
       if (t.key === 'c-c') return;   // do not exit while a plan is under review
 // The wheel and the page keys SCROLL. They do not change the review's state, so
       if (t.key === 'wheelup' || t.key === 'wheeldown') {
-        scrollChat(state, t.key === 'wheelup' ? wheelStep(state, 'wheel') : -wheelStep(state, 'wheel'));
+        const dir = t.key === 'wheelup' ? 1 : -1;
+        scrollChat(state, dir * wheelStep(state, 'wheel', dir));
         renderFrame();
         return;
       }
@@ -15542,7 +15543,8 @@ export async function startTUI(opts) {
       }
 // The wheel and the page keys SCROLL the transcript behind the dialog. They carry no
       if (t.key === 'wheelup' || t.key === 'wheeldown') {
-        scrollChat(state, t.key === 'wheelup' ? wheelStep(state, 'wheel') : -wheelStep(state, 'wheel'));
+        const dir = t.key === 'wheelup' ? 1 : -1;
+        scrollChat(state, dir * wheelStep(state, 'wheel', dir));
         renderFrame();
         return;
       }
@@ -15560,7 +15562,8 @@ export async function startTUI(opts) {
 // Ctrl+Up / Ctrl+Down: scroll the AI output area, ALWAYS (independent of the
     if (t.key === 'c-up' || t.key === 'c-down') {
       if (!(state.picker || state.form || state.panel || state.editor || state.question || state.menuOpen)) {
-        scrollChat(state, t.key === 'c-up' ? wheelStep(state, "c") : -wheelStep(state, "c"));
+        const dir = t.key === 'c-up' ? 1 : -1;
+        scrollChat(state, dir * wheelStep(state, 'c', dir));
         renderFrame();
         return;
       }
@@ -16024,7 +16027,8 @@ export async function startTUI(opts) {
         renderFrame(); return;
       }
       if (t.key === 'wheelup' || t.key === 'wheeldown') {
-        scrollChat(state, t.key === 'wheelup' ? wheelStep(state, 'wheel') : -wheelStep(state, 'wheel'));
+        const dir = t.key === 'wheelup' ? 1 : -1;
+        scrollChat(state, dir * wheelStep(state, 'wheel', dir));
         renderFrame(); return;
       }
       if (t.key === 'up' || t.key === 'down') {
@@ -16569,9 +16573,9 @@ export async function startTUI(opts) {
       return;
     }
     if (t.key === 'wheelup' || t.key === 'wheeldown') {
-// HOW HARD THE USER IS TURNING, from the interval between key events.
-      const step = wheelStep(state, "wheel");
-      const d = t.key === 'wheelup' ? step : -step;
+      const dir = t.key === 'wheelup' ? 1 : -1;
+      const step = wheelStep(state, 'wheel', dir);
+      const d = dir * step;
       if (state.panel) {
         const p = state.panel;
         p.top = Math.max(0, (p.top || 0) + (t.key === 'wheelup' ? -3 : 3));
@@ -16977,13 +16981,16 @@ export async function startTUI(opts) {
 // Whether tools may touch paths OUTSIDE the workspace. Its own switch (/external)
   function externalAllowed() { return sessHost.externalAllowed(); }
 
-/** How many rows one notch or keypress should move, from how fast they are arriving. */
-function wheelStep(state, family) {
+/** How many rows one notch or keypress moves: 1 for a deliberate press, ramping to 8
+ *  while notches repeat in the same direction. A direction change starts fresh at 1. */
+function wheelStep(state, family, dir = 0) {
   const now = Date.now();
   const at = state._stepAt || (state._stepAt = {});
-  const since = at[family] ? now - at[family] : Infinity;
+  const prevDir = state._stepDir || (state._stepDir = '');
+  const key = dir < 0 ? '-' : dir > 0 ? '+' : '';
+  const since = at[family] && (!key || prevDir === key) ? now - at[family] : Infinity;
   at[family] = now;
-  // 140ms is about the gap between deliberate notches; under 55ms they are arriving in a burst.
+  if (key) state._stepDir = key;
   return since > 140 ? 1 : since > 90 ? 2 : since > 55 ? 4 : 8;
 }
 
