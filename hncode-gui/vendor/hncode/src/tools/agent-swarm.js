@@ -94,24 +94,24 @@ export const spec = {
   name: 'AgentSwarm',
   description: `Run the same task over many inputs, one subagent each, in parallel. Only exists while swarm mode is on (/swarm).
 
-Give \`prompt_template\` containing \`${PROMPT_TEMPLATE_PLACEHOLDER}\` and \`items\`; each item fills one prompt, and the filled prompts must differ. At least 2 items, unless \`resume_agent_ids\` is given — that revives subagents from earlier work (id → prompt, usually "continue") and combines with \`items\`. Up to ${MAX_AGENT_SWARM_SUBAGENTS}; launches queue themselves.
+Give \`prompt_template\` containing \`${PROMPT_TEMPLATE_PLACEHOLDER}\` and \`items\`; each item fills one prompt, and the filled prompts must differ. At least 2 items, unless \`resume_agent_ids\` is given, which revives subagents from earlier work and combines with \`items\`. Up to ${MAX_AGENT_SWARM_SUBAGENTS}; launches queue themselves.
 
-For two or three differently-shaped tasks use separate \`Agent\` calls — though Agent calls in one message run one at a time, so a swarm is the only way to overlap three at once. Never start one unasked: it needs the same explicit permission as \`Agent\`. When called, it must be the ONLY tool call in the response.`,
+For two or three differently-shaped tasks use separate \`Agent\` calls, though those run one at a time, so a swarm is the only way to overlap three at once. Never start one unasked. When called, it must be the ONLY tool call in the response.`,
   parameters: {
     type: 'object',
     properties: {
       description: { type: 'string', description: 'Short description for the whole swarm.' },
-      subagent_type: { type: 'string', description: `Subagent type used for every new subagent spawned from items; defaults to ${DEFAULT_SUBAGENT_TYPE}.` },
-      prompt_template: { type: 'string', description: `Prompt template for each subagent. The ${PROMPT_TEMPLATE_PLACEHOLDER} placeholder is replaced with each item value.` },
+      subagent_type: { type: 'string', description: `Type for every new subagent; defaults to ${DEFAULT_SUBAGENT_TYPE}.` },
+      prompt_template: { type: 'string', description: `Template for each subagent; ${PROMPT_TEMPLATE_PLACEHOLDER} is replaced per item.` },
       items: {
         type: 'array',
         items: { type: 'string' },
         maxItems: MAX_AGENT_SWARM_SUBAGENTS,
-        description: `Values used to fill ${PROMPT_TEMPLATE_PLACEHOLDER}. Each item launches one new subagent.`,
+        description: `Values filling ${PROMPT_TEMPLATE_PLACEHOLDER}; one subagent each.`,
       },
-      fork: { type: 'boolean', default: false, description: "Fork the current context for every item-spawned subagent: each starts with a snapshot of this agent's completed conversation history." },
-      resume_agent_ids: { type: 'object', description: 'Map of existing subagent agent_id to the prompt used to resume that subagent. Resumed subagents are launched before new item-based subagents.' },
-      model: { type: 'string', description: 'Which model to run the item-spawned subagents on, or "primary" for the current model.' },
+      fork: { type: 'boolean', default: false, description: 'Fork this context into every item-spawned subagent.' },
+      resume_agent_ids: { type: 'object', description: 'Map agent_id to resume prompt, usually "continue".' },
+      model: { type: 'string', description: 'Model for item-spawned subagents, or "primary".' },
     },
     required: ['description'],
   },

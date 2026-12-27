@@ -339,7 +339,15 @@ function buildBody(cfg, messages, streaming = true, opts = {}) {
     if (cfg.temperature != null) rbody.temperature = cfg.temperature;
     if (cfg.topP != null) rbody.top_p = cfg.topP;
     // No presence penalty on this protocol: sending it is an unknown-parameter error, not a hint.
-    if (!opts.noTools) {
+    // `tool_choice: 'none'` is the protocol-level refusal and needs the tools declared.
+    if (opts.toolChoice === 'none') {
+      const defsR = Object.prototype.hasOwnProperty.call(opts, 'tools')
+        ? responsesToolDefs(opts.tools) : responsesToolDefs(llmToolsList);
+      if (defsR.length) {
+        rbody.tools = defsR;
+        rbody.tool_choice = 'none';
+      }
+    } else if (!opts.noTools) {
       const defsR = Object.prototype.hasOwnProperty.call(opts, 'tools')
         ? responsesToolDefs(opts.tools) : responsesToolDefs(llmToolsList);
       if (defsR.length) rbody.tools = defsR;
@@ -404,17 +412,25 @@ export class LLM {
     if (this.judgeLlm) { try { this.judgeLlm.abort(); } catch {} }
   }
 
-// Simple text request for internal tasks (one-shot summarization, titles, recaps).
+  /** One-shot text request with the same retry budget as `request`: up to maxRetries
+   *  attempts, backoff on a failed round-trip, a larger output cap on an empty reply. */
   async requestText(messages, opts = {}) {
-// One silent retry when NO TEXT came back. `null` is a failed request (429/network blip), and
-    let out = await this._requestTextOnce(messages, opts);
-    if ((out === null || out === '') && !(this.controller && this.controller.signal.aborted)) {
-      if (out === null) await new Promise((r) => setTimeout(r, 400));
-      const cap = Number(this.cfg && this.cfg.maxOutputTokens) || 0;
-      const retryOpts = out === ''
-        ? { ...opts, maxOutputTokens: Math.min(Math.max(cap * 2, 2048), 16384) }
-        : opts;
-      out = await this._requestTextOnce(messages, retryOpts);
+    const maxAttempts = Number.isInteger(this.cfg && this.cfg.maxRetries) && this.cfg.maxRetries > 0
+      ? this.cfg.maxRetries : 3;
+    const baseCap = Number(this.cfg && this.cfg.maxOutputTokens) || 0;
+    let attemptOpts = opts;
+    let out = null;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      out = await this._requestTextOnce(messages, attemptOpts);
+      if (out !== null && out !== '') return out;
+      if (this.controller && this.controller.signal.aborted) return out;
+      if (attempt < maxAttempts) {
+        if (out === '') {
+          attemptOpts = { ...attemptOpts, maxOutputTokens: Math.min(Math.max(baseCap * 2, 2048), 16384) };
+        }
+        await new Promise((r) => setTimeout(r, 200 * attempt));
+        if (this.controller && this.controller.signal.aborted) return out;
+      }
     }
     return out;
   }

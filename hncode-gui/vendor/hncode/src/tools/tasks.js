@@ -61,20 +61,19 @@ export const TaskStopSpec = {
     },
     required: ['task_id'],
   },
+  // An agent or teammate task aborts through its controller; a process is killed by
+  // handle. taskkill is detached, the result text does not depend on it landing.
   async execute(args, ctx) {
     const t = (ctx.tasks || {})[args.task_id];
     if (!t) return `No such task: ${args.task_id}`;
     if (isTerminal(t.status)) return `Task ${t.taskId} already ${STATUS_LABEL[t.status] || t.status}.`;
     const reason = args.reason || 'Stopped by TaskStop';
     try {
-      // An agent OR teammate task aborts through its controller; a process is killed.
-      // Keyed on the handle, not the kind: a teammate task carries `_abort` too
-      // (see spawnTeammate), and gating on kind==='agent' left teammates unstoppable.
       if (typeof t._abort === 'function') {
         t._abort();
       } else if (t.pid) {
         if (process.platform === 'win32') {
-          try { cp.spawnSync('taskkill', ['/pid', String(t.pid), '/t', '/f'], { stdio: 'ignore' }); } catch {}
+          try { cp.spawn('taskkill', ['/pid', String(t.pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true }); } catch {}
         } else {
           try { process.kill(t.pid, 'SIGTERM'); } catch {}
         }
@@ -82,7 +81,6 @@ export const TaskStopSpec = {
     } catch (e) {
       return `Failed to stop ${t.taskId}: ${e.message}`;
     }
-    // 'killed': a deliberate stop, distinct from a failure (kimi's vocabulary).
     settleTask(t, 'killed', { stopReason: reason });
     return `Stopped task ${t.taskId}. reason: ${reason}`;
   },

@@ -37,17 +37,9 @@ export const SIDE_RO_TOOLS = ['Read', 'Grep', 'Glob', 'FileLines'];
 
 
 /**
- * The system prompt for a side thread: the session's prompt plus the side-thread
- * framing.
- *
- * The framing has to do three jobs, and each line below exists because dropping it
- * causes a specific failure:
- *   * say it is a side channel, so the model does not treat the user's question as a
- *     new task and start a multi-step effort;
- *   * say the main agent is still RUNNING, so it does not say "let me stop what I was
- *     doing" or otherwise narrate an interruption that did not happen;
- *   * say which tools actually work, so the model does not waste a step on one that is
- *     absent from the request.
+ * The system prompt for a side thread: the session's prompt plus the side-thread framing.
+ * The framing says this is a side channel, that the main agent still runs, and which tools
+ * work here; each of the three stops a specific failure.
  */
 export function sideSystemPrompt(basePrompt, opts = {}) {
   const tools = Array.isArray(opts.tools) && opts.tools.length ? opts.tools : SIDE_RO_TOOLS;
@@ -55,20 +47,16 @@ export function sideSystemPrompt(basePrompt, opts = {}) {
   lines.push(
     '',
     '## This is a side question',
-    'The user asked you something off to the side of the main conversation. Answer it',
-    'directly and briefly.',
+    'A question off to the side of the main conversation: answer it directly and briefly.',
+    'You have the conversation so far, so answer from what you know; the main agent continues',
+    'independently, so do not refer to being interrupted or to pausing anything.',
     '',
-    'You are a separate, lightweight instance. You have the conversation so far, so',
-    'answer from what you already know; the main agent continues independently, so do',
-    'not refer to being interrupted or to pausing anything.',
+    `Only these tools work here: ${tools.join(', ')}. Use them when the answer depends on the`,
+    'current contents of a file. Do not edit, write or run anything; those tools are absent here.',
     '',
-    `Only these tools work here: ${tools.join(', ')}. Use them when the answer depends`,
-    'on the current contents of a file. Do not attempt to edit, write or run anything —',
-    'those tools are not available in a side question.',
-    '',
-    'Your reply is shown to the user but is NOT added to their conversation, so do not',
-    'assume the main model will ever see it. If the answer calls for a code change, say',
-    'what should be done and let the user decide to bring it up in the main thread.',
+    'Your reply is shown to the user but NOT added to their conversation, so do not assume the',
+    'main model will see it. If the answer calls for a code change, say what should be done and',
+    'let the user bring it up in the main thread.',
   );
   return lines.join('\n');
 }

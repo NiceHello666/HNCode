@@ -205,6 +205,13 @@ export function kittyKeysUsable() {
   return caps.kitty !== false;
   }
 
+/** The Kitty keyboard disable sequence, or '' when the protocol was never enabled.
+ *  Sent as the LAST teardown step, after the exit transition, so a key pressed during
+ *  the fade is still parsed by the terminal under the protocol we enabled. */
+export function kittyKeysOff() {
+  return process.env.HNCODE_NO_KITTY_KEYS === '1' || !kittyKeysUsable() ? '' : '\x1b[<u';
+}
+
   // ---------------------------------------------------------------------------
   // Parsing
   // ---------------------------------------------------------------------------

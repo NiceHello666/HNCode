@@ -46,22 +46,17 @@ export function planRows(msg, width) {
   return out;
 }
 
-/**
- * A background task's lifecycle card:
- *
- *     ● agent task completed in background, review the diff
- *     ✗ bash task failed in background, npm test · exit 1
- *
- * The bullet is `●` normally and `✗` for a failure; the colour follows the phase. The task's conclusion sits underneath,
- * indented, and is capped like a tool result so one chatty subagent cannot flood the transcript.
- */
+/** A background task's lifecycle card: bullet colour by phase, the task id right after the
+ *  headline in the same tone, and a dim detail clause in parentheses. The task's output sits
+ *  underneath, indented, capped like a tool result so one chatty subagent cannot flood the transcript. */
 export function bgTaskRows(msg, width, expanded) {
   const card = msg.card || { phase: 'completed', headline: 'background task finished', detail: undefined };
   const tone = card.phase === 'started' ? C.cyan : card.phase === 'completed' ? C.green : C.red;
   const bullet = card.phase === 'failed' ? '✗ ' : '● ';
   const out = [];
+  const idChip = card.id ? col(' ' + card.id, tone) : '';
   const detail = card.detail ? col(` (${card.detail})`, C.gray) : '';
-  out.push({ text: col(bullet, tone) + col(card.headline, tone) + detail, ind: '', raw: true });
+  out.push({ text: col(bullet + card.headline, tone) + idChip + detail, ind: '', raw: true });
   const body = String(msg.text || '').trim();
   if (body) {
     const indent = '  ';
