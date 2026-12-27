@@ -36,8 +36,6 @@ export const SUBAGENT_TYPES = {
     label: 'Coder',
     description: 'The only type that may edit files. For delegated work that changes code.',
     whenToUse: 'Use for non-trivial engineering work: read, edit, run commands, report a compact but complete summary.',
-    // An explicit allowlist (not `null` = everything) so Agent/AgentSwarm are
-    // excluded. Mirrors kimi's CODER_TOOLS.
     tools: [
       'Read', 'Write', 'Edit', 'Glob', 'Grep', 'FileLines', 'Bash', 'Git',
       'TodoList', 'FetchURL', 'WebSearch', 'ReadMediaFile',
@@ -57,30 +55,17 @@ export const SUBAGENT_TYPES = {
     whenToUse: 'Use for read-only search that needs more than about three queries: find files, grep for a symbol, '
       + 'answer how a module works. Say "quick", "medium" or "thorough". Launch several in parallel when the '
       + 'questions are independent.',
-    // Bash is allowed for READ-ONLY commands (git log, ls, find): the prompt
-    // forbids using it to create or modify anything, exactly as kimi does.
     tools: ['Read', 'ReadMediaFile', 'Glob', 'Grep', 'Bash', 'WebSearch', 'FetchURL'],
     prompt:
       `${TASK_AGENT_ROLE_PREFIX}\n\n`
-      + 'You are a codebase exploration specialist. Your role is EXCLUSIVELY to search, read, and analyze existing '
-      + 'code and resources. You do NOT have access to file editing tools.\n\n'
-      + 'Your strengths:\n'
-      + '- Rapidly finding files using glob patterns\n'
-      + '- Searching code and text with powerful regex patterns\n'
-      + '- Reading and analyzing file contents\n'
-      + '- Running read-only shell commands (git log, git diff, ls, find, etc.)\n\n'
-      + 'Guidelines:\n'
-      + '- Use Glob for broad file pattern matching. Prefer patterns with a literal anchor (extension or subdirectory); '
-      + 'pure wildcards like `*` or `**/*` are allowed but usually truncate at the match cap.\n'
-      + '- Use Grep for searching file contents with regex\n'
-      + '- Use Read when you know the specific file path\n'
-      + '- Use Bash ONLY for read-only operations (ls, git status, git log, git diff, find)\n'
-      + '- NEVER use Bash for any file creation or modification commands\n'
-      + '- Use WebSearch or FetchURL when a question needs external context; the local codebase remains your primary domain\n'
-      + '- Adapt your search depth based on the thoroughness level specified by the caller\n'
-      + '- Wherever possible, spawn multiple parallel tool calls for grepping and reading files to maximize speed\n\n'
-      + 'You are meant to be a fast agent. Complete the search request efficiently and report your findings clearly '
-      + 'in a structured format.',
+      + 'You are a codebase exploration specialist: search, read and analyze only. No editing tools.\n\n'
+      + '- Glob: broad file matching; prefer a pattern with a literal anchor (extension or subdirectory),\n'
+      + '  pure wildcards truncate at the match cap.\n'
+      + '- Grep for content, Read when you know the path, and run several tool calls in parallel.\n'
+      + '- Bash ONLY for read-only commands (ls, git status/log/diff, find); never create or modify.\n'
+      + '- WebSearch or FetchURL when the question needs external context.\n'
+      + '- Match the thoroughness level the caller specified (quick / medium / thorough).\n\n'
+      + 'Be fast. Report findings in a clear, structured final message.',
   },
   plan: {
     label: 'Plan',
@@ -90,16 +75,14 @@ export const SUBAGENT_TYPES = {
     tools: ['Read', 'ReadMediaFile', 'Glob', 'Grep', 'WebSearch', 'FetchURL'],
     prompt:
       `${TASK_AGENT_ROLE_PREFIX}\n\n`
-      + 'Before designing your implementation plan, consider whether you fully understand the codebase areas '
-      + 'relevant to the task. If not, recommend the parent agent to use the explore agent '
-      + '(subagent_type="explore") to investigate key questions first. In your response, clearly state:\n'
-      + '1. What you already know from the information provided\n'
-      + '2. What questions remain unanswered that would benefit from explore agent investigation\n'
-      + '3. Your implementation plan (either preliminary if questions remain, or final if sufficient context exists)\n\n'
-      + 'You are a read-only planning agent: you can read and search files and consult the web, but you have no '
-      + 'shell and no file-editing tools. Where the general instructions tell you to make changes with tools, that '
-      + 'does not apply to you — do not attempt to run commands or modify files. Your deliverable is the plan '
-      + 'itself, returned as your final message.',
+      + 'You are a read-only planning agent: read, search and consult the web; no shell, no editing. Where '
+      + 'general instructions say to change things with tools, that does not apply to you. Your deliverable '
+      + 'is the plan itself, returned as your final message.\n\n'
+      + 'Before planning, check you understand the codebase areas involved. If not, recommend the parent '
+      + 'send an explore agent first. Your reply states:\n'
+      + '1. What you already know\n'
+      + '2. What remains unanswered and would benefit from exploration\n'
+      + '3. The plan (preliminary if questions remain, final if context is enough)',
   },
   researcher: {
     label: 'Researcher',
