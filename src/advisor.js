@@ -1,7 +1,6 @@
 // The advisor: a second model that reads each step and may leave one note.
 
 import { LLM } from './llm.js';
-import { stableEnvBlock } from './agent.js';
 
 /** What the advisor is asked, and what its answer must look like. */
 const ADVISOR_PROMPT = `You watch another model work on a coding task and speak AS the user.
@@ -67,10 +66,23 @@ export async function advisorNote(cfg, messages, affinityText = '') {
 
   try {
     const llm = new LLM({ ...advisorCfg, stream: false, maxOutputTokens: 200 });
+    // The advisor needs the place and affinity facts; they are stable, so they ride on the
+    // system prompt rather than the transcript tail.
+    const env = [];
+    if (cfg.injectPlace !== false) {
+      const zone = (() => {
+        try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
+      })();
+      const { placeOf } = await import('./agent.js');
+      const here = placeOf(zone);
+      if (here) env.push(`Location: ${here.country} — answer in ${here.language} unless the user writes in another language`);
+    }
+    if (affinityText) env.push(`Affinity — ${affinityText}`);
+    const envBlock = env.length ? `\n\n<env>${env.join('\n')}</env>` : '';
     const out = await Promise.race([
       llm.requestText(
         [
-          { role: 'system', content: ADVISOR_PROMPT + stableEnvBlock({ place: cfg.injectPlace !== false, affinity: affinityText }) },
+          { role: 'system', content: ADVISOR_PROMPT + envBlock },
           { role: 'user', content: transcript },
         ],
         { noTools: true, noReasoning: true },

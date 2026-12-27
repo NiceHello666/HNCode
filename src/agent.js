@@ -160,7 +160,7 @@ export function placeOf(zone) {
   return null;
 }
 
-/** The block appended to the turn's last message. */
+/** The block appended to the turn's last message: time, place and affinity together. */
 export function envBlock({ time = true, place = true, affinity = '', now = new Date() } = {}) {
   const parts = [];
   if (time) parts.push(`Current time: ${timeStamp(now)}`);
@@ -176,9 +176,11 @@ export function envBlock({ time = true, place = true, affinity = '', now = new D
   return `\n\n<env>${parts.join('\n')}</env>`;
 }
 
-/** The place+affinity block: stable across a session, safe to sit inside the cached prefix. */
-export function stableEnvBlock({ place = true, affinity = '' } = {}) {
+/** The time+place block: both change the way the reader experiences the turn and both ride
+ *  on the LAST user message, after the cache boundary. */
+export function timeEnvBlock({ time = true, place = false, now = new Date() } = {}) {
   const parts = [];
+  if (time) parts.push(`Current time: ${timeStamp(now)}`);
   if (place) {
     const zone = (() => {
       try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
@@ -186,15 +188,8 @@ export function stableEnvBlock({ place = true, affinity = '' } = {}) {
     const here = placeOf(zone);
     if (here) parts.push(`Location: ${here.country} — answer in ${here.language} unless the user writes in another language`);
   }
-  if (affinity) parts.push(`Affinity — ${affinity}`);
   if (!parts.length) return '';
   return `\n\n<env>${parts.join('\n')}</env>`;
-}
-
-/** The time-only block: changes every request, so it must sit AFTER the cache boundary. */
-export function timeEnvBlock({ time = true, now = new Date() } = {}) {
-  if (!time) return '';
-  return `\n\n<env>Current time: ${timeStamp(now)}</env>`;
 }
 
 

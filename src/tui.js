@@ -10981,31 +10981,29 @@ const agents = readAgentsMd(state.cwd || state.workspace || cfg.workspace, state
 
     if (cfg.injectTime !== false || cfg.injectPlace !== false || cfg.affinity !== 'off') {
       cfg._affinityText = cfg.affinity === 'off' ? '' : (AFFINITY_INSTRUCTIONS[cfg.affinity] || AFFINITY_INSTRUCTIONS.friendly);
-      const { stableEnvBlock, timeEnvBlock } = await import('./agent.js');
-      // The place+affinity part is stable for the whole session, so it goes ON the first
-      // user message and stays byte-identical across turns: inside the prompt cache.
-      // The time part changes every request, so it goes on the LAST user message, after
-      // the cache boundary. Splitting them is what keeps the cached prefix intact.
-      const hasStable = cfg.injectPlace !== false || (cfg.affinity && cfg.affinity !== 'off');
-      if (hasStable && !messages.some((m) => m && m._stableEnv)) {
+      const { timeEnvBlock } = await import('./agent.js');
+      // The affinity part is stable for the whole session, so it goes ON the first user
+      // message and stays byte-identical across turns: inside the prompt cache. The time
+      // and place parts ride on the LAST user message, after the cache boundary.
+      if (cfg.affinity && cfg.affinity !== 'off' && !messages.some((m) => m && m._stableEnv)) {
         const firstUser = messages.findIndex((m) => m && m.role === 'user');
         if (firstUser >= 0) {
           messages[firstUser] = {
             ...messages[firstUser],
             _stableEnv: true,
-            content: `${messages[firstUser].content}${stableEnvBlock({
-              place: cfg.injectPlace !== false,
-              affinity: AFFINITY_INSTRUCTIONS[cfg.affinity] || AFFINITY_INSTRUCTIONS.friendly,
-            })}`,
+            content: `${messages[firstUser].content}\n\n<env>Affinity — ${AFFINITY_INSTRUCTIONS[cfg.affinity] || AFFINITY_INSTRUCTIONS.friendly}</env>`,
           };
         }
       }
-      if (cfg.injectTime !== false) {
+      if (cfg.injectTime !== false || cfg.injectPlace !== false) {
         for (let i = messages.length - 1; i >= 0; i--) {
           if (messages[i] && messages[i].role === 'user' && !messages[i]._stableEnv) {
             messages[i] = {
               ...messages[i],
-              content: `${messages[i].content}${timeEnvBlock({ time: true })}`,
+              content: `${messages[i].content}${timeEnvBlock({
+                time: cfg.injectTime !== false,
+                place: cfg.injectPlace !== false,
+              })}`,
             };
             break;
           }
