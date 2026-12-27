@@ -145,16 +145,13 @@ function walk(root, { maxFiles = 5000, maxBytes = 512 * 1024 } = {}) {
 
 const spec = {
   name: 'ScanSecret',
-  description: `Audit files for leaked credentials (API keys, tokens, private keys).
+  description: `Audit files for leaked credentials (API keys, tokens, private keys). Use before
+committing, after pasting config, or when a model has just written config/env files. Not a
+replacement for a history scanner like gitleaks: it reads files as they are NOW and cannot see a
+secret deleted in an earlier commit.
 
-Use it:
-- before committing or pushing, especially on a repo you did not write;
-- after pasting configuration, or when a model has just written config/env files;
-- NOT as a replacement for a proper history scanner (gitleaks/trufflehog) — this reads the
-  files as they are NOW and cannot see a secret that was deleted in an earlier commit.
-
-Returns one line per hit: file, line number, rule, and the match REDACTED (only the first
-few characters). A placeholder such as \`your_api_key_here\` is not reported.`,
+Returns one line per hit: file, line, rule, match REDACTED. A placeholder such as
+\`your_api_key_here\` is not reported.`,
   parameters: {
     type: 'object',
     properties: {
