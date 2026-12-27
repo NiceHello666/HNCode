@@ -52,9 +52,7 @@ export const SUBAGENT_TYPES = {
   explore: {
     label: 'Explore',
     description: 'Read-only codebase exploration.',
-    whenToUse: 'Use for read-only search that needs more than about three queries: find files, grep for a symbol, '
-      + 'answer how a module works. Say "quick", "medium" or "thorough". Launch several in parallel when the '
-      + 'questions are independent.',
+    whenToUse: 'Use for read-only search needing several queries: find files, grep a symbol, answer how a module works. Say "quick", "medium" or "thorough". Launch several in parallel for independent questions.',
     tools: ['Read', 'ReadMediaFile', 'Glob', 'Grep', 'Bash', 'WebSearch', 'FetchURL'],
     prompt:
       `${TASK_AGENT_ROLE_PREFIX}\n\n`

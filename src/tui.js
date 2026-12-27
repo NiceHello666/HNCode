@@ -1131,6 +1131,14 @@ export function highlightMatches(text, query, selected) {
   return out;
 }
 
+/** Wrap the advisor note into one or two ghost lines for the empty composer: the note is
+ *  short by construction, so the whole text must stay visible instead of being cut at 120. */
+function advisorGhostLines(noteText, textW) {
+  const note = String(noteText || '');
+  const lines = wrapWords(note, Math.max(8, textW - 2));
+  return lines.slice(0, 2).map((l, i) => (i === 0 ? l : '  ' + l));
+}
+
 
 // Render one chat message into display lines.
 function messageLines(msg, width, workspace, expanded, spin, pulseStart, rawMode, shimmerEdge, reducedMotion = false) {
@@ -4260,10 +4268,10 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     }
 // A placeholder drawn INSIDE the empty composer row would overlap the caret, which sits
     if (!(state.input || '') && !state.menuOpen && !state.mentionOpen) {
-      let hint = '';
       const note = state._lastAdvisorNote;
-      if (note && !state.running && !(state.queued || []).length
-        && !(String(state.objective || '').trim() && !state.goalPaused)) {
+      const ghostOk = note && !state.running && !(state.queued || []).length
+        && !(String(state.objective || '').trim() && !state.goalPaused);
+      if (ghostOk) {
         if (!note.shown) {
           if ((state._advisorGhostShown || 0) < 2
             && (state._turnsCompleted || 0) >= (state._advisorGhostNextTurn || 0)) {
@@ -4272,15 +4280,15 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
           }
         }
         if (note.shown) {
-          hint = tr('tui.placeholder.advisor', '{text}', {
-            text: String(note.text || '').slice(0, 120),
-          });
+          const textW = Math.max(1, insideW - 4);
+          const ghostLines = advisorGhostLines(note.text, textW);
+          const pre = composerInput(state).prefix;
+          const baseIdx = lines.length - 1;
+          for (let gi = 0; gi < ghostLines.length; gi++) {
+            const rowIdx = baseIdx + gi;
+            lines[rowIdx] = fitAnsi(' ' + col(gi === 0 ? pre : '  ', C.cyan) + ' ' + col(ghostLines[gi], C.gray), insideW + 2);
+          }
         }
-      }
-      if (hint) {
-        const idx = lines.length - 1;
-// One space past the caret cell (the caret is the cell right after the prefix):
-        lines[idx] = fitAnsi(' ' + col(composerInput(state).prefix, C.cyan) + ' ' + col(hint, C.gray), insideW + 2);
       }
     }
     // AND THE RULE UNDER IT, mirroring the one above: the input is bounded by two faint rules, so it reads as a

@@ -5,10 +5,12 @@ import { LLM } from './llm.js';
 /** What the advisor is asked, and what its answer must look like. */
 const ADVISOR_PROMPT = `You watch another model work on a coding task and speak AS the user.
 Read the conversation so far and decide what the user should tell the worker NEXT.
-Write ONE line of next-step instruction, first person, imperative, casual:
+Write ONE short line of next-step instruction, first person, imperative, casual, at most about
+20 words:
 - what to do next and why it matters: "继续跑完整测试再提交" / "先看下 init.js 的错误处理" / "retry on 1.2.3.4 instead"
 - a step the worker skipped, a risk it has not covered, or a cheaper way to get the same result
 The line MUST carry information the worker does not already have: a next action, a gap, a risk.
+Keep it to one sentence. No lists, no preamble, no explanation of why the advice is good.
 A short lead-in like 好的 / 明白 / ok is fine ONLY when the same line goes on with real content
 ("好的，接下来把 init.js 的错误处理补上"). A line that only acknowledges, thanks, praises, or
 restates what the worker did carries no information and wastes tokens: never write it.
