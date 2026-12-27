@@ -17357,10 +17357,10 @@ function wheelStep(state, family, dir = 0) {
     if (start < 0) { row._heldFrom = 0; return; }
     const tailText = text.slice(start);
     const tail = tailText.split('\n');
-// A CONFIRMED table needs the delimiter pair. Without one, the run might be a single stray
+// A CONFIRMED table renders live: its delimiter row is present, so the renderer knows it is
     const isTableSep = (l) => /^\s*\|?\s*:?-{2,}.*\|/.test(l) || /^\s*\|[-: ]+\|/.test(l);
     const confirmed = tail.some(isTableSep);
-    if (!confirmed && tail.length > 1) { row._heldFrom = 0; return; }
+    if (confirmed) { row._heldFrom = 0; return; }
 // THE HOLD IS AN OFFSET, NOT A MOVED STRING. The old implementation cut the tail off
     row._heldFrom = start;
   }

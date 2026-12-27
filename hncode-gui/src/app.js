@@ -4215,11 +4215,10 @@ function holdbackTail(m) {
   }
   if (start >= lines.length) { m._held = ''; return; }
   const tail = lines.slice(start);
-  // A CONFIRMED table needs the delimiter pair. Without one, the run might be a single stray
-  // pipe line, hold it anyway while streaming (one line), because its delimiter may be the very
-  // next chunk; the turn-end flush releases it if it never comes.
+  // A CONFIRMED table renders live: its delimiter row is present, so the renderer knows what
+  // it is. Only an unconfirmed pipe run waits for its delimiter.
   const confirmed = tail.some(isTableSep);
-  if (!confirmed && tail.length > 1) { m._held = ''; return; }
+  if (confirmed) { m._held = ''; return; }
   m._held = tail.join('\n');
   m.text = lines.slice(0, start).join('\n');
 }
