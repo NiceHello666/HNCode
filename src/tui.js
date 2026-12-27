@@ -128,7 +128,7 @@ import { parseCells, renderCells, drawFrameBuffer } from './cell-buffer.js';
 import { StreamBuffer, StreamOp } from './stream-buffer.js';
 // What the terminal can actually do, ASKED rather than guessed (synchronized output,
 // the Kitty keyboard protocol, a readable theme for the detected background).
-import { probeTerminal, terminalCaps, syncOutputUsable, kittyKeysUsable, isLightBg, stripProbeReplies } from './term-caps.js';
+import { probeTerminal, terminalCaps, syncOutputUsable, kittyKeysUsable, kittyKeysOff, isLightBg, stripProbeReplies } from './term-caps.js';
 // Makes "the terminal has that frame" observable, so the geometry consumers stop assuming
 // it. See src/flush-tick.js.
 import { noteTerminalFlush, getTerminalFlushTick } from './flush-tick.js';
@@ -17482,7 +17482,10 @@ function titleFromPrompt(text) {
     // alive until it fires after exit.
     if (state.tasksPanel && state.tasksPanel.flashTimer) clearTimeout(state.tasksPanel.flashTimer);
     try { sess.saveSession(session); } catch {}
-    stdout.write('\x1b[<u\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l');
+    // The Kitty keyboard disable (\x1b[<u) is NOT written here. The exit transition still
+    // runs after this function, and a key pressed during it must keep arriving under the
+    // protocol we enabled; the pop goes out as the LAST teardown step, in quit().
+    stdout.write('\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l');
     stdout.write(alternateScreen(false));
     stdout.write(showCursor());
 // THE WINDOW TITLE COMES BACK DOWN. We wrote `HNCode: <session>` over whatever the shell had,
@@ -17508,7 +17511,15 @@ function quit() {
   // Let plugins clean up (close files, flush logs, cancel timers) before we exit.
   try { runHooks('onShutdown'); } catch (e) {}
   let done = false;
-  const bye = () => { if (!done) { done = true; process.exit(0); } };
+  // THE LAST TEARDOWN STEP. The Kitty keyboard pop goes out HERE, after stop(), the
+  // SessionEnd hook and the exit transition have all run, so a key pressed during any of
+  // them still arrives under the protocol we enabled at startup.
+  const bye = () => {
+    if (done) return;
+    done = true;
+    try { stdout.write(kittyKeysOff()); } catch {}
+    process.exit(0);
+  };
   const finish = () => {
     stop();
     try {
@@ -17592,7 +17603,7 @@ function quit() {
     } catch { /* never block the exit */ }
     noteExit(`exit code=${code}`);
     if (stopped) return;
-    try { stdout.write('\x1b[<u\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l' + alternateScreen(false) + showCursor()); } catch {}
+    try { stdout.write(kittyKeysOff() + '\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l' + alternateScreen(false) + showCursor()); } catch {}
   });
 // stdin reaching EOF is the one exit that is COMPLETELY silent: Node has no more
   try {
