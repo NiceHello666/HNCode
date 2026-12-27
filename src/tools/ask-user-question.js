@@ -46,18 +46,20 @@ export function questionUniquenessError(questions) {
   return null;
 }
 
-const DESCRIPTION = `Ask the user a question with structured options, during execution. Use it when the answer
-genuinely changes what you do next: a preference, an ambiguous instruction, a choice between approaches.
-
-Do NOT use it for what you can infer from context, or for trivial decisions — overusing it interrupts the user's flow.
+const DESCRIPTION = `Ask the user a structured question during execution, when the answer changes what
+you do next: a preference, an ambiguous instruction, a choice between approaches. Do NOT use it
+for what context answers, or for trivial decisions.
 
 Usage:
-- Users always get an "Other" option; do not create one.
-    For an answer that cannot be enumerated (a name, a path, a description), set free_text: true and omit options — the user gets a focused field instead of a list.
-- 2-4 distinct options per question, labels 1-5 words, descriptions carry the trade-offs. Labels unique within a question, question texts unique across the call.
+- Users always get an "Other" option; do not create one. For a free-form answer (a name, a path, a
+  description), set free_text: true and omit options.
+- 2-4 distinct options per question, labels 1-5 words, descriptions carry the trade-offs. Labels
+  unique within a question, question texts unique across the call.
 - 1-4 questions at a time, related ones grouped. multi_select allows several answers.
 - Put a recommended option first and append "(Recommended)" to its label.
-- The result is JSON: an \`answers\` object keyed by question text, each value the chosen label (comma-separated for multi_select, or the user's own words for "Other"). An empty \`answers\` with a \`note\` means they dismissed it — that is NOT a vote for the recommended option; decide from context and do not re-ask. A free-form \`additional\` note, when present, is extra context for the whole request.`;
+- The result is JSON: \`answers\` keyed by question text, the chosen label as the value, or the
+  user's own words for "Other". An empty \`answers\` with a \`note\` means they dismissed it: that
+  is NOT a vote for the recommended option, decide from context and do not re-ask.`;
 
 export const spec = {
   name: 'AskUserQuestion',
@@ -85,8 +87,7 @@ export const spec = {
               type: 'array',
               minItems: MIN_OPTIONS,
               maxItems: MAX_OPTIONS,
-              description:
-                "2-4 meaningful, distinct options. Do NOT include an 'Other' option — the system adds one automatically.",
+              description: "2-4 distinct options; never add an 'Other' one, the system adds it.",
               items: {
                 type: 'object',
                 properties: {
@@ -108,10 +109,7 @@ export const spec = {
             },
             free_text: {
               type: 'boolean',
-              description:
-                'Ask for a WRITTEN answer with no options: the field is focused immediately and the reply is'
-                + ' the text typed. Use it when the answer cannot be enumerated — a name, a path, a'
-                + ' description. Omit options when this is true.',
+              description: 'Ask for a WRITTEN answer: focused field, no options. Use when the answer cannot be enumerated.',
             },
           },
           required: ['question'],

@@ -67,14 +67,13 @@ function findById(list, id) {
 export const spec = {
   name: 'TodoList',
   description: `Track multi-step work. Two modes:
-- action "replace" (default): pass the COMPLETE tree in todos; it replaces the current list.
+- action "replace" (default): pass the COMPLETE tree in todos; it replaces the current list and
+  restarts numbering at t1.
 - action "update": move todos by id, grouped by the status they land in:
-  done: ["t1"], in_progress: ["t2"] — one call does both halves of a handoff, so
-  the list never sits with no item in progress.
+  done: ["t1"], in_progress: ["t2"]. One call does both halves of a handoff.
 
-Every todo is created with an id (t1, t2 ...) that the reply shows; use those in update.
-A parent with children is a CATEGORY, not a task: its status is derived from its children
-and update refuses it. The UI lights a category while a child is in_progress.
+Every todo gets an id (t1, t2 ...) that the reply shows; use those in update. A parent with
+children is a CATEGORY, not a task: its status derives from its children and update refuses it.
 Group related steps under one category instead of listing them flat.
 
 - Exactly ONE leaf in_progress at a time.
@@ -95,9 +94,9 @@ Group related steps under one category instead of listing them flat.
         items: {
           type: 'object',
           properties: {
-            id: { type: 'string', description: 'Assigned on creation; leave it out on replace.' },
+            id: { type: 'string', description: 'Assigned on creation; omit on replace.' },
             title: { type: 'string', description: 'Short, actionable task title.' },
-            status: { type: 'string', enum: VALID, description: 'Current status; a category derives it from its children.' },
+            status: { type: 'string', enum: VALID, description: 'Current status; a category derives it.' },
             children: {
               type: 'array',
               description: 'Sub-steps of this category, same { title, status } shape.',
@@ -116,21 +115,9 @@ Group related steps under one category instead of listing them flat.
         },
         description: 'The full todo tree (replace mode).',
       },
-      pending: {
-        type: 'array',
-        items: { type: 'string' },
-        description: 'Ids that move to pending (update mode).',
-      },
-      in_progress: {
-        type: 'array',
-        items: { type: 'string' },
-        description: 'Ids that move to in_progress (update mode).',
-      },
-      done: {
-        type: 'array',
-        items: { type: 'string' },
-        description: 'Ids that move to done (update mode).',
-      },
+      pending: { type: 'array', items: { type: 'string' }, description: 'Ids that move to pending.' },
+      in_progress: { type: 'array', items: { type: 'string' }, description: 'Ids that move to in_progress.' },
+      done: { type: 'array', items: { type: 'string' }, description: 'Ids that move to done.' },
     },
     required: [],
   },

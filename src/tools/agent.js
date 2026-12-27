@@ -190,12 +190,12 @@ export const spec = {
   description: `Launch a subagent. It runs with its own context, so you get a conclusion back
 instead of the file contents it read on the way.
 
-Spawn one only when the user or AGENTS.md asked for delegation or parallel agent work.
-A request for depth or thoroughness is NOT permission; do the work yourself by default.
-Write the prompt for a colleague: the goal, the exact path or command, and the QUESTION
-rather than prescribed steps. Find the path yourself first.
-To continue an earlier subagent, pass its \`resume\` id. Its result is visible only to
-you — summarize the relevant parts in your own reply.
+Spawn one only when the user or AGENTS.md asked for delegation or parallel agent work. A
+request for depth or thoroughness is NOT permission; do the work yourself by default. Write
+the prompt for a colleague: the goal, the exact path or command, the QUESTION rather than
+prescribed steps. Find the path yourself first.
+To continue an earlier subagent pass its \`resume\` id; its result is visible only to you, so
+summarize the relevant parts in your reply.
 
 Types:
 ${availableTypes()}`,
@@ -204,11 +204,11 @@ ${availableTypes()}`,
     properties: {
       prompt: { type: 'string', description: 'Full task prompt for the subagent.' },
       description: { type: 'string', description: 'Short task description (3-5 words) for UI display.' },
-      subagent_type: { type: 'string', description: `One of the available agent types. Defaults to "${DEFAULT_SUBAGENT_TYPE}" when omitted.` },
-      resume: { type: 'string', description: 'Optional agent id to resume instead of creating a new instance. Do not also pass subagent_type.' },
-      run_in_background: { type: 'boolean', default: false, description: 'If true, return immediately with a task id instead of waiting. The result arrives in the conversation later.' },
-      fork: { type: 'boolean', default: false, description: "Start the subagent from a snapshot of this agent's completed conversation history instead of zero context." },
-      model: { type: 'string', description: 'A configured model key to run the subagent on, or "primary" for the current model. Ignored when resuming.' },
+      subagent_type: { type: 'string', description: `Agent type. Defaults to "${DEFAULT_SUBAGENT_TYPE}".` },
+      resume: { type: 'string', description: 'Resume an earlier subagent by id instead of creating one. Not with subagent_type.' },
+      run_in_background: { type: 'boolean', default: false, description: 'Return a task id at once; the result arrives later.' },
+      fork: { type: 'boolean', default: false, description: "Start from a snapshot of this agent's conversation instead of empty context." },
+      model: { type: 'string', description: 'Configured model key to run on, or "primary". Ignored when resuming.' },
     },
     required: ['prompt', 'description'],
   },
