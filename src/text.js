@@ -42,21 +42,18 @@ export function tailChars(s, max) {
   return nl >= 0 ? cut.slice(nl + 1) : cut;
 }
 
-/** Visible width of a string that may carry ANSI escapes. */
+/** Visible width of a string that may carry ANSI escapes. visualWidth already strips
+ *  escapes and memoises by the original string, so no second strip pass is needed here. */
 export function visualCol(s) {
   const str = String(s);
   const len = str.length;
   let i = 0;
   while (i < len) {
     const c = str.charCodeAt(i);
-    // Printable ASCII only: below 0x20 is a control, 0x7f is DEL, above is non-ASCII.
-    if (c < 0x20 || c > 0x7e) break;
+    if (c < 0x20 || c > 0x7e) return visualWidth(str);
     i++;
   }
-  if (i === len) return len;
-// NO ESCAPE, NO STRIPPING. The scan above stopped on a non-ASCII or control character, which is NOT the same thing as
-  if (str.indexOf('\x1b') < 0) return visualWidth(str);
-  return visualWidth(stripAnsi(str));
+  return len;
 }
 
 /** Wrap `text` in colour `c`, closing with a full reset. */

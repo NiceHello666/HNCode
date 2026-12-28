@@ -1595,19 +1595,19 @@ export function argStreamLineCount(st, key) {
   return n;
 }
 
-// Cheap fingerprint of a string for render-cache keys.
+// Cheap fingerprint of a string for render-cache keys. Strings longer than FP_VERBATIM_MAX
+// collapse to their length and are NOT cached: the cache key would retain the whole string.
 const FP_VERBATIM_MAX = 4096;
 const FP_CACHE_MAX = 8192;
 const fpCache = new Map();
 function fp(s) {
   if (s == null) return '0';
   const str = typeof s === 'string' ? s : String(s);
+  const n = str.length;
+  if (n > FP_VERBATIM_MAX) return n + ':';
   const hit = fpCache.get(str);
   if (hit !== undefined) return hit;
-  const n = str.length;
-  // Short strings keep the text inline, cheap and collision-free; long ones use
-  // the length alone, as before.
-  const out = n <= FP_VERBATIM_MAX ? n + ':' + str : n + ':';
+  const out = n + ':' + str;
   if (fpCache.size >= FP_CACHE_MAX) {
     const oldest = fpCache.keys().next().value;
     if (oldest !== undefined) fpCache.delete(oldest);
@@ -4688,8 +4688,6 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   }
   const cursorShape = hideCursor();
 
-  const ansi = `\x1b[H` + padded.join('\n')
-    + `\x1b[${cursor.row + 1};${cursor.col + 1}H` + cursorShape;
 // Lift every image payload out of the text rows. What remains in `padded` is blank, which is what the
   const viewportTop = Math.max(0, (state && state._bodyTop) || 0);
   // Lift the pictures out of BODY rows: that is the grid the painter compares. `padded` is the window cut
@@ -4740,7 +4738,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     if (isImageRow(padded[i])) padded[i] = '';
   }
 
-  let _frame = { ansi, lines: padded, body, images, viewportTop, cursor, cursorVisible, width: w, height: h,
+  let _frame = { lines: padded, body, images, viewportTop, cursor, cursorVisible, width: w, height: h,
            cursorRow: cursor.row, cursorCol: cursor.col, cursorShape, hitboxes, composerMeta: composer.meta };
   // Mixin seam: afterRender - plugins may modify the final frame (overlay, banner).
   try { const out = runPatchSync('afterRender', { frame: _frame, state }, (c) => c); if (out && out.frame) _frame = out.frame; } catch (e) {}
