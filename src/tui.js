@@ -1673,7 +1673,7 @@ function lruKeyFor(m, rowWidth, expanded, spinKey, state) {
 }
 
 export function renderChatLines(state, w, viewport) {
-  const out = [];
+  let out = [];
   const expanded = !!state.expanded;
   const PAD = ' ';
   const padW = visualCol(PAD);
@@ -1901,13 +1901,8 @@ export function renderChatLines(state, w, viewport) {
     firstMi = lo;
   }
   cursor = firstMi > 0 ? rowStart[firstMi] : 0;
-// `out` must stay exactly `total` rows long: callers index it by ABSOLUTE row, and `state._chatTotal` is what the
-  if (cursor > 0) {
-    const CH = 2048;
-    for (let k = 0; k < cursor; k += CH) {
-      out.push(...new Array(Math.min(CH, cursor - k)).fill(''));
-    }
-  }
+  out = new Array(total).fill('');
+  let outAt = cursor;
 // The two rule strings depend ONLY on `innerW` and the box colour, and there are just
   const ruleCache = { top: new Map(), bot: new Map() };
   const ruleText = Math.max(1, innerW - 4);
@@ -1964,7 +1959,7 @@ export function renderChatLines(state, w, viewport) {
       const spinRows = ccc.spinRows;
       const liveAt = (r, i) => (spinRows && spinRows.has(i) ? r.split(SPIN_PLACEHOLDER).join(spinFrame) : r);
       const asSurface = msg.role === 'user' || msg.role === 'bash';
-      if (bordered && !shared && !asSurface) out.push(rule(true, boxColor));
+      if (bordered && !shared && !asSurface) out[outAt++] = rule(true, boxColor);
 // A USER MESSAGE IS DRAWN AS A FILLED SURFACE, the same one the composer uses: what was typed and what is
       const surfaceFor = msg.role === 'bash' ? C.termBg
         : (msg.role === 'user' || msg.role === 'steer') ? C.composerBg
@@ -1972,9 +1967,9 @@ export function renderChatLines(state, w, viewport) {
       if (surfaceFor && !shared) {
         for (let i = 0; i < ccc.rows.length; i++) {
           const rowText = liveAt(ccc.rows[i], i);
-          if (isImageRow(rowText)) { out.push(rowText); continue; }
+          if (isImageRow(rowText)) { out[outAt++] = rowText; continue; }
           const surfaced = rowText.replace(/\x1b\[0m/g, `\x1b[0m${surfaceFor}`);
-          out.push(PAD + surfaceFor + fitAnsi(surfaced, innerW) + C.bgReset);
+          out[outAt++] = PAD + surfaceFor + fitAnsi(surfaced, innerW) + C.bgReset;
         }
       } else if (bordered) {
         const pad = ' '.repeat(boxPad);
@@ -1983,21 +1978,21 @@ export function renderChatLines(state, w, viewport) {
           const rowText = liveAt(ccc.rows[i], i);
           if (isImageRow(rowText)) {
             // Emitted as-is: the frame writer turns it into a cursor move plus the bitmap.
-            out.push(rowText);
+            out[outAt++] = rowText;
             continue;
           }
-          out.push(PAD + wall + pad + fitAnsi(rowText, boxText) + pad + wall);
+          out[outAt++] = PAD + wall + pad + fitAnsi(rowText, boxText) + pad + wall;
         }
       } else {
         for (let i = 0; i < ccc.rows.length; i++) {
           const rowText = liveAt(ccc.rows[i], i);
           // An image row must arrive at the cursor with nothing in front of its introducer.
-          out.push(isImageRow(rowText) ? rowText : PAD + rowText);
+          out[outAt++] = isImageRow(rowText) ? rowText : PAD + rowText;
         }
       }
-      if (bordered && !asSurface) out.push(rule(false, boxColor));
+      if (bordered && !asSurface) out[outAt++] = rule(false, boxColor);
     } else {
-      for (let i = 0; i < len; i++) out.push('');
+      outAt += len;
     }
     cursor += len;
   }
@@ -3057,6 +3052,7 @@ export function startupChat(width, opts = {}) {
   return [{ role: 'rich', text: rows.join('\n') }];
 }
 
+/** One frame as rows: the transcript rows are the chat array itself, so the body reuses them. */
 export function composeFrame(state, cols, rows) {
   const w = Math.max(20, cols | 0);
   const h = Math.max(12, rows | 0);
@@ -3237,7 +3233,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   const bodyH = Math.max(1, h - bottomH - topH);
 
   const lines = [];
-  const body = [];    // the whole transcript; `lines` receives the window onto it
+  let body = [];    // the whole transcript; `lines` receives the window onto it
   let dialogCaret = null;
   // The AskUserQuestion box's free-text caret, recorded as an absolute frame row
   // (the box sits mid-frame, not at the top), corrected with topPad/topTrim below.
@@ -3617,11 +3613,10 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
           row = fitAnsi(row, w - 1) + fg + bg + glyphChar;
         }
       }
-// `body` IS INDEXED BY TRANSCRIPT ROW, so the padding must not be appended to it. The loop starts at
-      if (idx >= 0) body.push(row);
-      // Only the window reaches the frame; the rest lives in `body` for the diff to compare.
+      if (idx >= 0) chat[idx] = row;
       if (screenRow >= 0 && screenRow < bodyH) lines.push(row);
     }
+    body = chat;
     state._sb = sb;
     state._bodyTop = start;
     state._bodyH = bodyH;
