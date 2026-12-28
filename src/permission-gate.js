@@ -26,7 +26,7 @@ import { pluginTools } from './plugin.js';
 // two prompts to ask one question. (In auto mode the tool refuses itself before any UI.)
 const SAFE_TOOLS = [
   'Read', 'Grep', 'Glob', 'FetchURL', 'WebSearch', 'TaskOutput', 'TaskList', 'TaskStop', 'TaskWait',
-  'TodoList', 'Goal', 'ActivateSkill', 'PTC', 'FileLines', 'AgentList', 'AgentMessage',
+  'TodoList', 'Goal', 'ActivateSkill', 'ListSkill', 'PTC', 'FileLines', 'AgentList', 'AgentMessage',
   'AgentInterrupt', 'AgentClose', 'TaskInput', 'SendMessage', 'TeamTaskCreate', 'TeamTaskUpdate',
   'TeamTaskList', 'ListTeammates', 'Memory', 'AskUserQuestion',
 ];

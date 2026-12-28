@@ -10927,18 +10927,10 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
 
     const availableSkills = listSkills().filter((s) => s.name);
     if (availableSkills.length) {
-      const listed = availableSkills
-        .map((s) => `- ${s.name}${s.description ? `: ${s.description}` : ''}`)
-        .join('\n');
-      sysText += '\n\n' + [
-        '# Skills',
-        '',
-        'Reusable procedures installed for this machine. Each is invoked by name and then supplies its own',
-        'instructions. Use the ActivateSkill tool when one fits the work in front of you; the user can also call',
-        'them directly with /skill:<name>.',
-        '',
-        listed,
-      ].join('\n');
+      sysText += '\n\n# Skills\n\n'
+        + `${availableSkills.length} skills are installed, stored procedures for a kind of work. `
+        + 'Call ListSkill to see them. On a hard problem, check ListSkill first: if one fits, '
+        + 'load its body with ActivateSkill and follow it. The user can also run /skill:<name>.';
     }
 // OUTPUT STYLE (/output-style): a form-of-reply instruction read from a file,
     if (state.outputStyle && state.outputStyle.body) {

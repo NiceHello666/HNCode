@@ -19,9 +19,8 @@ export const spec = {
   description: [
     'Load a skill — a stored procedure for a kind of work — and return its instructions.',
     '',
-    'The skills are listed in the system prompt under "# Skills". Call this when one fits, then follow what',
-    'it returns: the body is the full text, not a summary.',
-    'Use `list` to see everything installed.',
+    'Pass the skill names; call ListSkill first when you are not sure what is installed.',
+    'The body returns in full, not a summary.',
   ].join('\n'),
   parameters: {
     type: 'object',
@@ -29,7 +28,7 @@ export const spec = {
       names: {
         type: 'array',
         items: { type: 'string' },
-        description: 'One or more skill names to load, as listed under "# Skills".',
+        description: 'One or more skill names to load. ListSkill gives the installed names.',
       },
       list: {
         type: 'boolean',
