@@ -105,12 +105,26 @@ const SAVE_DELAY_MS = 3000;
 let saveFailure = null;
 
 // ---- incremental serialisation ------------------------------------------------
-const messageJson = new WeakMap();
+// The per-message JSON cache is budgeted: an unbounded one held every message's JSON a second
+// time, about 8MB on a 2900-message session, so it caps the total and skips large messages.
+const MESSAGE_JSON_BUDGET = 2 * 1024 * 1024;
+const MESSAGE_JSON_MAX = 4096;
+let messageJson = new WeakMap();
+let messageJsonBytes = 0;
 
-/** JSON for one message, cached on the object. */
+/** JSON for one message, cached on the object while the cache stays under its byte budget. */
 function jsonOf(m) {
   let j = messageJson.get(m);
-  if (j === undefined) { j = JSON.stringify(m); messageJson.set(m, j); }
+  if (j === undefined) {
+    j = JSON.stringify(m);
+    if (j.length > MESSAGE_JSON_MAX) return j;
+    if (messageJsonBytes + j.length > MESSAGE_JSON_BUDGET) {
+      messageJson = new WeakMap();
+      messageJsonBytes = 0;
+    }
+    messageJson.set(m, j);
+    messageJsonBytes += j.length;
+  }
   return j;
 }
 

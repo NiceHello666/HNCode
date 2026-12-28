@@ -79,7 +79,10 @@ Group related steps under one category instead of listing them flat.
 - Exactly ONE leaf in_progress at a time.
 - Never pending -> done: pass through in_progress first.
 - Marking a leaf done requires its work to be VERIFIED in this turn.
-- Update as each step starts and finishes, not in a batch at the end.
+- Update the list BEFORE starting a step and right AFTER finishing it, one call per
+  transition: move the finished one to done, then move the next one to in_progress.
+  Never batch two steps into one call, and never let the list describe work you have
+  already done.
 - Do not repeat the list back to the user; the UI already shows it.`,
   parameters: {
     type: 'object',
