@@ -155,6 +155,7 @@ import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel
 import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui, unloadPlugins, loadPlugins, takePluginNotices, setPluginHost, setPluginSurface } from './plugin.js';
 import { OTHER_LABEL, SUPPLEMENT_LABEL } from './tools/ask-user-question.js';
 import { render as renderTodos } from './tools/todo.js';
+import { openHistorySearch, closeHistorySearch, stepHistorySearch } from './history-search.js';
 // `latex.js` is NOT imported here. `renderLatex` had no call site in this file: the same dead import mermaid had, and
 // the same cost: inline-math support pulled into every startup for a function nothing reached. `markdown.js` owns it.
 import { bannerLines } from './banner.js';
@@ -15881,11 +15882,12 @@ export async function startTUI(opts) {
       return;
     }
 
-    if (t.key === 'c-f' && !state.editor) {
+    const overlayForKey = state.picker || state.form || state.panel || state.menuOpen || state.editor;
+    if (t.key === 'c-f' && !state.editor && !overlayForKey) {
       openTranscriptFind(state, '');
       return;
     }
-    if (t.key === 'c-r' && !state.editor && !state.historySearch) {
+    if (t.key === 'c-r' && !state.editor && !state.historySearch && !overlayForKey) {
       openHistorySearch(state);
       renderFrame();
       return;
@@ -15918,7 +15920,6 @@ export async function startTUI(opts) {
       return;
     }
 
-    const overlayForKey = state.picker || state.form || state.panel || state.menuOpen || state.editor;
 // ALT+LEFT / ALT+RIGHT: the codex fast agent switch. Cycles through the RUNNING subagents,
     if ((t.key === 'm-left' || t.key === 'm-right') && !state.editor && !overlayForKey) {
       const runs = listRuns();
