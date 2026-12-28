@@ -55,14 +55,11 @@ export const TeamCreateSpec = {
   name: 'TeamCreate',
   get description() {
     return [
-      'Create a team and become its lead.',
+      'Create a team and become its lead: a named roster of agents that can message each other',
+      'and share one task list. Use it when the work divides into parts that need to talk; an',
+      'agent that only reports back does not need a team, the Agent tool is cheaper.',
       '',
-      'A team is a named roster of agents that can message each other and share one task list.',
-      'Use it when the work divides into parts that need to talk — an agent that only needs to',
-      'report back does not need a team; the Agent tool is cheaper.',
-      '',
-      'After creating one, add members with TeamCreate\'s `members` list, then put work on the',
-      'shared list with TaskCreate.',
+      'Add members with `members`, then put work on the shared list with TeamTaskCreate.',
     ].join('\n');
   },
   parameters: {
@@ -170,16 +167,10 @@ export const SendMessageSpec = {
   name: 'SendMessage',
   get description() {
     return [
-      'Send a message to a teammate, or to everyone on the team.',
-      '',
-      '`to` is a member name, or "*" to reach every member except yourself.',
-      '',
-      'Messages are delivered to the recipient\'s inbox and read on its next step — so this is',
-      'asynchronous: it does not wait for a reply. Say what you need and move on; the answer',
-      'arrives as a message of its own.',
-      '',
-      'Use it to hand over work, report a result, or ask a question only that member can answer.',
-      'Do not use it to narrate progress — a message that says nothing costs the recipient a turn.',
+      'Send a message to a teammate, or "*" for everyone else on the team.',
+      'Delivered to the inbox and read on its next step, so it does not wait for a reply: say what',
+      'you need and move on. Hand over work, report a result, or ask that member a question.',
+      'Do not use it to narrate progress.',
     ].join('\n');
   },
   parameters: {
@@ -306,12 +297,8 @@ export const TeamTaskUpdateSpec = {
   name: 'TeamTaskUpdate',
   get description() {
     return [
-      'Change a task: claim it, release it, or set its state.',
-      '',
-      `status is one of: ${TASK_STATES.join(', ')}.`,
-      '',
-      'Claiming checks the task is not taken and not blocked, and says which when it refuses —',
-      'so a refusal tells you what to do next rather than just failing.',
+      `Change a task: claim it, release it, or set its state (${TASK_STATES.join(', ')}).`,
+      'A refusal names the reason, so it tells you what to do next.',
     ].join('\n');
   },
   parameters: {

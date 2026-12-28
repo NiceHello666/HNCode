@@ -16,25 +16,18 @@ import { runProgrammatic, callableTools } from '../ptc.js';
 const DESCRIPTION = [
   'Orchestrate tools with JavaScript instead of calling them one at a time.',
   '',
-  'WHEN: work that is a LOOP over tool results, or needs intermediate data the model should not',
-  'read. Twenty files to find the three that mention a symbol; every changed file checked for a',
-  'pattern. Intermediate results stay in the sandbox and never enter the conversation.',
+  'Use when the work is a LOOP over tool results, or when intermediate output would only',
+  'clutter the conversation. Not for one or two calls, or when you must read a result before',
+  'deciding the next step.',
   '',
-  'WHEN NOT: one or two calls, or when you need to READ a result and decide the next step.',
-  '',
-  'HOW: the body of an async function. `await callTool(name, args)` runs a tool and resolves to',
-  'its text. `print(...)` writes a line; `console.log` is the same. Whatever you `return` is',
-  'appended. Only what you print or return reaches the conversation.',
+  'Body of an async function: `await callTool(name, args)` returns the tool text, `print(x)`',
+  'or `console.log(x)` writes, and only what you print or return reaches the conversation.',
   '',
   'Example:',
   '```',
-  "const hits = [];",
-  "for (const f of (await callTool('Glob', { pattern: 'src/**/*.js' })).split('\\n').filter(Boolean)) {",
-  "  const text = await callTool('Grep', { pattern: 'oldSymbol', path: f });",
-  "  if (text && !/No matches/.test(text)) hits.push(f);",
+  "for (const f of (await callTool('Glob', { pattern: 'src/**/*.js' })).split('\\n')) {",
+  "  if (f) print(f + ': ' + (await callTool('Grep', { pattern: 'oldName', path: f })).length);",
   '}',
-  'print(`${hits.length} files still reference it`);',
-  'print(hits.join(\'\\n\'));',
   '```',
 ];
 const BASE_DESCRIPTION = DESCRIPTION.join('\n');
@@ -42,20 +35,13 @@ const BASE_DESCRIPTION = DESCRIPTION.join('\n');
 export const spec = {
   name: 'PTC',
   get description() {
-    return BASE_DESCRIPTION + '\n\nCALLABLE TOOLS: ' + callableTools().join(', ') + '.'
-      + '\nCalls use the same tool layer and workspace rules as direct calls.';
+    return BASE_DESCRIPTION + '\n\nCALLABLE: ' + callableTools().join(', ') + '.';
   },
   parameters: {
     type: 'object',
     properties: {
-      code: {
-        type: 'string',
-        description: 'Body of an async function: `await callTool(name, args)`, `print(x)`.',
-      },
-      purpose: {
-        type: 'string',
-        description: 'One line naming what the code is for, shown in the transcript.',
-      },
+      code: { type: 'string', description: 'Body of an async function; callTool and print are in scope.' },
+      purpose: { type: 'string', description: 'One line naming what the code is for.' },
     },
     required: ['code'],
   },

@@ -37,15 +37,15 @@ export const spec = {
 Read the file first: an edit against a remembered version fails or lands wrong.
 BOTH BOUNDS ARE INCLUSIVE, so new_string has exactly end_line - start_line + 1 lines; in
 SUBSTRING mode it holds ONLY the replacement. To delete a line, make old_string that line and
-new_string "". ONE EDIT AT A TIME: each edit shifts the lines below it, so read again before
-the next. CRLF endings need those in a multi-line match.`,
+new_string "". ONE EDIT AT A TIME: each edit shifts lines below it, so read again. CRLF
+endings need those in a multi-line match.`,
   parameters: {
     type: 'object',
     properties: {
       path: { type: 'string', description: 'Path to the file to edit.' },
-      old_string: { type: 'string', description: 'Exact text to replace, whitespace and newlines included. Omit for line-range mode. With start_line/end_line, only the occurrence inside that range.' },
-      new_string: { type: 'string', description: 'Replacement text, VERBATIM: no indentation is added or removed, so write the leading spaces yourself. Read prints `12\\t    return x`; you send `    return x`.' },
-      replace_all: { type: 'boolean', default: false, description: 'Replace every occurrence; without it a non-unique match is rejected.' },
+      old_string: { type: 'string', description: 'Exact text to replace, whitespace and newlines included. Omit for line-range mode.' },
+      new_string: { type: 'string', description: 'Replacement text, VERBATIM: write the leading spaces yourself. Read prints `12\\t    return x`; you send `    return x`.' },
+      replace_all: { type: 'boolean', default: false, description: 'Replace every occurrence; otherwise a non-unique match is rejected.' },
       start_line: { type: 'integer', minimum: 1, description: 'First line, 1-based. Needs end_line and new_string. With old_string, the first line to SEARCH in.' },
       end_line: { type: 'integer', minimum: 1, description: 'Last line, 1-based. Needs start_line. With old_string, the last line to search in.' },
       hashes: {

@@ -51,12 +51,10 @@ function locToText(loc, root) {
 
 export const spec = {
   name: 'LSP',
-  description: `Ask the project's language server about a symbol: where it is DEFINED, where
-it is USED, or what its type is. Use it over grep when a name is ambiguous: the server
-knows which declaration a reference resolves to. Position is 1-based line and column.
+  description: `Ask the project's language server about a symbol: where it is DEFINED, where it is USED, or its type. Use it over grep when a name is ambiguous. Position is 1-based line and column.
+
 Modes: definition (default), references, hover, symbols (file outline, no line needed).
-Servers: rust-analyzer, typescript-language-server, pyright-langserver, gopls, clangd;
-without one the tool names what it wanted.`,
+Servers: rust-analyzer, typescript-language-server, pyright-langserver, gopls, clangd.`,
   parameters: {
     type: 'object',
     properties: {
@@ -66,7 +64,7 @@ without one the tool names what it wanted.`,
       mode: {
         type: 'string',
         enum: ['definition', 'references', 'hover', 'symbols', 'implementation'],
-        description: 'What to ask the server. Default definition.',
+        description: 'What to ask the server.',
       },
     },
     required: ['path'],

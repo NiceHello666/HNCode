@@ -24,16 +24,16 @@ import { checkpointBeforeWrite } from './utils.js';
 
 export const spec = {
   name: 'NotebookEdit',
-  description: `Read and change a Jupyter notebook (.ipynb) by CELL. Plain Edit refuses .ipynb because a notebook is JSON — use this instead.
+  description: `Read and change a Jupyter notebook (.ipynb) by CELL. Plain Edit refuses .ipynb because a notebook is JSON; use this instead.
 
 Actions:
-- \`list\`: every cell with its index, type, line count and a one-line preview. Do this FIRST unless you already know the indices.
-- \`read\`: one cell's source in full.
-- \`replace\`: replace one cell's source. Everything else about the cell (its outputs, metadata, id) is preserved.
-- \`insert\`: add a cell BEFORE an index; use index = cell count to append.
-- \`delete\`: remove one cell.
+- list: every cell with index, type, line count and a preview. Do this FIRST unless you know the indices.
+- read: one cell's source in full.
+- replace: replace one cell's source; outputs, metadata and id are preserved.
+- insert: add a cell BEFORE an index; index = cell count appends.
+- delete: remove one cell.
 
-Indices are 0-based and refer to the list \`list\` prints. Recent output is kept when a cell's source is replaced, exactly as Jupyter does when you edit without re-running.`,
+Indices are 0-based and refer to the list \`list\` prints.`,
   parameters: {
     type: 'object',
     properties: {

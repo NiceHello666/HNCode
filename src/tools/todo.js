@@ -67,23 +67,18 @@ function findById(list, id) {
 export const spec = {
   name: 'TodoList',
   description: `Track multi-step work. Two modes:
-- action "replace" (default): pass the COMPLETE tree in todos; it replaces the current list and
-  restarts numbering at t1.
-- action "update": move todos by id, grouped by the status they land in:
-  done: ["t1"], in_progress: ["t2"]. One call does both halves of a handoff.
+- action "replace" (default): pass the COMPLETE tree in todos; replaces the list and restarts ids at t1.
+- action "update": move todos by id, grouped by where they land: done: ["t1"], in_progress: ["t2"].
 
-Every todo gets an id (t1, t2 ...) that the reply shows; use those in update. A parent with
-children is a CATEGORY, not a task: its status derives from its children and update refuses it.
-Group related steps under one category instead of listing them flat.
+Ids (t1, t2 ...) come from the reply. A parent with children is a CATEGORY: its status derives
+from its children and update refuses it. Group related steps under one category.
 
-- Exactly ONE leaf in_progress at a time.
-- Never pending -> done: pass through in_progress first.
-- Marking a leaf done requires its work to be VERIFIED in this turn.
-- Update the list BEFORE starting a step and right AFTER finishing it, one call per
-  transition: move the finished one to done, then move the next one to in_progress.
-  Never batch two steps into one call, and never let the list describe work you have
-  already done.
-- Do not repeat the list back to the user; the UI already shows it.`,
+- One leaf in_progress at a time. Never pending -> done: pass through in_progress first.
+- A leaf is done only when its work is VERIFIED in this turn.
+- Update BEFORE starting a step and right AFTER finishing it, one call per transition:
+  move the finished one to done, then the next to in_progress. Never batch two steps in one
+  call, and never let the list describe work already done.
+- Do not repeat the list back to the user; the UI shows it.`,
   parameters: {
     type: 'object',
     properties: {
@@ -97,12 +92,12 @@ Group related steps under one category instead of listing them flat.
         items: {
           type: 'object',
           properties: {
-            id: { type: 'string', description: 'Assigned on creation; omit on replace.' },
-            title: { type: 'string', description: 'Short, actionable task title.' },
-            status: { type: 'string', enum: VALID, description: 'Current status; a category derives it.' },
+            id: { type: 'string', description: 'Omit on replace.' },
+            title: { type: 'string' },
+            status: { type: 'string', enum: VALID },
             children: {
               type: 'array',
-              description: 'Sub-steps of this category, same { title, status } shape.',
+              description: 'Sub-steps, same shape.',
               items: {
                 type: 'object',
                 properties: {
@@ -118,9 +113,9 @@ Group related steps under one category instead of listing them flat.
         },
         description: 'The full todo tree (replace mode).',
       },
-      pending: { type: 'array', items: { type: 'string' }, description: 'Ids that move to pending.' },
-      in_progress: { type: 'array', items: { type: 'string' }, description: 'Ids that move to in_progress.' },
-      done: { type: 'array', items: { type: 'string' }, description: 'Ids that move to done.' },
+      pending: { type: 'array', items: { type: 'string' } },
+      in_progress: { type: 'array', items: { type: 'string' } },
+      done: { type: 'array', items: { type: 'string' } },
     },
     required: [],
   },

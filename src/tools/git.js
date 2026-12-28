@@ -13,17 +13,16 @@ const ACTIONS = ['status', 'diff', 'stage', 'unstage', 'commit', 'log', 'branch'
 export const spec = {
   name: 'Git',
   description: `Run a git operation and return its result. Actions:
-- status: branch, staged/unstaged/untracked files.
-- diff: show changes. \`staged: true\` shows the index; \`path\` limits to one file.
-- stage: add files to the index (omit \`paths\` to stage everything).
-- unstage: remove files from the index.
+- status: branch and changed files.
+- diff: changes; \`staged: true\` shows the index, \`paths\` limits to those files.
+- stage / unstage: add or remove paths from the index.
 - commit: commit the staged index with \`message\`; stages everything first if nothing is staged.
 - log: recent commits (\`count\`, default 10).
-- branch: list branches, or create one with \`create\`.
-- switch: check out branch \`branch\`.
-- worktree: list worktrees, or add/remove one for parallel work.
+- branch: list branches, or create one with \`create\` from \`from\`.
+- switch: check out \`branch\`.
+- worktree: list, add or remove a worktree.
 
-Use this instead of \`git\` shell pipelines. Destructive resets are not exposed; run those with Bash only if the user asked for it.`,
+Prefer this to \`git\` shell pipelines. Destructive resets are not exposed; run those with Bash only if the user asked.`,
   parameters: {
     type: 'object',
     properties: {

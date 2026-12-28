@@ -71,25 +71,17 @@ export const spec = {
   description: [
     'Set, read or clear the objective you work towards across turns.',
     '',
-    'While a goal is set, the agent restarts you with it quoted back after each turn. Use it for work that',
-    'genuinely spans several turns, not for something you can finish now.',
+    'While a goal is set, the agent restarts you with it quoted back after each turn. Use it for work',
+    'that spans several turns, not for something you can finish now.',
     '',
-    '- set: a finishable outcome ("all callers of X migrated, suite passes"), not an activity ("work on X").',
-    '- status: read it back.',
-    '- clear: only once the goal is met.',
+    '- set: a finishable outcome ("all callers of X migrated, suite passes"), not an activity.',
+    '- status: read it back. clear: only once the goal is met.',
   ].join('\n'),
   parameters: {
     type: 'object',
     properties: {
-      action: {
-        type: 'string',
-        enum: ['set', 'status', 'clear'],
-        description: 'set = start or replace, status = read back, clear = finished.',
-      },
-      goal: {
-        type: 'string',
-        description: 'The objective. Required for `set`; a finishable outcome, not an activity.',
-      },
+      action: { type: 'string', enum: ['set', 'status', 'clear'] },
+      goal: { type: 'string', description: 'For `set`: a finishable outcome, not an activity.' },
     },
     required: ['action'],
   },
