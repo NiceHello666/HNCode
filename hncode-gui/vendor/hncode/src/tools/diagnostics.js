@@ -77,20 +77,17 @@ export function liveLspClients() {
 
 export const spec = {
   name: 'Diagnostics',
-  description: `Ask the project's language server for the REAL compiler errors in a file,
-the answer a build would give without running one.
+  description: `Ask the project's language server for the REAL compiler errors in a file, the answer a build would give without running one.
 
-Use it after a change that could break the build, instead of guessing from the code.
-A cold server indexes first, so results can take a moment.
-Servers: rust-analyzer (.rs), typescript-language-server (.ts/.js), pyright-langserver
-(.py), gopls (.go), clangd (.c/.cpp); without one the tool names what it wanted.
-The result distinguishes "no problems" from "no answer in time" — never treat the
-second as clean.`,
+Use it after a change that could break the build, instead of guessing from the code. A cold
+server indexes first. Servers: rust-analyzer, typescript-language-server, pyright-langserver,
+gopls, clangd; without one the tool names what it wanted. The result distinguishes "no problems"
+from "no answer in time", never treat the second as clean.`,
   parameters: {
     type: 'object',
     properties: {
       path: { type: 'string', description: 'File to check.' },
-      wait_seconds: { type: 'integer', minimum: 1, maximum: 120, description: 'How long to wait for the server to report. Default 20. A cold project needs longer.' },
+      wait_seconds: { type: 'integer', minimum: 1, maximum: 120, description: 'Seconds to wait for the server. Default 20; a cold project needs longer.' },
     },
     required: ['path'],
   },

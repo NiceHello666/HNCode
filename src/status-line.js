@@ -21,7 +21,8 @@ function tr(key, fallback, vars) {
 }
 
 /**
- * One line: `12 轮 | 3 步 | 41 tok/s`, or its English equivalent.
+ * One line: `12 turns | 3 steps | 41 tok/s` in the current language, e.g. the Chinese
+ * wording in a Chinese interface.
  *
  * @param {object} o
  * @param {number} o.rounds - completed turns.

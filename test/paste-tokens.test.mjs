@@ -120,8 +120,8 @@ test('estimateTokens: the counts agree with the real tokenizer', () => {
   //   'abcd'         1 token
   //   'aaaaaaaa'    1 token, a run of the same letter compresses
   //   '12345678'    3 tokens, digits chunk in threes
-  //   '中文测试'     2 tokens, 1.45 characters per token for Chinese
-  //   'ab中文'      2 tokens
+  //   4 CJK chars   2 tokens, 1.45 characters per token for Chinese
+  //   2 latin + 2 CJK chars   2 tokens
   //
   // The estimator gets `aaaaaaaa` and `12345678` wrong by one token each: a repeated run and a digit run are
   // the two shapes the rules cannot see without the vocabulary. They are OVERcounts, which is the safe

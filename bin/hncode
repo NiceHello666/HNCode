@@ -26,9 +26,16 @@
 import path from 'node:path';
 import os from 'node:os';
 import module from 'node:module';
+import v8 from 'node:v8';
 
 function cacheDir() {
   try { return path.join(os.homedir(), '.hncode', 'compile-cache'); } catch { return null; }
+}
+
+/** Keep the young generation small: V8 otherwise grows the 32MB semi-space and RSS with it. */
+function preferSmallHeap() {
+  if (process.env.HNCODE_NO_SMALL_HEAP) return;
+  try { v8.setFlagsFromString('--optimize-for-size'); } catch { /* older runtime */ }
 }
 
 /** Turn the compile cache on for THIS process. Never throws. */
@@ -43,6 +50,7 @@ function enableCompileCache() {
 }
 
 async function run() {
+  preferSmallHeap();
   enableCompileCache();
   await import('../src/bootstrap.js')
     .then((b) => b.bootstrap())

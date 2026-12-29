@@ -645,8 +645,9 @@ function sessionRow(s) {
   // META, THE CODEX FOOTER SHAPE (render_footer_lines): the sort key's own time, then the branch.
   // The FOLDER IS GONE FROM THE ROW, the group heading above the block already names it, and
   // repeating the path on every row was a column of the same word. Always drawn, even when the
-  // branch is absent: a row with no branch says "无分支"/"no branch", because a MISSING line and
-  // an EMPTY value look identical after a rebuild. One line, the codex footer always draws one.
+  // branch is absent: a row with no branch says "no branch" in the current language, because a
+  // MISSING line and an EMPTY value look identical after a rebuild. One line, the codex footer
+  // always draws one.
   const branch = sessionBranch(s);
   if (!branch && s.workspace) row.dataset.branchPending = s.workspace;
   const knownStats = (() => { const w = String(s.workspace || ''); const h = statsCache.get(w); return (h && h.value) ? h.value : null; })();
@@ -2058,7 +2059,7 @@ function renderMessageInto(frag, m, isNew = false) {
   if (m.role === 'assistant' && String(m.thinking || '').trim()) {
     // LIVE MEANS THE REASONING IS THE LAST THING HAPPENING. A message that already has tool calls or
     // prose has moved past it, however long the turn runs, otherwise every finished step kept the
-    // "思考中" label and a turn with three steps showed three live blocks.
+    // "thinking" label shown and a turn with three steps showed three live blocks.
     const movedOn = (Array.isArray(m.tools) && m.tools.length > 0) || !!String(m.text || '').trim();
     const live = !!m.streaming && !movedOn;
     const row = thinkRow(m.thinking, live);
@@ -2826,15 +2827,15 @@ function renderTool(tool, isNew = false) {
 
   sum.appendChild(dot);
   // THE SHAPE SAYS WHICH TOOL BEFORE THE WORD IS READ. A column of twenty cards is scanned, not read, and the
-  // eye finds a pen faster than it finds the word "编辑".
+  // eye finds a pen faster than it reads the edit label.
   sum.appendChild(toolIcon(tool.name));
   sum.appendChild(el('span', 'tool-kind', label.verb));
   sum.appendChild(el('span', 'tool-name', label.target || tool.name));
   if (counts.add) sum.appendChild(el('span', 'tool-counts tool-add', t('tool.added', { n: counts.add })));
   if (counts.del) sum.appendChild(el('span', 'tool-counts tool-del', t('tool.removed', { n: counts.del })));
   // A FAILURE SAYS WHY ON THE SUMMARY ROW. The reason lives in the card body, which a reader who
-  // folded the card, or who is scanning a column of cards, never sees, so "编辑" over a red dot
-  // named the tool that failed without naming what went wrong.
+  // folded the card, or who is scanning a column of cards, never sees, so the edit label over a red
+  // dot named the tool that failed without naming what went wrong.
   if (status === 'err') {
     const why = failureLine(tool.output);
     if (why) {
@@ -4730,8 +4731,9 @@ const toolPaintQueued = new WeakSet();
  * Repaint a card's summary row: the verb and what it is acting on.
  *
  * The summary is built once, when the card is created, and the arguments arrive AFTER that, so a call whose
- * target is only known from its arguments said "搜索" with nothing after it for the whole time the query was
- * being written. This rewrites the two text spans in place, which is cheap enough to run per chunk.
+ * target is only known from its arguments showed the search verb with nothing after it for the whole time
+ * the query was being written. This rewrites the two text spans in place, which is cheap enough to run per
+ * chunk.
  */
 function updateToolSummary(tool) {
   // THE SAME CACHE `updateToolOutput` USES. Scanning every `.tool` element per argument chunk was a cost
@@ -4924,7 +4926,8 @@ function onTurnEvent({ sessionId, event }) {
       if (tool) {
         // THE ARGUMENTS ARRIVE AS RAW JSON CHUNKS, one piece at a time, a Write's content, an Edit's
         // old and new text. The handler used to throw the chunk away and leave `args` empty, so a card
-        // said "命令 Bash" with nothing under it until the call finished and the result replaced it.
+        // showed the command verb for Bash with nothing under it until the call finished and the
+        // result replaced it.
         const chunk = String(event.chunk || '');
         tool.argsJson = (tool.argsJson || '') + chunk;
         // A PARTIAL JSON DOCUMENT IS NOT PARSEABLE, and that is expected, but its FIRST keys usually are.
@@ -4950,7 +4953,8 @@ function onTurnEvent({ sessionId, event }) {
         // written instead of an empty box.
         tool.argsRaw = tool.argsJson;
         // THE TITLE IS PART OF THE CARD, so it is repainted too. Filling `args` and leaving the summary
-        // alone was why the card kept saying "搜索" with nothing after it while the query streamed in.
+        // alone was why the card kept showing the search verb with nothing after it while the query
+        // streamed in.
         updateToolSummary(tool);
         updateToolOutput(tool);
       }
@@ -7960,7 +7964,7 @@ function createDictation({ getInput }) {
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   // NO RECOGNISER MEANS NO BUTTON, on EITHER composer. The empty state carries its own mic (the new
   // session is where a conversation begins), and hiding only one of them left a visible button that did
-  // nothing at all, which is exactly the "点不动" a reader reported.
+  // nothing at all, a dead control a reader reported.
   if (!Rec || (!mic && !micNew)) {
     if (mic) mic.hidden = true;
     if (micNew) micNew.hidden = true;
@@ -8059,7 +8063,7 @@ function createDictation({ getInput }) {
   const holdStart = () => { held = true; if (!on) start(); };
   const holdEnd = () => { held = false; if (on) stop(); };
   // BOTH BUTTONS TOGGLE. Only the conversation's mic was wired, so the new-session pane's mic drew
-  // itself, accepted the click, and did nothing, the report was "点不动".
+  // itself, accepted the click, and did nothing: a dead control.
   for (const m of mics()) m.addEventListener('click', () => toggle());
   return { available: true, toggle, holdStart, holdEnd, isOn: () => on };
 }
@@ -10490,8 +10494,8 @@ function paintSessionStats() {
         // the same helpers `/cost` prints with, so the two numbers are the same number.
         val.textContent = r.text || '';
         if (r.rateUnavailable) {
-          // Said out loud rather than converted at a guessed rate: a wrong ￥ figure the reader
-          // cannot check is worse than a $ one they can.
+          // Said out loud rather than converted at a guessed rate: a wrong figure in a local
+          // currency the reader cannot check is worse than a dollar one they can.
           val.title = t('stats.noRate', { cur: r.rateUnavailable });
           val.classList.add('stats-warn');
         }

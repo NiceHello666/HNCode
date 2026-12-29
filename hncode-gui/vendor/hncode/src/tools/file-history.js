@@ -34,38 +34,35 @@ function relTo(workspace, p) {
 
 export const spec = {
   name: 'FileHistory',
-  description: `Recover a file from the checkpoints this program already keeps: every file
-the agent edits or writes is copied first, on disk under ~/.hncode/file-history/.
+  description: `Recover a file from the checkpoints this program keeps: every file the agent
+edits or writes is copied first, on disk under ~/.hncode/file-history/.
 
 Use it when a file was damaged by a bad edit or command and the user wants it back.
 Reach for this BEFORE telling anyone the content is lost.
 
-Actions:
-  list     checkpoints for a file, or the whole session without a path, newest first
-  sessions session ids that have checkpoints, for a file damaged earlier
-  restore  put one checkpoint back, by the \`index\` that \`list\` printed
-
-A checkpoint marked "created here" means the file did not exist then, so restoring it
-DELETES the file. Files over the size limit are listed with no copy and cannot be restored.`,
+Actions: list (checkpoints for a file, or the session without a path), sessions (ids with
+checkpoints), restore (put one back by the \`index\` that \`list\` printed).
+A checkpoint marked "created here" means restoring DELETES the file; files over the size
+limit have no copy.`,
   parameters: {
     type: 'object',
     properties: {
       action: {
         type: 'string',
         enum: ['list', 'sessions', 'restore'],
-        description: 'list checkpoints, list sessions that have them, or restore one.',
+        description: 'Which action.',
       },
       path: {
         type: 'string',
-        description: 'For `list`: only checkpoints of this file. Recommended — the whole session can be hundreds of rows.',
+        description: 'For `list`: only checkpoints of this file.',
       },
       session: {
         type: 'string',
-        description: 'For `list` and `restore`: which session\'s checkpoints. Defaults to the current one.',
+        description: 'For `list` and `restore`: which session. Defaults to the current one.',
       },
       index: {
         type: 'number',
-        description: 'For `restore`: the number `list` printed for the row to put back.',
+        description: 'For `restore`: the number `list` printed for the row.',
       },
     },
     required: ['action'],

@@ -187,15 +187,13 @@ async function runSubagent({ cfg, type, prompt, history, signal, onEvent, onProg
 
 export const spec = {
   name: 'Agent',
-  description: `Launch a subagent. It runs with its own context, so you get a conclusion back
-instead of the file contents it read on the way.
+  description: `Launch a subagent with its own context: you get a conclusion back instead of the
+file contents it read.
 
-Spawn one only when the user or AGENTS.md asked for delegation or parallel agent work. A
-request for depth or thoroughness is NOT permission; do the work yourself by default. Write
-the prompt for a colleague: the goal, the exact path or command, the QUESTION rather than
-prescribed steps. Find the path yourself first.
-To continue an earlier subagent pass its \`resume\` id; its result is visible only to you, so
-summarize the relevant parts in your reply.
+Spawn only when the user or AGENTS.md asked for delegation or parallel work. A request for depth
+is NOT permission; do the work yourself by default. Write the prompt for a colleague: the goal,
+the exact path or command, the QUESTION rather than prescribed steps. Find the path yourself
+first. Pass \`resume\` to continue an earlier subagent.
 
 Types:
 ${availableTypes()}`,

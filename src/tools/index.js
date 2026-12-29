@@ -28,6 +28,7 @@ import * as memoryMod from './memory.js';
 import * as goalMod from './goal.js';
 import * as autoresearchMod from './autoresearch.js';
 import * as activateSkillMod from './activate-skill.js';
+import * as listSkillMod from './list-skill.js';
 import * as ptcMod from './ptc.js';
 import { pluginTools, pluginToolGeneration } from '../plugin.js';
 
@@ -68,6 +69,7 @@ const builtinTools = [
   goalMod.spec,
   autoresearchMod.spec,
   activateSkillMod.spec,
+  listSkillMod.spec,
   ptcMod.spec,
   ...TEAM_TOOL_SPECS,
 ];

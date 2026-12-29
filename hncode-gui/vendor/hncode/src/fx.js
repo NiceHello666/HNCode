@@ -1,12 +1,12 @@
 // Currency conversion for the cost readout, so /cost can report in CNY as well
 // as USD. Prices from models.dev are USD per 1M tokens; a Chinese user wants to
-// see what that came to in ￥, and doing that by hand every time is the reason
+// see what that came to in yuan, and doing that by hand every time is the reason
 // nobody looks at the number.
 //
 // Three ways to get the rate, in order:
 //   1. an explicit override: `cny_per_usd` in config.toml, or HNCODE_CNY_PER_USD
 //      in the environment. Checked first and used with NO network call, so a
-//      machine without internet still reports a correct ￥ figure.
+//      machine without internet still reports a correct CNY figure.
 //   2. a live fetch from a keyless reference-rate API, memoized for HOURS: the
 //      rate moves a fraction of a percent a day, and this only feeds a readout.
 //   3. nothing. The caller then says the rate is unavailable rather than
@@ -25,7 +25,7 @@ const cache = new Map();
 /** Currencies /cost accepts. USD is the native one, models.dev prices in it. */
 export const SUPPORTED_CURRENCIES = ['USD', 'CNY'];
 
-/** `'cny'`/`'￥'` -> `'CNY'`; returns '' when unrecognised. */
+/** `'cny'`, `'rmb'`, `'yuan'` and the yen sign -> `'CNY'`; returns '' when unrecognised. */
 export function normalizeCurrency(value) {
   const s = String(value == null ? '' : value).trim().toUpperCase();
   if (!s) return '';
@@ -148,7 +148,7 @@ export function syncRate(currency, opts = {}) {
  *
  * `HNCODE_COST_CURRENCY` first, then `cost_currency` in config.toml, then USD. It lives here
  * because the terminal, the window and the cost endpoint all ask the same question, and three
- * answers is how one of them ends up showing dollars to someone who set ￥.
+ * answers is how one of them ends up showing dollars to someone who configured yuan.
  *
  * `cfg` is the resolved config; `cfg.raw` is what lets a value the loader has not mapped yet
  * still be read.

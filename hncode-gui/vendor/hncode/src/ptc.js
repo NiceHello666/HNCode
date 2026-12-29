@@ -43,7 +43,7 @@ export const CALLABLE_TOOLS = [
   'ReadMediaFile', 'GenerateImage', 'FileLines', 'Git', 'AskUserQuestion', 'Agent', 'AgentSwarm',
   'TaskList', 'TaskOutput', 'TaskStop', 'TaskWait', 'TaskInput', 'AgentList', 'AgentMessage',
   'AgentInterrupt', 'AgentClose', 'NotebookEdit', 'Diagnostics', 'Memory', 'Goal',
-  'ActivateSkill',
+  'ActivateSkill', 'ListSkill',
 ];
 
 export const DEFAULT_LIMITS = {

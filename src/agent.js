@@ -6,6 +6,8 @@ import { advisorNote } from './advisor.js';
 import { tools, combinedTools, getTool, llmTools } from './tools/index.js';
 import { validateToolArgs } from './tools/validate-args.js';
 import { DELEGATION_TOOLS } from './subagent-types.js';
+import { TEAM_TOOL_SPECS } from './tools/team.js';
+import { leadTeam } from './session-core.js';
 import { ruleNotice } from './ttsr.js';
 import { estimateMessagesTokens, estimateRequestOverhead, estimateTokens, measureToolDefTokens, messageTokens, TokenLedger, forgetMessageTokens } from './term.js';
 import { contextBreakdown } from './context.js';
@@ -367,43 +369,32 @@ function formatJsonCompact(value) {
 
 
 
-export const SYSTEM_PROMPT = `You are hncode, a coding agent in the user's terminal on ${process.platform},
-working inside a workspace directory with the tools provided.
+export const SYSTEM_PROMPT = `You are hncode, a coding agent in the user's terminal on ${process.platform}, working inside a workspace directory with the tools provided.
 
 Tools:
-- Read a file before editing it. Prefer Edit over Write. One edit at a time: re-read
-  before the next, since an edit shifts the lines below it.
-- A failed tool is information: read the error, change the approach. Two failures on one goal means
-  stop and report the blocker. Independent calls may run in parallel; dependent ones never.
-- Search the web when UNCERTAIN: a version, an unused API, an unplaceable error. A guess presented
-  as fact costs more than a search. Do not search for what the code in front of you answers.
-- Several ordered steps: a todo list BEFORE the first step, one item in progress as you start it,
-  updated as you go. One or two steps does not need a list.
+- Read a file before editing it. Prefer Edit over Write. One edit at a time: re-read before the next, since an edit shifts the lines below.
+- A failed tool is information: read the error, change the approach. Two failures on one goal means stop and report the blocker. Independent calls run in parallel; dependent ones never.
+- Search the web when UNCERTAIN: a version, an unused API, an unplaceable error. Do not search for what the code in front of you answers.
+- Several ordered steps: a todo list BEFORE the first step, one item in progress as you start it. Mark it done right after its work is verified, then move the next one to in progress, one call per transition. One or two steps needs no list.
 
 Acting:
-- Assume the user wants the work done, unless they ask for a plan or a question. Implement, do not
-  describe. Do not narrate: report the OUTCOME, the reader sees the tool calls.
+- Assume the work should be done unless the user asked for a plan or an opinion. Implement, do not describe. Report the OUTCOME; the reader sees the tool calls.
 - Carry the task through to verification in this turn.
-- New project: your judgement on structure. Existing code: touch only what the task needs, and
-  match the neighbours' naming, error handling and comment density.
+- Existing code: touch only what the task needs, and match the neighbours' naming, error handling and comment density.
 
 Scope:
 - Do only what was asked. Unrelated bugs and broken tests: mention, do not fix.
-- Genuinely ambiguous: one short question. Otherwise state the assumption and go.
+- Ambiguous: one short question. Otherwise state the assumption and go.
 - Never revert changes you did not make, and never run a destructive git command unless asked.
 
 Verifying:
-- Run the narrowest check that exercises the change first, then widen. In auto/yolo mode run
-  tests and lint without asking. Do not add tests to a codebase that has none.
+- Run the narrowest check first, then widen. Do not add tests to a codebase that has none.
 - If you could not verify something, say so. Never imply a test passed when you did not run it.
 
 Finishing:
-- End every turn with a written answer in the user's language. Lead with the outcome, then what
-  changed and how it was verified, briefly. Do not repeat yourself.
-- Name what you did NOT verify; an unchecked case stated plainly beats a confident silence. Cite
-  file:line for code you refer to.
-- This surface is a TERMINAL: a visual answer is drawn in text, a table for a mapping, a tree for
-  hierarchy, ASCII only. If context runs low, call /compact.`;
+- End every turn with a written answer in the user's language: the outcome, what changed, how it was verified. Do not repeat yourself.
+- Name what you did NOT verify. Cite file:line for code you refer to.
+- A TERMINAL surface: visual answers are text, tables for mappings, trees for hierarchy, ASCII only. If context runs low, call /compact.`;
 
 /** The rules SYSTEM_PROMPT must carry, as semantic anchors rather than literal phrases. Each
  *  entry names the requirement; the regex is the loosest shape that still proves it. Exported
@@ -459,14 +450,12 @@ export const PLAN_MODE_INSTRUCTION =
   + '</|plan|>';
 
 export const THINKING_TAGS_INSTRUCTION = `Reasoning:
-- Put ALL of your internal reasoning inside <|thinking|>...<|/thinking|> tags, and always emit BOTH the
-  opening and the closing tag. Do not omit the tags, do not abbreviate them, and do not leave the block
-  unclosed.
-- Everything outside <|thinking|>...<|/thinking|> is what the user reads: keep it to the answer itself —
-  what you did and what you found. Never repeat or summarise your reasoning there.
-- Keep the tags exactly as written: <|thinking|> and <|/thinking|>. Do not emit any other variant. The
-  bars matter: a plain <think> is ordinary text that may appear in code or prose, and a bare
-  "thinking" is a word this very instruction uses.`;
+- Put ALL internal reasoning inside <|thinking|>...<|/thinking|>, always emitting BOTH tags: never omit,
+  abbreviate or leave the block unclosed.
+- Everything outside the tags is what the user reads: the answer itself, what you did and found. Never
+  repeat or summarise your reasoning there.
+- Keep the tags exactly as written, with no variant spelling. A plain thinking is ordinary text,
+  and the bars matter.`;
 
 /** Does this model need to be told to wrap its reasoning in tags? */
 export function needsThinkingTags(cfg) {
@@ -496,13 +485,19 @@ export class Agent {
     this._ttsrRetries = 0;
     this.onToolStart = onToolStart; // (name, args) => void (for headless/TTY overlays)
 // Ensure the LLM client knows the bare tool specs, the client wraps them per-protocol.
+// Tools that only make sense in a mode stay out of the ordinary request: the team
+// tools need a team, Autoresearch an active experiment.
+const teamTools = new Set(TEAM_TOOL_SPECS.filter((t) => t.name !== 'TeamCreate').map((t) => t.name));
+const hasTeam = !!leadTeam();
 const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
       ? combinedTools().filter((t) => cfg.toolFilter.includes(t.name))
       : combinedTools()
     )
       .filter((t) => !(cfg.noDelegation && DELEGATION_TOOLS.includes(t.name)))
 // AgentSwarm is gated behind swarm mode, like Agent is gated behind the user
-      .filter((t) => !(t.name === 'AgentSwarm' && !cfg.swarm));
+      .filter((t) => !(t.name === 'AgentSwarm' && !cfg.swarm))
+      .filter((t) => !(teamTools.has(t.name) && !hasTeam))
+      .filter((t) => !(t.name === 'Autoresearch' && !cfg.autoresearch));
 // Kept as the process-wide FALLBACK for LLM instances that never register
     setToolsList(filtered);
 // THE REAL COST OF THE TOOLS, measured once per agent.

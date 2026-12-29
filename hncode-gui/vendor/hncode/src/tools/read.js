@@ -36,19 +36,18 @@ export function forgetReadPool(ctx) {
 export const spec = {
   name: 'Read',
   description: 'Read a text file. With no line arguments it returns the whole file; pass start_line and '
-    + 'end_line for a range. BOTH BOUNDS ARE INCLUSIVE: start_line=3, end_line=5 returns THREE lines — 3, 4 '
-    + 'and 5. A negative start_line counts from the end (-100 = the last 100 lines). Every returned line is '
-    + 'prefixed with its 1-based number.',
+    + 'end_line for a range. BOTH BOUNDS ARE INCLUSIVE: start_line=3, end_line=5 returns THREE lines, 3 to 5. '
+    + 'A negative start_line counts from the end. Every returned line is prefixed with its 1-based number.',
   parameters: {
     type: 'object',
     properties: {
       path: { type: 'string', description: 'Path to the text file.' },
       start_line: {
         type: 'integer',
-        description: 'First line to return, 1-based. Omit to start at the first line, or pass a negative value to count from the end (-100 = the last 100 lines).',
+        description: 'First line to return, 1-based. Omit to start at the first line, or pass a negative value to count from the end.',
       },
-      end_line: { type: 'integer', minimum: 1, description: 'Last line to return, 1-based. Omit to read to the end of the file.' },
-      anchors: { type: 'boolean', default: false, description: 'Append a short #hash anchor to every line. Pass this when you plan to Edit with a hashes array: the anchor pins the edit to the content you saw, not to a line number an earlier edit may have shifted.' },
+      end_line: { type: 'integer', minimum: 1, description: 'Last line to return, 1-based. Omit to read to the end.' },
+      anchors: { type: 'boolean', default: false, description: 'Append a #hash anchor to every line, for Edit with a hashes array.' },
     },
     required: ['path'],
   },

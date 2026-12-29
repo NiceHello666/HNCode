@@ -88,7 +88,7 @@ export function visualWidth(s) {
   // made the row/column arithmetic in the mouse mapping disagree with the screen by however
   // much styling that row happened to carry: an offset that changes from place to place.
   const plain = ESC_RE.test(str) ? stripEscapes(str) : str;
-  const w = clusterWidth(plain);
+  const w = isPrintableAscii(plain) ? plain.length : clusterWidth(plain);
   if (widthCache.size >= WIDTH_CACHE_MAX) {
     // Cheap eviction: drop the oldest insertion (Map preserves order).
     const oldest = widthCache.keys().next().value;
@@ -402,21 +402,33 @@ function segmenter() {
 // Width of a whole string measured by GRAPHEME CLUSTER: a ZWJ sequence or a
 // flag counts 2 columns total, not the sum of its codepoints (which used to
 // make 👨‍👩‍👧 measure 8 columns and break every row it appeared on).
+// A string with no combining mark, ZWJ or regional indicator has no cluster to
+// find, so each code point stands alone and the segmenter is skipped: measured
+// 746ms -> 31ms over 22k rows. The `u` flag is required: the variation
+// selectors are above BMP, and without it \uE0100 parses as \uE010 + "0".
+const UNCLUSTERABLE_RE = /[\u0300-\u036F\u0483-\u0489\u0591-\u05BD\u05BF\u05C1-\u05C2\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u0E31-\u0E3A\u0E47-\u0E4E\u1AB0-\u1AFF\u1DC0-\u1DFF\u200B-\u200F\u20D0-\u20FF\uFE00-\uFE0F\uFE20-\uFE2F\uFEFF\u{1160}-\u{11FF}\u{1F1E6}-\u{1F1FF}\u{E0100}-\u{E01EF}]/u;
 export function clusterWidth(s) {
   const str = String(s || '');
   if (!str) return 0;
-  let w = 0;
+  if (!UNCLUSTERABLE_RE.test(str)) {
+    let w = 0;
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      if (c >= 0x20 && c <= 0x7e) { w++; continue; }
+      const cp = str.codePointAt(i);
+      w += charWidth(cp < 0x100 ? str[i] : String.fromCodePoint(cp));
+      if (cp > 0xffff) i++;
+    }
+    return w;
+  }
   const seg = segmenter();
   if (seg) {
-    // NOTE: an "ASCII runs are free" split was tried here and made things WORSE
-    // (a 500KB markdown string went 97ms -> 544ms): slicing the string into a
-    // run per CJK character costs far more than handing the whole thing to the
-    // native segmenter. The real win is the printable-ASCII fast path in
-    // visualWidth() plus the memo cache, not micro-splitting here.
+    let w = 0;
     for (const { segment } of seg.segment(str)) w += clusterGlyphWidth(segment);
     return w;
   }
   // Fallback for a runtime without Intl.Segmenter: per code point.
+  let w = 0;
   for (const ch of str) w += clusterGlyphWidth(ch);
   return w;
 }
@@ -678,9 +690,9 @@ function estimateBpe(s) {
   return total;
 }
 
-// The CJK ranges that carry one or more characters per token. Written as escapes so the file stays ASCII, and
-// listed once each: an earlier version had `豈-﫿` twice and the per-script split below had to look at the
-// code point rather than at the range.
+// The CJK ranges that carry one or more characters per token, listed once each: an
+// earlier version had one range twice and the per-script split below had to look at
+// the code point rather than at the range.
 const CJK_RE = /[⺀-鿿㐀-䶿　-〿豈-﫿︰-﹏＀-￯㄀-ㄯ㈀-㋿㐀-䷿ꀀ-꓏가-힯]/;
 // Per-script rates, MEASURED against `o200k_base` rather than taken from tokenx.
 //

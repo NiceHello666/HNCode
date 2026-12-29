@@ -62,12 +62,12 @@ test('a wide glyph is ONE cell plus its continuation, so it never gets split', (
   // OpenTUI guards its blend with `encodedCharWidth(destCell.char) == 1` for exactly
   // this reason: splitting a double-width character produces two broken halves.
   //
-  // `parseCells` is indexed by DISPLAY COLUMN, not by character: `中文` is two
-  // characters but FOUR columns, so it becomes four cells, the glyph, its
-  // continuation, the glyph, its continuation. The character itself is still never
-  // divided; what changed is that the array index now means the same thing it means
-  // on screen. Indexing by character left the layer shorter than the columns it had
-  // to cover, and the transcript showed through the dialog wherever it was not.
+  // `parseCells` is indexed by DISPLAY COLUMN, not by character: two CJK characters
+  // take FOUR columns, so each becomes a glyph cell plus its continuation. The
+  // character itself is still never divided; what changed is that the array index now
+  // means the same thing it means on screen. Indexing by character left the layer
+  // shorter than the columns it had to cover, and the transcript showed through the
+  // dialog wherever it was not.
   const cells = parseCells('中文');
   assert.equal(cells.length, 4, 'one cell per column, not per character');
   assert.equal(cells[0].ch, '中');

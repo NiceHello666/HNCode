@@ -5,7 +5,7 @@
 // On a four-character tool name the light's shoulder, the part of the band where a character is neither lit nor
 // dark, was 0.75 characters wide, narrower than the distance between two characters. A neighbour of the character
 // being lit therefore never sat in the shoulder at all: it was either fully lit or fully dark, and the sweep read as
-// one square lighting up and then the next. That is the "逐个字符过去" a reader described.
+// one square lighting up and then the next. That is the one-character-after-another sweep a reader described.
 //
 // The fix is geometric, and this pins it: the core is a third of the band, the fade is the rest, and a neighbour is
 // always somewhere in the middle of its own rise rather than waiting for its turn.
