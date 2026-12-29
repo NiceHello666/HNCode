@@ -8,7 +8,7 @@
 //
 //   * clicking is done against an element, not a guessed pixel. It survives a moved window, a
 //     different DPI, and a theme change, none of which a coordinate survives.
-//   * the model can SEARCH ("the button called 保存") instead of describing a location.
+//   * the model can SEARCH by label (a button's own name) instead of describing a location.
 //   * a disabled control reports itself as disabled, where a screenshot shows a grey rectangle
 //     indistinguishable from a merely quiet one.
 //
@@ -37,8 +37,8 @@ const WALK_MAX_NODES = 20000;
 //
 // The OutputEncoding line is the other half: PowerShell writes to a redirected stdout in the
 // system ANSI codepage (GBK on a Chinese Windows), while Node decodes as UTF-8, so every element
-// name with non-ASCII characters came back as mojibake — the tree showed "С???" where the button
-// said 最小化. Forcing UTF-8 on the console makes the bytes match what Node reads.
+// name with non-ASCII characters came back as mojibake: an English glyph where the button had
+// its own label. Forcing UTF-8 on the console makes the bytes match what Node reads.
 const PRELUDE = `
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient
@@ -267,8 +267,8 @@ Walk $root ${depthUsed} ${maxUsed} ${wants} | ForEach-Object { Write-Output $_ }
  * Find elements matching a query.
  *
  * Filters are applied in PowerShell where possible, but the NAME match is done here rather than
- * with UIA's `PropertyCondition`: UIA needs an exact string, while a caller wants "the button with
- * 保存 on it". A substring match needs the names anyway, so the walk produces them once.
+ * with UIA's `PropertyCondition`: UIA needs an exact string, while a caller wants the button that
+ * carries a given label. A substring match needs the names anyway, so the walk produces them once.
  *
  * The walk depth MATTERS, because the indices it produces are what every element-addressed tool
  * accepts. `getTree`'s default is 4; searching needs deeper, so this uses 12 — and it records that

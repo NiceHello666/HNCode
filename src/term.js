@@ -690,9 +690,9 @@ function estimateBpe(s) {
   return total;
 }
 
-// The CJK ranges that carry one or more characters per token. Written as escapes so the file stays ASCII, and
-// listed once each: an earlier version had `豈-﫿` twice and the per-script split below had to look at the
-// code point rather than at the range.
+// The CJK ranges that carry one or more characters per token, listed once each: an
+// earlier version had one range twice and the per-script split below had to look at
+// the code point rather than at the range.
 const CJK_RE = /[⺀-鿿㐀-䶿　-〿豈-﫿︰-﹏＀-￯㄀-ㄯ㈀-㋿㐀-䷿ꀀ-꓏가-힯]/;
 // Per-script rates, MEASURED against `o200k_base` rather than taken from tokenx.
 //

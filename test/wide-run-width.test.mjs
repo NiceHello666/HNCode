@@ -75,9 +75,9 @@ test('a run that starts in the second half of a wide character still lands right
 
   const plain = firstRow(diffScreens(a, b, [], {}));
   // A RUN STARTS AT A GLYPH'S FIRST HALF, NOT AT THE UNCHANGED TEXT BEFORE IT. The diff repaints
-  // the changed span only, so a row's leading `中文` stays on screen instead of being rewritten
-  // what the test has to prove is that the span BEGINS on a whole glyph and that everything from
-  // there to the end reads correctly, not that the whole row was resent.
+  // the changed span only, so a row's leading wide characters stay on screen instead of being
+  // rewritten: what the test has to prove is that the span BEGINS on a whole glyph and that
+  // everything from there to the end reads correctly, not that the whole row was resent.
   assert.ok(after.endsWith(plain.trimEnd()),
     `the repainted run is the tail of the row, cut on a glyph boundary: ${JSON.stringify(plain)}`);
   assert.ok(plain.includes('X'), 'the changed character is in the run');

@@ -344,9 +344,9 @@ const NOISE_CLASS_RE = /^(IME|MSCTF|msctf|tooltips_class32|SysShadow|Ghost|Chrom
  * Titles Windows uses for its own invisible plumbing.
  *
  * BOTH LANGUAGES are listed: a localised Windows has localised titles. The input-experience window
- * is "Windows Input Experience" in English and "Windows 输入体验" in Chinese, so a rule matching only
- * the first lets it through on every Chinese install — measured, `TextInputHost` came back as an
- * application with a full-screen window.
+ * has one title in English and one translated, so a rule matching only the first lets it through
+ * on every translated install: measured, `TextInputHost` came back as an application with a
+ * full-screen window.
  */
 const NOISE_TITLE_RE = /^(MSCTFIME UI|Default IME|GDI\+ Window|Program Manager|Windows Input Experience|Windows 输入体验|DWM Notification Window|Default IME Window)$/i;
 

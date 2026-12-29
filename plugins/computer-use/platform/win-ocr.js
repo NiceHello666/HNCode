@@ -9,7 +9,8 @@
 //
 // Windows.Media.Ocr is part of the operating system, so there is nothing to install. It returns a
 // bounding box per word, and this backend converts each box back to SCREEN coordinates, which is
-// what makes the result actionable: the model can read "发送" and then click it.
+// what makes the result actionable: the model can read a Chinese label on the screen and then
+// click it.
 //
 // THE COORDINATE ARITHMETIC IS THE WHOLE POINT, and it has two steps that are easy to get wrong:
 //   1. the image is upscaled before recognition (small text, and CJK especially, recognises far
