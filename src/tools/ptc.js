@@ -11,7 +11,7 @@
  * Calls return through the tool layer with the same workspace checks. The generated code runs in an isolated
  * worker and can only reach registered tools through callTool. See src/ptc.js and ptc-worker.js.
  */
-import { runProgrammatic, callableTools } from '../ptc.js';
+import { runProgrammatic } from '../ptc.js';
 
 const DESCRIPTION = [
   'Orchestrate tools with JavaScript instead of calling them one at a time.',
@@ -34,9 +34,7 @@ const BASE_DESCRIPTION = DESCRIPTION.join('\n');
 
 export const spec = {
   name: 'PTC',
-  get description() {
-    return BASE_DESCRIPTION + '\n\nCALLABLE: ' + callableTools().join(', ') + '.';
-  },
+  description: BASE_DESCRIPTION + '\n\nCALLABLE: every registered tool except Bash, PTC itself and Shell.',
   parameters: {
     type: 'object',
     properties: {

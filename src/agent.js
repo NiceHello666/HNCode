@@ -6,6 +6,8 @@ import { advisorNote } from './advisor.js';
 import { tools, combinedTools, getTool, llmTools } from './tools/index.js';
 import { validateToolArgs } from './tools/validate-args.js';
 import { DELEGATION_TOOLS } from './subagent-types.js';
+import { TEAM_TOOL_SPECS } from './tools/team.js';
+import { leadTeam } from './session-core.js';
 import { ruleNotice } from './ttsr.js';
 import { estimateMessagesTokens, estimateRequestOverhead, estimateTokens, measureToolDefTokens, messageTokens, TokenLedger, forgetMessageTokens } from './term.js';
 import { contextBreakdown } from './context.js';
@@ -483,13 +485,19 @@ export class Agent {
     this._ttsrRetries = 0;
     this.onToolStart = onToolStart; // (name, args) => void (for headless/TTY overlays)
 // Ensure the LLM client knows the bare tool specs, the client wraps them per-protocol.
+// Tools that only make sense in a mode stay out of the ordinary request: the team
+// tools need a team, Autoresearch an active experiment.
+const teamTools = new Set(TEAM_TOOL_SPECS.filter((t) => t.name !== 'TeamCreate').map((t) => t.name));
+const hasTeam = !!leadTeam();
 const filtered = (Array.isArray(cfg.toolFilter) && cfg.toolFilter.length
       ? combinedTools().filter((t) => cfg.toolFilter.includes(t.name))
       : combinedTools()
     )
       .filter((t) => !(cfg.noDelegation && DELEGATION_TOOLS.includes(t.name)))
 // AgentSwarm is gated behind swarm mode, like Agent is gated behind the user
-      .filter((t) => !(t.name === 'AgentSwarm' && !cfg.swarm));
+      .filter((t) => !(t.name === 'AgentSwarm' && !cfg.swarm))
+      .filter((t) => !(teamTools.has(t.name) && !hasTeam))
+      .filter((t) => !(t.name === 'Autoresearch' && !cfg.autoresearch));
 // Kept as the process-wide FALLBACK for LLM instances that never register
     setToolsList(filtered);
 // THE REAL COST OF THE TOOLS, measured once per agent.
