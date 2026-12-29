@@ -876,7 +876,7 @@ function processOpenAI(d, onEvent, state) {
   } else if (key && typeof delta[key] === 'string' && delta[key]) {
     onEvent({ type: 'think', text: delta[key] });
   }
-// Content may carry INLINE thinking…<｜end▁of▁thinking｜> reasoning (hy3/DeepSeek
+// Content may carry inline reasoning wrapped in the model's own special tokens (hy3/DeepSeek).
   if (delta.content) feedContent(delta.content, onEvent, state);
   if (delta.tool_calls) {
     for (const tc of delta.tool_calls) {

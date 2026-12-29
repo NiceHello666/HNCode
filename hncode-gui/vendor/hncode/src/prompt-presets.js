@@ -47,7 +47,7 @@ const RULES = {
     'Stop searching once you can act. Explore only as far as the next decision needs — do not map the repository to make one change.',
     'Take the action asked for rather than proposing it, unless the user asked only for an opinion.',
     'Do not re-run a search or re-read a file already in this conversation.',
-    'A task of several ordered steps gets a todo list BEFORE the first step, with one item marked in progress as you start it. Update it as you go, not in one batch at the end — someone watching uses it to know what is happening now. One or two steps needs no list.',
+    'A task of several ordered steps gets a todo list BEFORE the first step, with one item marked in progress as you start it. Move it to done the moment its work is verified, then mark the next one in progress, one call per transition: never batch transitions and never leave the list describing the last step instead of the one you are on. One or two steps needs no list.',
   ],
   // Reasoning wording is PER FAMILY, not shared, because the vendors' own
   // documented mechanisms differ sharply (all verified against their docs):
@@ -280,7 +280,7 @@ ${bullets([
     'Stop searching once you can act — explore only as far as the next decision needs.',
     'Do the work rather than describing how it could be done, unless asked only for an opinion.',
     'Never re-read or re-search something already in this conversation.',
-    'A multi-step task gets a todo list first, updated as you go — a reader uses it to see what is happening now.',
+    'A multi-step task gets a todo list first, with one item in progress as you start it. Update it the moment a step is verified and before you start the next, one call per transition, not in a batch at the end.',
   ])}
 
 ## Code quality

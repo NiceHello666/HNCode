@@ -35,7 +35,7 @@ export const SUBAGENT_TYPES = {
   coder: {
     label: 'Coder',
     description: 'The only type that may edit files. For delegated work that changes code.',
-    whenToUse: 'Use for non-trivial engineering work: read, edit, run commands, report a compact but complete summary.',
+    whenToUse: 'Non-trivial engineering: read, edit, run commands, report a complete summary.',
     tools: [
       'Read', 'Write', 'Edit', 'Glob', 'Grep', 'FileLines', 'Bash', 'Git',
       'TodoList', 'FetchURL', 'WebSearch', 'ReadMediaFile',
@@ -52,7 +52,7 @@ export const SUBAGENT_TYPES = {
   explore: {
     label: 'Explore',
     description: 'Read-only codebase exploration.',
-    whenToUse: 'Use for read-only search needing several queries: find files, grep a symbol, answer how a module works. Say "quick", "medium" or "thorough". Launch several in parallel for independent questions.',
+    whenToUse: 'Read-only search over several queries: find files, grep a symbol, how a module works. Say quick, medium or thorough. Launch several in parallel.',
     tools: ['Read', 'ReadMediaFile', 'Glob', 'Grep', 'Bash', 'WebSearch', 'FetchURL'],
     prompt:
       `${TASK_AGENT_ROLE_PREFIX}\n\n`
@@ -68,7 +68,7 @@ export const SUBAGENT_TYPES = {
   plan: {
     label: 'Plan',
     description: 'Read-only implementation planning.',
-    whenToUse: 'Use when you need a step-by-step plan, the files involved, and the trade-offs, before editing.',
+    whenToUse: 'A step-by-step plan with the files and trade-offs, before editing.',
     // No Bash at all: a planning agent has no shell.
     tools: ['Read', 'ReadMediaFile', 'Glob', 'Grep', 'WebSearch', 'FetchURL'],
     prompt:
@@ -85,7 +85,7 @@ export const SUBAGENT_TYPES = {
   researcher: {
     label: 'Researcher',
     description: 'Read-only investigation; reports findings, changes nothing.',
-    whenToUse: 'Use for read-only investigation on the web or in the repo when nothing local may be modified.',
+    whenToUse: 'Read-only investigation on the web or in the repo when nothing local may be changed.',
     tools: ['Read', 'ReadMediaFile', 'Grep', 'Glob', 'WebSearch', 'FetchURL'],
     prompt:
       `${TASK_AGENT_ROLE_PREFIX}\n\n`

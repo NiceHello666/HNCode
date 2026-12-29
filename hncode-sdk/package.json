@@ -1,6 +1,6 @@
 {
   "name": "@hncode/hncode-sdk",
-  "version": "1.2.4",
+  "version": "1.3.0",
   "description": "Runtime helpers and TypeScript types for writing hncode plugins.",
   "type": "module",
   "main": "index.js",

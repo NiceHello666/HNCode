@@ -155,6 +155,7 @@ import { resolveProvider, resolveModelArg, addProvider, removeProvider, addModel
 import { pluginCommands, renderWidgets, runHooks, runPatch, runPatchSync, runKeybindsSync, pluginKeybinds, setPluginLoggerTui, unloadPlugins, loadPlugins, takePluginNotices, setPluginHost, setPluginSurface } from './plugin.js';
 import { OTHER_LABEL, SUPPLEMENT_LABEL } from './tools/ask-user-question.js';
 import { render as renderTodos } from './tools/todo.js';
+import { openHistorySearch, closeHistorySearch, stepHistorySearch } from './history-search.js';
 // `latex.js` is NOT imported here. `renderLatex` had no call site in this file: the same dead import mermaid had, and
 // the same cost: inline-math support pulled into every startup for a function nothing reached. `markdown.js` owns it.
 import { bannerLines } from './banner.js';
@@ -1131,12 +1132,15 @@ export function highlightMatches(text, query, selected) {
   return out;
 }
 
-/** Wrap the advisor note into one or two ghost lines for the empty composer: the note is
- *  short by construction, so the whole text must stay visible instead of being cut at 120. */
+/** Wrap the advisor note into at most two ghost lines for the empty composer; a note that
+ *  wraps past two ends with an ellipsis so the cut is visible, and Tab still accepts the
+ *  whole text. */
 function advisorGhostLines(noteText, textW) {
   const note = String(noteText || '');
   const lines = wrapWords(note, Math.max(8, textW - 2));
-  return lines.slice(0, 2).map((l, i) => (i === 0 ? l : '  ' + l));
+  const out = lines.slice(0, 2).map((l, i) => (i === 0 ? l : '  ' + l));
+  if (lines.length > 2 && out.length) out[out.length - 1] += '…';
+  return out;
 }
 
 
@@ -1594,19 +1598,19 @@ export function argStreamLineCount(st, key) {
   return n;
 }
 
-// Cheap fingerprint of a string for render-cache keys.
+// Cheap fingerprint of a string for render-cache keys. Strings longer than FP_VERBATIM_MAX
+// collapse to their length and are NOT cached: the cache key would retain the whole string.
 const FP_VERBATIM_MAX = 4096;
 const FP_CACHE_MAX = 8192;
 const fpCache = new Map();
 function fp(s) {
   if (s == null) return '0';
   const str = typeof s === 'string' ? s : String(s);
+  const n = str.length;
+  if (n > FP_VERBATIM_MAX) return n + ':';
   const hit = fpCache.get(str);
   if (hit !== undefined) return hit;
-  const n = str.length;
-  // Short strings keep the text inline, cheap and collision-free; long ones use
-  // the length alone, as before.
-  const out = n <= FP_VERBATIM_MAX ? n + ':' + str : n + ':';
+  const out = n + ':' + str;
   if (fpCache.size >= FP_CACHE_MAX) {
     const oldest = fpCache.keys().next().value;
     if (oldest !== undefined) fpCache.delete(oldest);
@@ -1672,7 +1676,7 @@ function lruKeyFor(m, rowWidth, expanded, spinKey, state) {
 }
 
 export function renderChatLines(state, w, viewport) {
-  const out = [];
+  let out = [];
   const expanded = !!state.expanded;
   const PAD = ' ';
   const padW = visualCol(PAD);
@@ -1900,13 +1904,8 @@ export function renderChatLines(state, w, viewport) {
     firstMi = lo;
   }
   cursor = firstMi > 0 ? rowStart[firstMi] : 0;
-// `out` must stay exactly `total` rows long: callers index it by ABSOLUTE row, and `state._chatTotal` is what the
-  if (cursor > 0) {
-    const CH = 2048;
-    for (let k = 0; k < cursor; k += CH) {
-      out.push(...new Array(Math.min(CH, cursor - k)).fill(''));
-    }
-  }
+  out = new Array(total).fill('');
+  let outAt = cursor;
 // The two rule strings depend ONLY on `innerW` and the box colour, and there are just
   const ruleCache = { top: new Map(), bot: new Map() };
   const ruleText = Math.max(1, innerW - 4);
@@ -1963,7 +1962,7 @@ export function renderChatLines(state, w, viewport) {
       const spinRows = ccc.spinRows;
       const liveAt = (r, i) => (spinRows && spinRows.has(i) ? r.split(SPIN_PLACEHOLDER).join(spinFrame) : r);
       const asSurface = msg.role === 'user' || msg.role === 'bash';
-      if (bordered && !shared && !asSurface) out.push(rule(true, boxColor));
+      if (bordered && !shared && !asSurface) out[outAt++] = rule(true, boxColor);
 // A USER MESSAGE IS DRAWN AS A FILLED SURFACE, the same one the composer uses: what was typed and what is
       const surfaceFor = msg.role === 'bash' ? C.termBg
         : (msg.role === 'user' || msg.role === 'steer') ? C.composerBg
@@ -1971,9 +1970,9 @@ export function renderChatLines(state, w, viewport) {
       if (surfaceFor && !shared) {
         for (let i = 0; i < ccc.rows.length; i++) {
           const rowText = liveAt(ccc.rows[i], i);
-          if (isImageRow(rowText)) { out.push(rowText); continue; }
+          if (isImageRow(rowText)) { out[outAt++] = rowText; continue; }
           const surfaced = rowText.replace(/\x1b\[0m/g, `\x1b[0m${surfaceFor}`);
-          out.push(PAD + surfaceFor + fitAnsi(surfaced, innerW) + C.bgReset);
+          out[outAt++] = PAD + surfaceFor + fitAnsi(surfaced, innerW) + C.bgReset;
         }
       } else if (bordered) {
         const pad = ' '.repeat(boxPad);
@@ -1982,21 +1981,21 @@ export function renderChatLines(state, w, viewport) {
           const rowText = liveAt(ccc.rows[i], i);
           if (isImageRow(rowText)) {
             // Emitted as-is: the frame writer turns it into a cursor move plus the bitmap.
-            out.push(rowText);
+            out[outAt++] = rowText;
             continue;
           }
-          out.push(PAD + wall + pad + fitAnsi(rowText, boxText) + pad + wall);
+          out[outAt++] = PAD + wall + pad + fitAnsi(rowText, boxText) + pad + wall;
         }
       } else {
         for (let i = 0; i < ccc.rows.length; i++) {
           const rowText = liveAt(ccc.rows[i], i);
           // An image row must arrive at the cursor with nothing in front of its introducer.
-          out.push(isImageRow(rowText) ? rowText : PAD + rowText);
+          out[outAt++] = isImageRow(rowText) ? rowText : PAD + rowText;
         }
       }
-      if (bordered && !asSurface) out.push(rule(false, boxColor));
+      if (bordered && !asSurface) out[outAt++] = rule(false, boxColor);
     } else {
-      for (let i = 0; i < len; i++) out.push('');
+      outAt += len;
     }
     cursor += len;
   }
@@ -3056,6 +3055,7 @@ export function startupChat(width, opts = {}) {
   return [{ role: 'rich', text: rows.join('\n') }];
 }
 
+/** One frame as rows: the transcript rows are the chat array itself, so the body reuses them. */
 export function composeFrame(state, cols, rows) {
   const w = Math.max(20, cols | 0);
   const h = Math.max(12, rows | 0);
@@ -3236,7 +3236,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   const bodyH = Math.max(1, h - bottomH - topH);
 
   const lines = [];
-  const body = [];    // the whole transcript; `lines` receives the window onto it
+  let body = [];    // the whole transcript; `lines` receives the window onto it
   let dialogCaret = null;
   // The AskUserQuestion box's free-text caret, recorded as an absolute frame row
   // (the box sits mid-frame, not at the top), corrected with topPad/topTrim below.
@@ -3616,11 +3616,10 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
           row = fitAnsi(row, w - 1) + fg + bg + glyphChar;
         }
       }
-// `body` IS INDEXED BY TRANSCRIPT ROW, so the padding must not be appended to it. The loop starts at
-      if (idx >= 0) body.push(row);
-      // Only the window reaches the frame; the rest lives in `body` for the diff to compare.
+      if (idx >= 0) chat[idx] = row;
       if (screenRow >= 0 && screenRow < bodyH) lines.push(row);
     }
+    body = chat;
     state._sb = sb;
     state._bodyTop = start;
     state._bodyH = bodyH;
@@ -4687,8 +4686,6 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
   }
   const cursorShape = hideCursor();
 
-  const ansi = `\x1b[H` + padded.join('\n')
-    + `\x1b[${cursor.row + 1};${cursor.col + 1}H` + cursorShape;
 // Lift every image payload out of the text rows. What remains in `padded` is blank, which is what the
   const viewportTop = Math.max(0, (state && state._bodyTop) || 0);
   // Lift the pictures out of BODY rows: that is the grid the painter compares. `padded` is the window cut
@@ -4739,7 +4736,7 @@ const queueH = takeover ? 0 : queuePanelHeight(state);
     if (isImageRow(padded[i])) padded[i] = '';
   }
 
-  let _frame = { ansi, lines: padded, body, images, viewportTop, cursor, cursorVisible, width: w, height: h,
+  let _frame = { lines: padded, body, images, viewportTop, cursor, cursorVisible, width: w, height: h,
            cursorRow: cursor.row, cursorCol: cursor.col, cursorShape, hitboxes, composerMeta: composer.meta };
   // Mixin seam: afterRender - plugins may modify the final frame (overlay, banner).
   try { const out = runPatchSync('afterRender', { frame: _frame, state }, (c) => c); if (out && out.frame) _frame = out.frame; } catch (e) {}
@@ -10933,18 +10930,10 @@ export async function runTurn(deps, text, opts = {}, viewArg) {
 
     const availableSkills = listSkills().filter((s) => s.name);
     if (availableSkills.length) {
-      const listed = availableSkills
-        .map((s) => `- ${s.name}${s.description ? `: ${s.description}` : ''}`)
-        .join('\n');
-      sysText += '\n\n' + [
-        '# Skills',
-        '',
-        'Reusable procedures installed for this machine. Each is invoked by name and then supplies its own',
-        'instructions. Use the ActivateSkill tool when one fits the work in front of you; the user can also call',
-        'them directly with /skill:<name>.',
-        '',
-        listed,
-      ].join('\n');
+      sysText += '\n\n# Skills\n\n'
+        + `${availableSkills.length} skills are installed, stored procedures for a kind of work. `
+        + 'Call ListSkill to see them. On a hard problem, check ListSkill first: if one fits, '
+        + 'load its body with ActivateSkill and follow it. The user can also run /skill:<name>.';
     }
 // OUTPUT STYLE (/output-style): a form-of-reply instruction read from a file,
     if (state.outputStyle && state.outputStyle.body) {
@@ -15881,11 +15870,12 @@ export async function startTUI(opts) {
       return;
     }
 
-    if (t.key === 'c-f' && !state.editor) {
+    const overlayForKey = state.picker || state.form || state.panel || state.menuOpen || state.editor;
+    if (t.key === 'c-f' && !state.editor && !overlayForKey) {
       openTranscriptFind(state, '');
       return;
     }
-    if (t.key === 'c-r' && !state.editor && !state.historySearch) {
+    if (t.key === 'c-r' && !state.editor && !state.historySearch && !overlayForKey) {
       openHistorySearch(state);
       renderFrame();
       return;
@@ -15918,7 +15908,6 @@ export async function startTUI(opts) {
       return;
     }
 
-    const overlayForKey = state.picker || state.form || state.panel || state.menuOpen || state.editor;
 // ALT+LEFT / ALT+RIGHT: the codex fast agent switch. Cycles through the RUNNING subagents,
     if ((t.key === 'm-left' || t.key === 'm-right') && !state.editor && !overlayForKey) {
       const runs = listRuns();

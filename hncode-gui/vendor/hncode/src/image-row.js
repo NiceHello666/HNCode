@@ -56,17 +56,14 @@ export function encodeImageRow(sequence, rows, cols, source) {
  */
 export function isImageRow(line) {
   if (typeof line !== 'string') return false;
-  // SEARCH THE ONE CHARACTER, THEN CONFIRM THE REST.
-  //
-  // `indexOf(IMAGE_MARK)` scans the whole row for a five-character string. Almost every row is text, so almost every
-  // call runs that scan to the end and finds nothing: 14% of a scroll frame's samples on a long transcript.
-  //
-  // The marker begins with U+0001, which does not occur in rendered text at all. Searching for that single character
-  // first lets the common case fail after one vectorised pass over a one-character needle instead of a five-character
-  // one, and only a row that actually contains it pays for the rest of the check.
-  const at = line.indexOf('\u0001');
-  if (at < 0 || at >= 8) return false;
-  return line.startsWith(IMAGE_MARK, at) && /^\s*$/.test(line.slice(0, at));
+  // Only a marker inside the first 8 characters counts, so scan just those: a full-string
+  // indexOf ran over every text row in the frame, and those rows are long.
+  const n = Math.min(line.length, 8);
+  for (let i = 0; i < n; i++) {
+    if (line.charCodeAt(i) !== 1) continue;
+    return line.startsWith(IMAGE_MARK, i) && /^\s*$/.test(line.slice(0, i));
+  }
+  return false;
 }
 
 /**

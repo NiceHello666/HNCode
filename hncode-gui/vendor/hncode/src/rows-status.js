@@ -48,15 +48,15 @@ export function compactionRows(msg, width, expanded, spin) {
   const out = [{ text: head, ind: '', raw: true }];
   // WHERE THE EARLIER CONVERSATION WENT.
   //
-  // Compaction drops the oldest messages from the model's history AND the oldest rows from the displayed transcript, so
-  // a long conversation visibly loses its top. The row above only reported token counts, which reads as "something was
-  // deleted". This says what actually happened: the history was summarised, it is still in the session file, and
-  // `/recap` reads it back.
+  // Compaction drops the oldest messages from the model's history and rewrites the session
+  // file with the summary in their place. The session file is overwritten, so the dropped
+  // messages are gone from disk too; `/recap` only sees what the session still holds. The
+  // row says what happened instead of reading as a silent deletion.
   if (done) {
     const trimmed = Number(msg.trimmed) || 0;
     const note = trimmed > 0
-      ? uiText(`${trimmed} earlier message${trimmed === 1 ? '' : 's'} left the screen — summarised above, still in the session file (/recap to read it back)`)
-      : uiText('the full conversation is still in the session file (/recap to read it back)');
+      ? uiText(`${trimmed} earlier message${trimmed === 1 ? '' : 's'} left the screen — summarised above, and the detail is no longer available`)
+      : uiText('the earlier conversation was replaced by the summary above');
     out.push({ text: INDENT + col(note, C.gray), ind: INDENT, raw: true });
   }
   if (msg.instruction) {

@@ -84,11 +84,9 @@ export const spec = {
   description: [
     'Draw a picture from a text prompt, and show it in the conversation.',
     '',
-    'Use one of the image models the provider offers — `/v1/images/generations` is a different endpoint from the',
-    'chat one, so a chat model cannot do this however it is asked. Leave `model` empty to use the configured',
-    'image model.',
-    '',
-    'The image is saved to the workspace and attached, so a later Read can open it again.',
+    'Uses the image endpoint (/v1/images/generations), not chat: a chat model cannot do this.',
+    'Leave `model` empty to use the configured image model. The image is saved to the workspace',
+    'and attached, so a later Read can open it again.',
   ].join('\n'),
   parameters: {
     type: 'object',

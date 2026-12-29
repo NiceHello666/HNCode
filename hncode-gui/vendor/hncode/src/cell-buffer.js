@@ -26,11 +26,11 @@ const RESET = '\x1b[0m';
  * The cell that follows a double-width glyph, occupying its second column.
  *
  * A terminal does not advance one column per CHARACTER, it advances one column per
- * DISPLAY CELL. `你好` is two characters but eight columns; `😀` is one character and
- * two columns. A layer indexed by character therefore drifts out of step with the
- * screen as soon as it contains anything wide, and every glyph after it lands one
- * or more columns to the left of where the terminal will actually draw it: which is
- * how backdrop text ended up showing through the middle of an opaque dialog.
+ * DISPLAY CELL. A wide glyph is one character and two columns, and a CJK word of
+ * two characters takes four. A layer indexed by character therefore drifts out of step
+ * with the screen as soon as it contains anything wide, and every glyph after it
+ * lands one or more columns to the left of where the terminal will actually draw it:
+ * which is how backdrop text ended up showing through the middle of an opaque dialog.
  *
  * The continuation cell holds an empty `ch`, so rendering emits the wide glyph once
  * and the terminal supplies the second column itself. This is the same accounting

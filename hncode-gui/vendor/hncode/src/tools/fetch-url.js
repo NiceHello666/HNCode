@@ -155,7 +155,7 @@ export const spec = {
     type: 'object',
     properties: {
       url: { type: 'string', description: 'URL to fetch.' },
-      insecure: { type: 'boolean', default: false, description: 'Skip TLS certificate verification. For a host with a self-signed or expired certificate whose content is still wanted — the connection is no longer authenticated, so only use it for a source you already trust.' },
+      insecure: { type: 'boolean', default: false, description: 'Skip TLS verification, only for a source you already trust.' },
     },
     required: ['url'],
   },

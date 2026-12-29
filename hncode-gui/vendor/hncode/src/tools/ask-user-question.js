@@ -51,15 +51,14 @@ you do next: a preference, an ambiguous instruction, a choice between approaches
 for what context answers, or for trivial decisions.
 
 Usage:
-- Users always get an "Other" option; do not create one. For a free-form answer (a name, a path, a
-  description), set free_text: true and omit options.
+- Users always get an "Other" option; do not create one. Free-form answer: free_text: true, no options.
 - 2-4 distinct options per question, labels 1-5 words, descriptions carry the trade-offs. Labels
-  unique within a question, question texts unique across the call.
+  unique within a question, question texts unique across the call. Put the recommended option
+  first and append "(Recommended)" to its label.
 - 1-4 questions at a time, related ones grouped. multi_select allows several answers.
-- Put a recommended option first and append "(Recommended)" to its label.
-- The result is JSON: \`answers\` keyed by question text, the chosen label as the value, or the
-  user's own words for "Other". An empty \`answers\` with a \`note\` means they dismissed it: that
-  is NOT a vote for the recommended option, decide from context and do not re-ask.`;
+- The result is JSON: \`answers\` keyed by question text, or "Other" with the user's words. An
+  empty \`answers\` with a \`note\` means they dismissed it: that is NOT a vote for the recommended
+  option, decide from context and do not re-ask.`;
 
 export const spec = {
   name: 'AskUserQuestion',
@@ -71,46 +70,27 @@ export const spec = {
         type: 'array',
         minItems: 1,
         maxItems: MAX_QUESTIONS,
-        description: 'The questions to ask the user (1-4 questions).',
         items: {
           type: 'object',
           properties: {
-            question: {
-              type: 'string',
-              description: "A specific, actionable question. End with '?'.",
-            },
-            header: {
-              type: 'string',
-              description: "Short category tag (max 12 chars, e.g. 'Auth', 'Style').",
-            },
+            question: { type: 'string', description: "Actionable question ending in '?'." },
+            header: { type: 'string', description: "Short tag, max 12 chars." },
             options: {
               type: 'array',
               minItems: MIN_OPTIONS,
               maxItems: MAX_OPTIONS,
-              description: "2-4 distinct options; never add an 'Other' one, the system adds it.",
+              description: "Never add an 'Other' option; the system adds it.",
               items: {
                 type: 'object',
                 properties: {
-                  label: {
-                    type: 'string',
-                    description: "Concise display text (1-5 words). If recommended, append '(Recommended)'.",
-                  },
-                  description: {
-                    type: 'string',
-                    description: 'Brief explanation of trade-offs or implications.',
-                  },
+                  label: { type: 'string', description: "1-5 words; append '(Recommended)' if recommended." },
+                  description: { type: 'string', description: 'Trade-offs or implications.' },
                 },
                 required: ['label'],
               },
             },
-            multi_select: {
-              type: 'boolean',
-              description: 'Whether the user can select multiple options.',
-            },
-            free_text: {
-              type: 'boolean',
-              description: 'Ask for a WRITTEN answer: focused field, no options. Use when the answer cannot be enumerated.',
-            },
+            multi_select: { type: 'boolean' },
+            free_text: { type: 'boolean', description: 'Ask for a written answer instead of options.' },
           },
           required: ['question'],
         },

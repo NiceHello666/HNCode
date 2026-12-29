@@ -3,13 +3,13 @@
 // WHY NOT THE PREVIOUS BACKEND
 // ----------------------------
 // puri.li/api/search answered, but it is a small crawler index, not a search engine: every hit reported
-// `source: "crawled"`. Measured, `GitHub Actions` returned 677 documents and answered well, while
-// `doutula 表情包` returned 6: none about doutula: because that site is not in the index at all. A query
-// with no real match still returned a full page of the documents that merely shared a word with it, and
-// those were directory farms and unrelated pages.
+// `source: "crawled"`. Measured, `GitHub Actions` returned 677 documents and answered well, while a
+// query for a Chinese meme site returned 6: none about the site: because that site is not in the index
+// at all. A query with no real match still returned a full page of the documents that merely shared a
+// word with it, and those were directory farms and unrelated pages.
 //
-// Tavily's keyless mode answers the same query with fabiaoqing.com, github.com/sunimp/doutula and
-// huaban.com: pages that are actually about the site. That is the difference worth the change.
+// Tavily's keyless mode answers the same query with pages that are actually about the site: fabiaoqing.com,
+// github.com/sunimp/doutula and huaban.com. That is the difference worth the change.
 //
 // WHY NOT A SCRAPED SEARCH PAGE
 // -----------------------------
@@ -35,9 +35,10 @@ const SNIPPET_MAX = 200;
  * A result's text, shortened and stripped of decoding damage.
  *
  * "MOJIBAKE" is upstream: a page served as UTF-8 and decoded as Latin-1 comes back with its smart quotes
- * as `:` and its Chinese as `鍦熻眴`. That is the crawler's bug, not this tool's, but the damage ends up in
- * the model's context, where it looks like the page is about something else. Any snippet carrying this
- * much of it is dropped rather than shown, because a result whose text cannot be read is not a result.
+ * as `:` and its non-Latin text as unreadable glyphs. That is the crawler's bug, not this tool's, but the
+ * damage ends up in the model's context, where it looks like the page is about something else. Any
+ * snippet carrying this much of it is dropped rather than shown, because a result whose text cannot be
+ * read is not a result.
  */
 function cleanSnippet(raw) {
   const text = String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim();
@@ -76,15 +77,11 @@ export function parseSearchResults(json, limit = 8) {
 export const spec = {
   name: 'WebSearch',
   description: [
-    'Search the web. Use it whenever you do not know something and the answer is not in the repository:',
-    'a library version, an API you have not seen, an error you cannot place, anything after your training',
-    'cutoff. A guess presented as fact is worse than a search.',
+    'Search the web when the answer is not in the repository: a library version, an API you have not seen,',
+    'an error you cannot place, anything after your training cutoff.',
     '',
-    'Results are title/URL/snippet; snippets are summaries, so fetch a promising URL with FetchURL.',
-    'Cite the sources you use.',
-    '',
-    'Use FEW words: two or three that name the thing. Generic terms ("下载", "热门", "官网", "tutorial")',
-    'match more junk, not more relevant pages.',
+    'Results are title/URL/snippet, so fetch a promising URL with FetchURL. Cite the sources you use.',
+    'Use FEW words: two or three that name the thing.',
   ].join('\n'),
   parameters: {
     type: 'object',

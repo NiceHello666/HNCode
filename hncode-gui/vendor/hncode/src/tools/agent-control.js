@@ -36,11 +36,9 @@ export const AgentMessageSpec = {
   name: 'AgentMessage',
   description: `Send a message to a RUNNING subagent without stopping it.
 
-The text is injected when the subagent's in-flight tool calls finish, the same point the
-user's steering messages land, so it changes the run's instructions. Use it to redirect
-work, add a constraint, or correct a wrong assumption.
-
-Identify the subagent by its agent_id, run id or task id; AgentList if you have none.`,
+The text is injected when the subagent's in-flight tool calls finish, so it changes the run's
+instructions: redirect work, add a constraint, correct a wrong assumption.
+Identify the subagent by agent_id, run id or task id; AgentList if you have none.`,
   parameters: {
     type: 'object',
     properties: {
@@ -59,11 +57,9 @@ export const AgentInterruptSpec = {
   name: 'AgentInterrupt',
   description: `Stop ONE running subagent, leaving everything else alone.
 
-Prefer this over TaskStop for a subagent: TaskStop cancels the whole run, while this
-reaches the subagent directly. Omit \`agent_id\` to stop EVERY running subagent.
-
-Brief the model on what the agent had established before stopping it: a subagent's
-partial work is not written anywhere you can read afterwards.`,
+Prefer this over TaskStop for a subagent. Omit \`agent_id\` to stop EVERY running subagent.
+Brief the model on what the agent had established before stopping it: its partial work is
+not written anywhere you can read afterwards.`,
   parameters: {
     type: 'object',
     properties: {
@@ -88,9 +84,8 @@ export const AgentCloseSpec = {
   name: 'AgentClose',
   description: `Interrupt a subagent AND remove it from the running list immediately.
 
-Use this when you stopped a subagent and no longer want it in AgentList. An interrupted
-run is removed only when its await unwinds, so close removes it at once.
-The subagent's CONVERSATION is kept, so a later \`Agent\` call can still \`resume\` it.`,
+An interrupted run is removed only when its await unwinds, so close removes it at once.
+The subagent's conversation is kept, so a later \`Agent\` call can still \`resume\` it.`,
   parameters: {
     type: 'object',
     properties: {

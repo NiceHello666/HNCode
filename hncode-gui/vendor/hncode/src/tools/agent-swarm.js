@@ -94,9 +94,9 @@ export const spec = {
   name: 'AgentSwarm',
   description: `Run the same task over many inputs, one subagent each, in parallel. Only exists while swarm mode is on (/swarm).
 
-Give \`prompt_template\` containing \`${PROMPT_TEMPLATE_PLACEHOLDER}\` and \`items\`; each item fills one prompt, and the filled prompts must differ. At least 2 items, unless \`resume_agent_ids\` is given, which revives subagents from earlier work and combines with \`items\`. Up to ${MAX_AGENT_SWARM_SUBAGENTS}; launches queue themselves.
+Give \`prompt_template\` containing \`${PROMPT_TEMPLATE_PLACEHOLDER}\` and \`items\`; each item fills one prompt, and the filled prompts must differ. At least 2 items, unless \`resume_agent_ids\` revives subagents from earlier work. Up to ${MAX_AGENT_SWARM_SUBAGENTS}; launches queue themselves.
 
-For two or three differently-shaped tasks use separate \`Agent\` calls, though those run one at a time, so a swarm is the only way to overlap three at once. Never start one unasked. When called, it must be the ONLY tool call in the response.`,
+For two or three differently-shaped tasks use separate \`Agent\` calls, so a swarm is the only way to overlap three at once. Never start one unasked. When called, it must be the ONLY tool call in the response.`,
   parameters: {
     type: 'object',
     properties: {

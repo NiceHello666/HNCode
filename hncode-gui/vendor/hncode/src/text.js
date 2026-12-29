@@ -42,30 +42,72 @@ export function tailChars(s, max) {
   return nl >= 0 ? cut.slice(nl + 1) : cut;
 }
 
-/** Visible width of a string that may carry ANSI escapes. */
+/** Visible width of a string that may carry ANSI escapes. visualWidth already strips
+ *  escapes and memoises by the original string, so no second strip pass is needed here. */
 export function visualCol(s) {
   const str = String(s);
   const len = str.length;
   let i = 0;
   while (i < len) {
     const c = str.charCodeAt(i);
-    // Printable ASCII only: below 0x20 is a control, 0x7f is DEL, above is non-ASCII.
-    if (c < 0x20 || c > 0x7e) break;
+    if (c < 0x20 || c > 0x7e) return visualWidth(str);
     i++;
   }
-  if (i === len) return len;
-// NO ESCAPE, NO STRIPPING. The scan above stopped on a non-ASCII or control character, which is NOT the same thing as
-  if (str.indexOf('\x1b') < 0) return visualWidth(str);
-  return visualWidth(stripAnsi(str));
+  return len;
 }
 
 /** Wrap `text` in colour `c`, closing with a full reset. */
 export function col(text, c) { return c + String(text) + C.reset; }
 
+/** Visible width of a styled ASCII string in ONE pass, or -1 when it is not one.
+ *  An escape sequence the stripper would recognise is skipped, any other byte above
+ *  the printable range or an unparsed escape returns -1 so the caller falls back. */
+function asciiWidthSkippingEscapes(str) {
+  let w = 0;
+  const n = str.length;
+  let i = 0;
+  while (i < n) {
+    const c = str.charCodeAt(i);
+    if (c === 0x1b) {
+      i++;
+      if (i >= n) return -1;
+      const kind = str.charCodeAt(i);
+      if (kind === 0x5b) {
+        i++;
+        while (i < n) {
+          const d = str.charCodeAt(i);
+          if ((d >= 0x30 && d <= 0x3f) || d === 0x20) { i++; continue; }
+          break;
+        }
+        if (i < n && (str.charCodeAt(i) >= 0x41 && str.charCodeAt(i) <= 0x7a)) { i++; continue; }
+        return -1;
+      }
+      if (kind === 0x5d) {
+        i++;
+        let closed = false;
+        while (i < n) {
+          const d = str.charCodeAt(i);
+          if (d === 0x07) { i++; closed = true; break; }
+          if (d === 0x1b && i + 1 < n && str.charCodeAt(i + 1) === 0x5c) { i += 2; closed = true; break; }
+          i++;
+        }
+        if (!closed) return -1;
+        continue;
+      }
+      return -1;
+    }
+    if (c < 0x20 || c > 0x7e) return -1;
+    w++;
+    i++;
+  }
+  return w;
+}
+
 /** Pad or truncate to exactly `w` VISIBLE columns, carrying escapes through untouched. */
 export function fitAnsi(s, w) {
   const str = String(s);
-  const v = visualCol(str);
+  const fast = asciiWidthSkippingEscapes(str);
+  const v = fast < 0 ? visualCol(str) : fast;
   if (v < w) return str + ' '.repeat(w - v);
   if (v === w) return str;
   let out = '';
