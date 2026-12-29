@@ -1132,12 +1132,15 @@ export function highlightMatches(text, query, selected) {
   return out;
 }
 
-/** Wrap the advisor note into one or two ghost lines for the empty composer: the note is
- *  short by construction, so the whole text must stay visible instead of being cut at 120. */
+/** Wrap the advisor note into at most two ghost lines for the empty composer; a note that
+ *  wraps past two ends with an ellipsis so the cut is visible, and Tab still accepts the
+ *  whole text. */
 function advisorGhostLines(noteText, textW) {
   const note = String(noteText || '');
   const lines = wrapWords(note, Math.max(8, textW - 2));
-  return lines.slice(0, 2).map((l, i) => (i === 0 ? l : '  ' + l));
+  const out = lines.slice(0, 2).map((l, i) => (i === 0 ? l : '  ' + l));
+  if (lines.length > 2 && out.length) out[out.length - 1] += '…';
+  return out;
 }
 
 
